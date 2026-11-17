@@ -18,6 +18,12 @@ markets (``kf_us``, ``kf_developed``, ``kf_europe``, ``kf_emerging``), the ECB's
 spot curve (``yc_<n>y``) and the Bundesbank's German curve (``bund_<n>y``, 14.1b). A block is an
 index proxy or a model, never a fund: the notice says so with every run.
 
+**Annual JST blocks** (14.1c): with ``jst`` (the JST workbook, release 6), the blocks
+``jst_<equity|bonds|bills>_<iso>`` give annual returns since 1870 in each country's own currency,
+real terms with the country's own CPI. The tables are then in years: ``summary`` counts
+``years`` and its *worst 12 months* is the worst year; the scalars are ``years``,
+``first_year`` and ``last_year``; ``coverage`` adds the years JST interpolated.
+
 **The owner's own series** (14.1b): ``[inputs.own_series]`` and ``[inputs.own_series_mapping]``
 give, per key, a price file downloaded by hand and its price mapping, and
 ``[parameters.own_series.<key>]`` its column, names, asset class and whether its prices are
@@ -62,6 +68,10 @@ from qrlab.data.ecb import (
 )
 from qrlab.data.ecb import SOURCE as ECB_SOURCE
 from qrlab.data.ecb import TERMS as ECB_TERMS
+from qrlab.data.jst import DATASET as JST_DATASET
+from qrlab.data.jst import SOURCE as JST_SOURCE
+from qrlab.data.jst import TERMS as JST_TERMS
+from qrlab.data.jst import parse_jst
 from qrlab.data.ken_french import parse_ken_french
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
@@ -88,6 +98,7 @@ INPUTS: Mapping[str, str] = {
     "hicp": "hicp_euro_area",
     **{f"yc_{years}y": f"yc_aaa_spot_{years}y" for years in _CURVE},
     **{f"bund_{years}y": f"bund_spot_{years}y" for years in _CURVE},
+    "jst": JST_DATASET,
 }
 """Input name -> source dataset."""
 _INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
@@ -116,6 +127,13 @@ _OWN_NOTICE = (
     "redistributes them."
 )
 _BUNDESBANK_NOTICE = "Source: Deutsche Bundesbank (German curve)."
+_JST_NOTICE = (
+    "JST blocks: Jorda-Schularick-Taylor Macrohistory Database, release 6, CC BY-NC-SA 4.0 "
+    "(non-commercial; share only under the same licence); cite Jorda, Schularick and Taylor "
+    "(2017) and Jorda, Knoll, Kuvshinov, Schularick and Taylor (2019). Annual nominal returns "
+    "in each country's currency of the time; real terms use the same country's CPI."
+)
+_JST_FLAGS = ("eq_tr_interp", "eq_capgain_interp", "eq_dp_interp")
 
 
 @dataclass(frozen=True)
@@ -160,8 +178,14 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         raise ValidationError(f"currency must be an ISO code or {NATIVE!r}, got {currency!r}")
     real = boolean(parameters, "real")
     chosen = [block(b) for b in raw]
+    annual = [b for b in chosen if b.frequency is Frequency.ANNUAL]
+    if annual and (len(annual) != len(chosen) or own):
+        raise ValidationError("annual JST blocks and monthly blocks cannot share a table")
+    if annual and currency != NATIVE:
+        raise ValidationError('annual JST blocks stay in their own currency: currency = "native"')
+    hicp = [b for b in chosen if b.deflator is None]
     in_euros = currency == "EUR" or (
-        currency == NATIVE and all(b.currency == "EUR" for b in chosen) and not own
+        currency == NATIVE and all(b.currency == "EUR" for b in hicp) and not own
     )
     if real and not in_euros:
         raise ValidationError('real terms use the euro-area HICP: set currency = "EUR"')
@@ -240,6 +264,9 @@ def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
 def _load(path: Path, dataset: str) -> Dataset:
     if dataset.startswith(("F-F_", "Developed", "Europe", "Emerging")):
         provenance = ken_french_provenance(path, dataset)
+    elif dataset == JST_DATASET:
+        provenance = raw_provenance(path, source=JST_SOURCE, dataset=dataset, terms=JST_TERMS)
+        return parse_jst(path.read_bytes(), provenance)
     elif dataset.startswith("bund_spot_"):
         provenance = raw_provenance(
             path, source=BUNDESBANK_SOURCE, dataset=dataset, terms=BUNDESBANK_TERMS
@@ -251,25 +278,34 @@ def _load(path: Path, dataset: str) -> Dataset:
 
 
 def _summary(history: BlockHistory) -> pd.DataFrame:
+    annual = history.frequency is Frequency.ANNUAL
+    periods = 1 if annual else _PERIODS
     rows = {}
     for name in history.returns.columns:
         series = history.returns[name]
-        growth = (1.0 + series).rolling(12).apply(lambda w: w.prod(), raw=True) - 1.0
+        if annual:  # 12 months are one year
+            worst = float(series.min())
+        else:
+            growth = (1.0 + series).rolling(12).apply(lambda w: w.prod(), raw=True) - 1.0
+            worst = float(growth.min()) if len(series) >= 12 else float("nan")
         rows[name] = {
-            "months": len(series),
-            "annualised_return": annualised_geometric_return(series, periods_per_year=_PERIODS),
-            "annualised_volatility": annualised_volatility(series, periods_per_year=_PERIODS),
+            "years" if annual else "months": len(series),
+            "annualised_return": annualised_geometric_return(series, periods_per_year=periods),
+            "annualised_volatility": annualised_volatility(series, periods_per_year=periods),
             "max_drawdown": max_drawdown(series),
-            "worst_12_months": float(growth.min()) if len(series) >= 12 else float("nan"),
+            "worst_12_months": worst,
         }
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "block"
     return frame
 
 
-def _coverage(history: BlockHistory) -> pd.DataFrame:
-    rows = {
-        b.id: {
+def _coverage(history: BlockHistory, interpolated: Mapping[str, list[int]]) -> pd.DataFrame:
+    annual = history.frequency is Frequency.ANNUAL
+    unit, label = ("year", "%Y") if annual else ("month", "%Y-%m")
+    rows: dict[str, dict[str, object]] = {}
+    for b in history.blocks:
+        rows[b.id] = {
             "name_en": b.name_en,
             "name_it": b.name_it,
             "asset_class": b.asset_class,
@@ -277,14 +313,35 @@ def _coverage(history: BlockHistory) -> pd.DataFrame:
             "construction": b.construction,
             "method": b.method,
             "sources": ", ".join(b.datasets) or "the owner's file",
-            "first_month": f"{history.first[b.id]:%Y-%m}",
-            "last_month": f"{history.last[b.id]:%Y-%m}",
+            f"first_{unit}": f"{history.first[b.id]:{label}}",
+            f"last_{unit}": f"{history.last[b.id]:{label}}",
         }
-        for b in history.blocks
-    }
+        if annual:
+            years = interpolated.get(b.id, [])
+            rows[b.id]["interpolated_years"] = " ".join(str(y) for y in years) or "none"
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "block"
     return frame
+
+
+def _interpolated(history: BlockHistory, datasets: Mapping[str, Dataset]) -> dict[str, list[int]]:
+    """Per JST equity block, the years in the window that JST flags as interpolated."""
+    if JST_DATASET not in datasets:
+        return {}
+    status = datasets[JST_DATASET].status
+    assert status is not None  # parse_jst always records it
+    window = status.loc[history.returns.index[0] : history.returns.index[-1]]
+    out = {}
+    for b in history.blocks:
+        if b.id.startswith("jst_equity_"):
+            iso = b.id.rsplit("_", 1)[1].upper()
+            flags = {f"{iso}.{flag}" for flag in _JST_FLAGS}
+            out[b.id] = [
+                day.year
+                for day, text in zip(pd.DatetimeIndex(window.index), window, strict=True)
+                if flags & set(str(text).split())
+            ]
+    return out
 
 
 def _own_blocks(
@@ -351,6 +408,14 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(_BOND_NOTICE)
     if any(b.id.startswith("german_gov_") for b in history.blocks):
         notice.extend((_GERMAN_BOND_NOTICE, _BUNDESBANK_NOTICE))
+    interpolated = _interpolated(history, datasets)
+    if JST_DATASET in datasets:
+        notice.append(_JST_NOTICE)
+        notice.extend(
+            f"{name}: years interpolated by JST in the window: {' '.join(map(str, years))}."
+            for name, years in interpolated.items()
+            if years
+        )
     if own:
         notice.append(_OWN_NOTICE)
         notice.extend(cut_notes)
@@ -358,13 +423,14 @@ def _run(context: RunContext) -> ExperimentOutput:
     tables = {
         "returns": Tagged(returns, "descriptive"),
         "growth": Tagged(growth, "descriptive"),
-        "coverage": Tagged(_coverage(history), "descriptive"),
+        "coverage": Tagged(_coverage(history, interpolated), "descriptive"),
         "summary": Tagged(_summary(history), "descriptive"),
     }
+    unit, label = ("year", "%Y") if history.frequency is Frequency.ANNUAL else ("month", "%Y-%m")
     scalars = {
-        "months": Tagged(float(len(returns)), "descriptive"),
-        "first_month": Tagged(f"{returns.index[0]:%Y-%m}", "descriptive"),
-        "last_month": Tagged(f"{returns.index[-1]:%Y-%m}", "descriptive"),
+        f"{unit}s": Tagged(float(len(returns)), "descriptive"),
+        f"first_{unit}": Tagged(f"{returns.index[0]:{label}}", "descriptive"),
+        f"last_{unit}": Tagged(f"{returns.index[-1]:{label}}", "descriptive"),
     }
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 

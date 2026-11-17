@@ -28,6 +28,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from qrlab.core.errors import QrlabError, ValidationError
+from qrlab.data.jst import DATASET as JST_DATASET
+from qrlab.data.jst import import_jst
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.data.user_csv import import_local_file
@@ -157,11 +159,14 @@ def import_downloaded_file(
     """Copy a file downloaded by hand into the workspace's raw store, unchanged.
 
     The provenance names the source ``user``, the ``dataset`` given and only the file's name
-    (:func:`qrlab.data.import_local_file`); the stored path is returned.
+    (:func:`qrlab.data.import_local_file`); the stored path is returned. The dataset
+    ``JSTdatasetR6`` is the JST workbook: it is recorded with JST's source and licence
+    (:func:`qrlab.data.jst.import_jst`, design note 14.1c).
     """
-    return import_local_file(
-        Path(path), RawStore(Path(root) / "data"), dataset=dataset, now=now
-    ).path
+    store = RawStore(Path(root) / "data")
+    if dataset == JST_DATASET:
+        return import_jst(Path(path), store, now=now).path
+    return import_local_file(Path(path), store, dataset=dataset, now=now).path
 
 
 # --------------------------------------------------------------------------- helpers

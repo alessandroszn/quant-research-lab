@@ -406,6 +406,7 @@ Seed: not used.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 

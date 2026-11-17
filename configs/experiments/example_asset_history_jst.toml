@@ -1,0 +1,21 @@
+# Example experiment: annual JST blocks, real terms with each country's own CPI (design 14.1c).
+# Run with: uv run qrlab run configs/experiments/example_asset_history_jst.toml
+# The workbook is synthetic (scripts/make_example_blocks.py): made-up numbers in the layout of
+# the JST Macrohistory Database, release 6. For real data, download JSTdatasetR6.xlsx by hand
+# from macrohistory.net (CC BY-NC-SA 4.0, non-commercial) and import it on the Data screen.
+
+[experiment]
+name = "example-asset-history-jst"
+kind = "asset_history"
+hypothesis = "descriptive"
+
+[inputs]
+jst = "../../examples/data/blocks/JSTdatasetR6.xlsx"
+
+[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita", "jst_equity_usa", "jst_bonds_usa"]
+currency = "native"
+real = true
+
+[output]
+directory = "../../results/example-asset-history-jst"

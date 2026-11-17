@@ -228,7 +228,7 @@ def test_the_example_files_are_the_generated_ones(
     assert sorted(p.name for p in (tmp_path / "examples" / "blocks").iterdir()) == sorted(
         make_example_blocks.FILES
     )
-    assert "wrote 12 files" in capsys.readouterr().out
+    assert "wrote 13 files" in capsys.readouterr().out
     assert make_example_blocks.main(["extra"]) == 2
 
 
@@ -404,3 +404,102 @@ def test_own_series_table_shape(tmp_path: Path, value: str, message: str) -> Non
 def test_an_own_series_alone_is_enough(tmp_path: Path) -> None:
     only_own = _own_config(tmp_path, replace={'blocks = ["german_gov_10y"]': "blocks = []"})
     validate_experiment(only_own, kinds=KINDS)
+
+
+JST = """[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita", "jst_equity_usa", "jst_bonds_usa"]
+currency = "native"
+real = true
+"""
+
+
+def _jst_config(tmp: Path, *, out: str = "jst", replace: Mapping[str, str] | None = None) -> Path:
+    body = JST
+    for old, new in (replace or {}).items():
+        assert old in body, old
+        body = body.replace(old, new)
+    text = (
+        '[experiment]\nname = "jst"\nkind = "asset_history"\nhypothesis = "descriptive"\n\n'
+        f'[inputs]\njst = "{(BLOCKS / "JSTdatasetR6.xlsx").as_posix()}"\n\n{body}\n'
+        f'[output]\ndirectory = "{(tmp / "results" / out).as_posix()}"\n'
+    )
+    path = tmp / f"jst-{out}.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_annual_jst_blocks_by_hand(tmp_path: Path) -> None:
+    result = run_experiment(_jst_config(tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "results" / "jst"
+    record = _record(out)
+    scalars = record["scalars"]
+    assert scalars["years"]["value"] == 50.0  # type: ignore[index]
+    assert scalars["first_year"]["value"] == "1901"  # type: ignore[index]
+    assert scalars["last_year"]["value"] == "1950"  # type: ignore[index]
+    returns = pd.read_csv(out / "returns.csv", index_col=0)
+    assert returns.index[0] == "1901-12-31"
+    summary = pd.read_csv(out / "summary.csv", index_col=0)
+    assert "years" in summary.columns
+    for name in returns.columns:
+        r = returns[name].to_numpy()
+        assert summary.loc[name, "years"] == len(r)
+        assert summary.loc[name, "annualised_return"] == pytest.approx(
+            np.prod(1 + r) ** (1 / len(r)) - 1, rel=1e-12
+        )
+        assert summary.loc[name, "annualised_volatility"] == pytest.approx(
+            np.std(r, ddof=1), rel=1e-12
+        )
+        assert summary.loc[name, "worst_12_months"] == pytest.approx(r.min())  # the worst year
+    coverage = pd.read_csv(out / "coverage.csv", index_col=0, dtype=str)
+    assert coverage.loc["jst_equity_ita", "interpolated_years"] == "1945"
+    assert coverage.loc["jst_equity_usa", "interpolated_years"] == "none"
+    assert coverage.loc["jst_bonds_ita", "first_year"] == "1901"
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "CC BY-NC-SA 4.0" in notice
+    assert "jst_equity_ita: years interpolated by JST in the window: 1945." in notice
+    assert "Jorda, Knoll, Kuvshinov, Schularick and Taylor (2019)" in notice
+
+
+def test_a_jst_gap_stops_the_run(tmp_path: Path) -> None:
+    config = _jst_config(
+        tmp_path,
+        out="deu",
+        replace={
+            '"jst_equity_ita", "jst_bonds_ita", "jst_bills_ita", "jst_equity_usa", '
+            '"jst_bonds_usa"': '"jst_bonds_deu"'
+        },
+    )
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "jst_bonds_deu: no value for 1944" in str(result.record["error"])
+    after = _jst_config(
+        tmp_path,
+        out="deu-after",
+        replace={
+            '"jst_equity_ita", "jst_bonds_ita", "jst_bills_ita", "jst_equity_usa", '
+            '"jst_bonds_usa"': '"jst_bonds_deu"',
+            "real = true\n": "real = true\nstart = 1949-01-01\n",
+        },
+    )
+    assert run_experiment(after, kinds=KINDS, overwrite=False).succeeded
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('"jst_bonds_usa"', '"jst_bonds_usa", "us_equity"', "cannot share a table"),
+        ('currency = "native"', 'currency = "EUR"', "stay in their own currency"),
+    ],
+)
+def test_jst_parameters(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_jst_config(tmp_path, replace={old: new}), kinds=KINDS)
+
+
+def test_jst_blocks_and_own_series_do_not_mix(tmp_path: Path) -> None:
+    config = _own_config(
+        tmp_path, replace={'blocks = ["german_gov_10y"]': 'blocks = ["jst_equity_ita"]'}
+    )
+    with pytest.raises(ValidationError, match="cannot share a table"):
+        validate_experiment(config, kinds=KINDS)

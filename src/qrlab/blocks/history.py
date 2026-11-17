@@ -4,6 +4,9 @@
 currency with the ECB's month-end reference rates, deflates it with the euro-area HICP when
 real terms are asked, and returns the months all blocks share. Nothing is filled: a block
 that lacks a month inside the window raises, naming the block and the month.
+
+Annual blocks (JST, 14.1c) work the same way over years: they are deflated with their own
+country's CPI, stay in their own currency and are never mixed with monthly blocks.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import pandas as pd
 
 from qrlab.blocks.catalogue import BuildingBlock, block
 from qrlab.blocks.series import convert_returns, deflate, inflation_returns
+from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.data.provenance import Dataset
 
@@ -36,9 +40,9 @@ HICP_DATASET = "hicp_euro_area"
 
 @dataclass(frozen=True)
 class BlockHistory:
-    """Monthly simple returns of the chosen blocks over their common window.
+    """Simple returns of the chosen blocks over their common window, monthly or annual.
 
-    ``first`` and ``last`` are each block's own first and last month, in the requested
+    ``first`` and ``last`` are each block's own first and last period, in the requested
     currency and terms, before the common window is taken.
     """
 
@@ -48,6 +52,7 @@ class BlockHistory:
     real: bool
     first: Mapping[str, pd.Timestamp]
     last: Mapping[str, pd.Timestamp]
+    frequency: Frequency = Frequency.MONTHLY
 
 
 def needed_datasets(
@@ -62,7 +67,7 @@ def needed_datasets(
     names = [name for b in chosen for name in b.datasets]
     if currency != NATIVE and any(b.currency != currency for b in chosen):
         names.append(FX_DATASET)
-    if real:
+    if real and any(b.deflator is None for b in chosen):
         names.append(HICP_DATASET)
     return sorted(set(names))
 
@@ -105,7 +110,16 @@ def block_returns(
     chosen = (*(block(b) for b in block_ids), *own)
     if len({b.id for b in chosen}) != len(chosen):
         raise ValidationError("a building block is chosen twice")
-    if real and not _all_in_euros(chosen, currency):
+    frequencies = {b.frequency for b in chosen}
+    if len(frequencies) > 1:
+        raise ValidationError("annual and monthly blocks cannot share a table")
+    frequency = frequencies.pop()
+    if frequency is Frequency.ANNUAL and currency != NATIVE:
+        raise ValidationError(
+            'annual JST blocks stay in their own currency: set currency = "native" '
+            "(JST's exchange rate is not documented as a year-end rate)"
+        )
+    if real and not _all_in_euros([b for b in chosen if b.deflator is None], currency):
         raise ValidationError(
             "real terms use the euro-area HICP, so they need returns in euros (currency EUR)"
         )
@@ -116,7 +130,11 @@ def block_returns(
     ]
     if missing:
         raise ValidationError(f"missing source data {missing}")
-    inflation = inflation_returns(datasets[HICP_DATASET].data["HICP"]) if real else None
+    hicp = (
+        inflation_returns(datasets[HICP_DATASET].data["HICP"])
+        if real and any(b.deflator is None for b in chosen)
+        else None
+    )
     series: dict[str, pd.Series] = {}
     for item in chosen:
         values = item.returns(datasets)
@@ -124,26 +142,35 @@ def block_returns(
             values = convert_returns(
                 values, datasets[FX_DATASET].data, source=item.currency, target=currency
             )
-        if inflation is not None:
+        if real:
+            inflation = item.deflator(datasets) if item.deflator is not None else hicp
+            assert inflation is not None
             values = deflate(values, inflation)
+        if values.dropna().empty:
+            raise ValidationError(f"{item.id}: no period has a value in the requested terms")
         series[item.id] = values
-    first = {k: pd.Timestamp(v.index[0]) for k, v in series.items()}
-    last = {k: pd.Timestamp(v.index[-1]) for k, v in series.items()}
-    window_start, window_end = _window(first, last, start, end)
+    first = {k: pd.Timestamp(v.dropna().index[0]) for k, v in series.items()}
+    last = {k: pd.Timestamp(v.dropna().index[-1]) for k, v in series.items()}
+    window_start, window_end = _window(first, last, start, end, frequency)
     columns = {}
     for name, values in series.items():
         part = values.loc[window_start:window_end]
-        expected = pd.date_range(window_start, window_end, freq="ME")
+        expected = pd.date_range(window_start, window_end, freq=_ALIAS[frequency])
         gaps = expected.difference(pd.DatetimeIndex(part.dropna().index))
         if len(gaps):
-            raise ValidationError(f"{name}: no value for {gaps[0]:%Y-%m}")
+            raise ValidationError(f"{name}: no value for {gaps[0]:{_LABEL[frequency]}}")
         columns[name] = part
     frame = pd.DataFrame(columns)
     frame.index = pd.DatetimeIndex(frame.index, name="date")
-    return BlockHistory(frame, chosen, currency, real, first, last)
+    return BlockHistory(frame, chosen, currency, real, first, last, frequency)
 
 
-def _all_in_euros(chosen: tuple[BuildingBlock, ...], currency: str) -> bool:
+_ALIAS = {Frequency.MONTHLY: "ME", Frequency.ANNUAL: "YE"}
+_LABEL = {Frequency.MONTHLY: "%Y-%m", Frequency.ANNUAL: "%Y"}
+_OFFSET = {Frequency.MONTHLY: pd.offsets.MonthEnd(0), Frequency.ANNUAL: pd.offsets.YearEnd(0)}
+
+
+def _all_in_euros(chosen: Sequence[BuildingBlock], currency: str) -> bool:
     if currency == NATIVE:
         return all(b.currency == "EUR" for b in chosen)
     return currency == "EUR"
@@ -154,21 +181,23 @@ def _window(
     last: Mapping[str, pd.Timestamp],
     start: date | None,
     end: date | None,
+    frequency: Frequency,
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """Return the months every block has, narrowed to ``start`` and ``end``."""
+    """Return the periods every block has, narrowed to ``start`` and ``end``."""
     lo, hi = max(first.values()), min(last.values())
+    label, offset = _LABEL[frequency], _OFFSET[frequency]
     if start is not None:
-        wanted = pd.Timestamp(start) + pd.offsets.MonthEnd(0)
+        wanted = pd.Timestamp(start) + offset
         if wanted < lo:
             late = sorted(k for k, v in first.items() if v > wanted)
-            raise ValidationError(f"start {wanted:%Y-%m} is before the data of {late}")
+            raise ValidationError(f"start {wanted:{label}} is before the data of {late}")
         lo = wanted
     if end is not None:
-        wanted = pd.Timestamp(end) + pd.offsets.MonthEnd(0)
+        wanted = pd.Timestamp(end) + offset
         if wanted > hi:
             early = sorted(k for k, v in last.items() if v < wanted)
-            raise ValidationError(f"end {wanted:%Y-%m} is after the data of {early}")
+            raise ValidationError(f"end {wanted:{label}} is after the data of {early}")
         hi = wanted
     if lo > hi:
-        raise ValidationError(f"the window is empty: {lo:%Y-%m} is after {hi:%Y-%m}")
+        raise ValidationError(f"the window is empty: {lo:{label}} is after {hi:{label}}")
     return lo, hi
