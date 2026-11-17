@@ -25,6 +25,7 @@ ROOT = Path(__file__).parents[3]
 CONFIGS = ROOT / "configs" / "experiments"
 CHARTABLE = {
     "example_asset_history.toml": ["growth", "returns"],
+    "example_asset_history_own.toml": ["growth", "returns"],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
     "example_portfolio_report.toml": ["twr", "value"],

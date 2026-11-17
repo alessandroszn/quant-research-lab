@@ -50,9 +50,15 @@ class BlockHistory:
     last: Mapping[str, pd.Timestamp]
 
 
-def needed_datasets(block_ids: Sequence[str], *, currency: str, real: bool) -> list[str]:
+def needed_datasets(
+    block_ids: Sequence[str],
+    *,
+    currency: str,
+    real: bool,
+    own: Sequence[BuildingBlock] = (),
+) -> list[str]:
     """Return the source datasets a request needs: the blocks', the FX rates', the HICP's."""
-    chosen = [block(b) for b in block_ids]
+    chosen = [*(block(b) for b in block_ids), *own]
     names = [name for b in chosen for name in b.datasets]
     if currency != NATIVE and any(b.currency != currency for b in chosen):
         names.append(FX_DATASET)
@@ -69,6 +75,7 @@ def block_returns(
     real: bool,
     start: date | None = None,
     end: date | None = None,
+    own: Sequence[BuildingBlock] = (),
 ) -> BlockHistory:
     """Return the monthly history of ``block_ids`` over their common window.
 
@@ -84,6 +91,8 @@ def block_returns(
         Deflate with the euro-area HICP. Only for returns in euros.
     start, end
         Optional limits; their months must lie inside the window the data allow.
+    own
+        The owner's own series (:func:`qrlab.blocks.own_block`), after the catalogue blocks.
 
     Raises
     ------
@@ -91,17 +100,19 @@ def block_returns(
         For an unknown or repeated block, missing source data, real terms not in euros, a
         limit outside the data, or a month missing inside the window.
     """
-    if not block_ids:
+    if not block_ids and not own:
         raise ValidationError("choose at least one building block")
-    if len(set(block_ids)) != len(block_ids):
+    chosen = (*(block(b) for b in block_ids), *own)
+    if len({b.id for b in chosen}) != len(chosen):
         raise ValidationError("a building block is chosen twice")
-    chosen = tuple(block(b) for b in block_ids)
     if real and not _all_in_euros(chosen, currency):
         raise ValidationError(
             "real terms use the euro-area HICP, so they need returns in euros (currency EUR)"
         )
     missing = [
-        n for n in needed_datasets(block_ids, currency=currency, real=real) if n not in datasets
+        n
+        for n in needed_datasets(block_ids, currency=currency, real=real, own=own)
+        if n not in datasets
     ]
     if missing:
         raise ValidationError(f"missing source data {missing}")

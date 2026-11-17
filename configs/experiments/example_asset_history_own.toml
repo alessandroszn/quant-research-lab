@@ -1,0 +1,35 @@
+# Example experiment: German government bonds since 1972 next to an own series (design 14.1b).
+# Run with: uv run qrlab run configs/experiments/example_asset_history_own.toml
+# The files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real formats.
+# For real data: `qrlab fetch bund_spot_9y bund_spot_10y --data-dir data` for the Bundesbank
+# curve, and your own price file, downloaded by hand, with its price mapping.
+
+[experiment]
+name = "example-asset-history-own"
+kind = "asset_history"
+hypothesis = "descriptive"
+
+[inputs]
+bund_9y = "../../examples/data/blocks/bund_spot_9y.csv"
+bund_10y = "../../examples/data/blocks/bund_spot_10y.csv"
+
+[inputs.own_series]
+gold = "../../examples/data/blocks/own_gold.csv"
+
+[inputs.own_series_mapping]
+gold = "../../examples/data/blocks/own_gold_mapping.toml"
+
+[parameters]
+blocks = ["german_gov_10y"]
+currency = "EUR"
+real = false
+
+[parameters.own_series.gold]
+column = "GOLD"
+name_en = "Gold (a synthetic ETC)"
+name_it = "Oro (un ETC sintetico)"
+asset_class = "gold"
+returns = "total"
+
+[output]
+directory = "../../results/example-asset-history-own"

@@ -34,11 +34,35 @@ FILES = (
     "hicp_euro_area.csv",
     "yc_aaa_spot_9y.csv",
     "yc_aaa_spot_10y.csv",
+    "bund_spot_9y.csv",
+    "bund_spot_10y.csv",
+    "own_gold.csv",
+    "own_gold_mapping.toml",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
 _SWITCH = pd.Timestamp("2019-10-01")
 _SDMX = "KEY,FREQ,TIME_PERIOD,OBS_VALUE,OBS_STATUS,UNIT_MEASURE,UNIT,UNIT_MULT,UNIT_INDEX_BASE"
+_BUND_FIRST = "1972-09"
+_GOLD_LAST = "2021-12-15"  # mid-month: the example shows an incomplete last month left out
+_GOLD_MAPPING = """# Synthetic own series (design note 14.1b): made-up daily prices, a gold ETC.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "daily"
+
+[columns."GOLD"]
+instrument = "GOLD"
+price_type = "price"
+"""
 
 
 def _zip(name: str, text: str) -> bytes:
@@ -65,6 +89,27 @@ def _sdmx(key: str, unit: tuple[str, str], rows: list[tuple[str, float]], base: 
     return "\n".join([_SDMX, *body, ""])
 
 
+def _bundesbank(years: int, months: pd.DatetimeIndex, rates: np.ndarray) -> str:
+    """Write a monthly series in the Bundesbank API's CSV layout (English labels, BOM, LF)."""
+    key = f"BBSIS.M.I.ZST.ZI.EUR.S1311.B.A604.R{years:02d}XX.R.A.A._Z._Z.A"
+    title = (
+        "Term structure of interest rates on listed Federal securities (method by Svensson) / "
+        f"residual maturity of {years}.0 years / monthly data"
+    )
+    head = [
+        f'"",{key},{key}_FLAGS',
+        f'"",{title},',
+        "BBK_UNIT_ENG,percent,",
+        "Decimals,2,",
+        "Time format code,P1M,",
+        "category,ZRZS,",
+        "unit multiplier,One,",
+        "last update,2026-11-17 00:00:00,",
+    ]
+    rows = [f"{m:%Y-%m},{v:.2f}," for m, v in zip(months, rates, strict=True)]
+    return "﻿" + "\n".join([*head, *rows, ""])
+
+
 def files() -> dict[str, bytes]:
     """Return every example file's name and bytes."""
     rng = np.random.default_rng(_SEED)
@@ -82,6 +127,17 @@ def files() -> dict[str, bytes]:
     eonia_days = days[days < _SWITCH]
     estr_days = days[days >= _SWITCH]
     hicp = 100.0 * np.cumprod(1.0 + rng.normal(0.0012, 0.002, len(months)))
+    # Drawn after the 14.1a series, so their numbers do not change.
+    bund_months = pd.date_range(_BUND_FIRST, _LAST, freq="MS")
+    level = np.empty(len(bund_months))
+    level[0] = 8.0
+    for i in range(1, len(level)):  # mean-reverting around 5 %, in percent
+        level[i] = level[i - 1] + 0.03 * (5.0 - level[i - 1]) + rng.normal(0.0, 0.25)
+    gold_days = calendar.business_days(pd.Timestamp(_FIRST).date(), pd.Timestamp(_GOLD_LAST).date())
+    gold = 1000.0 * np.exp(np.cumsum(rng.normal(0.0002, 0.01, len(gold_days))))
+    gold_lines = ["Date,GOLD"] + [
+        f"{d:%Y-%m-%d},{v:.2f}" for d, v in zip(gold_days, gold, strict=True)
+    ]
     return {
         "F-F_Research_Data_Factors_CSV.zip": _zip("F-F_Research_Data_Factors.csv", us),
         "Developed_3_Factors_CSV.zip": _zip("Developed_3_Factors.csv", developed),
@@ -108,6 +164,10 @@ def files() -> dict[str, bytes]:
             ("", "PCPA"),
             [(f"{d:%Y-%m-%d}", 100 * v) for d, v in zip(days, long, strict=True)],
         ).encode(),
+        "bund_spot_9y.csv": _bundesbank(9, bund_months, level - 0.05).encode(),
+        "bund_spot_10y.csv": _bundesbank(10, bund_months, level).encode(),
+        "own_gold.csv": ("\n".join(gold_lines) + "\n").encode(),
+        "own_gold_mapping.toml": _GOLD_MAPPING.encode(),
     }
 
 

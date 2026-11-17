@@ -10,7 +10,7 @@ import pytest
 
 import qrlab.cli as cli
 from qrlab.core.errors import ValidationError
-from qrlab.data import ecb, ken_french
+from qrlab.data import bundesbank, ecb, ken_french
 from qrlab.data.automated import AUTOMATED, fetch_dataset
 from qrlab.data.errors import FetchError
 from qrlab.data.store import RawStore
@@ -32,11 +32,15 @@ class FakeFetcher:
         return f"bytes of {url}".encode()
 
 
-def test_the_list_is_ken_french_and_the_ecb() -> None:
-    assert set(AUTOMATED.values()) == {ken_french.SOURCE, ecb.SOURCE}
+def test_the_list_is_ken_french_the_ecb_and_the_bundesbank() -> None:
+    assert set(AUTOMATED.values()) == {ken_french.SOURCE, ecb.SOURCE, bundesbank.SOURCE}
     assert set(AUTOMATED) == (
-        set(ken_french.KEN_FRENCH_DATASETS) | set(ecb.ECB_SERIES) | {ecb.FX_DATASET}
+        set(ken_french.KEN_FRENCH_DATASETS)
+        | set(ecb.ECB_SERIES)
+        | {ecb.FX_DATASET}
+        | set(bundesbank.BUNDESBANK_SERIES)
     )
+    assert "bund_spot_30y" in AUTOMATED
     assert "Emerging_5_Factors" in AUTOMATED
     assert "yc_aaa_spot_30y" in AUTOMATED
     assert "eonia" in AUTOMATED
@@ -48,11 +52,16 @@ def test_each_source_is_downloaded_from_its_own_url(tmp_path: Path) -> None:
     kf = fetch_dataset(fetcher, store, "Developed_3_Factors", now=lambda: NOW)
     fx = fetch_dataset(fetcher, store, ecb.FX_DATASET, now=lambda: NOW)
     curve = fetch_dataset(fetcher, store, "yc_aaa_spot_10y", now=lambda: NOW)
+    bund = fetch_dataset(fetcher, store, "bund_spot_10y", now=lambda: NOW)
     assert fetcher.urls == [
         ken_french.ken_french_url("Developed_3_Factors"),
         ecb.FX_URL,
         ecb.ecb_series_url("yc_aaa_spot_10y"),
+        "https://api.statistiken.bundesbank.de/rest/data/BBSIS/"
+        "M.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A?format=csv&lang=en",
     ]
+    assert bund.provenance.terms == bundesbank.TERMS
+    assert bund.path.parent == tmp_path / "raw" / "bundesbank" / "bund_spot_10y"
     assert kf.provenance.terms == ken_french.TERMS
     assert fx.provenance.source == curve.provenance.source == ecb.SOURCE
     assert curve.path.parent == tmp_path / "raw" / "ecb" / "yc_aaa_spot_10y"

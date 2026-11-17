@@ -17,20 +17,39 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 |---|---|---|
 | Kenneth R. French Data Library | Fama-French factors, momentum, portfolios, international factors (developed, Europe and, from phase 14.1, emerging markets) | Copyright Eugene F. Fama and Kenneth R. French; no licence published. Used locally for research with citation; raw files are not redistributed. |
 | European Central Bank (ECB Data Portal) | Euro reference FX rates, €STR, EONIA (from 1999, for the cash history before €STR; phase 14.1), euro-area HICP, AAA government yield curve (spot rates at 1 to 30 years) | Free reuse if reproduced accurately, with the ECB cited as source. |
+| Deutsche Bundesbank (time-series API) | Term structure of listed Federal securities: monthly zero-coupon rates (Svensson, continuously compounded) at 1 to 30 years, from September 1972 (1 to 10 years) or later (phase 14.1b) | May be saved, forwarded and reproduced for personal or professional use, unaltered, with "Source: Deutsche Bundesbank"; the free reuse of statistics does not cover third-party data. The term structure is the Bundesbank's own estimate. |
 | Open Source Asset Pricing (Chen and Zimmermann) | Long-short returns of published predictors and their documentation, release 2026.10 at a pinned revision | CC BY 4.0. Cite Chen and Zimmermann (2022), *Critical Finance Review*. Raw files are not redistributed. |
 | Unicode CLDR 49.0.0 (npm `cldr-localenames-full`, `main/it/territories.json`) | Italian country names, for `country_format = "name_it"` (phase 11.5) | Unicode License v3: use, copy and distribution allowed with the copyright and permission notice, which ships as `src/qrlab/instruments/CLDR-LICENSE.txt`. The file was read once to generate the table; it is not downloaded at run time. |
 
 The terms were checked on 2026-11-10 (Kenneth R. French, ECB), 2026-11-12 (Open Source
-Asset Pricing) and 2026-11-17 (Unicode CLDR), and the issuers' on 2026-11-15 (below). Terms change: check them again before
+Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank), and the issuers' on
+2026-11-15 (below). Terms change: check them again before
 relying on a source for something new.
 
 **Automated downloads.** `qrlab fetch` (phase 14.1) downloads into the raw store, with
-provenance, only the datasets of the two sources above whose terms allow it for local research:
-the Kenneth R. French Data Library and the ECB. `qrlab fetch --list` names them. Everything
+provenance, only the datasets of the sources above whose terms allow it for local research:
+the Kenneth R. French Data Library, the ECB and the Deutsche Bundesbank. `qrlab fetch --list`
+names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
 **Excluded:** FRED. Its terms prohibit storing or caching data without written consent, and
 the raw store keeps every vintage.
+
+**Searched for and not used (2026-11-17, design note 14.1b).** Each may be revisited when its
+terms change:
+
+| Candidate | Why not |
+|---|---|
+| Jordà-Schularick-Taylor Macrohistory, release 6 | **Usable** (CC BY-NC-SA 4.0: non-commercial, two citations, share-alike); its annual blocks come in phase 14.1c, downloaded by hand. |
+| LBMA Gold Price (ICE Benchmark Administration); gold prices republished by the Bundesbank or the World Bank | Third-party benchmark data: a licence from IBA for commercial use, a declared non-commercial use for access; the Bundesbank's free reuse excludes it. Not downloaded by qrlab; your own file, for personal use, can be an own series. |
+| World Bank Commodity Price Data ("Pink Sheet") | No licence found for this dataset, on its page or in the data catalogue; its prices come from third parties. |
+| OECD long-term interest rates | Monthly averages of daily yields at one maturity: returns built on them would be smoothed. |
+| Damodaran (NYU) annual returns | No terms of use found. |
+| Corporate credit and inflation-linked bond indices (iBoxx, Bloomberg, ICE, FTSE, MSCI) | Licensed. Your own ETF histories can be own series. |
+
+**Own series** (phase 14.1b): a price file you downloaded by hand, read through a price
+mapping, can be a building block of an `asset_history` run (`[inputs.own_series]`). It stays
+your file: qrlab neither checks nor redistributes it, and every result says so.
 
 ## Your own files
 

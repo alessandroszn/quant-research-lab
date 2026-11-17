@@ -14,11 +14,18 @@ Modules:
 - ``open_asset_pricing``: Open Source Asset Pricing long-short returns and signal
   documentation (Chen and Zimmermann, CC BY 4.0), at a pinned revision (``OSAP_REVISION``).
 - ``user_csv``: user price files read through explicit mappings.
-- ``automated``: the Ken French and ECB datasets ``qrlab fetch`` downloads by itself.
+- ``bundesbank``: the term structure of German Federal securities, monthly since 1972.
+- ``automated``: the Ken French, ECB and Bundesbank datasets ``qrlab fetch`` downloads by
+  itself.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """
 
+from qrlab.data.bundesbank import (
+    BUNDESBANK_SERIES,
+    download_bundesbank_series,
+    parse_bundesbank_curve,
+)
 from qrlab.data.ecb import (
     ECB_SERIES,
     download_ecb_fx,
@@ -58,6 +65,7 @@ from qrlab.data.user_csv import (
 )
 
 __all__ = [
+    "BUNDESBANK_SERIES",
     "ECB_SERIES",
     "KEN_FRENCH_DATASETS",
     "OSAP_FILES",
@@ -79,6 +87,7 @@ __all__ = [
     "Unit",
     "UrlFetcher",
     "download",
+    "download_bundesbank_series",
     "download_ecb_fx",
     "download_ecb_series",
     "download_ken_french",
@@ -86,6 +95,7 @@ __all__ = [
     "fx_rate",
     "import_local_file",
     "load_csv_mapping",
+    "parse_bundesbank_curve",
     "parse_ecb_fx",
     "parse_estr",
     "parse_hicp",

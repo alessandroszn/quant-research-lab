@@ -32,16 +32,22 @@ qrlab.blocks.ESTR_START  constant date
 qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
 qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
 qrlab.blocks.NATIVE  constant str = 'native'
+qrlab.blocks.OWN  constant str = "owner's file"
+qrlab.blocks.OWN_ASSET_CLASSES  constant tuple = ['equity', 'government_bond', 'cash', 'gold', 'commodities', 'credit', 'inflation_linked', 'other']
 qrlab.blocks.block  function(block_id: 'str') -> 'BuildingBlock'
-qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None) -> 'BlockHistory'
+qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None, own: 'Sequence[BuildingBlock]' = ()) -> 'BlockHistory'
 qrlab.blocks.bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.cash_returns  function(eonia: 'pd.Series | None', estr: 'pd.Series | None') -> 'pd.Series'
+qrlab.blocks.check_own_key  function(key: 'str') -> 'None'
 qrlab.blocks.convert_returns  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str') -> 'pd.Series'
 qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.inflation_returns  function(hicp: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.market_returns  function(factors: 'pd.DataFrame') -> 'pd.Series'
 qrlab.blocks.month_end_observations  function(daily: 'pd.DataFrame') -> 'pd.DataFrame'
-qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool') -> 'list[str]'
+qrlab.blocks.monthly_curve_bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
+qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = ()) -> 'list[str]'
+qrlab.blocks.own_block  function(key: 'str', returns: 'pd.Series', *, name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', method: 'str') -> 'BuildingBlock'
+qrlab.blocks.price_returns  function(prices: 'pd.Series') -> 'tuple[pd.Series, bool]'
 qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'
 qrlab.checks.ALL_CHECKS  constant tuple
 qrlab.checks.CASH  constant str = 'cash'
@@ -136,6 +142,7 @@ qrlab.core.validate_frame  function(obj: 'pd.DataFrame', *, nan_policy: 'NanPoli
 qrlab.core.validate_series  function(obj: 'pd.Series', *, nan_policy: 'NanPolicy', name: 'str' = 'series') -> 'pd.Series'
 qrlab.core.wealth_index  function(returns: '_T', *, kind: 'ReturnKind', initial: 'float') -> '_T'
 qrlab.core.weekday_calendar  function() -> 'BusinessCalendar'
+qrlab.data.BUNDESBANK_SERIES  constant mappingproxy
 qrlab.data.ColumnSpec  class(instrument: 'str', price_type: 'PriceType') -> None
 qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]') -> None
 qrlab.data.DataNotFoundError  exception(inherited)
@@ -176,6 +183,7 @@ qrlab.data.Unit.FX_RATE  member = 'fx_rate'
 qrlab.data.UrlFetcher  class(*, timeout_seconds: 'float') -> 'None'
 qrlab.data.UrlFetcher.fetch  method(url: 'str') -> 'bytes'
 qrlab.data.download  function(fetcher: 'Fetcher', store: 'RawStore', *, url: 'str', source: 'str', dataset: 'str', terms: 'str', now: 'Callable[[], datetime]') -> 'StoredFile'
+qrlab.data.download_bundesbank_series  function(fetcher: 'Fetcher', store: 'RawStore', name: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_ecb_fx  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_ecb_series  function(fetcher: 'Fetcher', store: 'RawStore', name: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_ken_french  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
@@ -183,6 +191,7 @@ qrlab.data.download_osap  function(fetcher: 'Fetcher', store: 'RawStore', datase
 qrlab.data.fx_rate  function(dataset: 'Dataset', *, quote: 'Currency', on: 'date') -> 'FxRate'
 qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user') -> 'StoredFile'
 qrlab.data.load_csv_mapping  function(path: 'Path') -> 'CsvMapping'
+qrlab.data.parse_bundesbank_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_ecb_fx  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_estr  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_hicp  function(content: 'bytes', provenance: 'Provenance', *, publication_lag_days: 'int') -> 'Dataset'

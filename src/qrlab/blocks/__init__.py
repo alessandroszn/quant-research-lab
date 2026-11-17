@@ -8,7 +8,16 @@ currency, nominal or real (:mod:`qrlab.blocks.history`). It reads no files and u
 the experiment kind ``asset_history`` parses the inputs and records their provenance.
 """
 
-from qrlab.blocks.catalogue import BOND_MATURITIES, CATALOGUE, BuildingBlock, block
+from qrlab.blocks.catalogue import (
+    BOND_MATURITIES,
+    CATALOGUE,
+    OWN,
+    OWN_ASSET_CLASSES,
+    BuildingBlock,
+    block,
+    check_own_key,
+    own_block,
+)
 from qrlab.blocks.history import (
     FX_DATASET,
     HICP_DATASET,
@@ -27,6 +36,8 @@ from qrlab.blocks.series import (
     inflation_returns,
     market_returns,
     month_end_observations,
+    monthly_curve_bond_returns,
+    price_returns,
     zero_coupon_returns,
 )
 
@@ -38,17 +49,23 @@ __all__ = [
     "FX_DATASET",
     "HICP_DATASET",
     "NATIVE",
+    "OWN",
+    "OWN_ASSET_CLASSES",
     "BlockHistory",
     "BuildingBlock",
     "block",
     "block_returns",
     "bond_returns",
     "cash_returns",
+    "check_own_key",
     "convert_returns",
     "deflate",
     "inflation_returns",
     "market_returns",
     "month_end_observations",
+    "monthly_curve_bond_returns",
     "needed_datasets",
+    "own_block",
+    "price_returns",
     "zero_coupon_returns",
 ]

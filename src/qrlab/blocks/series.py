@@ -6,10 +6,13 @@ missing month raises, naming it.
 
 - :func:`market_returns`: a Ken French market, ``Mkt-RF + RF`` (US dollars, total return).
 - :func:`zero_coupon_returns` and :func:`bond_returns`: **a model**, a constant-maturity
-  zero-coupon bond on the ECB's AAA curve, rolled each month (study 4's model, moved here).
+  zero-coupon bond on the ECB's AAA curve, rolled each month (study 4's model, moved here);
+  :func:`monthly_curve_bond_returns`: the same model on a monthly curve (the Bundesbank's,
+  14.1b).
 - :func:`cash_returns`: euro overnight cash, EONIA spliced with €STR, compounded ACT/360.
 - :func:`convert_returns`: the same returns in another currency, with month-end ECB rates.
 - :func:`deflate` and :func:`inflation_returns`: real terms with the euro-area HICP.
+- :func:`price_returns`: monthly returns of the owner's own price series (14.1b).
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ __all__ = [
     "inflation_returns",
     "market_returns",
     "month_end_observations",
+    "monthly_curve_bond_returns",
+    "price_returns",
     "zero_coupon_returns",
 ]
 
@@ -43,6 +48,8 @@ DAYS_PER_YEAR = 365.25
 ESTR_START = date(2019, 10, 1)
 """The cash block uses EONIA before this day and €STR from it (no spread adjustment)."""
 _TARGET2_FROM = 2002  # the library's TARGET2 calendar starts here
+LAST_WEEK_DAYS = 7
+"""A month-end price must fall in the month's last seven calendar days (weekends, holidays)."""
 
 
 def month_end_observations(daily: pd.DataFrame) -> pd.DataFrame:
@@ -123,6 +130,54 @@ def bond_returns(curve_short: pd.Series, curve_long: pd.Series, *, maturity: int
     month_ends = month_end_observations(curve)
     returns = zero_coupon_returns(month_ends, short="short", long="long", maturity=maturity)
     return returns.rename(f"bond_{maturity}y")
+
+
+def monthly_curve_bond_returns(
+    curve_short: pd.Series, curve_long: pd.Series, *, maturity: int
+) -> pd.Series:
+    """Return the monthly model returns of a ``maturity``-year zero on a monthly curve.
+
+    ``curve_short`` and ``curve_long`` are month-end spot rates at ``maturity - 1`` and
+    ``maturity`` years, continuously compounded, labelled by calendar month end (from
+    :func:`qrlab.data.bundesbank.parse_bundesbank_curve`). The file gives no observation day,
+    so the year fraction between two values runs from month end to month end. A month
+    missing from either maturity inside their common span raises.
+    """
+    curve = pd.concat({"short": curve_short, "long": curve_long}, axis=1, join="inner")
+    if curve.empty:
+        raise ValidationError("the two maturities share no month")
+    _check_months(curve["short"], f"{maturity - 1}-year rate")
+    _check_months(curve["long"], f"{maturity}-year rate")
+    curve["observed"] = pd.DatetimeIndex(curve.index)
+    returns = zero_coupon_returns(curve, short="short", long="long", maturity=maturity)
+    return returns.rename(f"bond_{maturity}y")
+
+
+def price_returns(prices: pd.Series) -> tuple[pd.Series, bool]:
+    """Return monthly simple returns of a price series, and whether its last month was cut.
+
+    Each month's price is its last one (empty cells are skipped). It must fall in the
+    month's last :data:`LAST_WEEK_DAYS` calendar days, so a month end on a weekend or a
+    holiday is fine but a stale price is not: such a month raises, except the last month of
+    the file, which is a month still running and is left out (the flag says so).
+    """
+    frame = month_end_observations(prices.rename("price").to_frame())
+    observed = pd.DatetimeIndex(frame["observed"]).normalize()
+    stale = (pd.DatetimeIndex(frame.index) - observed).days >= LAST_WEEK_DAYS
+    cut = bool(stale[-1])
+    if cut:
+        frame, stale = frame.iloc[:-1], stale[:-1]
+    if stale.any():
+        month = pd.DatetimeIndex(frame.index)[stale][0]
+        raise ValidationError(f"{prices.name}: no price in the last week of {month:%Y-%m}")
+    values = frame["price"]
+    if (values <= 0).any():
+        raise ValidationError(f"{prices.name}: prices must be positive")
+    if len(values) < 2:
+        raise ValidationError(f"{prices.name}: needs month-end prices in at least two months")
+    returns = (values / values.shift(1) - 1.0).iloc[1:]
+    returns.name = prices.name
+    return returns, cut
 
 
 def cash_returns(eonia: pd.Series | None, estr: pd.Series | None) -> pd.Series:
