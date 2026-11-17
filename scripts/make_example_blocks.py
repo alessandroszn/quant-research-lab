@@ -3,23 +3,26 @@
 Usage, from the repository root: ``uv run python scripts/make_example_blocks.py``
 
 The files have the exact formats of the real sources (Ken French zips, the ECB's reference-rate
-zip and Data Portal CSVs), so the example runs the real parsers, but every number is made up:
-seeded random returns and rates, no real data. A test checks that the committed files equal
-this script's output.
+zip and Data Portal CSVs, the Bundesbank's CSVs, JST's workbook), so the example runs the real
+parsers, but every number is made up: seeded random returns and rates, no real data. A test
+checks that the committed files equal this script's output.
 """
 
 from __future__ import annotations
 
 import io
+import re
 import sys
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
+import openpyxl
 import pandas as pd
 
 from qrlab.core.calendar import target2_calendar
+from qrlab.data.jst import JST_HEADER
 
 __all__ = ["FILES", "OUTPUT", "files", "main"]
 
@@ -38,12 +41,18 @@ FILES = (
     "bund_spot_10y.csv",
     "own_gold.csv",
     "own_gold_mapping.toml",
+    "JSTdatasetR6.xlsx",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
 _SWITCH = pd.Timestamp("2019-10-01")
 _SDMX = "KEY,FREQ,TIME_PERIOD,OBS_VALUE,OBS_STATUS,UNIT_MEASURE,UNIT,UNIT_MULT,UNIT_INDEX_BASE"
 _BUND_FIRST = "1972-09"
+_JST_YEARS = range(1900, 1951)
+_JST_COUNTRIES = ("ITA", "DEU", "USA")
+_JST_DEU_BOND_GAP = range(1944, 1949)  # as in the real file: no German bond return then
+_JST_ITA_INTERPOLATED = (1945,)  # a made-up flag, so the example shows how flags are reported
+_FIXED = (2026, 11, 17, 0, 0, 0)
 _GOLD_LAST = "2021-12-15"  # mid-month: the example shows an incomplete last month left out
 _GOLD_MAPPING = """# Synthetic own series (design note 14.1b): made-up daily prices, a gold ETC.
 file_format = "csv"
@@ -87,6 +96,60 @@ def _sdmx(key: str, unit: tuple[str, str], rows: list[tuple[str, float]], base: 
         f"{key},X,{period},{value:.6f},A,{measure},{unit_code},0,{base}" for period, value in rows
     ]
     return "\n".join([_SDMX, *body, ""])
+
+
+def _xlsx(rows: list[list[object]]) -> bytes:
+    """Write one sheet ``Sheet1``; fixed document times and member times keep the bytes."""
+    book = openpyxl.Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.title = "Sheet1"
+    for row in rows:
+        sheet.append(row)
+    saved = io.BytesIO()
+    book.save(saved)
+    out = io.BytesIO()
+    stamp = "2026-11-17T00:00:00Z"
+    with zipfile.ZipFile(saved) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "docProps/core.xml":
+                text = re.sub(
+                    r"(<dcterms:(?:created|modified)[^>]*>)[^<]*(<)", rf"\g<1>{stamp}\g<2>",
+                    data.decode("utf-8"),
+                )  # fmt: skip
+                data = text.encode("utf-8")
+            member = zipfile.ZipInfo(info.filename, date_time=_FIXED)
+            member.compress_type = zipfile.ZIP_DEFLATED
+            target.writestr(member, data)
+    return out.getvalue()
+
+
+def _jst(rng: np.random.Generator) -> bytes:
+    """Write a workbook with release 6's 59 columns; only the columns qrlab reads are filled."""
+    position = {name: i for i, name in enumerate(JST_HEADER)}
+    names = {"ITA": "Italy", "DEU": "Germany", "USA": "USA"}
+    rows: list[list[object]] = [list(JST_HEADER)]
+    for iso in _JST_COUNTRIES:
+        cpi = 10.0
+        for year in _JST_YEARS:
+            row: list[object] = [None] * len(JST_HEADER)
+            row[position["year"]] = year
+            row[position["country"]] = names[iso]
+            row[position["iso"]] = iso
+            equity, bond, bill, inflation = rng.normal(
+                [0.08, 0.04, 0.03, 0.03], [0.2, 0.08, 0.02, 0.05]
+            )
+            cpi *= 1.0 + inflation
+            row[position["cpi"]] = round(cpi, 6)
+            row[position["eq_tr"]] = round(float(equity), 6)
+            row[position["bill_rate"]] = round(abs(float(bill)), 6)
+            if not (iso == "DEU" and year in _JST_DEU_BOND_GAP):
+                row[position["bond_tr"]] = round(float(bond), 6)
+            if iso == "ITA" and year in _JST_ITA_INTERPOLATED:
+                row[position["eq_tr_interp"]] = 1
+            rows.append(row)
+    return _xlsx(rows)
 
 
 def _bundesbank(years: int, months: pd.DatetimeIndex, rates: np.ndarray) -> str:
@@ -168,6 +231,7 @@ def files() -> dict[str, bytes]:
         "bund_spot_10y.csv": _bundesbank(10, bund_months, level).encode(),
         "own_gold.csv": ("\n".join(gold_lines) + "\n").encode(),
         "own_gold_mapping.toml": _GOLD_MAPPING.encode(),
+        "JSTdatasetR6.xlsx": _jst(np.random.default_rng(_SEED + 1)),  # its own stream
     }
 
 

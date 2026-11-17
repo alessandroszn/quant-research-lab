@@ -32,7 +32,7 @@ no logs outside `results/`.
 | Scenarios | `scenario_analysis` |
 | Projections | `projection` |
 | Optimiser | `optimisation` |
-| Asset classes | `asset_history`: the monthly history of the building blocks (phase 14.1), with your own series as blocks (14.1b) |
+| Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
 | Backtests & studies | `backtest` and the four studies |
 | Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |
 | Queue | the runs of this session: waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished* |
@@ -102,6 +102,10 @@ in the price file, its mapping, the checks and the parameters, then Validate and
 website. *Import a downloaded file*, on the Data screen, copies one into the raw store,
 unchanged, with its provenance. The app never downloads them itself (see
 {doc}`data-sources`).
+
+**The JST workbook** (`JSTdatasetR6.xlsx`, from macrohistory.net) is imported the same way:
+name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence, so the
+*Asset classes* screen can read it as its `jst` input.
 
 **A Vanguard fund, step by step.**
 

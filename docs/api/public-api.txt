@@ -23,14 +23,17 @@ qrlab.backtest.run_backtest  function(returns: 'pd.DataFrame', strategy: 'Strate
 qrlab.backtest.run_backtest_targets  function(returns: 'pd.DataFrame', targets: 'pd.DataFrame', *, execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool') -> 'BacktestResult'
 qrlab.backtest.summarize_backtest  function(result: 'BacktestResult', *, periods_per_year: 'int') -> 'BacktestSummary'
 qrlab.blocks.BOND_MATURITIES  constant tuple = [2, 5, 10, 20]
-qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]') -> None
-qrlab.blocks.BuildingBlock  class(id: 'str', name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', datasets: 'tuple[str, ...]', construction: 'str', method: 'str', first_month: 'str', build: 'Callable[[Mapping[str, Dataset]], pd.Series]') -> None
+qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>) -> None
+qrlab.blocks.BlockHistory.frequency  attribute Frequency.MONTHLY
+qrlab.blocks.BuildingBlock  class(id: 'str', name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', datasets: 'tuple[str, ...]', construction: 'str', method: 'str', first_month: 'str', build: 'Callable[[Mapping[str, Dataset]], pd.Series]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>, deflator: 'Callable[[Mapping[str, Dataset]], pd.Series] | None' = None) -> None
+qrlab.blocks.BuildingBlock.frequency  attribute Frequency.MONTHLY
 qrlab.blocks.BuildingBlock.returns  method(datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
 qrlab.blocks.CATALOGUE  constant mappingproxy
 qrlab.blocks.DAYS_PER_YEAR  constant float = 365.25
 qrlab.blocks.ESTR_START  constant date
 qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
 qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
+qrlab.blocks.JST_COUNTRIES  constant mappingproxy
 qrlab.blocks.NATIVE  constant str = 'native'
 qrlab.blocks.OWN  constant str = "owner's file"
 qrlab.blocks.OWN_ASSET_CLASSES  constant tuple = ['equity', 'government_bond', 'cash', 'gold', 'commodities', 'credit', 'inflation_linked', 'other']
@@ -189,7 +192,7 @@ qrlab.data.download_ecb_series  function(fetcher: 'Fetcher', store: 'RawStore', 
 qrlab.data.download_ken_french  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_osap  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, revision: 'str', now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.fx_rate  function(dataset: 'Dataset', *, quote: 'Currency', on: 'date') -> 'FxRate'
-qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user') -> 'StoredFile'
+qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user', terms: 'str' = 'user-supplied file; stays in the git-ignored data folder') -> 'StoredFile'
 qrlab.data.load_csv_mapping  function(path: 'Path') -> 'CsvMapping'
 qrlab.data.parse_bundesbank_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_ecb_fx  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'

@@ -15,6 +15,8 @@ Modules:
   documentation (Chen and Zimmermann, CC BY 4.0), at a pinned revision (``OSAP_REVISION``).
 - ``user_csv``: user price files read through explicit mappings.
 - ``bundesbank``: the term structure of German Federal securities, monthly since 1972.
+- ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
+  downloaded by hand.
 - ``automated``: the Ken French, ECB and Bundesbank datasets ``qrlab fetch`` downloads by
   itself.
 

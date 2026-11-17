@@ -7,6 +7,10 @@ published in. Adding a block is adding an entry here and its test.
 
 The owner's own series (14.1b) are blocks too, made for one run by :func:`own_block` from a
 file the owner downloaded by hand; they are never catalogue entries.
+
+The JST blocks (14.1c) are **annual**: nominal returns in each country's local currency of the
+time, from the Jordà-Schularick-Taylor Macrohistory Database, release 6. They are deflated with
+their own country's CPI, never converted, and never mixed with monthly blocks.
 """
 
 from __future__ import annotations
@@ -25,12 +29,15 @@ from qrlab.blocks.series import (
     market_returns,
     monthly_curve_bond_returns,
 )
+from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.provenance import Dataset
 
 __all__ = [
     "BOND_MATURITIES",
     "CATALOGUE",
+    "JST_COUNTRIES",
     "OWN",
     "OWN_ASSET_CLASSES",
     "BuildingBlock",
@@ -54,10 +61,12 @@ _BUND_FIRST = {2: "1972-10", 5: "1972-10", 10: "1972-10", 20: "1986-07"}  # chec
 
 @dataclass(frozen=True)
 class BuildingBlock:
-    """One asset class with its sources and how its monthly returns are built.
+    """One asset class with its sources and how its returns are built.
 
-    ``first_month`` is the first month the source can give (``YYYY-MM``), for the catalogue
-    and the coverage table; a run uses the months its files actually hold.
+    ``first_month`` is the first period the source can give (``YYYY-MM``, or ``YYYY`` for an
+    annual block), for the catalogue and the coverage table; a run uses the periods its files
+    actually hold. ``deflator``, when given, builds the block's own inflation for real terms
+    (JST's CPI of the same country); otherwise real terms use the euro-area HICP.
     """
 
     id: str
@@ -70,9 +79,13 @@ class BuildingBlock:
     method: str
     first_month: str
     build: Callable[[Mapping[str, Dataset]], pd.Series] = field(repr=False, compare=False)
+    frequency: Frequency = Frequency.MONTHLY
+    deflator: Callable[[Mapping[str, Dataset]], pd.Series] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def returns(self, datasets: Mapping[str, Dataset]) -> pd.Series:
-        """Return the block's monthly returns in its own currency (named after the block)."""
+        """Return the block's returns in its own currency (named after the block)."""
         missing = [name for name in self.datasets if name not in datasets]
         if missing:
             raise ValidationError(f"{self.id}: missing source data {missing}")
@@ -99,6 +112,69 @@ def _bund(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
         return monthly_curve_bond_returns(short, long, maturity=years)
 
     return build
+
+
+JST_COUNTRIES: Mapping[str, tuple[str, str, str, dict[str, int]]] = MappingProxyType(
+    {
+        # ISO: English and Italian names, today's currency, first year of each JST series
+        # (release 6, read 2026-11-17).
+        "ITA": ("Italy", "Italia", "EUR", {"eq_tr": 1870, "bond_tr": 1870, "bill_rate": 1870}),
+        "DEU": ("Germany", "Germania", "EUR", {"eq_tr": 1870, "bond_tr": 1870, "bill_rate": 1870}),
+        "FRA": ("France", "Francia", "EUR", {"eq_tr": 1870, "bond_tr": 1870, "bill_rate": 1870}),
+        "GBR": ("United Kingdom", "Regno Unito", "GBP",
+                {"eq_tr": 1871, "bond_tr": 1870, "bill_rate": 1870}),
+        "USA": ("United States", "Stati Uniti", "USD",
+                {"eq_tr": 1872, "bond_tr": 1871, "bill_rate": 1870}),
+        "JPN": ("Japan", "Giappone", "JPY", {"eq_tr": 1886, "bond_tr": 1881, "bill_rate": 1876}),
+    }
+)  # fmt: skip
+"""The countries with JST blocks."""
+_JST_KINDS = {
+    "equity": ("eq_tr", "equity", "equities", "Azioni"),
+    "bonds": ("bond_tr", "government_bond", "government bonds", "Titoli di Stato"),
+    "bills": ("bill_rate", "cash", "bills", "Titoli a breve"),
+}
+_JST_METHOD = {
+    "eq_tr": "JST equity total return, (p[t] + d[t]) / p[t-1] - 1",
+    "bond_tr": "JST government bond total return, (p[t] + coupon[t]) / p[t-1] - 1",
+    "bill_rate": "JST bill return of the year, coupon[t] / p[t-1]",
+}
+
+
+def _jst(column: str) -> Callable[[Mapping[str, Dataset]], pd.Series]:
+    def build(data: Mapping[str, Dataset]) -> pd.Series:
+        frame = data[JST_DATASET].data
+        series = frame[column] if column in frame.columns else pd.Series(dtype=float)
+        first, last = series.first_valid_index(), series.last_valid_index()
+        if first is None:
+            raise ValidationError(f"the JST file has no {column}")
+        return series.loc[first:last]
+
+    return build
+
+
+def _jst_blocks() -> list[BuildingBlock]:
+    out = []
+    for iso, (country_en, country_it, currency, firsts) in JST_COUNTRIES.items():
+        for kind, (variable, asset_class, noun_en, noun_it) in _JST_KINDS.items():
+            out.append(
+                BuildingBlock(
+                    f"jst_{kind}_{iso.lower()}",
+                    f"{country_en}: {noun_en} (JST, annual)",
+                    f"{country_it}: {noun_it.lower()} (JST, annuale)",
+                    asset_class,
+                    currency,
+                    (JST_DATASET,),
+                    "published",
+                    f"{_JST_METHOD[variable]}; nominal, annual, local currency of the time; "
+                    "Jorda, Knoll, Kuvshinov, Schularick and Taylor (2019)",
+                    str(firsts[variable]),
+                    _jst(f"{iso}.{variable}"),
+                    frequency=Frequency.ANNUAL,
+                    deflator=_jst(f"{iso}.inflation"),
+                )
+            )
+    return out
 
 
 def _cash(data: Mapping[str, Dataset]) -> pd.Series:
@@ -217,6 +293,7 @@ _ENTRIES = [
         _inflation,
     ),
 ]
+_ENTRIES.extend(_jst_blocks())
 CATALOGUE: Mapping[str, BuildingBlock] = MappingProxyType({b.id: b for b in _ENTRIES})
 """Every building block, by identifier."""
 

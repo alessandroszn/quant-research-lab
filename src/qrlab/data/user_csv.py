@@ -345,6 +345,9 @@ def load_csv_mapping(path: Path) -> CsvMapping:
     )
 
 
+_USER_TERMS = "user-supplied file; stays in the git-ignored data folder"
+
+
 def import_local_file(
     path: Path,
     store: RawStore,
@@ -352,11 +355,13 @@ def import_local_file(
     dataset: str,
     now: Callable[[], datetime],
     source: str = "user",
+    terms: str = _USER_TERMS,
 ) -> StoredFile:
     """Copy a local file byte-for-byte into the raw store with provenance.
 
     Only the file *name* is recorded (``file:<name>``), never its directory, so no
-    machine-specific path ends up in provenance records.
+    machine-specific path ends up in provenance records. ``source`` and ``terms`` name a
+    public source downloaded by hand (e.g. :func:`qrlab.data.jst.import_jst`).
     """
     path = Path(path)
     content = path.read_bytes()
@@ -369,7 +374,7 @@ def import_local_file(
         retrieved_at=now(),
         sha256=hashlib.sha256(content).hexdigest(),
         size_bytes=len(content),
-        terms="user-supplied file; stays in the git-ignored data folder",
+        terms=terms,
     )
     return store.put(content, provenance)
 

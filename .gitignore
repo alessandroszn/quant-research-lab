@@ -6,6 +6,9 @@ results/
 reports/
 *.xlsx
 *.xls
+# One exception: the synthetic JST workbook of the examples (made-up numbers, written by
+# scripts/make_example_blocks.py; a test checks its bytes). Design note 14.1c.
+!examples/data/blocks/JSTdatasetR6.xlsx
 
 # --- Secrets ---------------------------------------------------------------
 .env

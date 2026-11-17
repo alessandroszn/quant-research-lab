@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Long annual history from JST** (phase 14.1c).
+  - `qrlab.data.jst`: the Jordà-Schularick-Taylor Macrohistory Database, release 6 (annual,
+    1870 to 2020), read from its Excel workbook with the header pinned to release 6's 59
+    columns. Equity, government bond and bill returns per country, inflation from JST's CPI,
+    and JST's own interpolation flags. Its licence (CC BY-NC-SA 4.0, non-commercial) and both
+    citations are recorded; the workbook is downloaded by hand and imported on the Data
+    screen as `JSTdatasetR6` (`import_jst`; `import_local_file` takes optional `terms`).
+  - 18 annual blocks `jst_<equity|bonds|bills>_<iso>` for Italy, Germany, France, the
+    United Kingdom, the United States and Japan: nominal, in each country's currency of the
+    time, real terms with the same country's CPI; never converted, never mixed with monthly
+    blocks. `asset_history` then reports in years (`years`, `first_year`, `last_year`; the
+    worst year as *worst 12 months*) and lists the years JST interpolated.
+  - A third example, `configs/experiments/example_asset_history_jst.toml`, on a synthetic
+    workbook. `.gitignore` keeps ignoring every `*.xlsx` except that one synthetic file.
+
 - **German government bonds since 1972, and your own series as blocks** (phase 14.1b, after a
   search for sources whose results are in `docs/guides/data-sources.md`).
   - `qrlab.data.bundesbank`: the Bundesbank's monthly term structure of listed Federal

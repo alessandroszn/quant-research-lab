@@ -6,12 +6,14 @@ import re
 from datetime import UTC, date, datetime
 from types import MappingProxyType
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from qrlab.blocks import (
     BOND_MATURITIES,
     CATALOGUE,
+    JST_COUNTRIES,
     NATIVE,
     OWN,
     BuildingBlock,
@@ -76,19 +78,26 @@ def _data() -> dict[str, Dataset]:
 
 
 def test_the_catalogue_is_complete() -> None:
-    known = set(KEN_FRENCH_DATASETS) | set(ECB_SERIES) | set(BUNDESBANK_SERIES)
+    known = set(KEN_FRENCH_DATASETS) | set(ECB_SERIES) | set(BUNDESBANK_SERIES) | {"JSTdatasetR6"}
+    jst = [f"jst_{k}_{iso.lower()}" for iso in JST_COUNTRIES for k in ("equity", "bonds", "bills")]
     assert sorted(CATALOGUE) == sorted(
         ["us_equity", "developed_equity", "europe_equity", "emerging_equity", "euro_cash",
          "euro_inflation", *(f"euro_gov_{m}y" for m in BOND_MATURITIES),
-         *(f"german_gov_{m}y" for m in BOND_MATURITIES)]
+         *(f"german_gov_{m}y" for m in BOND_MATURITIES), *jst]
     )  # fmt: skip
+    assert len(jst) == 18
     for item in CATALOGUE.values():
         assert item.name_en.strip()
         assert item.name_it.strip()
-        assert item.currency in ("USD", "EUR")
+        assert item.currency in ("USD", "EUR", "GBP", "JPY")
         assert item.construction in ("published", "model")
-        assert re.fullmatch(r"\d{4}-\d{2}", item.first_month)
+        annual = item.frequency is Frequency.ANNUAL
+        assert annual == item.id.startswith("jst_")
+        assert re.fullmatch(r"\d{4}" if annual else r"\d{4}-\d{2}", item.first_month)
+        assert (item.deflator is not None) == annual
         assert set(item.datasets) <= known, item.id
+    assert block("jst_equity_jpn").first_month == "1886"
+    assert block("jst_bills_gbr").currency == "GBP"
     assert block("euro_gov_10y").datasets == ("yc_aaa_spot_9y", "yc_aaa_spot_10y")
     assert block("euro_gov_10y").construction == "model"
     assert block("german_gov_10y").datasets == ("bund_spot_9y", "bund_spot_10y")
@@ -266,3 +275,74 @@ def test_german_bonds_in_real_terms_start_with_the_hicp() -> None:
     assert real.returns.iloc[0, 0] == pytest.approx(expected)
     with pytest.raises(ValidationError, match=r"start 1995-12 is before the data of \['german"):
         block_returns(["german_gov_10y"], data, currency="EUR", real=True, start=date(1995, 12, 1))
+
+
+YEARS = pd.date_range("1900-12-31", periods=5, freq="YE")  # 1900 to 1904
+
+
+def _jst() -> dict[str, Dataset]:
+    """ITA: equities, bonds with no 1902 value, CPI 100, 102, 101, 103.02, 103.02."""
+    frame = pd.DataFrame(
+        {
+            "ITA.eq_tr": [0.10, -0.05, 0.07, 0.02, 0.04],
+            "ITA.bond_tr": [0.04, 0.02, np.nan, 0.03, 0.01],
+            "ITA.bill_rate": [0.03] * 5,
+            "ITA.inflation": [np.nan, 0.02, 101 / 102 - 1, 0.02, 0.0],
+        },
+        index=YEARS,
+    )
+    return {"JSTdatasetR6": _dataset("JSTdatasetR6", frame, Unit.RETURN, Frequency.ANNUAL)}
+
+
+def test_annual_blocks_in_real_terms_with_their_own_cpi_by_hand() -> None:
+    data = _jst()
+    nominal = block_returns(["jst_equity_ita"], data, currency=NATIVE, real=False)
+    assert nominal.frequency is Frequency.ANNUAL
+    assert nominal.returns["jst_equity_ita"].tolist() == pytest.approx(
+        [0.10, -0.05, 0.07, 0.02, 0.04]
+    )
+    real = block_returns(["jst_equity_ita"], data, currency=NATIVE, real=True)
+    assert real.returns.index[0] == pd.Timestamp("1901-12-31")  # 1900 has no inflation
+    # 1901: -5 % with prices up 2 %; 1902: 7 % with prices down from 102 to 101.
+    assert real.returns["jst_equity_ita"].tolist()[:2] == pytest.approx(
+        [0.95 / 1.02 - 1, 1.07 / (101 / 102) - 1]
+    )
+    assert needed_datasets(["jst_equity_ita"], currency=NATIVE, real=True) == ["JSTdatasetR6"]
+
+
+def test_annual_windows_gaps_and_refusals() -> None:
+    data = _jst()
+    with pytest.raises(ValidationError, match="jst_bonds_ita: no value for 1902"):
+        block_returns(["jst_bonds_ita"], data, currency=NATIVE, real=False)
+    after = block_returns(
+        ["jst_bonds_ita", "jst_bills_ita"], data, currency=NATIVE, real=False,
+        start=date(1903, 6, 1),
+    )  # fmt: skip
+    assert after.returns.index.tolist() == YEARS[3:].tolist()
+    with pytest.raises(ValidationError, match=r"start 1899 is before the data of \['jst_bills"):
+        block_returns(["jst_bills_ita"], data, currency=NATIVE, real=False, start=date(1899, 1, 1))
+    with pytest.raises(ValidationError, match="the window is empty: 1904 is after 1901"):
+        block_returns(
+            ["jst_bills_ita"], data, currency=NATIVE, real=False,
+            start=date(1904, 1, 1), end=date(1901, 1, 1),
+        )  # fmt: skip
+    with pytest.raises(ValidationError, match="annual and monthly blocks cannot share a table"):
+        block_returns(
+            ["jst_bills_ita", "euro_cash"], {**data, **_data()}, currency=NATIVE, real=False
+        )
+    with pytest.raises(
+        ValidationError, match='stay in their own currency: set currency = "native"'
+    ):
+        block_returns(["jst_bills_ita"], data, currency="EUR", real=False)
+    with pytest.raises(ValidationError, match=r"the JST file has no FRA\.eq_tr"):
+        block_returns(["jst_equity_fra"], data, currency=NATIVE, real=False)
+    empty = {"JSTdatasetR6": _dataset(
+        "JSTdatasetR6",
+        pd.DataFrame(
+            {"ITA.eq_tr": [0.1, np.nan], "ITA.inflation": [np.nan, 0.02]}, index=YEARS[:2]
+        ),
+        Unit.RETURN,
+        Frequency.ANNUAL,
+    )}  # fmt: skip
+    with pytest.raises(ValidationError, match="no period has a value in the requested terms"):
+        block_returns(["jst_equity_ita"], empty, currency=NATIVE, real=True)

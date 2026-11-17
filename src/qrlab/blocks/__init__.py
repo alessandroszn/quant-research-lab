@@ -11,6 +11,7 @@ the experiment kind ``asset_history`` parses the inputs and records their proven
 from qrlab.blocks.catalogue import (
     BOND_MATURITIES,
     CATALOGUE,
+    JST_COUNTRIES,
     OWN,
     OWN_ASSET_CLASSES,
     BuildingBlock,
@@ -48,6 +49,7 @@ __all__ = [
     "ESTR_START",
     "FX_DATASET",
     "HICP_DATASET",
+    "JST_COUNTRIES",
     "NATIVE",
     "OWN",
     "OWN_ASSET_CLASSES",

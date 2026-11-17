@@ -69,3 +69,5 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Rebalancing with contributions | 5.3 study 4 | Monthly savings can rebalance without selling (cash-flow rebalancing), which avoids realising gains under Italian tax. |
 | Hedged equity and loss carry-forward in study 4 | 5.3 study 4 | EUR-hedged equity (needs USD and EUR short rates) and the four-year carry-forward of capital losses (the engine has it since 8.6b, as `LossRules`). |
 | `qrlab fetch --blocks` | 14.1a `qrlab fetch` | Download the files a choice of building blocks needs in one step; today `qrlab fetch` takes dataset names (built in 14.1a). |
+| JST currency conversion | 14.1c JST blocks | Convert JST returns with its `xrusd` once its convention (year-end or average) is established; an average rate cannot convert a year-end-to-year-end return. |
+| More JST countries and housing | 14.1c JST blocks | The other 12 countries are one catalogue entry each; housing total returns are in the file but are not an investable asset class. |
