@@ -376,6 +376,47 @@ Seed: not used.
    :no-index:
 ```
 
+### `asset_history`
+
+*Monthly history of asset-class building blocks, in one currency, nominal or real.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes |  | The building blocks, in the order of the output columns. |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `real` | boolean | yes |  | Deflate with the euro-area HICP (returns in euros only). |
+| `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
+| `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.asset_history
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

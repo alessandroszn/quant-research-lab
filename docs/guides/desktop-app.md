@@ -32,6 +32,7 @@ no logs outside `results/`.
 | Scenarios | `scenario_analysis` |
 | Projections | `projection` |
 | Optimiser | `optimisation` |
+| Asset classes | `asset_history`: the monthly history of the building blocks (phase 14.1) |
 | Backtests & studies | `backtest` and the four studies |
 | Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |
 | Queue | the runs of this session: waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished* |

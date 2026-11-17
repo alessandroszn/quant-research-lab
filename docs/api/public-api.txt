@@ -22,6 +22,27 @@ qrlab.backtest.TradeOnSignal.describe  method() -> 'str'
 qrlab.backtest.run_backtest  function(returns: 'pd.DataFrame', strategy: 'Strategy', *, decide_every: 'int', execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool') -> 'BacktestResult'
 qrlab.backtest.run_backtest_targets  function(returns: 'pd.DataFrame', targets: 'pd.DataFrame', *, execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool') -> 'BacktestResult'
 qrlab.backtest.summarize_backtest  function(result: 'BacktestResult', *, periods_per_year: 'int') -> 'BacktestSummary'
+qrlab.blocks.BOND_MATURITIES  constant tuple = [2, 5, 10, 20]
+qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]') -> None
+qrlab.blocks.BuildingBlock  class(id: 'str', name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', datasets: 'tuple[str, ...]', construction: 'str', method: 'str', first_month: 'str', build: 'Callable[[Mapping[str, Dataset]], pd.Series]') -> None
+qrlab.blocks.BuildingBlock.returns  method(datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
+qrlab.blocks.CATALOGUE  constant mappingproxy
+qrlab.blocks.DAYS_PER_YEAR  constant float = 365.25
+qrlab.blocks.ESTR_START  constant date
+qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
+qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
+qrlab.blocks.NATIVE  constant str = 'native'
+qrlab.blocks.block  function(block_id: 'str') -> 'BuildingBlock'
+qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None) -> 'BlockHistory'
+qrlab.blocks.bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
+qrlab.blocks.cash_returns  function(eonia: 'pd.Series | None', estr: 'pd.Series | None') -> 'pd.Series'
+qrlab.blocks.convert_returns  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str') -> 'pd.Series'
+qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 'pd.Series'
+qrlab.blocks.inflation_returns  function(hicp: 'pd.Series') -> 'pd.Series'
+qrlab.blocks.market_returns  function(factors: 'pd.DataFrame') -> 'pd.Series'
+qrlab.blocks.month_end_observations  function(daily: 'pd.DataFrame') -> 'pd.DataFrame'
+qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool') -> 'list[str]'
+qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'
 qrlab.checks.ALL_CHECKS  constant tuple
 qrlab.checks.CASH  constant str = 'cash'
 qrlab.checks.Category  enum
@@ -63,7 +84,7 @@ qrlab.checks.Thresholds  class(enabled: 'bool', warning: 'float', critical: 'flo
 qrlab.checks.classify  function(observed: 'float', thresholds: 'Thresholds', direction: 'Direction') -> 'tuple[Severity, float] | None'
 qrlab.checks.load_check_config  function(path: 'Path') -> 'CheckConfig'
 qrlab.checks.run_checks  function(context: 'CheckContext', config: 'CheckConfig') -> 'CheckResult'
-qrlab.cli.main  function(argv: 'Sequence[str] | None' = None, *, kinds: 'Mapping[str, ExperimentKind] | None' = None) -> 'int'
+qrlab.cli.main  function(argv: 'Sequence[str] | None' = None, *, kinds: 'Mapping[str, ExperimentKind] | None' = None, fetcher: 'Fetcher | None' = None, now: 'Callable[[], datetime] | None' = None) -> 'int'
 qrlab.cli.main_entry  function() -> 'None'
 qrlab.core.AggregatedReturns  class(returns: '_T', counts: 'pd.Series') -> None
 qrlab.core.AlignmentError  exception(inherited)

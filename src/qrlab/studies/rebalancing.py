@@ -27,6 +27,11 @@ import numpy as np
 import pandas as pd
 
 from qrlab.backtest.engine import BacktestResult, Policy, TradeOnSignal, run_backtest
+from qrlab.blocks.series import (  # moved to the building blocks (design note 14.1)
+    DAYS_PER_YEAR,
+    month_end_observations,
+    zero_coupon_returns,
+)
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.core.series import NanPolicy, validate_frame, validate_series
@@ -54,7 +59,6 @@ __all__ = [
 ]
 
 PERIODS_PER_YEAR = 12
-DAYS_PER_YEAR = 365.25
 
 POLICIES: Mapping[str, Policy] = {
     "buy_and_hold": TradeOnSignal(),  # no signals: never trades
@@ -87,28 +91,6 @@ class PathMetrics:
 
 
 # ------------------------------------------------------------------------------- data helpers
-def month_end_observations(daily: pd.DataFrame) -> pd.DataFrame:
-    """Last observation of each calendar month, labelled by month end, with its date.
-
-    Rows with any missing value are skipped first; a month inside the range without any
-    complete observation raises (nothing is forward-filled).
-    """
-    frame = validate_frame(daily, nan_policy=NanPolicy.DROP, name="daily")
-    if frame.empty:
-        raise ValidationError("no complete daily observations")
-    index = pd.DatetimeIndex(frame.index)
-    labels = index.normalize() + pd.offsets.MonthEnd(0)
-    last = frame.groupby(labels).tail(1)
-    out = last.copy()
-    out.index = pd.DatetimeIndex(pd.DatetimeIndex(last.index).normalize() + pd.offsets.MonthEnd(0))
-    out["observed"] = pd.DatetimeIndex(last.index)
-    expected = pd.date_range(out.index[0], out.index[-1], freq="ME")
-    missing = expected.difference(out.index)
-    if len(missing):
-        raise ValidationError(f"no observation in month {missing[0].date()}")
-    return out
-
-
 def equity_returns_eur(usd_returns: pd.Series, usd_per_eur: pd.Series) -> pd.Series:
     """Convert monthly USD returns to EUR with month-end rates (USD per EUR).
 
@@ -124,34 +106,6 @@ def equity_returns_eur(usd_returns: pd.Series, usd_per_eur: pd.Series) -> pd.Ser
         raise ValidationError("no month has a return and both exchange rates")
     out = (1.0 + r.loc[common]) * previous.loc[common] / s.loc[common] - 1.0
     return out.rename("equity_eur")
-
-
-def zero_coupon_returns(
-    curve: pd.DataFrame, *, short: str, long: str, maturity: float
-) -> pd.Series:
-    """Monthly returns of a constant-maturity zero rolled each month.
-
-    ``curve`` comes from :func:`month_end_observations`: continuously compounded spot rates (in
-    decimals) at maturities ``maturity - 1`` (column ``short``) and ``maturity`` (column
-    ``long``), plus the ``observed`` dates.
-    """
-    if not (math.isfinite(maturity) and maturity > 1.0):
-        raise ValidationError("maturity must be a number of years greater than 1")
-    for column in (short, long, "observed"):
-        if column not in curve.columns:
-            raise ValidationError(f"curve lacks column {column!r}")
-    if len(curve) < 2:
-        raise ValidationError("need at least two month ends")
-    z_long = curve[long].to_numpy(dtype=np.float64)
-    z_short = curve[short].to_numpy(dtype=np.float64)
-    days = np.diff(pd.DatetimeIndex(curve["observed"]).to_numpy()).astype("timedelta64[D]")
-    delta = days.astype(np.float64) / DAYS_PER_YEAR
-    if not ((delta > 0) & (delta < 1)).all():
-        raise ValidationError("observations must be less than a year apart and increasing")
-    remaining = maturity - delta
-    z_end = z_long[1:] - delta * (z_long[1:] - z_short[1:])
-    log_return = z_long[:-1] * maturity - z_end * remaining
-    return pd.Series(np.expm1(log_return), index=curve.index[1:], name="bond")
 
 
 # --------------------------------------------------------------------------------- policies

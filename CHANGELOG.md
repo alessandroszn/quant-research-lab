@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Building blocks and their history** (phase 14.1a, the first step of the Portfolio Lab).
+  - `qrlab.blocks`: a catalogue of asset-class building blocks, each with its sources, how it
+    is built and its first month: US, developed, Europe and emerging equities (Ken French
+    markets, Mkt-RF + RF, USD total returns), euro government bonds at 2, 5, 10 and 20 years
+    (a **model**: a constant-maturity zero-coupon bond on the ECB AAA curve, rolled monthly),
+    euro cash (EONIA to September 2019, then €STR, compounded over each month's calendar
+    days) and euro inflation (HICP). `block_returns` gives their monthly returns over the
+    months they share, in their own currency or converted with the ECB's month-end reference
+    rates, nominal or deflated with the HICP. A missing month is never filled: it raises.
+  - A new experiment kind `asset_history`: returns, growth of 1, coverage and a summary
+    (annualised return and volatility, worst drawdown, worst 12 months), all *descriptive*,
+    with a notice that blocks are index proxies or models, not funds. An *Asset classes*
+    screen in the app, and an example (`configs/experiments/example_asset_history.toml`) on
+    synthetic files in the real formats, written by `scripts/make_example_blocks.py`.
+  - `qrlab fetch DATASET ... --data-dir DIR` (and `--list`): downloads Ken French and ECB
+    files into the raw store with provenance; any other dataset is refused before anything is
+    downloaded. `qrlab.cli.main` takes an optional `fetcher` and clock, for tests.
+  - Data: EONIA (`parse_eonia`; available the same day before the October 2019 reform, the
+    next TARGET2 business day after), every AAA spot maturity from 1 to 30 years, and the Ken
+    French emerging-markets five factors (`Emerging_5_Factors`).
+
+### Changed
+
+- Study 4's month-end sampling and zero-coupon bond model moved to `qrlab.blocks.series`;
+  `qrlab.studies.rebalancing` still exports them, and the study's outputs are unchanged.
+
 ## [1.2.0] - 2026-11-17
 
 Milestone M12, *a usable app* (phases 12.1 to 12.4): a form for each analysis from parameter

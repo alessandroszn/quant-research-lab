@@ -1,30 +1,44 @@
-"""Command line: ``qrlab run``, ``qrlab validate`` and ``qrlab kinds``.
+"""Command line: ``qrlab run``, ``qrlab validate``, ``qrlab kinds`` and ``qrlab fetch``.
 
 Exit codes: 0 success; 2 config or input error (nothing run); 1 run failure (the record is
-still written); 130 cancelled with Ctrl+C (the earlier outputs are unchanged). The CLI only
-parses arguments and calls :mod:`qrlab.experiments`.
+still written) or a failed download; 130 cancelled with Ctrl+C (the earlier outputs are
+unchanged). The CLI only parses arguments and calls :mod:`qrlab.experiments` and, for
+``fetch``, :mod:`qrlab.data.automated`.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from qrlab.core.errors import QrlabError
+from qrlab.data.automated import AUTOMATED, fetch_dataset
+from qrlab.data.fetch import Fetcher, UrlFetcher
+from qrlab.data.store import RawStore
 from qrlab.experiments import ExperimentKind, run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
 
 __all__ = ["main", "main_entry"]
 
 OK, RUN_FAILED, CONFIG_ERROR, CANCELLED = 0, 1, 2, 130
+_TIMEOUT_SECONDS = 60.0
 
 
 def main(
-    argv: Sequence[str] | None = None, *, kinds: Mapping[str, ExperimentKind] | None = None
+    argv: Sequence[str] | None = None,
+    *,
+    kinds: Mapping[str, ExperimentKind] | None = None,
+    fetcher: Fetcher | None = None,
+    now: Callable[[], datetime] | None = None,
 ) -> int:
-    """Run the command line; return the exit code."""
+    """Run the command line; return the exit code.
+
+    ``fetcher`` and ``now`` replace the HTTPS downloader and the clock of ``qrlab fetch``
+    (fakes in tests, which never use the network).
+    """
     registry = KINDS if kinds is None else kinds
     parser = argparse.ArgumentParser(prog="qrlab", description="Quant Research Lab experiments")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -34,7 +48,16 @@ def main(
     check = commands.add_parser("validate", help="check a config and its inputs without running")
     check.add_argument("config", type=Path)
     commands.add_parser("kinds", help="list the experiment kinds")
+    fetch = commands.add_parser(
+        "fetch", help="download Ken French and ECB source files into the raw store"
+    )
+    fetch.add_argument("datasets", nargs="*", help="dataset names; --list shows them")
+    fetch.add_argument("--data-dir", type=Path, help="folder of the raw store, e.g. data")
+    fetch.add_argument("--list", action="store_true", help="list the downloadable datasets")
     args = parser.parse_args(argv)
+
+    if args.command == "fetch":
+        return _fetch(args, fetcher=fetcher, now=now)
 
     if args.command == "kinds":
         for kind in sorted(registry.values(), key=lambda k: k.name):
@@ -69,6 +92,38 @@ def main(
     if not result.succeeded:
         print(f"error: {record['error']}", file=sys.stderr)
         return RUN_FAILED
+    return OK
+
+
+def _fetch(
+    args: argparse.Namespace, *, fetcher: Fetcher | None, now: Callable[[], datetime] | None
+) -> int:
+    if args.list:
+        for dataset, source in AUTOMATED.items():
+            print(f"{dataset}  ({source})")
+        return OK
+    if not args.datasets or args.data_dir is None:
+        print("error: name the datasets and the --data-dir (or pass --list)", file=sys.stderr)
+        return CONFIG_ERROR
+    if unknown := [d for d in args.datasets if d not in AUTOMATED]:
+        print(
+            f"error: qrlab does not download {unknown}: only Ken French and ECB datasets "
+            "(see qrlab fetch --list); download other files by hand and import them",
+            file=sys.stderr,
+        )
+        return CONFIG_ERROR
+    store = RawStore(args.data_dir)
+    downloader = UrlFetcher(timeout_seconds=_TIMEOUT_SECONDS) if fetcher is None else fetcher
+    clock = (lambda: datetime.now(UTC)) if now is None else now
+    for dataset in dict.fromkeys(args.datasets):
+        try:
+            stored = fetch_dataset(downloader, store, dataset, now=clock)
+        except QrlabError as exc:  # a failed download, a corrupt store, a clock behind it
+            print(f"error: {dataset}: {exc}", file=sys.stderr)
+            return RUN_FAILED
+        provenance = stored.provenance
+        print(f"{dataset}: {stored.path} (sha256 {provenance.sha256[:12]}, "
+              f"{provenance.size_bytes} bytes)")  # fmt: skip
     return OK
 
 
