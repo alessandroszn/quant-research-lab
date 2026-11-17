@@ -4,24 +4,52 @@ A building block is an asset class with a monthly history: an index proxy as pub
 model with the model named. Each block names the source datasets it needs (by their dataset
 names in the raw store) and how its monthly returns are built from them, in the currency it is
 published in. Adding a block is adding an entry here and its test.
+
+The owner's own series (14.1b) are blocks too, made for one run by :func:`own_block` from a
+file the owner downloaded by hand; they are never catalogue entries.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import pandas as pd
 
-from qrlab.blocks.series import bond_returns, cash_returns, inflation_returns, market_returns
+from qrlab.blocks.series import (
+    bond_returns,
+    cash_returns,
+    inflation_returns,
+    market_returns,
+    monthly_curve_bond_returns,
+)
 from qrlab.core.errors import ValidationError
 from qrlab.data.provenance import Dataset
 
-__all__ = ["BOND_MATURITIES", "CATALOGUE", "BuildingBlock", "block"]
+__all__ = [
+    "BOND_MATURITIES",
+    "CATALOGUE",
+    "OWN",
+    "OWN_ASSET_CLASSES",
+    "BuildingBlock",
+    "block",
+    "check_own_key",
+    "own_block",
+]
 
 BOND_MATURITIES = (2, 5, 10, 20)
-"""Maturities (years) of the euro government bond blocks."""
+"""Maturities (years) of the euro and German government bond blocks."""
+OWN = "owner's file"
+"""The construction of a block built from the owner's own series."""
+OWN_ASSET_CLASSES = (
+    "equity", "government_bond", "cash", "gold", "commodities", "credit", "inflation_linked",
+    "other",
+)  # fmt: skip
+"""Asset classes an own series may declare."""
+_OWN_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_BUND_FIRST = {2: "1972-10", 5: "1972-10", 10: "1972-10", 20: "1986-07"}  # checked 2026-11-17
 
 
 @dataclass(frozen=True)
@@ -35,10 +63,10 @@ class BuildingBlock:
     id: str
     name_en: str
     name_it: str
-    asset_class: str  # equity, government_bond, cash or inflation
+    asset_class: str  # equity, government_bond, cash or inflation; see OWN_ASSET_CLASSES
     currency: str  # as published
     datasets: tuple[str, ...]
-    construction: str  # "published" or "model"
+    construction: str  # "published", "model" or OWN
     method: str
     first_month: str
     build: Callable[[Mapping[str, Dataset]], pd.Series] = field(repr=False, compare=False)
@@ -60,6 +88,15 @@ def _bond(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
         short = data[f"yc_aaa_spot_{years - 1}y"].data[f"SR_{years - 1}Y"]
         long = data[f"yc_aaa_spot_{years}y"].data[f"SR_{years}Y"]
         return bond_returns(short, long, maturity=years)
+
+    return build
+
+
+def _bund(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
+    def build(data: Mapping[str, Dataset]) -> pd.Series:
+        short = data[f"bund_spot_{years - 1}y"].data[f"R{years - 1:02d}"]
+        long = data[f"bund_spot_{years}y"].data[f"R{years:02d}"]
+        return monthly_curve_bond_returns(short, long, maturity=years)
 
     return build
 
@@ -138,6 +175,23 @@ _ENTRIES = [
         )
         for years in BOND_MATURITIES
     ),
+    *(
+        BuildingBlock(
+            f"german_gov_{years}y",
+            f"German government bonds, {years} years",
+            f"Titoli di Stato tedeschi, {years} anni",
+            "government_bond",
+            "EUR",
+            (f"bund_spot_{years - 1}y", f"bund_spot_{years}y"),
+            "model",
+            f"Model: a {years}-year zero-coupon bond on the Bundesbank's curve of listed Federal "
+            "securities, rolled each month from month end to month end; Deutsche Mark before "
+            "1999; a zero has a longer duration than a coupon-bond index of the same maturity",
+            _BUND_FIRST[years],
+            _bund(years),
+        )
+        for years in BOND_MATURITIES
+    ),
     BuildingBlock(
         "euro_cash",
         "Euro cash",
@@ -172,3 +226,42 @@ def block(block_id: str) -> BuildingBlock:
     if block_id not in CATALOGUE:
         raise ValidationError(f"unknown building block {block_id!r}; known: {sorted(CATALOGUE)}")
     return CATALOGUE[block_id]
+
+
+def check_own_key(key: str) -> None:
+    """Refuse an own series key that is not a plain name or is a catalogue identifier."""
+    if not _OWN_KEY.match(key):
+        raise ValidationError(
+            f"own series {key!r}: use lower-case letters, digits and underscores (at most 40)"
+        )
+    if key in CATALOGUE:
+        raise ValidationError(f"own series {key!r} has the name of a catalogue block")
+
+
+def own_block(
+    key: str,
+    returns: pd.Series,
+    *,
+    name_en: str,
+    name_it: str,
+    asset_class: str,
+    currency: str,
+    method: str,
+) -> BuildingBlock:
+    """Return a block for one run from the owner's monthly ``returns`` (see the module note).
+
+    ``key`` names the block and its output column: lower-case letters, digits and
+    underscores, not a catalogue identifier.
+    """
+    check_own_key(key)
+    if asset_class not in OWN_ASSET_CLASSES:
+        raise ValidationError(f"own series {key!r}: asset_class must be one of {OWN_ASSET_CLASSES}")
+    if not name_en.strip() or not name_it.strip():
+        raise ValidationError(f"own series {key!r}: give a name in English and in Italian")
+    if returns.empty:
+        raise ValidationError(f"own series {key!r} has no returns")
+    first = f"{pd.Timestamp(returns.index[0]):%Y-%m}"
+    return BuildingBlock(
+        key, name_en, name_it, asset_class, currency, (), OWN, method, first,
+        lambda _data: returns,
+    )  # fmt: skip

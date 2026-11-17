@@ -486,6 +486,11 @@ Plan: `docs/design/level-14-plan.md` (approved 2026-11-17). It comes before Leve
 owner's decision. Each phase has its own design note, approved before any code.
 
 ### 14.1 Building blocks and their history (20–30 h)
+
+Done in steps: 14.1a (the catalogue from the sources in use), 14.1b (German bonds since 1972
+and the owner's series; `docs/design/14.1b-long-history-and-own-series.md`), 14.1c (JST
+annual blocks).
+
 - A search for free sources of gold, commodities, credit and inflation-linked bonds, terms
   read first; a catalogue of asset-class building blocks with their sources and history.
 

@@ -174,12 +174,14 @@ def test_a_window_outside_the_data_fails(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', "", "non-empty list"),
+        ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', "",
+         "non-empty unless own_series"),
         ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', '"gold"',
          "unknown building block 'gold'"),
         ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"',
          '"us_equity", "us_equity"', "listed twice"),
-        ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', "1", "non-empty list"),
+        ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', "1",
+         "must be a list of building blocks"),
         ('currency = "EUR"', 'currency = "eur"', "ISO code or 'native'"),
         ('currency = "EUR"', 'currency = "USD"', "real terms use the euro-area HICP"),
         ('currency = "EUR"', 'currency = "native"', "real terms use the euro-area HICP"),
@@ -226,5 +228,179 @@ def test_the_example_files_are_the_generated_ones(
     assert sorted(p.name for p in (tmp_path / "examples" / "blocks").iterdir()) == sorted(
         make_example_blocks.FILES
     )
-    assert "wrote 8 files" in capsys.readouterr().out
+    assert "wrote 12 files" in capsys.readouterr().out
     assert make_example_blocks.main(["extra"]) == 2
+
+
+OWN = """[parameters]
+blocks = ["german_gov_10y"]
+currency = "EUR"
+real = false
+
+[parameters.own_series.gold]
+column = "GOLD"
+name_en = "Gold"
+name_it = "Oro"
+asset_class = "gold"
+returns = "total"
+"""
+
+
+def _own_config(
+    tmp: Path,
+    *,
+    out: str = "own",
+    mapping: str = "own_gold_mapping.toml",
+    inputs: str = "",
+    replace: Mapping[str, str] | None = None,
+    gold: Path = BLOCKS / "own_gold.csv",
+) -> Path:
+    body = OWN
+    for old, new in (replace or {}).items():
+        assert old in body, old
+        body = body.replace(old, new)
+    files = {"bund_9y": "bund_spot_9y.csv", "bund_10y": "bund_spot_10y.csv"}
+    lines = "\n".join(f'{k} = "{(BLOCKS / v).as_posix()}"' for k, v in files.items())
+    mapping_path = mapping if "/" in mapping else (BLOCKS / mapping).as_posix()
+    text = (
+        '[experiment]\nname = "own"\nkind = "asset_history"\nhypothesis = "descriptive"\n\n'
+        f"[inputs]\n{lines}\n{inputs}\n"
+        f'[inputs.own_series]\ngold = "{gold.as_posix()}"\n\n'
+        f'[inputs.own_series_mapping]\ngold = "{mapping_path}"\n\n{body}\n'
+        f'[output]\ndirectory = "{(tmp / "results" / out).as_posix()}"\n'
+    )
+    path = tmp / f"own-{out}.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_german_bonds_and_an_own_series(tmp_path: Path) -> None:
+    result = run_experiment(_own_config(tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "results" / "own"
+    returns = pd.read_csv(out / "returns.csv", index_col=0)
+    assert list(returns.columns) == ["german_gov_10y", "gold"]
+    assert returns.index[0] == "2015-01-31"
+    assert returns.index[-1] == "2021-11-30"  # December 2021 is cut: the file ends on the 15th
+    # The gold column by hand from the file: last prices of December 2014 and January 2015.
+    prices = pd.read_csv(BLOCKS / "own_gold.csv", index_col=0, parse_dates=True)["GOLD"]
+    month_end = prices.groupby(pd.DatetimeIndex(prices.index).to_period("M")).last()
+    assert returns.loc["2015-01-31", "gold"] == pytest.approx(
+        month_end["2015-01"] / month_end["2014-12"] - 1, rel=1e-12
+    )
+    coverage = pd.read_csv(out / "coverage.csv", index_col=0)
+    assert coverage.loc["gold", "construction"] == "owner's file"
+    assert coverage.loc["gold", "sources"] == "the owner's file"
+    assert coverage.loc["german_gov_10y", "first_month"] == "1972-10"
+    assert coverage.loc["german_gov_10y", "sources"] == "bund_spot_9y, bund_spot_10y"
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "Source: Deutsche Bundesbank" in notice
+    assert "qrlab neither checks nor redistributes them" in notice
+    assert "gold: the file's last month is incomplete and left out" in notice
+
+
+def test_an_own_series_that_ends_at_a_month_end(tmp_path: Path) -> None:
+    lines = (BLOCKS / "own_gold.csv").read_text(encoding="utf-8").splitlines()
+    whole = [lines[0], *(line for line in lines[1:] if line < "2021-12")]
+    assert whole[0] == "Date,GOLD"
+    assert whole[-1].startswith("2021-11-30")
+    gold = tmp_path / "gold.csv"
+    gold.write_text("\n".join(whole) + "\n", encoding="utf-8")
+    result = run_experiment(_own_config(tmp_path, gold=gold), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    notice = (tmp_path / "results" / "own" / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "incomplete" not in notice
+    returns = pd.read_csv(tmp_path / "results" / "own" / "returns.csv", index_col=0)
+    assert returns.index[-1] == "2021-11-30"
+
+
+def test_an_own_series_in_dollars_needs_the_fx_rates(tmp_path: Path) -> None:
+    usd = tmp_path / "gold_usd.toml"
+    usd.write_text(
+        (BLOCKS / "own_gold_mapping.toml")
+        .read_text(encoding="utf-8")
+        .replace('currency = "EUR"', 'currency = "USD"'),
+        encoding="utf-8",
+    )
+    config = _own_config(tmp_path, out="usd", mapping=usd.as_posix())
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "the own series (in ['USD']) need ['ecb_fx']" in str(result.record["error"])
+    with_fx = _own_config(
+        tmp_path,
+        out="usd-fx",
+        mapping=usd.as_posix(),
+        inputs=f'ecb_fx = "{(BLOCKS / "eurofxref-hist.zip").as_posix()}"',
+    )
+    assert run_experiment(with_fx, kinds=KINDS, overwrite=False).succeeded
+
+
+def test_own_series_errors_at_run_time(tmp_path: Path) -> None:
+    column = _own_config(tmp_path, out="col", replace={'column = "GOLD"': 'column = "SILVER"'})
+    result = run_experiment(column, kinds=KINDS, overwrite=False)
+    assert "column 'SILVER' is not in the mapping's ['GOLD']" in str(result.record["error"])
+    total = tmp_path / "gold_total.toml"
+    total.write_text(
+        (BLOCKS / "own_gold_mapping.toml")
+        .read_text(encoding="utf-8")
+        .replace('price_type = "price"', 'price_type = "total_return"'),
+        encoding="utf-8",
+    )
+    config = _own_config(
+        tmp_path, out="tr", mapping=total.as_posix(),
+        replace={'returns = "total"': 'returns = "price"'},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert 'the mapping says total return, so returns = "total"' in str(result.record["error"])
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("[parameters.own_series.gold]", "[parameters.own_series.oro]", "need the same keys"),
+        ("[parameters.own_series.gold]", "[parameters.own_series.us_equity]",
+         "the name of a catalogue block"),
+        ('returns = "total"', 'returns = "net"', "returns must be one of"),
+        ('asset_class = "gold"', 'asset_class = "crypto"', "asset_class must be one of"),
+        ('name_it = "Oro"\n', "", "name_it"),
+        ('currency = "EUR"', 'currency = "native"\nreal = true', "real"),
+        ('blocks = ["german_gov_10y"]', "blocks = []", "need the same keys"),
+    ],
+)  # fmt: skip
+def test_own_series_parameters(tmp_path: Path, old: str, new: str, message: str) -> None:
+    replace = {old: new}
+    if new.startswith('currency = "native"'):
+        replace["real = false\n"] = ""
+    if new == "blocks = []":
+        replace["[parameters.own_series.gold]"] = "[parameters.own_series.other]"
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_own_config(tmp_path, replace=replace), kinds=KINDS)
+
+
+_GOLD_TABLE = """
+[parameters.own_series.gold]
+column = "GOLD"
+name_en = "Gold"
+name_it = "Oro"
+asset_class = "gold"
+returns = "total"
+"""
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("own_series = 1", r"\[parameters.own_series\] must hold one table per own series"),
+        ("own_series = {}", r"\[parameters.own_series\] must hold one table per own series"),
+        ("own_series = { gold = 1 }", r"\[parameters.own_series.gold\] must be a table"),
+    ],
+)
+def test_own_series_table_shape(tmp_path: Path, value: str, message: str) -> None:
+    config = _own_config(tmp_path, replace={_GOLD_TABLE: f"{value}\n"})
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_an_own_series_alone_is_enough(tmp_path: Path) -> None:
+    only_own = _own_config(tmp_path, replace={'blocks = ["german_gov_10y"]': "blocks = []"})
+    validate_experiment(only_own, kinds=KINDS)

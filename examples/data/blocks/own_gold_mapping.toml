@@ -1,0 +1,17 @@
+# Synthetic own series (design note 14.1b): made-up daily prices, a gold ETC.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "daily"
+
+[columns."GOLD"]
+instrument = "GOLD"
+price_type = "price"

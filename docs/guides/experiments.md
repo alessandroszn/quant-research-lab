@@ -54,7 +54,7 @@ directory = "../../results/example-risk-report"
 | `qrlab validate CONFIG` | Checks the config, the kind, the input files and the parameters, without running. |
 | `qrlab run CONFIG` | Runs, writes the outputs and the record. |
 | `qrlab run CONFIG --overwrite` | Replaces an existing output folder. |
-| `qrlab fetch DATASET ... --data-dir DIR` | Downloads Ken French and ECB source files into the raw store under `DIR`, with provenance (phase 14.1). Nothing else is downloaded. |
+| `qrlab fetch DATASET ... --data-dir DIR` | Downloads Ken French, ECB and Bundesbank source files into the raw store under `DIR`, with provenance (phases 14.1 and 14.1b). Nothing else is downloaded. |
 | `qrlab fetch --list` | Lists the datasets `qrlab fetch` can download. |
 
 Exit codes:

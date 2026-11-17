@@ -398,16 +398,32 @@ Seed: not used.
 - `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
 | Key | Type | Required | Unit, choices or range | Meaning |
 |---|---|---|---|---|
-| `blocks` | list of choice | yes |  | The building blocks, in the order of the output columns. |
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
 | `real` | boolean | yes |  | Deflate with the euro-area HICP (returns in euros only). |
 | `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
 | `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class and kind of returns. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
 
 Seed: not used.
 

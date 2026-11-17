@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **German government bonds since 1972, and your own series as blocks** (phase 14.1b, after a
+  search for sources whose results are in `docs/guides/data-sources.md`).
+  - `qrlab.data.bundesbank`: the Bundesbank's monthly term structure of listed Federal
+    securities (zero-coupon, Svensson, 1 to 30 years, from September 1972), with its terms
+    recorded; added to `qrlab fetch`. Checked against the source: the monthly values are
+    month-end values, and the rates are continuously compounded (the published rates equal
+    Svensson's formula on the published parameters).
+  - Blocks `german_gov_{2,5,10,20}y`: the same zero-coupon model on the German curve, from
+    1972-10 (20 years from 1986-07), Deutsche Mark before 1999.
+  - Own series in `asset_history`: `[inputs.own_series]`, `[inputs.own_series_mapping]` and
+    `[parameters.own_series.<key>]` turn a price file you downloaded by hand into a block for
+    that run (gold, credit or inflation-linked ETFs). Month-end prices must fall in the
+    month's last week; a file's running last month is left out and said. `blocks` may be
+    empty when own series are given. A second example,
+    `configs/experiments/example_asset_history_own.toml`.
+
 - **Building blocks and their history** (phase 14.1a, the first step of the Portfolio Lab).
   - `qrlab.blocks`: a catalogue of asset-class building blocks, each with its sources, how it
     is built and its first month: US, developed, Europe and emerging equities (Ken French

@@ -16,6 +16,8 @@ from qrlab.blocks import (
     deflate,
     inflation_returns,
     market_returns,
+    monthly_curve_bond_returns,
+    price_returns,
 )
 from qrlab.core.errors import ValidationError
 
@@ -142,3 +144,57 @@ def test_inflation_and_real_returns() -> None:
     assert real.tolist() == pytest.approx([1.0302 / 1.01 - 1, 0.01])  # 2 %, then 1 %
     with pytest.raises(ValidationError, match="inflation: no value for 2024-02"):
         inflation_returns(hicp.drop(pd.Timestamp("2024-02-29")))
+
+
+def test_a_ten_year_zero_on_a_monthly_curve() -> None:
+    """Month-end rates only: the year fraction runs from 31 January to 29 February."""
+    months = pd.DatetimeIndex(["2024-01-31", "2024-02-29"])
+    short = pd.Series([0.0300, 0.0310], index=months)  # 9 years
+    long = pd.Series([0.0310, 0.0320], index=months)  # 10 years
+    returns = monthly_curve_bond_returns(short, long, maturity=10)
+    delta = 29 / DAYS_PER_YEAR
+    z_end = 0.0320 - delta * (0.0320 - 0.0310)
+    expected = math.exp(-z_end * (10 - delta)) / math.exp(-0.0310 * 10) - 1
+    assert returns.name == "bond_10y"
+    assert returns.index.tolist() == [pd.Timestamp("2024-02-29")]
+    assert returns.iloc[0] == pytest.approx(expected, rel=1e-12)
+    # The common months only; a month missing inside them raises.
+    later = pd.Series([0.0320], index=pd.DatetimeIndex(["2024-03-31"]))
+    assert len(monthly_curve_bond_returns(short, pd.concat([long, later]), maturity=10)) == 1
+    gap = pd.DatetimeIndex(["2024-01-31", "2024-03-31"])
+    with pytest.raises(ValidationError, match="9-year rate: no value for 2024-02"):
+        monthly_curve_bond_returns(
+            pd.Series([0.03, 0.03], index=gap), pd.Series([0.03, 0.03], index=gap), maturity=10
+        )
+    with pytest.raises(ValidationError, match="share no month"):
+        monthly_curve_bond_returns(short, later, maturity=10)
+
+
+def test_an_own_series_by_hand() -> None:
+    """Last price of each month, if it falls in the month's last week; a running month is cut."""
+    days = pd.DatetimeIndex(
+        ["2024-01-15", "2024-01-31", "2024-02-28", "2024-02-29", "2024-03-28", "2024-04-15"]
+    )
+    prices = pd.Series([90.0, 100.0, 102.0, np.nan, 99.96, 101.0], index=days, name="gold")
+    returns, cut = price_returns(prices)
+    assert cut  # April's last price is on the 15th: the month is still running
+    assert returns.name == "gold"
+    assert returns.index.tolist() == [pd.Timestamp("2024-02-29"), pd.Timestamp("2024-03-31")]
+    # February: the empty 29th is skipped, 28 February counts; March: Thursday 28 March.
+    assert returns.tolist() == pytest.approx([102.0 / 100.0 - 1, 99.96 / 102.0 - 1])
+    complete, cut = price_returns(prices.iloc[:5])
+    assert not cut
+    assert len(complete) == 2
+
+
+def test_own_series_refusals() -> None:
+    days = pd.DatetimeIndex(["2024-01-31", "2024-02-20", "2024-03-29", "2024-04-30"])
+    with pytest.raises(ValidationError, match="gold: no price in the last week of 2024-02"):
+        price_returns(pd.Series([1.0, 1.1, 1.2, 1.3], index=days, name="gold"))
+    ends = pd.DatetimeIndex(["2024-01-31", "2024-02-29"])
+    with pytest.raises(ValidationError, match="prices must be positive"):
+        price_returns(pd.Series([1.0, 0.0], index=ends, name="gold"))
+    with pytest.raises(ValidationError, match="at least two months"):
+        price_returns(pd.Series([1.0], index=ends[:1], name="gold"))
+    with pytest.raises(ValidationError, match="no observation in month 2024-02"):
+        price_returns(pd.Series([1.0, 1.1], index=days[[0, 2]], name="gold"))
