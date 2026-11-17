@@ -121,6 +121,8 @@ KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
         "Europe_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
         "Europe_5_Factors": _Spec(_FF5, _MONTHLY_ANNUAL),
         "Europe_Mom_Factor": _Spec(("WML",), _MONTHLY_ANNUAL),
+        # Emerging markets (design note 14.1): from July 1989; RMW and CMA start later (-99.99).
+        "Emerging_5_Factors": _Spec(_FF5, _MONTHLY_ANNUAL),
         # Portfolio files (titled sections). Monthly files also carry firm counts and sizes.
         "10_Industry_Portfolios": _Spec(_INDUSTRIES_10, _MONTHLY, _MONTHLY_RETURNS, _FIRM_TABLES),
         "10_Industry_Portfolios_daily": _Spec(_INDUSTRIES_10, _DAILY, _DAILY_RETURNS),

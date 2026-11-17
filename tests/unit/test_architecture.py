@@ -82,10 +82,12 @@ ALLOWED: dict[str, set[str]] = {
         "attribution",
         "backtest",
         "reporting",
+        "blocks",
     },
     "experiments": {
         "tax",
         "studies",
+        "blocks",
         "core",
         "data",
         "instruments",
@@ -103,7 +105,9 @@ ALLOWED: dict[str, set[str]] = {
         "backtest",
         "reporting",
     },
-    "cli": {"core", "experiments"},
+    "cli": {"core", "data", "experiments"},
+    # Building blocks of the Portfolio Lab (14.1): pure functions over parsed data.
+    "blocks": {"core", "data", "metrics"},
 }
 
 

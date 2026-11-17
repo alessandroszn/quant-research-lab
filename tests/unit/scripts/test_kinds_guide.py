@@ -20,7 +20,7 @@ def test_the_guide_lists_nested_keys_and_variants() -> None:
     assert "| `risk.backtest.window` |" in text
     assert "| `tax.country` | choice | yes |" in text
     assert "`strategy(name = trend).lookback`" in text
-    assert text.count("### `") == 10
+    assert text.count("### `") == 11
 
 
 def test_the_command_line(

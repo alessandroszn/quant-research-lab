@@ -268,6 +268,7 @@ def test_catalogue_and_urls() -> None:
         "Europe_3_Factors",
         "Europe_5_Factors",
         "Europe_Mom_Factor",
+        "Emerging_5_Factors",
         "10_Industry_Portfolios",
         "10_Industry_Portfolios_daily",
         "25_Portfolios_5x5",
@@ -465,3 +466,33 @@ def test_size_bm_file_names_its_size_section_average_market_cap() -> None:
         parse_ken_french_table(
             content, prov, frequency=Frequency.MONTHLY, section=AVERAGE_FIRM_SIZE
         )
+
+
+EMERGING = """This file was created using the 202609 Bloomberg database.
+
+Missing data are indicated by -99.99.
+
+
+
+,Mkt-RF,SMB,HML,RMW,CMA,RF
+198907    ,0.60   ,-0.39   ,15.53  ,-99.99  ,-99.99    ,0.70
+198908    ,1.63    ,8.78   ,-3.73  ,-99.99  ,-99.99    ,0.74
+
+ Annual Factors: January-December
+,Mkt-RF,SMB,HML,RMW,CMA,RF
+1990    ,-10.00 ,1.00 ,2.00 ,-99.99 ,-99.99 ,7.00
+"""
+
+
+def test_emerging_markets_parse_with_missing_early_columns() -> None:
+    """The real file's layout (design note 14.1): RMW and CMA start later than Mkt-RF."""
+    content = _zip(EMERGING)
+    ds = parse_ken_french(
+        content, _prov(content, "Emerging_5_Factors"), frequency=Frequency.MONTHLY
+    )
+    data = ds.data
+    assert list(data.columns) == ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF"]
+    assert list(data.index) == list(pd.DatetimeIndex(["1989-07-31", "1989-08-31"]))
+    assert data["Mkt-RF"].tolist() == pytest.approx([0.0060, 0.0163])
+    assert data["RF"].tolist() == pytest.approx([0.0070, 0.0074])
+    assert data["RMW"].isna().all()  # -99.99 is missing, never a return

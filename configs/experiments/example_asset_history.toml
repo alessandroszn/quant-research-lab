@@ -1,0 +1,28 @@
+# Example experiment: the monthly history of four building blocks, in euros, after inflation.
+# Run with: uv run qrlab run configs/experiments/example_asset_history.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch` (design note 14.1).
+
+[experiment]
+name = "example-asset-history"
+kind = "asset_history"
+hypothesis = "descriptive"
+
+[inputs]
+kf_us = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+hicp = "../../examples/data/blocks/hicp_euro_area.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["us_equity", "developed_equity", "euro_gov_10y", "euro_cash"]
+currency = "EUR"
+real = true
+start = 2016-01-01
+
+[output]
+directory = "../../results/example-asset-history"

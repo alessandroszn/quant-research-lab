@@ -34,6 +34,7 @@ from qrlab.data.ecb import (
     ecb_series_url,
     fx_rate,
     parse_ecb_fx,
+    parse_eonia,
     parse_estr,
     parse_hicp,
     parse_yield_curve,
@@ -267,7 +268,10 @@ def test_available_from_and_status_must_align_with_data() -> None:
 
 # --------------------------------------------------------------------------- downloads
 def test_series_catalogue_and_urls() -> None:
-    assert set(ECB_SERIES) == {"estr", "hicp_euro_area", "yc_aaa_spot_6y", "yc_aaa_spot_7y"}
+    curve = {f"yc_aaa_spot_{n}y" for n in range(1, 31)}  # every whole maturity (design 14.1)
+    assert set(ECB_SERIES) == {"estr", "eonia", "hicp_euro_area"} | curve
+    assert ECB_SERIES["yc_aaa_spot_20y"].key == "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_20Y"
+    assert ECB_SERIES["eonia"].key == "D.EONIA_TO.RATE"
     assert ecb_series_url("yc_aaa_spot_7y") == (
         "https://data-api.ecb.europa.eu/service/data/YC/"
         "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_7Y?format=csvdata"
@@ -342,3 +346,43 @@ def test_yield_curve_strictness() -> None:
     wrong_key = YC_CSV.replace("SR_7Y", "SR_6Y")
     with pytest.raises(ParseError, match="series key"):
         parse_yield_curve(*_series(wrong_key, "yc_aaa_spot_7y"))
+
+
+# ------------------------------------------------------------- EONIA and the curve (14.1)
+EONIA_CSV = _SDMX_HEADER.replace("UNIT_MEASURE,", "") + (
+    "EON.D.EONIA_TO.RATE,D,1999-01-04,3.2,A,PC,0,\n"
+    "EON.D.EONIA_TO.RATE,D,1999-01-05,3.22,A,PC,0,\n"
+    "EON.D.EONIA_TO.RATE,D,1999-01-08,3.13,A,PC,0,\n"
+)
+
+
+def test_eonia_hand_example() -> None:
+    ds = parse_eonia(*_series(EONIA_CSV, "eonia"))
+    assert ds.unit is Unit.RATE_PER_YEAR
+    assert list(ds.data.columns) == ["EONIA"]
+    assert ds.data["EONIA"].tolist() == pytest.approx([0.032, 0.0322, 0.0313])
+    assert ds.available_from is not None
+    assert list(ds.available_from) == list(  # published the same evening until 2019-09
+        pd.DatetimeIndex(["1999-01-04", "1999-01-05", "1999-01-08"])
+    )
+    assert "8.5 basis points" in ds.availability
+    reformed = EONIA_CSV.replace("1999-01-08", "2019-10-04").replace("1999-01-05", "2019-09-30")
+    after = parse_eonia(*_series(reformed, "eonia")).available_from
+    assert after is not None
+    assert list(after) == list(  # Friday 4 October 2019: known on Monday 7 October
+        pd.DatetimeIndex(["1999-01-04", "2019-09-30", "2019-10-07"])
+    )
+    with pytest.raises(ParseError, match="key"):
+        parse_eonia(*_series(EONIA_CSV.replace("EONIA_TO", "OTHER"), "eonia"))
+
+
+def test_every_curve_maturity_parses() -> None:
+    text = YC_CSV.replace("SR_7Y", "SR_20Y")
+    ds = parse_yield_curve(*_series(text, "yc_aaa_spot_20y"))
+    assert list(ds.data.columns) == ["SR_20Y"]
+    assert ds.data.iloc[1, 0] == pytest.approx(0.038392935757604096)
+    assert ecb_series_url("yc_aaa_spot_1y").endswith(
+        "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y?format=csvdata"
+    )
+    with pytest.raises(ParseError, match="unknown ECB series"):
+        ecb_series_url("yc_aaa_spot_31y")

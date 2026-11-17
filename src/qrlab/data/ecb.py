@@ -1,4 +1,4 @@
-"""European Central Bank data: euro reference FX rates, €STR, euro-area HICP and AAA spot rates.
+"""European Central Bank data: euro reference FX rates, €STR, EONIA, HICP and AAA spot rates.
 
 Terms (checked 2026-11-10, ECB website disclaimer): free use of information taken from the site
 if reproduced accurately with the ECB cited as source; modifications must be stated. The
@@ -9,9 +9,11 @@ Sources:
 - FX: ``https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip``: one CSV, newest date
   first, one column per currency quoted as units of that currency per 1 EUR, ``N/A`` for
   missing values, a trailing comma on every line. Published around 16:00 CET on TARGET2 days.
-- €STR and HICP: ECB Data Portal SDMX API in CSV format (one row per observation). The HICP
-  series moved from the discontinued ``ICP`` dataset to ``HICP`` on 4 February 2026 (base
-  2025 = 100).
+- €STR, EONIA, HICP and the AAA spot rates: ECB Data Portal SDMX API in CSV format (one row
+  per observation). The HICP series moved from the discontinued ``ICP`` dataset to ``HICP`` on
+  4 February 2026 (base 2025 = 100). EONIA ran from 4 January 1999 to 3 January 2022; from
+  1 October 2019 it was €STR plus 8.5 basis points (the ECB's own series description). The AAA
+  spot rates are published for every whole maturity from 1 to 30 years (design note 14.1).
 
 Nothing is forward-filled. A missing rate stays missing; callers decide how stale a rate may be.
 """
@@ -40,6 +42,7 @@ from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.store import RawStore, StoredFile, download
 
 __all__ = [
+    "CURVE_MATURITIES",
     "ECB_SERIES",
     "FX_DATASET",
     "FX_URL",
@@ -50,6 +53,7 @@ __all__ = [
     "ecb_series_url",
     "fx_rate",
     "parse_ecb_fx",
+    "parse_eonia",
     "parse_estr",
     "parse_hicp",
     "parse_yield_curve",
@@ -59,6 +63,8 @@ SOURCE = "ecb"
 TERMS = "ECB: free reuse if reproduced accurately with the ECB cited as source"
 FX_DATASET = "eurofxref-hist"
 FX_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
+CURVE_MATURITIES = tuple(range(1, 31))
+"""Whole maturities (years) of the AAA spot curve that can be downloaded and parsed."""
 _API = "https://data-api.ecb.europa.eu/service/data/"
 _CODE = re.compile(r"^[A-Z]{3}$")
 
@@ -89,6 +95,15 @@ ECB_SERIES: Mapping[str, _Series] = MappingProxyType(
             unit_code="PC",
             scale=0.01,
         ),
+        "eonia": _Series(
+            flow="EON",
+            key="D.EONIA_TO.RATE",
+            column="EONIA",
+            frequency=Frequency.DAILY,
+            unit_field="UNIT",
+            unit_code="PC",
+            scale=0.01,
+        ),
         "hicp_euro_area": _Series(
             flow="HICP",
             key="M.U2.N.000000.4D0.INX",
@@ -98,25 +113,20 @@ ECB_SERIES: Mapping[str, _Series] = MappingProxyType(
             unit_code="IX",
             scale=1.0,
         ),
-        # AAA euro-area government spot rates (Svensson, continuously compounded), percent p.a.
-        "yc_aaa_spot_6y": _Series(
-            flow="YC",
-            key="B.U2.EUR.4F.G_N_A.SV_C_YM.SR_6Y",
-            column="SR_6Y",
-            frequency=Frequency.DAILY,
-            unit_field="UNIT",
-            unit_code="PCPA",
-            scale=0.01,
-        ),
-        "yc_aaa_spot_7y": _Series(
-            flow="YC",
-            key="B.U2.EUR.4F.G_N_A.SV_C_YM.SR_7Y",
-            column="SR_7Y",
-            frequency=Frequency.DAILY,
-            unit_field="UNIT",
-            unit_code="PCPA",
-            scale=0.01,
-        ),
+        # AAA euro-area government spot rates (Svensson, continuously compounded), percent p.a.,
+        # for every whole maturity from 1 to 30 years.
+        **{
+            f"yc_aaa_spot_{years}y": _Series(
+                flow="YC",
+                key=f"B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{years}Y",
+                column=f"SR_{years}Y",
+                frequency=Frequency.DAILY,
+                unit_field="UNIT",
+                unit_code="PCPA",
+                scale=0.01,
+            )
+            for years in CURVE_MATURITIES
+        },
     }
 )
 """Supported Data Portal series, pinned to exact SDMX keys."""
@@ -227,14 +237,56 @@ def parse_estr(content: bytes, provenance: Provenance) -> Dataset:
     The rate for business day *T* is published on the next TARGET2 business day around
     08:00 CET; ``available_from`` records that day.
     """
-    spec = _series_spec("estr")
-    _require_source(provenance, "estr")
+    return _parse_overnight(
+        content,
+        provenance,
+        "estr",
+        "Published around 08:00 CET on the next TARGET2 business day.",
+    )
+
+
+def parse_eonia(content: bytes, provenance: Provenance) -> Dataset:
+    """Parse EONIA (1999 to 2022) as an annual rate in decimals, ACT/360.
+
+    EONIA was published the same evening until 30 September 2019, so ``available_from`` is
+    the day itself until then; from 1 October 2019 it was €STR plus 8.5 basis points,
+    published on the next TARGET2 business day, which ``available_from`` then records.
+    """
+    return _parse_overnight(
+        content,
+        provenance,
+        "eonia",
+        "Published the same evening until 30 September 2019, then on the next TARGET2 business "
+        "day as €STR plus 8.5 basis points.",
+        next_day_from=_EONIA_REFORM,
+    )
+
+
+_EONIA_REFORM = date(2019, 10, 1)
+"""From this day EONIA was €STR plus 8.5 basis points, published the next business day."""
+
+
+def _parse_overnight(
+    content: bytes,
+    provenance: Provenance,
+    name: str,
+    availability: str,
+    *,
+    next_day_from: date | None = None,
+) -> Dataset:
+    """Parse an overnight rate; from ``next_day_from`` (always, if None) it is known next day."""
+    spec = _series_spec(name)
+    _require_source(provenance, name)
     frame, status = _parse_sdmx(content, spec)
-    last_year = int(frame.index[-1].year)
-    calendar = target2_calendar(range(int(frame.index[0].year), last_year + 2))
-    business_days = calendar.business_days(frame.index[0].date(), date(last_year + 1, 12, 31))
-    positions = business_days.searchsorted(frame.index, side="right")
-    available = pd.Series(business_days[positions], index=frame.index)
+    index = pd.DatetimeIndex(frame.index)
+    later = index if next_day_from is None else index[index >= pd.Timestamp(next_day_from)]
+    available = pd.Series(index, index=index)  # the same day, until next_day_from
+    if len(later):
+        last_year = int(index[-1].year)
+        calendar = target2_calendar(range(int(later[0].year), last_year + 2))
+        business_days = calendar.business_days(later[0].date(), date(last_year + 1, 12, 31))
+        positions = business_days.searchsorted(later, side="right")
+        available.loc[later] = business_days[positions]
     return Dataset(
         data=frame,
         provenance=provenance,
@@ -242,7 +294,7 @@ def parse_estr(content: bytes, provenance: Provenance) -> Dataset:
         unit=Unit.RATE_PER_YEAR,
         return_kind=None,
         currency=Currency("EUR"),
-        availability="Published around 08:00 CET on the next TARGET2 business day.",
+        availability=availability,
         notes=(
             "Converted from percent per year to decimal (divided by 100).",
             "Day-count convention ACT/360; conversion to per-period returns is left to callers.",
@@ -253,14 +305,14 @@ def parse_estr(content: bytes, provenance: Provenance) -> Dataset:
 
 
 def parse_yield_curve(content: bytes, provenance: Provenance) -> Dataset:
-    """Parse an AAA euro-area spot rate (``yc_aaa_spot_6y`` or ``yc_aaa_spot_7y``).
+    """Parse an AAA euro-area spot rate (``yc_aaa_spot_<n>y``, ``n`` from 1 to 30).
 
     Values are annual rates in decimals, **continuously compounded** (ECB technical notes), so a
     zero-coupon bond with maturity :math:`T` years is priced :math:`e^{-zT}`. The curve is
     estimated every TARGET working day and published at 12:00 CET the same day.
     """
     name = provenance.dataset
-    if name not in ("yc_aaa_spot_6y", "yc_aaa_spot_7y"):
+    if not name.startswith("yc_aaa_spot_") or name not in ECB_SERIES:
         raise ParseError(f"not a supported yield-curve series: {name!r}")
     spec = _series_spec(name)
     _require_source(provenance, name)

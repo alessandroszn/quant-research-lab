@@ -14,6 +14,7 @@ Modules:
 - ``open_asset_pricing``: Open Source Asset Pricing long-short returns and signal
   documentation (Chen and Zimmermann, CC BY 4.0), at a pinned revision (``OSAP_REVISION``).
 - ``user_csv``: user price files read through explicit mappings.
+- ``automated``: the Ken French and ECB datasets ``qrlab fetch`` downloads by itself.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """

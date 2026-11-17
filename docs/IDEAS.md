@@ -62,10 +62,10 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Karnosky-Singer currency attribution | 4.4 `attribution` | Forward premia and hedging costs need interest rates per currency. |
 | Multi-period currency attribution | 4.4 `attribution` | Currency effects are one period; linking them needs a stated convention. |
 | Other linking methods (Menchero, Frongello) | 4.4 `attribution` | Carino is one convention; others give different splits of the same total. |
-| `qrlab fetch` | 5.2 `experiments` | An explicit download step into the raw store (Ken French, ECB), kept separate from runs. |
 | Trading costs of anomalies | 5.3 study 3 | Chen and Velikov (2023) estimate effective spreads; net-of-cost survival of the factor zoo needs their cost data. |
 | Return kind carried by the data | 6.3b methodology | Metrics assume simple returns by contract; a series that carries its `ReturnKind` would catch log returns passed by mistake. |
 | Code signing of the Windows build | 6.2 build | Removes the SmartScreen warning; needs a paid certificate or Azure Trusted Signing. |
 | macOS build | 6.2 build | A PyInstaller `.app` and a disk image, built on a macOS runner with the same source-versus-frozen check. |
 | Rebalancing with contributions | 5.3 study 4 | Monthly savings can rebalance without selling (cash-flow rebalancing), which avoids realising gains under Italian tax. |
 | Hedged equity and loss carry-forward in study 4 | 5.3 study 4 | EUR-hedged equity (needs USD and EUR short rates) and the four-year carry-forward of capital losses (the engine has it since 8.6b, as `LossRules`). |
+| `qrlab fetch --blocks` | 14.1a `qrlab fetch` | Download the files a choice of building blocks needs in one step; today `qrlab fetch` takes dataset names (built in 14.1a). |
