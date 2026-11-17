@@ -61,7 +61,10 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 10 Publication | the Linux check, ready for readers, release 1.0.0 | **M10 v1.0 public** (done) | 12–22 |
 | 11 Complete report | total returns, benchmark, stamp duty and IVAFE, VaR backtest and proxies, small items | **M11 Complete report** (done) | 30–48 |
 | 12 Usable app | forms from parameter schemas, cancel and queue, interactive charts, PDF and icon | **M12 App 1.x** (done) | 36–52 |
+| 14 Portfolio Lab | building blocks and their history, the history lab, the future lab, trust in the models, what-if and construction, the lab in the app, macOS | **M14 Portfolio Lab** | 96–142 |
 | 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** | 38–56 |
+
+Level 14 comes before Level 13, by the owner's decision of 2026-11-17.
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
@@ -476,6 +479,38 @@ note, approved before any code.
 - Qt's PDF writer considered before any new dependency.
 
 **M12 — an app where every analysis is a form, can be stopped, and exports to PDF (done).**
+
+## Level 14 — The Portfolio Lab → M14
+
+Plan: `docs/design/level-14-plan.md` (approved 2026-11-17). It comes before Level 13, by the
+owner's decision. Each phase has its own design note, approved before any code.
+
+### 14.1 Building blocks and their history (20–30 h)
+- A search for free sources of gold, commodities, credit and inflation-linked bonds, terms
+  read first; a catalogue of asset-class building blocks with their sources and history.
+
+### 14.2 The history lab (14–20 h)
+- An allocation through all of history and through named episodes; every start date as a
+  cohort; the worst real returns over 1 to 20 years.
+
+### 14.3 The future lab (16–24 h)
+- Assumptions estimated from history, bootstrapped from it or typed, never mixed silently;
+  candidates compared on the same random paths.
+
+### 14.4 How far to trust the models (8–12 h)
+- The simulator checked against history: band coverage and PIT histograms.
+
+### 14.5 What-if and construction (10–14 h)
+- Shocks on building blocks, risk contributions, the efficient frontier with group bounds.
+
+### 14.6 The Portfolio Lab in the app (18–26 h)
+- A screen to build and compare up to four candidates; a project saved as one `.qrlab` file.
+
+### 14.7 The same program on macOS (10–16 h)
+- A `.app` in a disk image, built and self-tested in CI.
+
+**M14 — a lab to build and test a portfolio of asset classes against history and simulated
+futures, on Windows and macOS.**
 
 ## Level 13 — Deeper research → M13
 
