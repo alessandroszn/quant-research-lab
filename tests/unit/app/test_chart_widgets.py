@@ -35,6 +35,7 @@ CHARTABLE = {
     "example_future_lab_bootstrap.toml": ["fan_real"],
     "example_model_check.toml": [],
     "example_model_check_jst.toml": [],
+    "example_shock_lab.toml": [],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
     "example_portfolio_report.toml": ["twr", "value"],

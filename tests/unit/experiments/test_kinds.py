@@ -342,6 +342,7 @@ def test_cli_runs_every_example(tmp_path: Path, capsys: pytest.CaptureFixture[st
         "projection",
         "risk_report",
         "scenario_analysis",
+        "shock_lab",
         "study_factor_zoo",
         "study_one_over_n",
         "study_rebalancing",

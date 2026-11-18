@@ -57,7 +57,6 @@ from qrlab.lab import (
     PERIODS_PER_YEAR,
     Scenario,
     candidate_table,
-    check_weights,
     fan_table,
     paired_table,
     project_candidates,
@@ -73,7 +72,6 @@ from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, TaxModel
 __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "future_lab"
-_MAX_CANDIDATES = 6
 _NOTICES = {
     "estimated": (
         "Assumptions estimated from the stated window: the window's means, volatilities and "
@@ -140,7 +138,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if currency == NATIVE and len({c.currency for c in chosen}) > 1:
         raise ValidationError("the candidates share one currency: set currency")
     names = [c.id for c in chosen]
-    candidates = _candidates(parameters["candidates"], names)
+    candidates = b.parse_candidates(parameters["candidates"], names)
     window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
     if method in ("estimated", "bootstrap"):
@@ -251,24 +249,6 @@ def _engine(assumptions: Mapping[str, object]) -> tuple[str, float | None]:
     if "dof" in assumptions:
         raise ValidationError("dof goes only with the student_t engine")
     return engine, None
-
-
-def _candidates(value: object, names: list[str]) -> dict[str, dict[str, float]]:
-    if not isinstance(value, dict) or not value:
-        raise ValidationError("candidates must be a table: name = { block = weight }")
-    if len(value) > _MAX_CANDIDATES:
-        raise ValidationError(f"at most {_MAX_CANDIDATES} candidates, got {len(value)}")
-    out = {}
-    for name, weights in value.items():
-        if not isinstance(weights, dict) or not weights:
-            raise ValidationError(f"candidate {name}: weights must be a table block = weight")
-        values = {str(k): number(weights, k) for k in weights}
-        try:  # every weight's block must be chosen; the candidate's blocks are those it names
-            check_weights(values, [n for n in names if n in values])
-        except ValidationError as exc:
-            raise ValidationError(f"candidate {name}: {exc}") from None
-        out[str(name)] = values
-    return out
 
 
 def _per_block(assumptions: Mapping[str, object], key: str, names: list[str]) -> pd.Series:
@@ -408,19 +388,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
-        s.mapping(
-            "candidates",
-            "Up to six candidates by name, each a table block = weight adding up to 1.",
-            "Fino a sei candidati per nome, ognuno una tabella blocco = peso con somma 1.",
-            FieldKind.TEXT,
-            s.mapping(
-                "weights",
-                "The candidate's weight of each block.",
-                "Il peso di ogni blocco nel candidato.",
-                FieldKind.TEXT,
-                s.number("weight", "A block's weight.", "Il peso di un blocco.", unit="fraction"),
-            ),
-        ),
+        b.CANDIDATES_FIELD,
         s.variant(
             "assumptions",
             "How the future paths are made, by method; never mixed.",

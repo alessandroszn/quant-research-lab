@@ -1,0 +1,31 @@
+# Example experiment: stated what-ifs on two candidate allocations of building blocks, block by
+# block, in euros (design note 14.5a).
+# Run with: uv run qrlab run configs/experiments/example_shock_lab.toml
+# No data are read: each block's class, currency and maturity come from the catalogue. The
+# shocks are stated what-ifs, not probabilities; every block a shock does not touch is listed.
+
+[experiment]
+name = "example-shock-lab"
+kind = "shock_lab"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_2y", "euro_gov_10y", "euro_cash"]
+currency = "EUR"
+value = 100000
+
+[parameters.candidates]
+balanced = { developed_equity = 0.6, euro_gov_10y = 0.4 }
+cautious = { developed_equity = 0.3, euro_gov_2y = 0.3, euro_gov_10y = 0.2, euro_cash = 0.2 }
+
+[parameters.shocks]
+equities_down = { equity = -0.30 }
+rates_up = { rates_bp = 200 }
+dollar_down = { currencies = { USD = -0.10 } }
+inflation_high = { inflation = 0.08 }
+all_together = { equity = -0.30, rates_bp = 200, currencies = { USD = -0.10 }, inflation = 0.08 }
+
+[output]
+directory = "../../results/example-shock-lab"

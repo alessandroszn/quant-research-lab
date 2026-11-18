@@ -660,6 +660,37 @@ Seed: required.
    :no-index:
 ```
 
+### `shock_lab`
+
+*What-if shocks on candidate allocations of building blocks, block by block.*
+
+**Inputs**
+
+- none
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
+| `shocks` | map of table | yes | keys: text | Named what-ifs; each sets any of its rules. |
+| `shocks.<key>.equity` | number | no | fraction; > -1 | A return for every equity block. |
+| `shocks.<key>.rates_bp` | number | no | basis points | A parallel move of the curve, in basis points. |
+| `shocks.<key>.currencies` | map of number | no | keys: currency | A move of a currency against the portfolio's. |
+| `shocks.<key>.inflation` | number | no | fraction; > -1 | One year's inflation, for the real result. |
+| `shocks.<key>.blocks` | map of number | no | keys: text | A return for named blocks, overriding every rule. |
+| `value` | number | yes | currency units; > 0 | The amount whose change each shock reports. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.shock_lab
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

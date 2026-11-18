@@ -8,6 +8,7 @@
   not see: PIT, band coverage, CRPS and tests on non-overlapping origins (14.4).
 - :mod:`qrlab.lab.future`: candidates projected on the same simulated paths, under assumptions
   estimated from a window, bootstrapped from it or typed (14.3a).
+- :mod:`qrlab.lab.shocks`: what-if shocks on building blocks, block by block (14.5a).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
   at every start date (14.2b).
 
@@ -63,6 +64,7 @@ from qrlab.lab.plans import (
     plan_flows,
     plan_records,
 )
+from qrlab.lab.shocks import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
 
 __all__ = [
     "EPISODES",
@@ -70,11 +72,14 @@ __all__ = [
     "METHODS",
     "PERIODS_PER_YEAR",
     "SENSITIVITY",
+    "BlockFacts",
     "Episode",
     "Origin",
     "Plan",
     "Scenario",
+    "Shock",
     "band_hits",
+    "block_facts",
     "candidate_table",
     "check_weights",
     "cohort_summary",
@@ -103,6 +108,8 @@ __all__ = [
     "rolling_table",
     "sensitivity_table",
     "shifted_scenario",
+    "shock_candidate",
+    "shocked_returns",
     "simulate_bootstrap",
     "simulate_estimated",
     "simulate_typed",

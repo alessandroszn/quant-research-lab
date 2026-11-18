@@ -32,6 +32,7 @@ no logs outside `results/`.
 | Scenarios | `scenario_analysis` |
 | Projections | `projection` |
 | Optimiser | `optimisation` |
+| What-if shocks | `shock_lab`: stated shocks (equities, rates through each bond model's maturity, a currency, inflation, named blocks) on up to six candidates, block by block, with every unshocked block listed (phase 14.5a) |
 | Model check | `model_check`: the future lab's methods calibrated before every origin date and checked against what came next: PIT, band coverage, CRPS, tests on non-overlapping origins (phase 14.4) |
 | Future lab | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
 | History lab | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
