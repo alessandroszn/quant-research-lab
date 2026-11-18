@@ -1,0 +1,49 @@
+# Example experiment: two candidates under the owner's own assumptions, typed in the config: no
+# data files are needed (design note 14.3). The numbers are illustrative, not a view.
+# Run with: uv run qrlab run configs/experiments/example_future_lab_typed.toml
+
+[experiment]
+name = "example-future-lab-typed"
+kind = "future_lab"
+hypothesis = "descriptive"
+seed = 20261118
+
+[inputs]
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y"]
+currency = "EUR"
+paths = 2000
+start = 2026-12-31
+goal_real = 100000
+percentiles = [5, 50, 95]
+early_periods = 60
+flows = []
+
+[parameters.candidates.balanced]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[parameters.candidates.growth]
+developed_equity = 0.8
+euro_gov_10y = 0.2
+
+[parameters.assumptions]
+method = "typed"
+means = { developed_equity = 0.05, euro_gov_10y = 0.02 }
+volatilities = { developed_equity = 0.16, euro_gov_10y = 0.07 }
+correlation = [[1.0, 0.1], [0.1, 1.0]]
+engine = "normal"
+inflation = 0.02
+
+[parameters.plan]
+initial_wealth = 50000
+flow_timing = "start"
+rebalance_every = 12
+annual_cost = 0.002
+capital_gains_tax = 0.26
+wealth_tax = 0.0
+horizon_years = 15
+
+[output]
+directory = "../../results/example-future-lab-typed"

@@ -4,6 +4,8 @@
   result was seen.
 - :mod:`qrlab.lab.history`: an allocation held through history with the backtest engine, its
   real values, rolling windows, episodes and drawdowns.
+- :mod:`qrlab.lab.future`: candidates projected on the same simulated paths, under assumptions
+  estimated from a window, bootstrapped from it or typed (14.3a).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
   at every start date (14.2b).
 
@@ -11,6 +13,20 @@ Pure functions over the returns of :func:`qrlab.blocks.block_returns`; no files,
 """
 
 from qrlab.lab.episodes import EPISODES, Episode, episode
+from qrlab.lab.future import (
+    INFLATION,
+    METHODS,
+    Scenario,
+    candidate_table,
+    fan_table,
+    paired_table,
+    project_candidates,
+    simulate_bootstrap,
+    simulate_estimated,
+    simulate_typed,
+    summaries,
+    typed_moments,
+)
 from qrlab.lab.history import (
     PERIODS_PER_YEAR,
     check_weights,
@@ -34,9 +50,13 @@ from qrlab.lab.plans import (
 
 __all__ = [
     "EPISODES",
+    "INFLATION",
+    "METHODS",
     "PERIODS_PER_YEAR",
     "Episode",
     "Plan",
+    "Scenario",
+    "candidate_table",
     "check_weights",
     "cohort_summary",
     "cohorts",
@@ -44,12 +64,20 @@ __all__ = [
     "episode",
     "episode_block_returns",
     "episode_table",
+    "fan_table",
     "hold",
     "label",
     "money_weighted",
+    "paired_table",
     "period_starts",
     "plan_flows",
     "plan_records",
     "price_index",
+    "project_candidates",
     "rolling_table",
+    "simulate_bootstrap",
+    "simulate_estimated",
+    "simulate_typed",
+    "summaries",
+    "typed_moments",
 ]

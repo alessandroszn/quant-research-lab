@@ -26,6 +26,12 @@ closed form (see :func:`_gross_withdrawal`). Indexed flows grow with inflation a
 than its wealth: what is left is paid out (net of tax), the shortfall is recorded, and the path
 stays at zero afterwards, ignoring later flows.
 
+**Inflation by path** (14.3a, optional): ``project(..., inflation_paths=)`` takes one
+inflation rate per path and period instead of the plan's constant rate; each path's price
+index :math:`I_t = \prod_{s \le t}(1 + \pi_s)` then deflates its wealth and grows its indexed
+flows (the flow of period :math:`t` is indexed to :math:`I_{t-1}`, as the constant case is to
+:math:`(1+\pi)^{t/P}`). Without it nothing changes.
+
 **Rebalancing** sells the assets above their target and buys the others. The tax on the gains
 realised by those sales is computed on the pre-tax targets and then taken from all holdings
 pro rata (a stated first-order approximation).
@@ -186,8 +192,14 @@ class Projection:
     engine: str
 
 
-def project(plan: Plan, returns: SimulatedReturns) -> Projection:
-    """Project ``plan`` over ``returns`` (assets must match the plan's weights)."""
+def project(
+    plan: Plan, returns: SimulatedReturns, inflation_paths: np.ndarray | None = None
+) -> Projection:
+    """Project ``plan`` over ``returns`` (assets must match the plan's weights).
+
+    ``inflation_paths`` (optional): inflation per path and period, shape (paths, periods),
+    replacing the plan's constant ``inflation`` (see the module note).
+    """
     if tuple(map(str, plan.weights.index)) != returns.assets:
         planned, simulated = list(plan.weights.index), list(returns.assets)
         raise ValidationError(f"plan assets {planned} must match the simulated {simulated}")
@@ -195,6 +207,16 @@ def project(plan: Plan, returns: SimulatedReturns) -> Projection:
     for flow in plan.flows:
         if flow.last >= periods:
             raise ValidationError(f"a flow ends in period {flow.last}, after the horizon {periods}")
+    levels = None
+    if inflation_paths is not None:
+        inflation = np.asarray(inflation_paths, dtype=np.float64)
+        if inflation.shape != (paths, periods):
+            raise ValidationError(
+                f"inflation_paths must have shape {(paths, periods)}, got {inflation.shape}"
+            )
+        if not np.isfinite(inflation).all() or (inflation <= -1.0).any():
+            raise ValidationError("inflation_paths must be finite and above -100 %")
+        levels = np.concatenate([np.ones((paths, 1)), np.cumprod(1.0 + inflation, axis=1)], axis=1)
     target = plan.weights.to_numpy(dtype=np.float64)
     rate = plan.taxes.capital_gains_rate
     rules = plan.taxes.losses
@@ -225,7 +247,11 @@ def project(plan: Plan, returns: SimulatedReturns) -> Projection:
         taxes.wealth_tax_rate + taxes.income_tax_rate * taxes.taxable_yield
     ) / plan.periods_per_year
     for t in range(periods):
-        index = (1.0 + plan.inflation) ** (t / plan.periods_per_year)
+        index: float | np.ndarray = (
+            (1.0 + plan.inflation) ** (t / plan.periods_per_year)
+            if levels is None
+            else levels[:, t]
+        )
         state.year = t // plan.periods_per_year
         if plan.flow_timing == "start":
             _apply_flows(state, plan, t, index, target, rate)
@@ -241,7 +267,11 @@ def project(plan: Plan, returns: SimulatedReturns) -> Projection:
             _rebalance(state, target, rate)
         state.holdings[~state.alive] = 0.0
         nominal[:, t + 1] = state.holdings.sum(axis=1)
-    deflator = (1.0 + plan.inflation) ** (np.arange(periods + 1) / plan.periods_per_year)
+    deflator = (
+        (1.0 + plan.inflation) ** (np.arange(periods + 1) / plan.periods_per_year)
+        if levels is None
+        else levels
+    )
     if state.losses is None:
         liquidation_tax = rate * np.clip(state.holdings - state.basis, 0.0, None).sum(axis=1)
     else:
@@ -283,9 +313,15 @@ class _State:
 
 
 def _apply_flows(
-    state: _State, plan: Plan, t: int, index: float, target: np.ndarray, rate: float
+    state: _State,
+    plan: Plan,
+    t: int,
+    index: float | np.ndarray,
+    target: np.ndarray,
+    rate: float,
 ) -> None:
-    contribution = withdrawal = 0.0
+    contribution: float | np.ndarray = 0.0
+    withdrawal: float | np.ndarray = 0.0
     for flow in plan.flows:
         if flow.first <= t <= flow.last:
             amount = flow.amount * (index if flow.indexed else 1.0)
@@ -294,14 +330,18 @@ def _apply_flows(
             else:
                 withdrawal += amount
     alive = state.alive
-    if contribution:
+    if np.ndim(contribution):  # one amount per path (inflation by path)
+        added = np.outer(contribution, target)[alive]
+        state.holdings[alive] += added
+        state.basis[alive] += added
+    elif contribution:
         state.holdings[alive] += contribution * target
         state.basis[alive] += contribution * target
-    if withdrawal:
+    if np.any(withdrawal):
         _withdraw(state, t, withdrawal, rate)
 
 
-def _withdraw(state: _State, t: int, net: float, rate: float) -> None:
+def _withdraw(state: _State, t: int, net: float | np.ndarray, rate: float) -> None:
     wealth = state.holdings.sum(axis=1)
     if state.losses is None:
         gains = np.clip(state.holdings - state.basis, 0.0, None).sum(axis=1)
@@ -338,7 +378,9 @@ def _withdraw(state: _State, t: int, net: float, rate: float) -> None:
         state.basis[running_out] = 0.0
 
 
-def _gross_withdrawal(state: _State, net: float, rate: float, wealth: np.ndarray) -> np.ndarray:
+def _gross_withdrawal(
+    state: _State, net: float | np.ndarray, rate: float, wealth: np.ndarray
+) -> np.ndarray:
     r"""Return the gross sale :math:`S` that pays ``net`` after tax, with carried losses.
 
     Selling a share :math:`s = S/W` realises :math:`sF` on funds and :math:`sD` net on the

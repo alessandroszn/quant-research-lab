@@ -1,0 +1,53 @@
+# Example experiment: withdrawing 4 % of the starting value a year, indexed, for 30 years, with
+# the annual JST history resampled in blocks (design note 14.3).
+# Run with: uv run qrlab run configs/experiments/example_future_lab_bootstrap.toml
+# The workbook is synthetic (scripts/make_example_blocks.py): made-up numbers in the layout of the
+# JST Macrohistory Database, release 6. For real data, import JSTdatasetR6.xlsx (design 14.1c).
+
+[experiment]
+name = "example-future-lab-bootstrap"
+kind = "future_lab"
+hypothesis = "descriptive"
+seed = 20261118
+
+[inputs]
+jst = "../../examples/data/blocks/JSTdatasetR6.xlsx"
+
+[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita"]
+currency = "native"
+paths = 2000
+start = 2026-12-31
+goal_real = 1
+percentiles = [5, 25, 50, 75, 95]
+early_periods = 10
+flows = [
+  { kind = "withdrawal", amount = 4000, first = 0, last = 29, indexed = true },
+]
+
+[parameters.candidates.balanced]
+jst_equity_ita = 0.5
+jst_bonds_ita = 0.3
+jst_bills_ita = 0.2
+
+[parameters.candidates.equity_heavy]
+jst_equity_ita = 0.8
+jst_bonds_ita = 0.2
+
+[parameters.assumptions]
+method = "bootstrap"
+window_start = 1901-01-01
+window_end = 1950-12-31
+mean_block_length = 5
+
+[parameters.plan]
+initial_wealth = 100000
+flow_timing = "start"
+rebalance_every = 1
+annual_cost = 0.002
+capital_gains_tax = 0.26
+wealth_tax = 0.0
+horizon_years = 30
+
+[output]
+directory = "../../results/example-future-lab-bootstrap"
