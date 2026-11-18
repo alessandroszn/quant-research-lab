@@ -988,12 +988,14 @@ def test_the_form_and_toml_tabs_edit_the_same_config(qapp: QApplication, tmp_pat
     window.home.open_button.click()
     screen = window.screen_for("projection")
     form_tab, toml_tab = ExperimentScreen.FORM_TAB, ExperimentScreen.TOML_TAB
-    assert screen.tabs.currentIndex() == form_tab
+    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB
     assert _form_model(screen) is None
     assert not screen.form.isEnabled()  # nothing selected
 
-    # The form shows the selected config; an edit there writes the TOML tab's text.
+    # The full form (Advanced) shows the selected config; an edit there writes the TOML text.
     screen.open_config(path)
+    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB  # a kind with questions
+    screen.tabs.setCurrentIndex(form_tab)
     assert screen.form.isEnabled()
     edit = screen.form.editors[("parameters", "paths")]
     assert isinstance(edit, QLineEdit)

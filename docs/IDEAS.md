@@ -82,4 +82,5 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Turnover in the ratio optimisers | 14.5b `solve_ratio` | The Charnes-Cooper change of variables can carry a turnover limit as well (it is homogeneous in the scaled weights); not needed by the lab yet. |
 | ES backtests | 16.1 EVT | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report backtests VaR alone. |
 | Threshold choice by a stated rule | 16.1 EVT | The threshold quantile is the owner's choice, shown against the stability and mean-excess tables; an automatic rule (e.g. a goodness-of-fit sequence) could suggest one. |
+| Percent weights for file columns | 14.6b R4 | The risk report's and the optimiser's weights are per column of a returns file, not per catalogue block, so the guided form still asks them as fractions; a percent table over the file's columns needs the file read in the form. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
