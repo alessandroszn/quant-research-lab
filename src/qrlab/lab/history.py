@@ -76,8 +76,12 @@ def hold(
     costs: CostModel,
     tax: TaxModel | None,
     initial_value: Money,
+    flows: pd.Series | None = None,
 ) -> BacktestResult:
-    """Hold ``weights`` through ``returns``; ``policy`` ``None`` is buy and hold."""
+    """Hold ``weights`` through ``returns``; ``policy`` ``None`` is buy and hold.
+
+    ``flows`` (14.2b): contributions (+) and withdrawals (-) at the start of their periods.
+    """
     no_targets = pd.DataFrame(columns=returns.columns, index=pd.DatetimeIndex([]), dtype=float)
     return run_backtest_targets(
         returns,
@@ -89,6 +93,7 @@ def hold(
         initial_weights=weights,
         initial_value=initial_value,
         long_only=True,
+        flows=flows,
     )
 
 

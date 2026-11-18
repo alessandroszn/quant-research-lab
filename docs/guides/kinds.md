@@ -496,6 +496,10 @@ Seed: not used.
 | `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
 | `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
 | `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `plan` | table | no |  | Optional: the same flow at the start of every period, and cohorts. |
+| `plan.flow` | number | yes | currency units | Per period: positive to contribute, negative to withdraw. |
+| `plan.indexed` | boolean | yes |  | Whether the flow follows the price index (needs real = true). |
+| `plan.cohort_years` | integer | no | years; ≥ 1 | Optional: run the plan from every start date for this many years. |
 
 Seed: not used.
 

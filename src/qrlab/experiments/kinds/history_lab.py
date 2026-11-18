@@ -17,6 +17,13 @@ costs and capital-gains tax, by the library's backtest engine (:mod:`qrlab.lab`)
 - ``drawdowns``: every drawdown deeper than 10 %, from the data themselves;
 - ``trades``: every rebalancing of the net ledger.
 
+**A plan** (14.2b, ``[parameters.plan]``): the same flow at the start of every period,
+positive to contribute and negative to withdraw, optionally indexed to the price index. The
+returns are then time-weighted (flows removed) and the money-weighted return of the investor's
+flows is reported apart; ``flows`` lists every flow made. With ``cohort_years``, the plan is
+run from every start date whose horizon lies inside the data: ``cohorts`` and
+``cohort_summary``. A withdrawal larger than the value depletes the portfolio.
+
 The rolling windows, episodes and drawdowns use real values when ``real`` is true. Every table
 is tagged ``descriptive``: one historical path, nothing estimated. The inputs, own series and
 rules for currency and real terms are ``asset_history``'s (:mod:`qrlab.experiments.kinds._blocks`);
@@ -25,13 +32,15 @@ a JST portfolio uses one country's blocks.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
+import numpy as np
 import pandas as pd
 
-from qrlab.backtest import summarize_backtest
+from qrlab.backtest import BacktestSummary, LedgerSummary, summarize_backtest
 from qrlab.backtest.engine import BacktestResult, Policy
 from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
@@ -47,13 +56,20 @@ from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.lab import (
     EPISODES,
     PERIODS_PER_YEAR,
+    Plan,
     check_weights,
+    cohort_summary,
+    cohorts,
     deep_drawdowns,
     episode,
     episode_block_returns,
     episode_table,
     hold,
     label,
+    money_weighted,
+    period_starts,
+    plan_flows,
+    plan_records,
     price_index,
     rolling_table,
 )
@@ -73,6 +89,15 @@ _LAB_NOTICE = (
     "kept records."
 )
 _BUY_AND_HOLD_NOTICE = "Buy and hold: no trade after the start, so no costs or taxes are paid."
+_PLAN_NOTICE = (
+    "With a plan, the returns are time-weighted (the flows removed) and describe the "
+    "allocation; the money-weighted return is the internal rate of return of the investor's "
+    "flows and describes the plan. The two are never mixed."
+)
+_COHORT_NOTICE = (
+    "Cohorts start at every period whose horizon lies inside the data and overlap heavily: "
+    "their shares and percentiles describe the past and are not probabilities."
+)
 
 
 @dataclass(frozen=True)
@@ -90,6 +115,8 @@ class _Parameters:
     horizons: tuple[int, ...]
     episodes: tuple[str, ...]
     own: tuple[b.Own, ...]
+    plan: Plan | None = None
+    cohort_years: int | None = None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -97,7 +124,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "weights", "currency", "real", "policy", "costs",
                   "capital_gains_tax", "initial_value"},
-        optional={"start", "end", "horizons", "episodes", "own_series"},
+        optional={"start", "end", "horizons", "episodes", "own_series", "plan"},
         where="[parameters]",
     )  # fmt: skip
     own = b.parse_own(parameters)
@@ -130,6 +157,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if initial_value <= 0:
         raise ValidationError("initial_value must be positive")
     costs = table(parameters, "costs", required={"proportional", "fixed"}, optional=set())
+    plan, cohort_years = _plan(parameters, real)
     return _Parameters(
         blocks=tuple(c.id for c in chosen),
         weights=weights,
@@ -144,7 +172,20 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         horizons=_horizons(parameters),
         episodes=_episodes(parameters),
         own=own,
+        plan=plan,
+        cohort_years=cohort_years,
     )
+
+
+def _plan(parameters: Mapping[str, object], real: bool) -> tuple[Plan | None, int | None]:
+    if "plan" not in parameters:
+        return None, None
+    spec = table(parameters, "plan", required={"flow", "indexed"}, optional={"cohort_years"})
+    plan = Plan(number(spec, "flow"), boolean(spec, "indexed"))
+    if plan.indexed and not real:
+        raise ValidationError("an indexed plan follows the price index: set real = true")
+    years = whole(spec, "cohort_years", minimum=1) if "cohort_years" in spec else None
+    return plan, years
 
 
 def _policy(value: object) -> Policy | None:
@@ -194,13 +235,21 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     b.check_inputs(needed, given, parameters.own, _NAME)
 
 
-def _ledger_row(values: pd.Series, returns: pd.Series, ppy: int) -> dict[str, float]:
+def _ledger_row(
+    values: pd.Series, returns: pd.Series, ppy: int, *, flows: bool = False
+) -> dict[str, float]:
+    """One ledger's figures; with flows the total return chains the time-weighted returns."""
     try:
         volatility = annualised_volatility(returns, periods_per_year=ppy)
     except UndefinedMetricError:
         volatility = float("nan")
+    total = (
+        float(np.prod(1.0 + returns.to_numpy(dtype=np.float64))) - 1.0
+        if flows
+        else float(values.iloc[-1] / values.iloc[0]) - 1.0
+    )
     return {
-        "total_return": float(values.iloc[-1] / values.iloc[0]) - 1.0,
+        "total_return": total,
         "annualised_return": annualised_geometric_return(returns, periods_per_year=ppy),
         "annualised_volatility": volatility,
         "max_drawdown": max_drawdown(returns),
@@ -209,11 +258,12 @@ def _ledger_row(values: pd.Series, returns: pd.Series, ppy: int) -> dict[str, fl
 
 
 def _path(
-    result: BacktestResult, index: pd.Series | None, frequency: Frequency
+    result: BacktestResult, index: pd.Series | None, frequency: Frequency, *, flows: bool
 ) -> tuple[pd.DataFrame, pd.Series, pd.Series, pd.Series | None]:
     """Return the path table, the gross and net real values (or nominal), and net real returns.
 
     The first row is the starting value, dated the end of the period before the first return.
+    With flows the real returns are the time-weighted returns deflated, not value changes.
     """
     columns: dict[str, pd.Series] = {"gross": result.gross_values, "net": result.net_values}
     net_real_returns = None
@@ -221,8 +271,16 @@ def _path(
         level = pd.concat([pd.Series([1.0], index=result.net_values.index[:1]), index])
         columns["gross_real"] = result.gross_values / level.to_numpy()
         columns["net_real"] = result.net_values / level.to_numpy()
-        net_real_returns = columns["net_real"].pct_change().iloc[1:].rename("net_real")
+        if flows:
+            net_real_returns = _deflate(result.net_returns, index).rename("net_real")
+        else:
+            net_real_returns = columns["net_real"].pct_change().iloc[1:].rename("net_real")
     frame = pd.DataFrame(columns)
+    if flows:
+        made = {pd.Timestamp(record.period): record.made for record in result.flows}
+        frame["flow"] = pd.Series(made, dtype=float).reindex(
+            result.net_returns.index, fill_value=0.0
+        )
     frame["net_return"] = result.net_returns
     if net_real_returns is not None:
         frame["net_real_return"] = net_real_returns
@@ -234,6 +292,15 @@ def _path(
     gross = columns.get("gross_real", result.gross_values)
     net = columns.get("net_real", result.net_values)
     return frame, gross, net, net_real_returns
+
+
+def _deflate(returns: pd.Series, index: pd.Series) -> pd.Series:
+    """Return :math:`(1 + r_t) / (I_t / I_{t-1}) - 1`, with :math:`I = 1` before the first."""
+    previous = np.concatenate([[1.0], index.to_numpy(dtype=np.float64)[:-1]])
+    inflation = index.to_numpy(dtype=np.float64) / previous
+    return pd.Series(
+        (1.0 + returns.to_numpy(dtype=np.float64)) / inflation - 1.0, index=returns.index
+    )
 
 
 def _run(context: RunContext) -> ExperimentOutput:
@@ -263,36 +330,52 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
     code = p.currency if p.currency != NATIVE else in_use.pop()
     weights = check_weights(p.weights, list(history.returns.columns))
+    frequency = history.frequency
+    ppy = PERIODS_PER_YEAR[frequency]
+    periods = pd.DatetimeIndex(history.returns.index)
+    inflation = request_inflation(history.blocks, datasets) if p.real else None
+    index = None if inflation is None else price_index(inflation, periods)
+    initial = Money.of(str(p.initial_value), code)
+    flows = None if p.plan is None else plan_flows(periods, p.plan, index)
     result = hold(
         history.returns,
         weights,
         policy=p.policy,
         costs=p.costs,
         tax=p.tax,
-        initial_value=Money.of(str(p.initial_value), code),
+        initial_value=initial,
+        flows=flows,
     )
-    frequency = history.frequency
-    ppy = PERIODS_PER_YEAR[frequency]
-    index = (
-        price_index(
-            request_inflation(history.blocks, datasets), pd.DatetimeIndex(history.returns.index)
-        )
-        if p.real
-        else None
-    )
-    path, gross_terms, net_terms, net_real_returns = _path(result, index, frequency)
-    rows = {
-        "gross_nominal": _ledger_row(result.gross_values, result.gross_returns, ppy),
-        "net_nominal": _ledger_row(result.net_values, result.net_returns, ppy),
-    }
-    if index is not None:
-        rows["gross_real"] = _ledger_row(gross_terms, gross_terms.pct_change().iloc[1:], ppy)
-        rows["net_real"] = _ledger_row(net_terms, net_terms.pct_change().iloc[1:], ppy)
+    planned = flows is not None
+    path, gross_terms, net_terms, net_real_returns = _path(result, index, frequency, flows=planned)
+    alive = result.net_returns.dropna()
+    if alive.empty:
+        raise ValidationError("the plan empties the portfolio in its first period")
+    if planned:
+        rows = {
+            "gross_nominal": _ledger_row(
+                result.gross_values, result.gross_returns.dropna(), ppy, flows=True
+            ),
+            "net_nominal": _ledger_row(result.net_values, alive, ppy, flows=True),
+        }
+        if index is not None and net_real_returns is not None:
+            gross_real = _deflate(result.gross_returns, index).dropna()
+            rows["gross_real"] = _ledger_row(gross_terms, gross_real, ppy, flows=True)
+            rows["net_real"] = _ledger_row(net_terms, net_real_returns.dropna(), ppy, flows=True)
+    else:
+        rows = {
+            "gross_nominal": _ledger_row(result.gross_values, result.gross_returns, ppy),
+            "net_nominal": _ledger_row(result.net_values, result.net_returns, ppy),
+        }
+        if index is not None:
+            rows["gross_real"] = _ledger_row(gross_terms, gross_terms.pct_change().iloc[1:], ppy)
+            rows["net_real"] = _ledger_row(net_terms, net_terms.pct_change().iloc[1:], ppy)
     summary = pd.DataFrame.from_dict(rows, orient="index")
     summary.index.name = "ledger"
-    lab_returns = net_real_returns if net_real_returns is not None else result.net_returns
+    real_alive = None if net_real_returns is None else net_real_returns.dropna()
+    lab_returns = real_alive if real_alive is not None else alive
     chosen = [EPISODES[name] for name in p.episodes]
-    episodes = episode_table(result.net_returns, net_real_returns, chosen, frequency)
+    episodes = episode_table(alive, real_alive, chosen, frequency)
     block_terms = history.returns if real_history is None else real_history.returns
     trades = pd.DataFrame(
         [(e.executed, e.turnover, e.traded, e.cost, e.tax, e.trades) for e in result.executions],
@@ -310,7 +393,17 @@ def _run(context: RunContext) -> ExperimentOutput:
         "drawdowns": Tagged(deep_drawdowns(lab_returns, frequency), tag),
         "trades": Tagged(trades, tag),
     }
-    activity = summarize_backtest(result, periods_per_year=ppy)
+    if planned:
+        tables["flows"] = Tagged(plan_records(result, frequency), tag)
+    if p.plan is not None and p.cohort_years is not None:
+        table_ = cohorts(
+            history.returns, weights, policy=p.policy, costs=p.costs, tax=p.tax,
+            initial_value=initial, plan=p.plan, horizon_years=p.cohort_years,
+            frequency=frequency, inflation=inflation,
+        )  # fmt: skip
+        tables["cohorts"] = Tagged(table_, tag)
+        tables["cohort_summary"] = Tagged(cohort_summary(table_, real=p.real), tag)
+    activity = _activity(result, ppy)
     unit = "year" if frequency is Frequency.ANNUAL else "month"
     returns_index = pd.DatetimeIndex(history.returns.index)
     scalars = {
@@ -326,13 +419,50 @@ def _run(context: RunContext) -> ExperimentOutput:
     if index is not None:
         scalars["net_real_annualised_return"] = Tagged(rows["net_real"]["annualised_return"], tag)
         scalars["net_real_max_drawdown"] = Tagged(rows["net_real"]["max_drawdown"], tag)
+    if planned:
+        starts = period_starts(periods, frequency)
+        scalars["money_weighted_return"] = Tagged(money_weighted(result, starts), tag)
+        if index is not None:
+            scalars["money_weighted_real_return"] = Tagged(
+                money_weighted(result, starts, index=index), tag
+            )
+        scalars["flow_costs"] = Tagged(sum(r.cost for r in result.flows), tag)
+        scalars["flow_taxes"] = Tagged(sum(r.tax for r in result.flows), tag)
+        scalars["depleted_on"] = Tagged(
+            "never" if result.depleted is None else label(pd.Timestamp(result.depleted), frequency),
+            tag,
+        )
     interpolated = b.interpolated_years(history, datasets)
     notice = b.block_notices(history, datasets, interpolated, own=bool(own), cut_notes=cut_notes)
     notice.append(_LAB_NOTICE)
     if p.policy is None:
         notice.append(_BUY_AND_HOLD_NOTICE)
+    if planned:
+        notice.append(_PLAN_NOTICE)
+    if p.cohort_years is not None:
+        notice.append(_COHORT_NOTICE)
     notice.append(ADVICE)
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+def _activity(result: BacktestResult, ppy: int) -> BacktestSummary:
+    """Trading activity; with flows the summary's own ledgers are not used."""
+    if not result.flows:
+        return summarize_backtest(result, periods_per_year=ppy)
+    years = len(result.net_returns) / ppy
+    turnover = sum(e.turnover for e in result.executions)
+    empty = LedgerSummary(math.nan, None, None, math.nan, math.nan)
+    return BacktestSummary(
+        gross=empty,
+        net=empty,
+        periods=len(result.net_returns),
+        periods_per_year=ppy,
+        trades=sum(e.trades for e in result.executions),
+        executions=len(result.executions),
+        annual_turnover=turnover / years,
+        costs_paid=result.costs_paid,
+        taxes_paid=result.taxes_paid,
+    )
 
 
 SCHEMA = KindSchema(
@@ -441,6 +571,33 @@ SCHEMA = KindSchema(
             required=False,
         ),
         b.OWN_SERIES_FIELD,
+        s.table(
+            "plan",
+            "Optional: the same flow at the start of every period, and cohorts.",
+            "Facoltativo: lo stesso flusso all'inizio di ogni periodo, e le coorti.",
+            (
+                s.number(
+                    "flow",
+                    "Per period: positive to contribute, negative to withdraw.",
+                    "Per periodo: positivo per versare, negativo per prelevare.",
+                    unit="currency units",
+                ),
+                s.boolean(
+                    "indexed",
+                    "Whether the flow follows the price index (needs real = true).",
+                    "Se il flusso segue l'indice dei prezzi (richiede real = true).",
+                ),
+                s.integer(
+                    "cohort_years",
+                    "Optional: run the plan from every start date for this many years.",
+                    "Facoltativo: esegue il piano da ogni data di partenza per questi anni.",
+                    minimum=1,
+                    unit="years",
+                    required=False,
+                ),
+            ),
+            required=False,
+        ),
     ),
 )
 
@@ -465,7 +622,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("start", "end", "horizons", "episodes", "own_series"),
+    optional_parameters=("start", "end", "horizons", "episodes", "own_series", "plan"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

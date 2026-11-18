@@ -32,7 +32,7 @@ no logs outside `results/`.
 | Scenarios | `scenario_analysis` |
 | Projections | `projection` |
 | Optimiser | `optimisation` |
-| History lab | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2) |
+| History lab | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
 | Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
 | Backtests & studies | `backtest` and the four studies |
 | Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |

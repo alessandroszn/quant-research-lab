@@ -1,0 +1,42 @@
+# Example experiment: withdrawing 4 % of the starting value each year, indexed to inflation, from
+# an Italian allocation through the annual JST history, from every start date (design note 14.2).
+# Run with: uv run qrlab run configs/experiments/example_history_lab_plan.toml
+# The workbook is synthetic (scripts/make_example_blocks.py): made-up numbers in the layout of the
+# JST Macrohistory Database, release 6. For real data, import JSTdatasetR6.xlsx (design 14.1c).
+
+[experiment]
+name = "example-history-lab-plan"
+kind = "history_lab"
+hypothesis = "descriptive"
+
+[inputs]
+jst = "../../examples/data/blocks/JSTdatasetR6.xlsx"
+
+[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita"]
+currency = "native"
+real = true
+capital_gains_tax = 0.26
+initial_value = 10000
+horizons = [1, 5, 10]
+
+[parameters.weights]
+jst_equity_ita = 0.5
+jst_bonds_ita = 0.3
+jst_bills_ita = 0.2
+
+[parameters.policy]
+type = "calendar"
+every = 1
+
+[parameters.costs]
+proportional = 0.001
+fixed = 0.0
+
+[parameters.plan]
+flow = -400
+indexed = true
+cohort_years = 30
+
+[output]
+directory = "../../results/example-history-lab-plan"

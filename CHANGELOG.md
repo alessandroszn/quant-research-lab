@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Plans and cohorts in the history lab** (phase 14.2b).
+  - The backtest engine takes optional cash flows (`run_backtest_targets(..., flows=)`): a
+    contribution buys at the target weights, a withdrawal sells pro rata and pays tax on its
+    realised gains (Italian loss rules included), both pay the proportional cost. A
+    withdrawal larger than the value depletes the portfolio; the gross ledger keeps its own
+    flows and rebalancing until it runs out too. With flows the returns are time-weighted,
+    V(t) / (V(t-1) + c(t)) - 1; without flows nothing changes. `BacktestResult` gains
+    `flows` and `depleted`.
+  - `qrlab.lab.plans`: `Plan` (a flow per period, optionally indexed to the price index),
+    `plan_flows`, `money_weighted` (the investor's IRR, nominal or real, from the library's
+    `xirr`), `cohorts` and `cohort_summary` (the plan from every start date, overlapping and
+    described as such), `plan_records`, `period_starts`.
+  - `history_lab` gains `[parameters.plan]` (`flow`, `indexed`, `cohort_years`): the path
+    shows each flow, the summary chains the time-weighted returns, the money-weighted
+    returns are reported apart, and the tables `flows`, `cohorts` and `cohort_summary`. A
+    third example withdraws 4 % of the starting value a year, indexed, from every 30-year
+    start of the synthetic JST data.
+
 - **The history lab** (phase 14.2a): an allocation of building blocks through history.
   - A new experiment kind `history_lab` and its *History lab* screen: blocks and weights
     (long only, adding up to 1), buy and hold or rebalancing on a calendar or a band,
