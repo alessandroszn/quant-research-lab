@@ -80,3 +80,4 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Black-Litterman views on building blocks | 14.5b `construction_lab` | The library has Black-Litterman; views per block (or per class) could replace window means as the expected returns of maximum Sharpe and the frontier. |
 | Risk parity and HRP with bounds | 14.5b `construction_lab` | Both are unconstrained by construction; a bounded risk budgeting (Spinu's problem with box constraints) would let them take the stated bounds too. |
 | Turnover in the ratio optimisers | 14.5b `solve_ratio` | The Charnes-Cooper change of variables can carry a turnover limit as well (it is homogeneous in the scaled weights); not needed by the lab yet. |
+| One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |

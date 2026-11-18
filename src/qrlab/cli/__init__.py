@@ -1,9 +1,9 @@
-"""Command line: ``qrlab run``, ``qrlab validate``, ``qrlab kinds`` and ``qrlab fetch``.
+"""Command line: ``qrlab run``, ``validate``, ``kinds``, ``fetch`` and ``lab``.
 
 Exit codes: 0 success; 2 config or input error (nothing run); 1 run failure (the record is
 still written) or a failed download; 130 cancelled with Ctrl+C (the earlier outputs are
-unchanged). The CLI only parses arguments and calls :mod:`qrlab.experiments` and, for
-``fetch``, :mod:`qrlab.data.automated`.
+unchanged). The CLI only parses arguments and calls :mod:`qrlab.experiments` (for ``lab``,
+:mod:`qrlab.experiments.lab_projects`) and, for ``fetch``, :mod:`qrlab.data.automated`.
 """
 
 from __future__ import annotations
@@ -20,6 +20,12 @@ from qrlab.data.fetch import Fetcher, UrlFetcher
 from qrlab.data.store import RawStore
 from qrlab.experiments import ExperimentKind, run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
+from qrlab.experiments.lab_projects import (
+    project_workspace,
+    read_project,
+    write_comparison,
+    write_project_configs,
+)
 
 __all__ = ["main", "main_entry"]
 
@@ -54,10 +60,22 @@ def main(
     fetch.add_argument("datasets", nargs="*", help="dataset names; --list shows them")
     fetch.add_argument("--data-dir", type=Path, help="folder of the raw store, e.g. data")
     fetch.add_argument("--list", action="store_true", help="list the downloadable datasets")
+    lab = commands.add_parser(
+        "lab", help="write and run the configs of a Portfolio Lab project (.qrlab)"
+    )
+    lab.add_argument("project", type=Path)
+    mode = lab.add_mutually_exclusive_group()
+    mode.add_argument("--write-only", action="store_true", help="write the configs, run nothing")
+    mode.add_argument(
+        "--summary", action="store_true", help="only rewrite the comparison from existing results"
+    )
     args = parser.parse_args(argv)
 
     if args.command == "fetch":
         return _fetch(args, fetcher=fetcher, now=now)
+
+    if args.command == "lab":
+        return _lab(args)
 
     if args.command == "kinds":
         for kind in sorted(registry.values(), key=lambda k: k.name):
@@ -93,6 +111,35 @@ def main(
         print(f"error: {record['error']}", file=sys.stderr)
         return RUN_FAILED
     return OK
+
+
+def _lab(args: argparse.Namespace) -> int:
+    try:
+        project = read_project(args.project)
+        workspace = project_workspace(project)
+        if not args.summary:
+            configs = write_project_configs(project, workspace)
+            for path in configs:
+                print(f"config: {path}")
+            if args.write_only:
+                return OK
+            failed = 0
+            for path in configs:
+                result = run_experiment(path, kinds=KINDS, overwrite=True)
+                status = result.record["status"]
+                print(f"{path.stem}: {status}")
+                if not result.succeeded:
+                    failed += 1
+                    print(f"error: {path.stem}: {result.record['error']}", file=sys.stderr)
+        for path in write_comparison(project, workspace):
+            print(f"comparison: {path}")
+    except QrlabError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return CONFIG_ERROR
+    except KeyboardInterrupt:
+        print("cancelled: the earlier outputs are unchanged", file=sys.stderr)
+        return CANCELLED
+    return RUN_FAILED if not args.summary and failed else OK
 
 
 def _fetch(

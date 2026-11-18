@@ -8,6 +8,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Portfolio Lab projects** (phase 14.6a).
+  - A project is one `.qrlab` file in a workspace's `lab/` folder. It holds the blocks, the
+    currency, real terms and up to six candidates once, and, per analysis, the rest of that
+    kind's parameters.
+  - `qrlab.experiments.lab_projects`:
+    - `read_project` checks the file;
+    - `project_configs` and `write_project_configs` give the ordinary configs it stands for,
+      deterministically, with every input the newest file of the raw store and every config
+      validated by the runner before any is written;
+    - `lab_comparison` and `write_comparison` copy the analyses' key numbers with their tags,
+      sources and status (`current`, `stale`, `not run`, `failed`) without computing
+      anything.
+  - `qrlab lab PROJECT.qrlab`, with `--write-only` and `--summary`.
+  - An example project, `examples/lab/example-portfolio-lab.qrlab`.
+
+### Changed
+
+- **`tomli-w` is now a dependency of the library**, no longer of the `app` extra only.
+  - The reason: `qrlab.experiments.lab_projects` writes the configs a project stands for as
+    TOML, and a hand-written serialiser would be a new source of errors.
+  - It is a small, pure-Python package by the author of `tomli`, MIT-licensed, and was already
+    in the lockfile and in the Windows program.
+- `qrlab.experiments.kinds._blocks.source_of` names the raw-store source of each block
+  dataset; `load` uses it (no change in behaviour).
+
 - **Risk contributions and construction on building blocks** (phase 14.5b).
   - A new experiment kind `construction_lab` and its *Construction lab* screen. On one stated
     window (sample or Ledoit-Wolf covariance, nominal or real), for each candidate and each

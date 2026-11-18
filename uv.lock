@@ -2208,12 +2208,12 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "statsmodels" },
+    { name = "tomli-w" },
 ]
 
 [package.optional-dependencies]
 app = [
     { name = "pyside6-essentials" },
-    { name = "tomli-w" },
 ]
 parquet = [
     { name = "pyarrow" },
@@ -2255,7 +2255,7 @@ requires-dist = [
     { name = "pyside6-essentials", marker = "extra == 'app'", specifier = ">=6.8" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "statsmodels", specifier = ">=0.14" },
-    { name = "tomli-w", marker = "extra == 'app'", specifier = ">=1.2" },
+    { name = "tomli-w", specifier = ">=1.2" },
 ]
 provides-extras = ["parquet", "app"]
 
