@@ -56,11 +56,13 @@ __all__ = [
     "gpd_var_es",
     "hill",
     "mean_excess",
+    "scaled_evt",
 ]
 
 MIN_FIT = 10
 """The fewest exceedances a fit accepts; :func:`evt_tail` asks for a stated, larger number."""
 _ZERO_XI = 1e-6  # within this, the exponential limit is used
+_OUTSIDE = 1e300  # the objective outside the support, finite on purpose
 THRESHOLD_QUANTILES = (0.80, 0.99)
 """The range a ``threshold_quantile`` must lie in."""
 MIN_EXCEEDANCES = 25
@@ -113,10 +115,17 @@ def fit_gpd(exceedances: np.ndarray) -> GpdFit:
         raise ValidationError("exceedances must be finite and positive (above the threshold)")
     if np.ptp(y) == 0.0:
         raise UndefinedMetricError("the exceedances are all equal: no tail to fit")
-    start = _pwm(y)
+    xi0, beta0 = _pwm(y)
+    largest = float(np.max(y))
+    if 1.0 + xi0 * largest / beta0 <= 0.0:  # the start's support (up to beta/|xi|) is too short
+        beta0 = -2.0 * xi0 * largest  # room for twice the largest exceedance
+    start = (xi0, beta0)
 
     def objective(theta: np.ndarray) -> float:
-        return _negloglik(float(theta[0]), math.exp(float(theta[1])), y)
+        # Outside the support the likelihood is zero; a finite stand-in keeps Nelder-Mead's
+        # stopping rule from computing inf - inf when several vertices fall there.
+        value = _negloglik(float(theta[0]), math.exp(float(theta[1])), y)
+        return value if math.isfinite(value) else _OUTSIDE
 
     result = optimize.minimize(
         objective,
@@ -125,8 +134,9 @@ def fit_gpd(exceedances: np.ndarray) -> GpdFit:
         options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20_000, "maxfev": 40_000},
     )
     xi, beta = float(result.x[0]), math.exp(float(result.x[1]))
-    if not result.success or not math.isfinite(result.fun):
-        raise UndefinedMetricError(f"the tail fit did not converge: {result.message}")
+    if not result.success or not result.fun < _OUTSIDE:
+        reason = result.message if not result.success else "it ended outside the support"
+        raise UndefinedMetricError(f"the tail fit did not converge: {reason}")
     if xi <= -0.5:
         raise UndefinedMetricError(
             f"the fitted shape is {xi:.3f}: at or below -1/2 the fit's standard errors do not hold"
@@ -327,9 +337,36 @@ def filtered_evt(
     """Return the conditional EVT VaR and ES for the period after the last return."""
     _check_settings(threshold_quantile, min_exceedances)
     z, next_vol = ewma_standardise(returns, decay=decay, warmup=warmup)
-    tail = _tail(-z.to_numpy(dtype=np.float64), threshold_quantile, min_exceedances)
-    var, es, se_var, se_es, note = _evt(tail, confidence, scale=next_vol)
-    return Evt(var, es, se_var, se_es, tail, note, next_vol)
+    return scaled_evt(z, scale=next_vol, location=0.0, confidence=confidence,
+                      threshold_quantile=threshold_quantile,
+                      min_exceedances=min_exceedances)  # fmt: skip
+
+
+def scaled_evt(
+    standardised: pd.Series,
+    *,
+    scale: float,
+    location: float,
+    confidence: float,
+    threshold_quantile: float,
+    min_exceedances: int,
+) -> Evt:
+    r"""Return the EVT VaR and ES of :math:`r = \mu + \sigma z` from standardised returns ``z``.
+
+    The tail is fitted to the losses :math:`-z`; with ``location`` :math:`\mu` and ``scale``
+    :math:`\sigma > 0` the next period's VaR is :math:`-\mu + \sigma\,\mathrm{VaR}_z`, and the
+    same for ES. The standard errors scale with :math:`\sigma`. This is conditional EVT
+    (McNeil and Frey 2000) once a volatility filter has given ``z``, ``scale`` and ``location``.
+    """
+    _check_settings(threshold_quantile, min_exceedances)
+    if not (math.isfinite(scale) and scale > 0.0) or not math.isfinite(location):
+        raise ValidationError(
+            f"scale must be positive and location finite, got {scale}, {location}"
+        )
+    z = returns_array(standardised, name="standardised returns", min_n=2)
+    tail = _tail(-z, threshold_quantile, min_exceedances)
+    var, es, se_var, se_es, note = _evt(tail, confidence, scale=scale)
+    return Evt(var - location, es - location, se_var, se_es, tail, note, scale)
 
 
 def evt_stability(

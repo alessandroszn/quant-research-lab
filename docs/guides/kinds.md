@@ -179,10 +179,16 @@ Seed: not used.
 | `filtered.warmup` | integer | yes | periods; ≥ 1 | Periods used to start the variance filter. |
 | `backtest` | table | yes |  | The VaR backtest: one-step forecasts from a rolling window. |
 | `backtest.window` | integer | yes | periods; ≥ 2 | Returns before each date used for its forecast. |
-| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher`, `evt`, `evt_filtered` | The VaR model of the forecasts; evt and evt_filtered need the evt table. |
+| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher`, `evt`, `evt_filtered`, `garch`, `garch_filtered_historical`, `evt_garch` | The VaR model of the forecasts; evt and evt_filtered need the evt table, the garch models the garch table. |
 | `evt` | table | no |  | Extreme value theory: a generalised Pareto tail above a high threshold (optional). |
 | `evt.threshold_quantile` | number | yes | fraction; ≥ 0.8 and ≤ 0.99 | Quantile of the losses used as the threshold, between 0.80 and 0.99. |
 | `evt.min_exceedances` | integer | yes | ≥ 25 | The fewest losses above the threshold a fit accepts (at least 25). |
+| `garch` | table | no |  | GARCH volatility: a GARCH or GJR-GARCH fit by maximum likelihood (optional). |
+| `garch.model` | choice | yes | `garch`, `gjr` | garch, or gjr (losses raise volatility more than gains of the same size). |
+| `garch.distribution` | choice | yes | `normal`, `t` | The innovations: normal or Student-t. |
+| `garch.mean` | choice | yes | `constant`, `zero` | An estimated constant mean, or zero. |
+| `garch.diagnostic_lags` | integer | yes | periods; ≥ 1 | Lags of the Ljung-Box and ARCH-LM tests. |
+| `garch.refit_every` | integer | yes | periods; ≥ 1 | In the backtest, re-estimate the parameters every this many forecasts. |
 
 Seed: not used.
 

@@ -627,6 +627,13 @@ qrlab.risk.FactorModel  class(betas: 'pd.DataFrame', alphas: 'pd.Series', specif
 qrlab.risk.FactorModel.covariance  method() -> 'CovarianceEstimate'
 qrlab.risk.FactorRiskContributions  class(total: 'float', factor: 'pd.Series', specific: 'pd.Series', exposures: 'pd.Series') -> None
 qrlab.risk.FilteredHistorical  class(var: 'float', es: 'float', next_volatility: 'float', n_filtered: 'int') -> None
+qrlab.risk.GarchFit  class(spec: 'GarchSpec', params: 'Mapping[str, float]', std_errors: 'Mapping[str, float]', loglik: 'float', n: 'int', backcast: 'float', residuals: 'pd.Series', volatility: 'pd.Series', standardised: 'pd.Series', next_volatility: 'float', notes: 'tuple[str, ...]' = ()) -> None
+qrlab.risk.GarchFit.half_life  property
+qrlab.risk.GarchFit.long_run_volatility  property
+qrlab.risk.GarchFit.notes  attribute tuple = []
+qrlab.risk.GarchFit.persistence  property
+qrlab.risk.GarchSpec  class(model: 'str', distribution: 'str', mean: 'str') -> None
+qrlab.risk.GarchSpec.names  property
 qrlab.risk.GpdFit  class(xi: 'float', beta: 'float', se_xi: 'float', se_beta: 'float', cov: 'float', loglik: 'float', n_exceed: 'int') -> None
 qrlab.risk.RiskContributions  class(measure: 'str', total: 'float', component: 'pd.Series', share: 'pd.Series', marginal: 'pd.Series | None', weight_sum: 'float') -> None
 qrlab.risk.VarBacktest  class(n: 'int', exceedances: 'int', expected: 'float', hit_rate: 'float', kupiec_lr: 'float', kupiec_pvalue: 'float', independence_lr: 'float', independence_pvalue: 'float', conditional_coverage_lr: 'float', conditional_coverage_pvalue: 'float', transitions: 'tuple[int, int, int, int]', notes: 'tuple[str, ...]') -> None
@@ -641,14 +648,23 @@ qrlab.risk.factor_contributions  function(model: 'FactorModel', weights: 'pd.Ser
 qrlab.risk.filtered_evt  function(returns: 'pd.Series', *, confidence: 'float', decay: 'float', warmup: 'int', threshold_quantile: 'float', min_exceedances: 'int') -> 'Evt'
 qrlab.risk.filtered_historical  function(returns: 'pd.Series', *, confidence: 'float', decay: 'float', warmup: 'int') -> 'FilteredHistorical'
 qrlab.risk.fit_factor_model  function(returns: 'pd.DataFrame', factors: 'pd.DataFrame', *, kind: 'ReturnKind', missing: 'NanPolicy', factor_covariance: 'Callable[[pd.DataFrame], CovarianceEstimate]') -> 'FactorModel'
+qrlab.risk.fit_garch  function(returns: 'pd.Series', spec: 'GarchSpec') -> 'GarchFit'
 qrlab.risk.fit_gpd  function(exceedances: 'np.ndarray') -> 'GpdFit'
+qrlab.risk.garch_diagnostics  function(fit: 'GarchFit', *, lags: 'int') -> 'pd.DataFrame'
+qrlab.risk.garch_evt  function(fit: 'GarchFit', *, confidence: 'float', threshold_quantile: 'float', min_exceedances: 'int') -> 'Evt'
+qrlab.risk.garch_filter  function(returns: 'pd.Series', params: 'Mapping[str, float]', spec: 'GarchSpec') -> 'GarchFit'
+qrlab.risk.garch_filtered_historical  function(fit: 'GarchFit', *, confidence: 'float') -> 'tuple[float, float]'
+qrlab.risk.garch_forecasts  function(returns: 'pd.Series', *, window: 'int', refit_every: 'int', spec: 'GarchSpec', model: 'Callable[[GarchFit], float]') -> 'pd.Series'
+qrlab.risk.garch_var_es  function(fit: 'GarchFit', *, confidence: 'float') -> 'tuple[float, float]'
 qrlab.risk.gpd_var_es  function(*, threshold: 'float', xi: 'float', beta: 'float', n: 'int', n_exceed: 'int', confidence: 'float') -> 'tuple[float, float]'
 qrlab.risk.hill  function(losses: 'np.ndarray', *, k: 'int') -> 'float | None'
 qrlab.risk.historical_es_contributions  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, confidence: 'float', kind: 'ReturnKind', missing: 'NanPolicy') -> 'RiskContributions'
 qrlab.risk.ledoit_wolf_covariance  function(returns: 'pd.DataFrame', *, kind: 'ReturnKind', missing: 'NanPolicy') -> 'CovarianceEstimate'
 qrlab.risk.mean_excess  function(returns: 'pd.Series', *, quantiles: 'Sequence[float]') -> 'pd.DataFrame'
 qrlab.risk.normal_es_contributions  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, confidence: 'float', kind: 'ReturnKind', missing: 'NanPolicy') -> 'RiskContributions'
+qrlab.risk.parametric_var_es  function(*, mean: 'float', volatility: 'float', confidence: 'float', distribution: 'str', nu: 'float | None') -> 'tuple[float, float]'
 qrlab.risk.sample_covariance  function(returns: 'pd.DataFrame', *, kind: 'ReturnKind', missing: 'NanPolicy') -> 'CovarianceEstimate'
+qrlab.risk.scaled_evt  function(standardised: 'pd.Series', *, scale: 'float', location: 'float', confidence: 'float', threshold_quantile: 'float', min_exceedances: 'int') -> 'Evt'
 qrlab.risk.var_backtest  function(returns: 'pd.Series', forecasts: 'pd.Series', *, confidence: 'float') -> 'VarBacktest'
 qrlab.risk.var_forecasts  function(returns: 'pd.Series', *, window: 'int', model: 'Callable[[pd.Series], float]') -> 'pd.Series'
 qrlab.risk.volatility_contributions  function(covariance: 'CovarianceEstimate', weights: 'pd.Series') -> 'RiskContributions'

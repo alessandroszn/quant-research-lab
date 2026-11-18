@@ -8,6 +8,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **GARCH volatility** (phase 16.2, step 16.2a, design note `docs/design/16.2-garch-and-dcc.md`).
+  - New module `qrlab.risk.garch`: GARCH(1,1) and GJR-GARCH(1,1,1) with normal or Student-t
+    innovations and a constant or zero mean, by maximum likelihood (SLSQP on returns scaled to
+    unit variance, from the best of a grid of starts), with robust standard errors
+    (Bollerslev-Wooldridge). Each fit gives persistence, the half-life of a volatility shock,
+    the long-run and next-period volatility, and notes at the boundaries.
+  - Diagnostics before and after the fit: Ljung-Box on levels and squares, and ARCH-LM
+    (statsmodels), with approximate p-values said to be so.
+  - Three VaR and ES methods from a fit: parametric (`garch`), filtered historical simulation
+    with GARCH in place of EWMA (`garch_filtered_historical`), and EVT on the GARCH residuals
+    (`evt_garch`, McNeil and Frey 2000). A rolling forecaster re-estimates every stated number
+    of forecasts and filters in between.
+  - `qrlab.risk.scaled_evt`: the 16.1 tail fit on standardised returns, rescaled and shifted;
+    filtered EVT now goes through it with the same numbers.
+  - `risk_report` takes an optional `[parameters.garch]` (`model`, `distribution`, `mean`,
+    `diagnostic_lags`, `refit_every`, all required inside it): the rows `garch`,
+    `garch_filtered_historical` and, with `[parameters.evt]`, `evt_garch`; the tables
+    `garch_fit`, `garch_diagnostics` and `garch_volatility` (a chart); the scalar
+    `garch_next_volatility_annual`; and the three as backtest models. Without it the report is
+    as before, byte for byte.
+  - A new example, `example_risk_report_garch.toml`, on the daily returns of 16.1.
+  - The checks: hand calculations of the recursions, likelihoods and VaR/ES formulas; the
+    `arch` package on the same data (log-likelihoods within 4e-7, parameters within 0.001
+    standard errors, standard errors within 0.03 %); recovery of simulated parameters; a
+    backtest where GARCH passes and historical VaR's exceedances cluster.
+  - **New test-only dependency `arch` (9.0.0, NCSA licence)**, in the `dev` group. Reason: an
+    independent implementation of GARCH to check ours against, as design note 16.2 decided.
+    The library does not import it.
+
 - **Extreme value theory for tail risk** (phase 16.1, design note
   `docs/design/16.1-extreme-value-theory.md`).
   - New module `qrlab.risk.evt`: peaks over threshold with a generalised Pareto tail, fitted
@@ -34,6 +63,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     20 expected (Kupiec p = 1.00, conditional coverage p = 0.82). The data are made up for
     the example; this is not evidence about real markets.
   - No new dependency: SciPy's optimiser and NumPy only.
+
+### Fixed
+
+- **A tail fit that could stop outside its support** (found in 16.2a, regression test added).
+  When the probability-weighted-moment start of the GPD fit had a negative shape and a support
+  shorter than the largest exceedance, every point of the first simplex had zero likelihood:
+  SciPy raised a warning, or the fit would have stopped at the start. The start now leaves
+  room for twice the largest exceedance, and a fit that ends outside the support is refused.
+  Every 16.1 output is unchanged, byte for byte.
 
 ### Changed
 

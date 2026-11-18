@@ -788,6 +788,93 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
+    ("risk_report", "garch_fit"): TableLabels(
+        "The GARCH fit",
+        "La stima GARCH",
+        {
+            "series": _l("Series", "Serie", T),
+            "mu": _l("Mean return (one period)", "Rendimento medio (un periodo)", P),
+            "se_mu": _l("Standard error of the mean", "Errore standard della media", P),
+            "omega": _l("Omega (constant of the variance)", "Omega (costante della varianza)", N),
+            "se_omega": _l("Standard error of omega", "Errore standard di omega", N),
+            "alpha": _l(
+                "Alpha (reaction to the last shock)",
+                "Alpha (reazione all'ultimo shock)",
+                N,
+                "How much the last squared return moves the next variance.",
+                "Quanto l'ultimo rendimento al quadrato sposta la varianza successiva.",
+            ),
+            "se_alpha": _l("Standard error of alpha", "Errore standard di alpha", N),
+            "gamma": _l(
+                "Gamma (extra reaction to losses)",
+                "Gamma (reazione in più alle perdite)",
+                N,
+                "Above 0: a loss raises volatility more than a gain of the same size.",
+                "Sopra 0: una perdita alza la volatilità più di un guadagno uguale.",
+            ),
+            "se_gamma": _l("Standard error of gamma", "Errore standard di gamma", N),
+            "beta": _l("Beta (memory of the variance)", "Beta (memoria della varianza)", N),
+            "se_beta": _l("Standard error of beta", "Errore standard di beta", N),
+            "nu": _l(
+                "Nu (degrees of freedom)",
+                "Nu (gradi di libertà)",
+                N,
+                "Lower means fatter tails; above about 30 the Student-t is close to normal.",
+                "Più basso vuol dire code più grasse; sopra circa 30 la t è quasi normale.",
+            ),
+            "se_nu": _l("Standard error of nu", "Errore standard di nu", N),
+            "persistence": _l(
+                "Persistence",
+                "Persistenza",
+                N,
+                "alpha + gamma/2 + beta: near 1, volatility shocks last long.",
+                "alpha + gamma/2 + beta: vicino a 1, gli shock di volatilità durano a lungo.",
+            ),
+            "half_life": _l(
+                "Half-life of a volatility shock",
+                "Emivita di uno shock di volatilità",
+                PER,
+            ),
+            "long_run_volatility_annual": _l(
+                "Long-run volatility a year", "Volatilità di lungo periodo annua", P
+            ),
+            "next_volatility": _l("Next period's volatility", "Volatilità del prossimo periodo", P),
+            "loglik": _l("Log-likelihood", "Log-verosimiglianza", N),
+            "observations": _l("Returns used", "Rendimenti usati", K),
+        },
+    ),
+    ("risk_report", "garch_diagnostics"): TableLabels(
+        "Is the clustering gone?",
+        "Il raggruppamento è sparito?",
+        {
+            "series": _l(
+                "Series",
+                "Serie",
+                T,
+                "Returns less their mean, then the same divided by the GARCH volatility.",
+                "I rendimenti meno la media, poi gli stessi divisi per la volatilità GARCH.",
+            ),
+            "test": _l("Test", "Test", T),
+            "lags": _l("Lags", "Ritardi", K),
+            "statistic": _l("Statistic", "Statistica", N),
+            "pvalue": _l(
+                "p-value",
+                "p-value",
+                PV,
+                "Low on the standardised residuals: the model has not captured the clustering. "
+                "Approximate: the estimated parameters are not corrected for.",
+                "Basso sui residui standardizzati: il modello non ha colto il raggruppamento. "
+                "Approssimato: non corregge per i parametri stimati.",
+            ),
+        },
+    ),
+    ("risk_report", "garch_volatility"): TableLabels(
+        "GARCH volatility through time",
+        "Volatilità GARCH nel tempo",
+        {
+            "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
+        },
+    ),
     ("risk_report", "evt_mean_excess"): TableLabels(
         "Mean excess over the threshold",
         "Eccesso medio sopra la soglia",
@@ -971,6 +1058,11 @@ SCALARS: Mapping[str, Label] = {
     "effective_number_of_bets": COMMON["effective_bets"],
     "mean_return_annual": _l("Mean return a year", "Rendimento medio annuo", P),
     "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
+    "garch_next_volatility_annual": _l(
+        "GARCH volatility, next period, a year",
+        "Volatilità GARCH del prossimo periodo, annua",
+        P,
+    ),
     "backtest_exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
     "backtest_expected": _l("Expected number of them", "Numero atteso", N),
     "kupiec_pvalue": _l("Kupiec p-value", "p-value di Kupiec", PV),

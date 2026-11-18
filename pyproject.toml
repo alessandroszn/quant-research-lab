@@ -77,6 +77,7 @@ dev = [
     "pyside6-essentials>=6.8",
     "types-openpyxl>=3.1.5.20261017",
     "tomli-w>=1.2",
+    "arch>=9.0",
 ]
 docs = [
     "myst-parser>=4.0",

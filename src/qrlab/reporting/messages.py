@@ -219,6 +219,17 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         "la matrice d'informazione della stima non è definita positiva",
         {},
     ),
+    # --- GARCH (design note 16.2) ---------------------------------------------------------
+    (
+        r"returns have zero variance: no volatility to model",
+        "i rendimenti hanno varianza nulla: nessuna volatilità da modellare",
+        {},
+    ),
+    (
+        r"the GARCH fit did not converge: (.+)",
+        "la stima GARCH non è arrivata a convergenza: {0}",
+        {},
+    ),
     # --- import notes -------------------------------------------------------------------
     (
         r"File listed newest first; rows reversed as a whole \(chronological order\)\.",

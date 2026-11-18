@@ -562,8 +562,10 @@ note, approved before any code.
 - Built 2026-11-18 (design note `docs/design/16.1-extreme-value-theory.md`): `qrlab.risk.evt`
   and an optional `[parameters.evt]` in `risk_report`, with a daily example.
 
-### 16.2 GARCH and dynamic correlations (12–18 h)
+### 16.2 GARCH and dynamic correlations (12–18 h) — 16.2a built
 - GARCH(1,1) and GJR-GARCH by maximum likelihood; DCC correlations.
+- Design note `docs/design/16.2-garch-and-dcc.md` (approved 2026-11-18), in two steps:
+  16.2a, univariate GARCH in the library and the risk report (built 2026-11-18); 16.2b, DCC.
 
 ### 16.3 Copulas (8–12 h)
 - Gaussian, Student-t and Clayton copulas; tail dependence; a copula method in the future lab.
