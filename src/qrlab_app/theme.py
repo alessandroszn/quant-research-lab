@@ -16,7 +16,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QFont, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
@@ -28,6 +28,7 @@ __all__ = [
     "apply_theme",
     "icon",
     "is_dark",
+    "qt_palette",
     "stylesheet",
 ]
 
@@ -72,7 +73,7 @@ DARK = Palette(
 
 FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
-_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85}
+_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 1.8}
 
 
 def is_dark(app: QApplication) -> bool:
@@ -94,6 +95,7 @@ QLabel[role="section"] {{ font-size: {size["section"]}pt; color: {p.text_muted};
     font-weight: 600; padding-top: 10px; }}
 QLabel[role="caption"] {{ font-size: {size["caption"]}pt; color: {p.text_muted}; }}
 QLabel[role="error"] {{ color: {p.danger}; }}
+QLabel[role="value"] {{ font-size: {size["value"]}pt; font-weight: 600; }}
 QFrame[role="card"] {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: 10px; }}
 QLabel[badge] {{ border-radius: 6px; padding: 2px 8px; font-size: {size["caption"]}pt; }}
@@ -138,20 +140,41 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px;
     color: {p.text_secondary}; }}
 QStatusBar {{ background: {p.surface}; color: {p.text_secondary};
     border-top: 1px solid {p.border}; }}
-QScrollArea {{ border: none; background: transparent; }}
+QScrollArea {{ border: none; background: {p.window}; }}
+QScrollArea > QWidget > QWidget {{ background: {p.window}; }}
 QToolTip {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border};
     padding: 6px; }}
 QSplitter::handle {{ background: {p.window}; }}
 """.strip()
 
 
-def apply_theme(app: QApplication) -> Palette:
-    """Give ``app`` the Fusion style, the body font and the palette the system asks for."""
+def qt_palette(p: Palette) -> QPalette:
+    """Return Qt's palette for ``p``, so that no surface keeps the system's colours."""
+    roles = QPalette.ColorRole
+    palette = QPalette()
+    for role, colour in (
+        (roles.Window, p.window), (roles.WindowText, p.text), (roles.Base, p.surface),
+        (roles.AlternateBase, p.surface_alt), (roles.Text, p.text), (roles.Button, p.surface),
+        (roles.ButtonText, p.text), (roles.Highlight, p.accent),
+        (roles.HighlightedText, p.on_accent), (roles.ToolTipBase, p.surface),
+        (roles.ToolTipText, p.text), (roles.PlaceholderText, p.text_muted),
+        (roles.Link, p.accent),
+    ):  # fmt: skip
+        palette.setColor(role, QColor(colour))
+    return palette
+
+
+def apply_theme(app: QApplication, *, dark: bool | None = None) -> Palette:
+    """Give ``app`` the Fusion style, the body font and a palette.
+
+    The palette is the one the system asks for, unless ``dark`` says which.
+    """
     app.setStyle("Fusion")
     font = QFont(app.font())
     font.setPointSize(FONT_POINTS)
     app.setFont(font)
-    palette = DARK if is_dark(app) else LIGHT
+    palette = DARK if (is_dark(app) if dark is None else dark) else LIGHT
+    app.setPalette(qt_palette(palette))
     app.setStyleSheet(stylesheet(palette))
     app.setProperty("qrlab_palette", "dark" if palette is DARK else "light")
     return palette

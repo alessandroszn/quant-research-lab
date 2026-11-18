@@ -20,6 +20,8 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.headlines import MAIN_CHARTS, Headline, main_chart
 from qrlab.experiments.labels import (
     column_label,
     format_value,
@@ -140,11 +143,31 @@ def _scalar_row(name: str, value: object, tag: str, language: str) -> tuple[str,
     return label.text(language), format_value(value, label.unit, language), tag
 
 
-class ResultsPanel(QWidget):
-    """Tables (with their sample tag), scalars, figures and links to the report and folder.
+def _card(headline: Headline, language: str) -> QFrame:
+    """Return one headline number as a card: its words, its value, its tag."""
+    card = QFrame()
+    card.setProperty("role", "card")
+    layout = QVBoxLayout(card)
+    words = QLabel(headline.text(language))
+    words.setProperty("role", "caption")
+    words.setWordWrap(True)
+    value = QLabel(format_value(headline.value, headline.unit, language))
+    value.setProperty("role", "value")
+    tag = QLabel(tr_value("tag", headline.tag, language))
+    tag.setProperty("badge", headline.tag)
+    for widget in (words, value):
+        layout.addWidget(widget)
+    layout.addWidget(tag, alignment=Qt.AlignmentFlag.AlignLeft)
+    return card
 
-    A dated table also gets a Chart view next to its Table view (design note 12.3b); the charts
-    of the result shown are in :attr:`charts`.
+
+class ResultsPanel(QWidget):
+    """The answer first: headline cards, the main chart and the notice; then the details.
+
+    The details are every table (with its sample tag), the scalars, the figures, the full
+    notice and the links to the report and folder. A dated table also gets a Chart view next
+    to its Table view (design note 12.3b); those charts are in :attr:`charts`, the main chart
+    in :attr:`main_chart`.
     """
 
     def __init__(
@@ -173,6 +196,15 @@ class ResultsPanel(QWidget):
         self.full_notice_button.setCheckable(True)
         self.full_notice_button.toggled.connect(self.full_notice.setVisible)
         self.tabs = QTabWidget()
+        self.tabs.setMinimumHeight(320)
+        self.cards = QGridLayout()
+        self.cards.setSpacing(10)
+        self.main_chart: ChartView | None = None
+        self.main_chart_box = QVBoxLayout()
+        self.details_button = QPushButton(tr("results.details", language))
+        self.details_button.setCheckable(True)
+        self.details = QWidget()
+        self.details_button.toggled.connect(self.details.setVisible)
         self.report_button = QPushButton(tr("screen.open_report", language))
         self.folder_button = QPushButton(tr("screen.open_folder", language))
         self.pdf_button = QPushButton(tr("results.export_pdf", language))
@@ -185,14 +217,28 @@ class ResultsPanel(QWidget):
         buttons.addWidget(self.report_button)
         buttons.addWidget(self.pdf_button)
         buttons.addWidget(self.folder_button)
+        details = QVBoxLayout(self.details)
+        details.setContentsMargins(0, 0, 0, 0)
+        details.addWidget(self.full_notice_button)
+        details.addWidget(self.full_notice)
+        details.addWidget(self.tabs)
+        details.addLayout(buttons)
+        details.addWidget(self.export_message)
+        content = QWidget()
+        column = QVBoxLayout(content)
+        column.addWidget(self.title)
+        column.addLayout(self.cards)
+        column.addLayout(self.main_chart_box)
+        column.addWidget(self.notice)
+        column.addWidget(self.details_button)
+        column.addWidget(self.details)
+        column.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.title)
-        layout.addWidget(self.notice)
-        layout.addWidget(self.full_notice_button)
-        layout.addWidget(self.full_notice)
-        layout.addWidget(self.tabs)
-        layout.addLayout(buttons)
-        layout.addWidget(self.export_message)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
         self.show_result(None)
 
     def show_result(self, view: ResultView | None) -> None:
@@ -211,6 +257,7 @@ class ResultsPanel(QWidget):
         self.full_notice.setText(recorded if points else "")
         self.full_notice_button.setChecked(False)
         self.full_notice_button.setVisible(bool(points and recorded))
+        self._show_answer(view)
         if view is None:
             self.title.setText("")
             return
@@ -249,6 +296,45 @@ class ResultsPanel(QWidget):
             scroll = QScrollArea()
             scroll.setWidget(box)
             self.tabs.addTab(scroll, tr("results.figures", language))
+
+    def _show_answer(self, view: ResultView | None) -> None:
+        """Show the headline cards and the main chart; fold the details when there is one."""
+        while self.cards.count():  # the grid holds only cards
+            item = self.cards.takeAt(0)
+            card = None if item is None else item.widget()
+            assert card is not None
+            card.deleteLater()
+        if self.main_chart is not None:
+            self.main_chart_box.removeWidget(self.main_chart)
+            self.main_chart.deleteLater()
+            self.main_chart = None
+        headlines = view.headlines if view is not None else ()
+        for position, headline in enumerate(headlines):
+            self.cards.addWidget(_card(headline, self._language), position // 3, position % 3)
+        chart = self._main_chart_model(view)
+        if chart is not None:
+            self.main_chart = ChartView(chart, self._language)
+            self.main_chart.setMinimumHeight(280)
+            self.main_chart_box.addWidget(self.main_chart)
+        answer = bool(headlines) or chart is not None
+        self.details_button.setVisible(view is not None and answer)
+        self.details_button.setChecked(not answer)
+        self.details.setVisible(not answer)
+
+    def _main_chart_model(self, view: ResultView | None) -> ChartModel | None:
+        """Return the kind's main chart, its lines named by their labels, or ``None``."""
+        if view is None or view.kind not in MAIN_CHARTS:
+            return None
+        wanted = MAIN_CHARTS[view.kind].table
+        table = next((t for t in view.tables if t.name == wanted), None)
+        columns = None if table is None else main_chart(view.kind, table.frame)
+        if table is None or columns is None:
+            return None
+        names = {}
+        for column in columns:
+            label = column_label(view.kind, wanted, column)
+            names[column] = label.text(self._language) if label else column
+        return ChartModel.from_frame(table.frame[columns].rename(columns=names))
 
     def output_name(self) -> str:
         """Return the name of the shown result's output folder (empty when none is shown)."""

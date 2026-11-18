@@ -40,6 +40,7 @@ from qrlab.experiments.labels import (
         (0.0430104, Unit.NUMBER, "0,04301", "0.04301"),
         ("2015-06", Unit.TEXT, "2015-06", "2015-06"),
         (1904, Unit.TEXT, "1904", "1904"),
+        (1995.0, Unit.TEXT, "1995", "1995"),  # a year written as a float
         ("euro_cash", Unit.BLOCK, "Liquidità in euro", "Euro cash"),
         ("inflation", Unit.BLOCK, "inflation", "inflation"),  # not a block: as it is
         (True, Unit.BOOL, "Sì", "Yes"),
@@ -124,6 +125,9 @@ def test_scalars() -> None:
     assert goal.it == "balanced: probabilità dell'obiettivo"
     assert goal.unit is Unit.PERCENT
     assert scalar_label("growth_p_depleted").en == "growth: chance of running out"  # type: ignore[union-attr]
+    hypothesis = scalar_label("H2_low_supported")
+    assert hypothesis is not None
+    assert (hypothesis.it, hypothesis.unit) == ("H2 confermata (low)", Unit.BOOL)
 
 
 def test_every_label_has_both_languages() -> None:

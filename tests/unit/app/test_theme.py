@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication
 
 from qrlab_app import theme
@@ -53,11 +54,18 @@ def test_apply_theme_follows_the_system(
         assert apply_theme(qapp) is DARK
         assert qapp.styleSheet() == stylesheet(DARK)
         assert current_palette(qapp) is DARK
+        assert qapp.palette().color(QPalette.ColorRole.Window).name() == DARK.window
         monkeypatch.setattr(theme, "is_dark", lambda app: False)
         assert apply_theme(qapp) is LIGHT
         assert current_palette(qapp) is LIGHT
+        # Every surface takes the theme's colours, not the system's (a light window on a
+        # dark Windows showed dark scroll areas before this).
+        assert qapp.palette().color(QPalette.ColorRole.Window).name() == LIGHT.window
+        assert qapp.palette().color(QPalette.ColorRole.Base).name() == LIGHT.surface
+        assert apply_theme(qapp, dark=True) is DARK  # forced, whatever the system says
     finally:
         qapp.setStyleSheet(before[0])
+        qapp.setPalette(QPalette())
         qapp.setStyle(before[1])
         qapp.setProperty("qrlab_palette", None)
     assert current_palette(qapp) is LIGHT  # no theme applied: light

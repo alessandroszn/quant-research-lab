@@ -14,12 +14,21 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QTableView, QTableWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QTableView,
+    QTableWidget,
+)
 
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.experiments import RunResult
+from qrlab.experiments.headlines import Headline
 from qrlab.experiments.kinds import KINDS
+from qrlab.experiments.labels import Unit
 from qrlab.instruments import INSTRUMENT_FIELDS
 from qrlab.portfolio import NATIVE_COLUMNS
 from qrlab_app.app import main as app_main
@@ -440,6 +449,11 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
     alone.close()
 
 
+def _main_chart(panel: ResultsPanel) -> object:
+    """Read the panel's main chart afresh (a helper, so type narrowing does not carry over)."""
+    return panel.main_chart
+
+
 def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     frame = pd.DataFrame({"x": [0.0317, float("nan"), 1234567.891], "n": [1, 2, 2024]})
     model = FrameModel(frame, "it")
@@ -498,6 +512,44 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     assert [_cell(scalars, 0, c) for c in range(2)] == [
         "balanced: probabilità dell'obiettivo", "50,0 %"
     ]  # fmt: skip
+    # The answer first (design note 14.6b, R3): cards, the main chart, the details folded.
+    fan = pd.DataFrame(
+        {"balanced_p50": [50000.0, 51000.0, 52500.0], "balanced_p5": [50000.0, 49000.0, 48000.0]},
+        index=pd.Index(["2026-12-31", "2027-01-31", "2027-02-28"], name="date"),
+    )
+    cards = (
+        Headline("balanced: chance of the goal", "balanced: probabilità dell'obiettivo", 0.4995,
+                 Unit.PERCENT, "in_sample"),
+        Headline("growth: chance of the goal", "growth: probabilità dell'obiettivo", 0.5435,
+                 Unit.PERCENT, "in_sample"),
+    )  # fmt: skip
+    panel.show_result(
+        replace(view, kind="future_lab", headlines=cards,
+                tables=(TableView("fan_real", "in_sample", fan),), scalars=())
+    )  # fmt: skip
+    assert panel.cards.count() == 2
+    first = panel.cards.itemAt(0)
+    card = None if first is None else first.widget()
+    assert card is not None
+    texts = [label.text() for label in card.findChildren(QLabel)]
+    assert texts == ["balanced: probabilità dell'obiettivo", "50,0 %", "in campione"]
+    assert panel.main_chart is not None
+    assert panel.main_chart.chart.columns == ("balanced, 50° percentile",)  # p50 only, labelled
+    assert panel.details.isHidden()
+    assert not panel.details_button.isHidden()
+    panel.details_button.click()
+    assert not panel.details.isHidden()
+    # A result without an answer to show opens on its details; nothing stays from before.
+    panel.show_result(replace(view, kind="study_one_over_n", headlines=(), scalars=()))
+    assert panel.cards.count() == 0
+    assert _main_chart(panel) is None
+    assert not panel.details.isHidden()
+    assert panel.details_button.isHidden()
+    # A kind with a main chart whose table is missing draws none.
+    panel.show_result(replace(view, kind="future_lab", headlines=cards, scalars=()))
+    assert _main_chart(panel) is None
+    assert panel.cards.count() == 2
+
     # Regression: a plain row count is not shown, so it is never read as a block's weight.
     frontier = pd.DataFrame({"point": [1, 2], "euro_cash": [0.3, 0.1]})
     rows = FrameModel(frontier, "it", "construction_lab", "frontier")

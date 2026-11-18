@@ -12,6 +12,7 @@ from typing import Protocol
 import pandas as pd
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
+from qrlab.experiments.headlines import Headline, headlines
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import (
@@ -125,6 +126,7 @@ class ResultView:
     report: Path | None
     notice: str | None = None
     kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
+    headlines: tuple[Headline, ...] = ()  # the answer first (design note 14.6b, R3)
 
 
 def load_result(output_dir: Path) -> ResultView:
@@ -155,6 +157,7 @@ def load_result(output_dir: Path) -> ResultView:
         report=report,
         notice=record.get("notice"),
         kind=str(record.get("experiment", {}).get("kind", "")),
+        headlines=tuple(headlines(Path(output_dir))) if "experiment" in record else (),
     )
 
 
