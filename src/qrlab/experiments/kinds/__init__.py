@@ -16,6 +16,7 @@ from qrlab.experiments.kinds import (
     projection,
     risk_report,
     scenario_analysis,
+    shock_lab,
     study_factor_zoo,
     study_one_over_n,
     study_rebalancing,
@@ -43,6 +44,7 @@ KINDS: Mapping[str, ExperimentKind] = MappingProxyType(
             history_lab.KIND,
             future_lab.KIND,
             model_check.KIND,
+            shock_lab.KIND,
         )
     }
 )

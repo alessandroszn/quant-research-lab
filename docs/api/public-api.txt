@@ -346,6 +346,7 @@ qrlab.instruments.parse_holdings_csv  function(content: 'bytes', provenance: 'Pr
 qrlab.instruments.parse_holdings_file  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None') -> 'HoldingsSnapshot'
 qrlab.instruments.validate_country  function(code: 'object') -> 'str'
 qrlab.instruments.write_instruments_toml  function(instruments: 'Sequence[Instrument]') -> 'str'
+qrlab.lab.BlockFacts  class(id: 'str', asset_class: 'str', currency: 'str', maturity: 'float | None') -> None
 qrlab.lab.EPISODES  constant mappingproxy
 qrlab.lab.Episode  class(name: 'str', description: 'str', first: 'str', last: 'str', dating: 'str') -> None
 qrlab.lab.Episode.window  method(frequency: 'Frequency') -> 'tuple[pd.Timestamp, pd.Timestamp]'
@@ -356,7 +357,9 @@ qrlab.lab.PERIODS_PER_YEAR  constant dict
 qrlab.lab.Plan  class(flow: 'float', indexed: 'bool') -> None
 qrlab.lab.SENSITIVITY  constant tuple
 qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame', period_means: 'pd.Series | None' = None) -> None
+qrlab.lab.Shock  class(name: 'str', equity: 'float | None' = None, rates_bp: 'float | None' = None, currencies: 'Mapping[str, float]' = <factory>, inflation: 'float | None' = None, blocks: 'Mapping[str, float]' = <factory>) -> None
 qrlab.lab.band_hits  function(simulated: 'np.ndarray', realised: 'float', bands: 'Sequence[float]') -> 'dict[float, bool]'
+qrlab.lab.block_facts  function(item: 'BuildingBlock') -> 'BlockFacts'
 qrlab.lab.candidate_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
 qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]') -> 'pd.Series'
 qrlab.lab.cohort_summary  function(table: 'pd.DataFrame', *, real: 'bool') -> 'pd.DataFrame'
@@ -385,6 +388,8 @@ qrlab.lab.project_candidates  function(scenario: 'Scenario', candidates: 'Mappin
 qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[int]', frequency: 'Frequency') -> 'pd.DataFrame'
 qrlab.lab.sensitivity_table  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan', *, goal_real: 'float') -> 'pd.DataFrame'
 qrlab.lab.shifted_scenario  function(scenario: 'Scenario', key: 'str', *, periods_per_year: 'int') -> 'Scenario | None'
+qrlab.lab.shock_candidate  function(weights: 'pd.Series', returns: 'pd.DataFrame', inflation: 'float | None') -> 'tuple[float, float, pd.Series]'
+qrlab.lab.shocked_returns  function(shock: 'Shock', blocks: 'Sequence[BlockFacts]', currency: 'str') -> 'pd.DataFrame'
 qrlab.lab.simulate_bootstrap  function(window: 'pd.DataFrame', *, mean_block_length: 'float', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_estimated  function(window: 'pd.DataFrame', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_typed  function(moments: 'LogMoments', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'

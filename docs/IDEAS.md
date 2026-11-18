@@ -75,3 +75,5 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Regime switching in the future lab | 14.3 `future_lab` | Two or more states with their own moments; it cannot be checked with this little data, so 14.4 first shows how the simple methods do. |
 | Own series in the future lab | 14.3a `future_lab` | The owner's series as blocks of a simulation (their currency and their shorter history make the window rules more complex). |
 | Conditional coverage in the model check | 14.4 `model_check` | Christoffersen's independence and conditional coverage tests; the euro data have too few independent origins for them, the JST data might not. |
+| Shocks through betas on building blocks | 14.5a `shock_lab` | Propagate a shock to blocks it does not name through estimated betas or a factor model, as the scenario engine's proxy mode does for ISINs; every propagated number would carry its estimation window. |
+| Own series in the shock lab | 14.5a `shock_lab` | Own series have no catalogue facts (class from the mapping, no maturity); they could join with a stated class and an optional duration. |

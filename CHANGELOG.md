@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **What-if shocks on building blocks** (phase 14.5a).
+  - A new experiment kind `shock_lab` and its *What-if shocks* screen: up to six candidate
+    allocations and named shocks, each setting any of `equity` (a return for every equity
+    block), `rates_bp` (a parallel move applied to the zero-coupon bond models through their
+    maturity, `exp(-Δz·T) - 1`), `currencies` (a move against the portfolio's currency),
+    `inflation` (one year's, for the real result) and `blocks` (a return for named blocks,
+    overriding every rule). Outputs, all descriptive: per candidate and shock the nominal and
+    real return and the change in value; per block the weight, shocked return and
+    contribution, which add up; and the coverage of every shock, with each block it left
+    unshocked and why. No data are read: class, currency and maturity come from the catalogue.
+  - `qrlab.lab.shocks`: `BlockFacts`, `block_facts`, `Shock`, `shocked_returns`,
+    `shock_candidate`.
+  - The candidates' parser, shared by the future lab and the shock lab, moved to the kinds'
+    common blocks module (no change in behaviour).
+  - An example, `configs/experiments/example_shock_lab.toml`.
+
 - **How far to trust the models** (phase 14.4).
   - A new experiment kind `model_check` and its *Model check* screen: one portfolio of
     building blocks (a constant mix) and the future lab's methods (`estimated`, `bootstrap`,

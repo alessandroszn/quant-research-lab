@@ -48,15 +48,17 @@ from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
-from qrlab.experiments.kinds._params import choice, local_provenance, text
+from qrlab.experiments.kinds._params import choice, local_provenance, number, text
 from qrlab.experiments.kinds._studies import ken_french_provenance, raw_provenance
 from qrlab.experiments.registry import RunContext
 from qrlab.experiments.schema import Field, FieldKind, Help, InputSpec
+from qrlab.lab import check_weights
 
 __all__ = [
     "GROUPS",
     "INPUTS",
     "INPUT_OF",
+    "MAX_CANDIDATES",
     "Own",
     "block_notices",
     "check_inputs",
@@ -66,6 +68,7 @@ __all__ = [
     "load",
     "missing_inputs",
     "own_blocks",
+    "parse_candidates",
     "parse_own",
 ]
 
@@ -86,6 +89,8 @@ INPUTS: Mapping[str, str] = {
 """Input name -> source dataset."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 GROUPS = ("own_series", "own_series_mapping")
+MAX_CANDIDATES = 6
+"""The most candidate allocations a lab compares."""
 _OWN_KEYS = {"column", "name_en", "name_it", "asset_class", "returns"}
 _HICP_LAG_DAYS = 17  # the HICP's availability is recorded but not used: a history is not a backtest
 
@@ -155,6 +160,25 @@ def parse_own(parameters: Mapping[str, object]) -> tuple[Own, ...]:
             )
         )
     return tuple(out)
+
+
+def parse_candidates(value: object, names: list[str]) -> dict[str, dict[str, float]]:
+    """Read ``candidates``: up to six tables ``name = { block = weight }`` adding up to 1."""
+    if not isinstance(value, dict) or not value:
+        raise ValidationError("candidates must be a table: name = { block = weight }")
+    if len(value) > MAX_CANDIDATES:
+        raise ValidationError(f"at most {MAX_CANDIDATES} candidates, got {len(value)}")
+    out = {}
+    for name, weights in value.items():
+        if not isinstance(weights, dict) or not weights:
+            raise ValidationError(f"candidate {name}: weights must be a table block = weight")
+        values = {str(k): number(weights, k) for k in weights}
+        try:  # every weight's block must be chosen; the candidate's blocks are those it names
+            check_weights(values, [n for n in names if n in values])
+        except ValidationError as exc:
+            raise ValidationError(f"candidate {name}: {exc}") from None
+        out[str(name)] = values
+    return out
 
 
 def check_terms(
@@ -395,6 +419,19 @@ END_FIELD = s.day(
     "Optional last month; absent: the last month all blocks share.",
     "Ultimo mese facoltativo; se assente, l'ultimo mese comune a tutti i blocchi.",
     required=False,
+)
+CANDIDATES_FIELD = s.mapping(
+    "candidates",
+    "Up to six candidates by name, each a table block = weight adding up to 1.",
+    "Fino a sei candidati per nome, ognuno una tabella blocco = peso con somma 1.",
+    FieldKind.TEXT,
+    s.mapping(
+        "weights",
+        "The candidate's weight of each block.",
+        "Il peso di ogni blocco nel candidato.",
+        FieldKind.TEXT,
+        s.number("weight", "A block's weight.", "Il peso di un blocco.", unit="fraction"),
+    ),
 )
 OWN_SERIES_FIELD = s.mapping(
     "own_series",
