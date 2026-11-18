@@ -71,3 +71,4 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | `qrlab fetch --blocks` | 14.1a `qrlab fetch` | Download the files a choice of building blocks needs in one step; today `qrlab fetch` takes dataset names (built in 14.1a). |
 | JST currency conversion | 14.1c JST blocks | Convert JST returns with its `xrusd` once its convention (year-end or average) is established; an average rate cannot convert a year-end-to-year-end return. |
 | More JST countries and housing | 14.1c JST blocks | The other 12 countries are one catalogue entry each; housing total returns are in the file but are not an investable asset class. |
+| Italian loss carry-forward in the history lab | 14.2a `history_lab` | The engine has it (`LossRules`); the history lab taxes realised gains without carrying losses. |

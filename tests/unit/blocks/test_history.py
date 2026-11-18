@@ -22,6 +22,7 @@ from qrlab.blocks import (
     check_own_key,
     needed_datasets,
     own_block,
+    request_inflation,
 )
 from qrlab.blocks import catalogue as catalogue_module
 from qrlab.core.calendar import Frequency
@@ -346,3 +347,12 @@ def test_annual_windows_gaps_and_refusals() -> None:
     )}  # fmt: skip
     with pytest.raises(ValidationError, match="no period has a value in the requested terms"):
         block_returns(["jst_equity_ita"], empty, currency=NATIVE, real=True)
+
+
+def test_the_inflation_of_real_terms() -> None:
+    hicp = request_inflation([block("euro_cash")], _data())
+    assert hicp.tolist() == pytest.approx([0.0, 0.005, 0.0, 101.0 / 100.5 - 1])
+    own = request_inflation([block("jst_equity_ita"), block("jst_bonds_ita")], _jst())
+    assert own.tolist() == pytest.approx([0.02, 101 / 102 - 1, 0.02, 0.0])  # from 1901
+    with pytest.raises(ValidationError, match=r"missing source data \['hicp_euro_area'\]"):
+        request_inflation([block("euro_cash")], {})

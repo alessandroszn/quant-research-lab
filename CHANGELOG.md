@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The history lab** (phase 14.2a): an allocation of building blocks through history.
+  - A new experiment kind `history_lab` and its *History lab* screen: blocks and weights
+    (long only, adding up to 1), buy and hold or rebalancing on a calendar or a band,
+    proportional and fixed costs and capital-gains tax, held by the library's backtest
+    engine; gross and net side by side, nominal and real (the HICP, or a JST country's own
+    CPI). Outputs: the path, a summary, the worst, 5th percentile, median and best return
+    over every rolling window of 1, 3, 5, 10 and 20 years, the named episodes with each
+    block's return, every drawdown deeper than 10 %, and the trades.
+  - `qrlab.lab`, a new package: the library of 12 named episodes (1929, 1973, 1987, 2000,
+    2007, 2011, 2020, 2022, the two world wars, the 1970s inflation, Japan after 1990),
+    fixed in the design note before any result and dated from cited sources, and the lab's
+    computations (`hold`, `price_index`, `rolling_table`, `episode_table`,
+    `episode_block_returns`, `deep_drawdowns`, `check_weights`).
+  - `qrlab.blocks.request_inflation`: the inflation that real terms use for given blocks.
+  - Two examples: a 60/40 euro allocation and an Italian JST allocation, on the synthetic
+    files.
+
+### Changed
+
+- The building-block kinds share their inputs, own series, rules and notices
+  (`qrlab.experiments.kinds._blocks`); `asset_history`'s behaviour and outputs are unchanged.
+
 - **Long annual history from JST** (phase 14.1c).
   - `qrlab.data.jst`: the Jordà-Schularick-Taylor Macrohistory Database, release 6 (annual,
     1870 to 2020), read from its Excel workbook with the header pinned to release 6's 59

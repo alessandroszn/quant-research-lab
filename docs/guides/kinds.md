@@ -434,6 +434,77 @@ Seed: not used.
    :no-index:
 ```
 
+### `history_lab`
+
+*An allocation of building blocks through history: rebalancing, costs and taxes, worst periods and named episodes.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `weights` | map of number | yes | keys: text | The weight of each block (and own series), adding up to 1; long only. |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `real` | boolean | yes |  | Also in real terms: the euro-area HICP, or a JST country's own CPI. |
+| `policy` | variant | yes |  | When the portfolio trades back to its weights, chosen by type. |
+| `policy.type` | choice | yes | `buy_and_hold`, `calendar`, `threshold` | Selects the fields below. |
+| `policy(type = calendar).every` | integer | yes | periods; ≥ 1 | Periods between two rebalancings. |
+| `policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `costs` | table | yes |  | Transaction costs of each trade. |
+| `costs.proportional` | number | yes | fraction; ≥ 0 | Cost as a fraction of the traded value. |
+| `costs.fixed` | number | yes | currency units; ≥ 0 | Fixed cost of each trade. |
+| `capital_gains_tax` | number | yes | fraction; ≥ 0 and < 1 | Tax rate on realised gains; 0 means no tax. |
+| `initial_value` | number | yes | currency units; > 0 | Starting value of the portfolio. |
+| `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
+| `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
+| `horizons` | list of integer | no |  | Rolling-window lengths in whole years; absent: 1, 3, 5, 10 and 20. |
+| `episodes` | list of choice | no |  | The named episodes to report; absent: all of them. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class and kind of returns. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.history_lab
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

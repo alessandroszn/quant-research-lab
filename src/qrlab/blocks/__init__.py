@@ -26,6 +26,7 @@ from qrlab.blocks.history import (
     BlockHistory,
     block_returns,
     needed_datasets,
+    request_inflation,
 )
 from qrlab.blocks.series import (
     DAYS_PER_YEAR,
@@ -69,5 +70,6 @@ __all__ = [
     "needed_datasets",
     "own_block",
     "price_returns",
+    "request_inflation",
     "zero_coupon_returns",
 ]
