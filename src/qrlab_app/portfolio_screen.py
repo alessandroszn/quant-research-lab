@@ -73,6 +73,7 @@ class PortfolioScreen(QWidget):
         self.remove_button = QPushButton(tr("portfolio.remove", language))
         self.start_button = QPushButton(tr("portfolio.start", language))
         self.save_button = QPushButton(tr("portfolio.save", language))
+        self.save_button.setProperty("role", "primary")
         self.report_button = QPushButton(tr("portfolio.create_report", language))
         self.add_button.clicked.connect(self._add_transaction)
         self.add_instrument_button.clicked.connect(self._add_instrument)

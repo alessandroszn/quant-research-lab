@@ -166,7 +166,18 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
-    assert window.navigation.count() == 6 + len(ANALYSIS_SCREENS)  # Home, Portfolios, Data, …
+    # Home, Portfolios, Data, Activity, Settings, the analyses, and four group headings.
+    assert window.navigation.count() == 5 + len(ANALYSIS_SCREENS) + 4
+    headings = [
+        window.navigation.item(r).text()
+        for r in range(window.navigation.count())
+        if window.navigation.item(r).data(Qt.ItemDataRole.UserRole) is None
+    ]
+    assert headings == ["My portfolios", "Portfolio Lab", "Advanced research", "Other"]
+    assert window.page_title.text() == "Home"
+    assert window.status_text.text() == "No analysis running."
+    window.go_to(window.activity)  # before a workspace: the queue only
+    assert window.page_title.text() == "Activity"
     # Before a workspace is open every screen says so.
     portfolio = window.screen_for("portfolio_report")
     projections = window.screen_for("projection")
@@ -183,8 +194,18 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     window.home.open_button.click()
     assert str(root) in window.home.path_label.text()
     for row in range(window.navigation.count()):
+        item = window.navigation.item(row)
+        shown = window.stack.currentIndex()
         window.navigation.setCurrentRow(row)
-        assert window.stack.currentIndex() == row
+        index = item.data(Qt.ItemDataRole.UserRole)
+        if index is None:  # a heading changes nothing
+            assert window.stack.currentIndex() == shown
+            continue
+        assert window.stack.currentIndex() == index
+        assert window.page_title.text() == item.text()
+        assert window.page_question.text()  # every page says what it is for
+    with pytest.raises(KeyError):
+        window.page_row(QLineEdit())
     assert window.data.table.rowCount() == 1
 
     # Select, validate and run the projection.
@@ -216,8 +237,8 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     assert projections.model.status == "done"
 
     # History shows the run and opens its folder.
-    window.navigation.setCurrentRow(0)
-    window.navigation.setCurrentRow(window.navigation.count() - 2)  # History
+    window.go_to(window.home)
+    window.go_to(window.activity)  # the queue and the history
     assert window.history.table.rowCount() == 1
     window.history.table.setCurrentCell(0, 0)
     window.history.open_button.click()
@@ -375,10 +396,12 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
 
     # With a run in the queue the language cannot change: the user is told, the choice undone.
     first.queue.add(root / "configs" / "projection.toml")
+    first._status(-1)  # waiting, not started: the status bar says so
+    assert first.status_text.text() == "1 analisi in attesa."
     first.settings_screen.languages.setCurrentIndex(0)  # English
     assert user.informed == [
         "Non si può cambiare lingua mentre ci sono esecuzioni in attesa o in corso. Annullale "
-        "prima nella schermata Coda."
+        "prima nella schermata Attività."
     ]
     assert shell.window is first
     assert first.settings_screen.languages.currentData() == "it"
@@ -668,7 +691,7 @@ def test_a_portfolio_built_on_the_screen(qapp: QApplication, tmp_path: Path) -> 
     window = _window(user)
     window.home.open_button.click()
     screen = window.portfolios
-    window.navigation.setCurrentRow(1)
+    window.go_to(screen)
     assert window.stack.currentWidget() is screen
     assert not screen.save_button.isEnabled()
     user.texts = ["mine"]
@@ -939,8 +962,7 @@ def test_the_queue_screen_and_cancel(qapp: QApplication, tmp_path: Path) -> None
     assert not screen.form.isEnabled()
 
     # The Queue screen lists both; Cancel ends the selected one, the next one starts.
-    queue_row = window.stack.indexOf(window.queue_screen)
-    window.navigation.setCurrentRow(queue_row)
+    window.go_to(window.activity)
     table = window.queue_screen.table
     assert table.rowCount() == 2
     assert [_cell(table, r, 3) for r in range(2)] == ["running", "waiting"]

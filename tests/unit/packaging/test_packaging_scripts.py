@@ -137,6 +137,9 @@ def test_notices_text(site: Path) -> None:
     assert text.endswith("tool licence\n")
     added = notices.notices(found, python_licence="PSF", added={"beta": [("gpl.txt", "GPL")]})
     assert added.index("beta copying") < added.index("gpl.txt") < added.index("epsilon 1.0")
+    icons = notices.notices(found, python_licence="PSF", assets=[("Some icons", "icons MIT")])
+    assert icons.index("tool licence") < icons.index("Some icons") < icons.index("icons MIT")
+    assert icons.endswith("icons MIT\n")
 
 
 def test_a_distribution_without_licence_stops_the_build(site: Path) -> None:
@@ -181,6 +184,8 @@ def test_notices_command(
     qt = text.index("PySide6_Essentials ")
     assert text.index("GNU LESSER GENERAL PUBLIC LICENSE", qt) < text.index("shiboken6 ")
     assert "GNU GENERAL PUBLIC LICENSE" in text[qt:]
+    assert "Tabler Icons 3.19.0" in text
+    assert "Copyright (c) 2020-2024 Paweł Kuna" in text
     # Without Python's own licence the notices are incomplete: nothing is written.
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path / "no-python"))
     missing = tmp_path / "missing.txt"

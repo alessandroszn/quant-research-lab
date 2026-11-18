@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **The app's look and navigation** (phase 14.6b, step R1 of the redesign).
+  - A theme: a light and a dark palette that follow Windows' setting, a type scale, primary
+    and secondary buttons, cards and badges, all in `qrlab_app.theme`.
+  - The side bar is grouped (*My portfolios*, *Portfolio Lab*, *Advanced research*, *Other*)
+    with an icon per screen. Each screen opens with its name and the question it answers.
+  - Risk and Scenarios are one screen; Queue and History are one *Activity* screen; a status
+    bar says what is running and what waits.
+  - Screen names in plain words: *The past*, *The future*, *Trust in the models*, *What if*,
+    *Construction*.
+  - Icons: Tabler's outline icons 3.19.0 (MIT licence), shipped in
+    `qrlab_app/resources/icons` with their licence, which `packaging/notices.py` adds to the
+    third-party notices.
+
 ### Added
 
 - **Portfolio Lab projects** (phase 14.6a).

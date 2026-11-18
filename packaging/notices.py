@@ -40,6 +40,14 @@ REVIEWED: Mapping[str, str] = {}
 """Distribution -> licence text checked by hand, for one that ships no licence file."""
 
 LICENCES = Path(__file__).parent / "licences"
+ICONS = Path(__file__).parents[1] / "src" / "qrlab_app" / "resources" / "icons"
+ASSETS: tuple[tuple[str, Path], ...] = (
+    (
+        "Tabler Icons 3.19.0 (outline icons in qrlab_app/resources/icons)",
+        ICONS / "LICENSE-tabler.txt",
+    ),
+)
+"""Files that are not Python distributions, shipped with their licence: (name, licence file)."""
 ADDED_TEXTS: Mapping[str, tuple[str, ...]] = {
     "pyside6-essentials": ("lgpl-3.0.txt", "gpl-3.0.txt"),
     "shiboken6": ("lgpl-3.0.txt", "gpl-3.0.txt"),
@@ -131,10 +139,12 @@ def notices(
     python_licence: str,
     reviewed: Mapping[str, str] = REVIEWED,
     added: Mapping[str, Sequence[tuple[str, str]]] | None = None,
+    assets: Sequence[tuple[str, str]] = (),
 ) -> str:
     """Return the full notices text; raise if a distribution has no licence text at all.
 
-    ``added`` maps a distribution to extra ``(name, text)`` pairs shipped with it.
+    ``added`` maps a distribution to extra ``(name, text)`` pairs shipped with it; ``assets``
+    are ``(name, licence text)`` of shipped files that are not Python distributions.
     """
     rule = "=" * 78
     parts = [PREAMBLE, rule, f"Python {sys.version.split()[0]}", "-" * 78, python_licence]
@@ -160,6 +170,8 @@ def notices(
             parts += ["-" * 78, file_name, "", text.strip()]
     if missing:
         raise ValueError(f"no licence text for: {', '.join(sorted(missing))}")
+    for name, text in assets:
+        parts += ["", rule, name, "-" * 78, text.strip()]
     return "\n".join(parts).rstrip() + "\n"
 
 
@@ -169,6 +181,11 @@ def shipped_texts() -> dict[str, list[tuple[str, str]]]:
         dist: [(f, (LICENCES / f).read_text(encoding="utf-8")) for f in files]
         for dist, files in ADDED_TEXTS.items()
     }
+
+
+def asset_texts() -> list[tuple[str, str]]:
+    """Read the licences of :data:`ASSETS`."""
+    return [(name, path.read_text(encoding="utf-8")) for name, path in ASSETS]
 
 
 def python_licence_path() -> Path | None:
@@ -195,6 +212,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             bundled_distributions(also=ALSO_SHIPPED),
             python_licence=python_licence.read_text(encoding="utf-8"),
             added=shipped_texts(),
+            assets=asset_texts(),
         )
     except ValueError as exc:
         print(f"notices: {exc}", file=sys.stderr)
