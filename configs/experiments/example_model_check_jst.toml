@@ -1,0 +1,40 @@
+# Example experiment: how well two methods of the future lab would have done on the annual JST
+# history, calibrated on 20 years before every origin (design note 14.4).
+# Run with: uv run qrlab run configs/experiments/example_model_check_jst.toml
+# The workbook is synthetic (scripts/make_example_blocks.py): made-up numbers in the layout of the
+# JST Macrohistory Database, release 6. For real data, import JSTdatasetR6.xlsx (design 14.1c).
+
+[experiment]
+name = "example-model-check-jst"
+kind = "model_check"
+hypothesis = "The methods' bands hold the realised outcomes as often as they claim"
+seed = 20261118
+
+[inputs]
+jst = "../../examples/data/blocks/JSTdatasetR6.xlsx"
+
+[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita"]
+currency = "native"
+real = true
+window_years = 20
+horizons_years = [1, 5]
+origin_every = 1
+bands = [50, 80, 90]
+paths = 1000
+
+[parameters.weights]
+jst_equity_ita = 0.5
+jst_bonds_ita = 0.3
+jst_bills_ita = 0.2
+
+[parameters.methods.normal]
+method = "estimated"
+engine = "normal"
+
+[parameters.methods.blocks]
+method = "bootstrap"
+mean_block_length = 3
+
+[output]
+directory = "../../results/example-model-check-jst"

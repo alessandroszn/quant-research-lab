@@ -110,7 +110,16 @@ ALLOWED: dict[str, set[str]] = {
     # Building blocks of the Portfolio Lab (14.1): pure functions over parsed data.
     "blocks": {"core", "data", "metrics"},
     # The Portfolio Lab's analyses (14.2): blocks held with the backtest engine.
-    "lab": {"core", "metrics", "optimization", "simulation", "backtest", "blocks", "portfolio"},
+    "lab": {
+        "core",
+        "metrics",
+        "optimization",
+        "simulation",
+        "backtest",
+        "blocks",
+        "portfolio",
+        "validation",
+    },
 }
 
 

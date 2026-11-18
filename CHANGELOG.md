@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **How far to trust the models** (phase 14.4).
+  - A new experiment kind `model_check` and its *Model check* screen: one portfolio of
+    building blocks (a constant mix) and the future lab's methods (`estimated`, `bootstrap`,
+    `typed`), each calibrated at every origin on a window that ends one period before it
+    (the library's walk-forward splits with an embargo of one period) and compared with the
+    realised outcome over each horizon. Outputs: per origin, the PIT, the bands the outcome
+    fell in and the CRPS; coverage of each band and a PIT histogram, with an exact binomial
+    test and a Kolmogorov-Smirnov test on the **non-overlapping** origins only, Holm-adjusted
+    over every test of the run; mean CRPS and its paired difference between methods.
+    History methods are tagged out-of-sample; a run with typed assumptions descriptive.
+  - `qrlab.lab.check`: `origins`, `independent`, `portfolio_log_outcome`, `pit`,
+    `band_hits`, `crps`, `coverage_test`, `pit_test`.
+  - Two examples, on the synthetic JST and monthly files.
+
 - **Bands and sensitivity in the future lab** (phase 14.3b).
   - `qrlab.simulation.Plan` gains `rebalance_band` and `band_to`: a path is rebalanced when a
     weight is more than the band from its target, back to the target or to the band's edge

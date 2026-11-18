@@ -74,3 +74,4 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Italian loss carry-forward in the history lab | 14.2a `history_lab` | The engine has it (`LossRules`); the history lab taxes realised gains without carrying losses. |
 | Regime switching in the future lab | 14.3 `future_lab` | Two or more states with their own moments; it cannot be checked with this little data, so 14.4 first shows how the simple methods do. |
 | Own series in the future lab | 14.3a `future_lab` | The owner's series as blocks of a simulation (their currency and their shorter history make the window rules more complex). |
+| Conditional coverage in the model check | 14.4 `model_check` | Christoffersen's independence and conditional coverage tests; the euro data have too few independent origins for them, the JST data might not. |
