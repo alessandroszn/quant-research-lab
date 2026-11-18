@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -13,7 +15,7 @@ from qrlab.backtest import TradeOnSignal, run_backtest, summarize_backtest
 from qrlab.cli import main
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
-from qrlab.experiments import run_experiment, validate_experiment
+from qrlab.experiments import labels, run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds.backtest import read_returns
 from qrlab.optimization import CostModel
@@ -450,6 +452,24 @@ def test_every_example_output_says_it_is_not_advice(tmp_path: Path, name: str) -
     html = result.output_dir / "report.html"
     shown = html if html.exists() else result.output_dir / "NOTICE.txt"
     assert ADVICE[language or "en"] in shown.read_text(encoding="utf-8")
+    _assert_labelled(result.record, result.output_dir)
+
+
+def _assert_labelled(record: Mapping[str, Any], folder: Path) -> None:
+    """Every table, column and scalar an example writes has a label (design note 14.6b, R2)."""
+    kind = record["experiment"]["kind"]
+    for file in record["outputs"]:
+        if not file.endswith(".csv"):
+            continue
+        table = file[: -len(".csv")]
+        assert labels.table_title(kind, table, "it"), f"{kind}/{table}: no title"
+        header = (folder / file).read_text(encoding="utf-8").splitlines()[0].split(",")
+        for column in header:
+            label = labels.column_label(kind, table, column)
+            assert label is not None, f"{kind}/{table}: column {column!r} has no label"
+            assert bool(label.en) == bool(label.it) == bool(column), (kind, table, column)
+    for name in record["scalars"]:
+        assert labels.scalar_label(name) is not None, f"{kind}: scalar {name!r} has no label"
 
 
 def test_the_english_portfolio_report_says_it_is_not_advice(tmp_path: Path) -> None:
