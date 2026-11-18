@@ -24,25 +24,28 @@ no logs outside `results/`.
 
 ## Screens
 
-| Screen | Experiment kinds |
-|---|---|
-| Portfolios | describe a portfolio in two tables, then create its report config |
-| Portfolio report | `portfolio_report` |
-| Risk | `risk_report` |
-| Scenarios | `scenario_analysis` |
-| Projections | `projection` |
-| Optimiser | `optimisation` |
-| Construction lab | `construction_lab`: on a stated window, each candidate's risk contributions (volatility and expected shortfall), the construction methods under bounds and group bounds, the constrained frontier, and how stable each method's weights are over 200 resamples of the window (phase 14.5b) |
-| What-if shocks | `shock_lab`: stated shocks (equities, rates through each bond model's maturity, a currency, inflation, named blocks) on up to six candidates, block by block, with every unshocked block listed (phase 14.5a) |
-| Model check | `model_check`: the future lab's methods calibrated before every origin date and checked against what came next: PIT, band coverage, CRPS, tests on non-overlapping origins (phase 14.4) |
-| Future lab | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
-| History lab | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
-| Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
-| Backtests & studies | `backtest` and the four studies |
-| Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |
-| Queue | the runs of this session: waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished* |
-| History | every run, newest first, with status, configurations tried and errors |
-| Settings | language, recent workspaces, version information and the settings file |
+The side bar groups the screens by what they are for. Each screen opens with its name and the
+question it answers. The status bar at the bottom says what is running and what waits. The
+app follows Windows' light or dark mode.
+
+| Group | Screen | What it shows |
+|---|---|---|
+|  | Home | open or create a workspace; the recent ones |
+| My portfolios | Portfolios | describe a portfolio in two tables, then create its report config |
+| My portfolios | Report | `portfolio_report` |
+| My portfolios | Risk and scenarios | `risk_report` and `scenario_analysis` |
+| My portfolios | Projections | `projection` |
+| Portfolio Lab | Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
+| Portfolio Lab | The past | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
+| Portfolio Lab | The future | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
+| Portfolio Lab | Trust in the models | `model_check`: the future lab's methods calibrated before every origin date and checked against what came next: PIT, band coverage, CRPS, tests on non-overlapping origins (phase 14.4) |
+| Portfolio Lab | What if | `shock_lab`: stated shocks (equities, rates through each bond model's maturity, a currency, inflation, named blocks) on up to six candidates, block by block, with every unshocked block listed (phase 14.5a) |
+| Portfolio Lab | Construction | `construction_lab`: on a stated window, each candidate's risk contributions (volatility and expected shortfall), the construction methods under bounds and group bounds, the constrained frontier, and how stable each method's weights are over resamples of the window (phase 14.5b) |
+| Advanced research | Optimiser | `optimisation` |
+| Advanced research | Backtests and studies | `backtest` and the four studies |
+| Other | Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |
+| Other | Activity | the runs of this session (waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished*) above every run of the workspace, newest first, with status, configurations tried and errors |
+| Other | Settings | language, recent workspaces, version information and the settings file |
 
 Each analysis screen has three columns:
 

@@ -60,6 +60,13 @@ def app_version() -> str:
         return "unknown"
 
 
+def _section(text: str) -> QLabel:
+    """Return a section heading (the theme's ``section`` role)."""
+    label = QLabel(text)
+    label.setProperty("role", "section")
+    return label
+
+
 class HomeScreen(QWidget):
     """Open or create a workspace; reopen a recent one."""
 
@@ -85,6 +92,7 @@ class HomeScreen(QWidget):
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.open_button = QPushButton(tr("home.open", language))
+        self.open_button.setProperty("role", "primary")
         self.create_button = QPushButton(tr("home.create", language))
         self.open_button.clicked.connect(lambda: self._choose(create=False))
         self.create_button.clicked.connect(lambda: self._choose(create=True))
@@ -97,7 +105,7 @@ class HomeScreen(QWidget):
         layout.addWidget(self.path_label)
         layout.addWidget(self.open_button)
         layout.addWidget(self.create_button)
-        layout.addWidget(QLabel(tr("home.recent", language)))
+        layout.addWidget(_section(tr("home.recent", language)))
         layout.addWidget(self.recent)
         layout.addWidget(self.message)
         self.refresh_recent()
@@ -197,6 +205,7 @@ class ExperimentScreen(QWidget):
         self.save_button = QPushButton(tr("screen.save", language))
         self.validate_button = QPushButton(tr("screen.validate", language))
         self.run_button = QPushButton(tr("screen.run", language))
+        self.run_button.setProperty("role", "primary")
         self.cancel_button = QPushButton(tr("screen.cancel", language))
         self.save_button.clicked.connect(self._save)
         self.validate_button.clicked.connect(self._validate)
@@ -211,7 +220,7 @@ class ExperimentScreen(QWidget):
 
         left = QWidget()
         left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel(tr("screen.configs", language)))
+        left_layout.addWidget(_section(tr("screen.configs", language)))
         left_layout.addWidget(self.configs)
         for button in (self.new_button, self.duplicate_button, self.refresh_button):
             left_layout.addWidget(button)

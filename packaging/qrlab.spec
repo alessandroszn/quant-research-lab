@@ -21,6 +21,10 @@ METADATA = ["quant-research-lab", "numpy", "pandas", "scipy", "statsmodels", "ma
 datas = [item for name in METADATA for item in copy_metadata(name)]
 # The window's icon (design note 12.4), next to the app's modules as in the source tree.
 datas.append((str(ROOT / "src" / "qrlab_app" / "resources" / "qrlab.png"), "qrlab_app/resources"))
+# The Tabler outline icons and their MIT licence (design note 14.6b, step R1).
+datas.append(
+    (str(ROOT / "src" / "qrlab_app" / "resources" / "icons"), "qrlab_app/resources/icons")
+)
 ICON = str(ROOT / "packaging" / "qrlab.ico")
 
 # Never needed at run time; leaving them out keeps the bundle smaller.

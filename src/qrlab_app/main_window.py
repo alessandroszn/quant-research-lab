@@ -6,9 +6,21 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QTimer
+from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QListWidget, QMainWindow, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QSplitter,
+    QStackedWidget,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
 
 from qrlab.experiments.registry import ExperimentKind
 from qrlab_app.portfolio import PortfolioViewModel
@@ -23,6 +35,7 @@ from qrlab_app.screens import (
     SettingsScreen,
 )
 from qrlab_app.strings import tr
+from qrlab_app.theme import current_palette, icon
 from qrlab_app.viewmodels import (
     DataViewModel,
     ExperimentViewModel,
@@ -32,7 +45,15 @@ from qrlab_app.viewmodels import (
 )
 from qrlab_app.widgets import Dialogs
 
-__all__ = ["ANALYSIS_SCREENS", "ICON", "QUEUE_TICK_MS", "AppShell", "MainWindow"]
+__all__ = [
+    "ANALYSIS_SCREENS",
+    "ICON",
+    "NAVIGATION",
+    "NAV_ICONS",
+    "QUEUE_TICK_MS",
+    "AppShell",
+    "MainWindow",
+]
 
 ICON = Path(__file__).parent / "resources" / "qrlab.png"
 """The app's icon (design note 12.4), drawn by ``packaging/make_icon.py``."""
@@ -42,16 +63,15 @@ QUEUE_TICK_MS = 200
 
 ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.portfolio", ("portfolio_report",)),
-    ("nav.risk", ("risk_report",)),
-    ("nav.scenarios", ("scenario_analysis",)),
+    ("nav.risk", ("risk_report", "scenario_analysis")),  # one screen since 14.6b (R1)
     ("nav.projections", ("projection",)),
-    ("nav.optimiser", ("optimisation",)),
     ("nav.assets", ("asset_history",)),  # the Portfolio Lab's first piece (14.1)
     ("nav.lab", ("history_lab",)),  # the history lab (14.2)
     ("nav.future", ("future_lab",)),  # the future lab (14.3)
     ("nav.check", ("model_check",)),  # how far to trust the models (14.4)
     ("nav.shocks", ("shock_lab",)),  # what-if shocks (14.5a)
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
+    ("nav.optimiser", ("optimisation",)),
     (
         "nav.backtests",
         (
@@ -64,6 +84,38 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
 )
 """Navigation key -> experiment kinds shown on that screen."""
+
+NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
+    (None, ("nav.home",)),
+    ("nav.group.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
+    (
+        "nav.group.lab",
+        ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks", "nav.construction"),
+    ),
+    ("nav.group.research", ("nav.optimiser", "nav.backtests")),
+    ("nav.group.other", ("nav.data", "nav.activity", "nav.settings")),
+)
+"""The side bar: group heading (none for Home) -> its pages, in order (design note 14.6b)."""
+
+NAV_ICONS: dict[str, str] = {
+    "nav.home": "home",
+    "nav.portfolios": "briefcase",
+    "nav.portfolio": "file-analytics",
+    "nav.risk": "alert-triangle",
+    "nav.projections": "trending-up",
+    "nav.assets": "stack-2",
+    "nav.lab": "history",
+    "nav.future": "chart-line",
+    "nav.check": "shield-check",
+    "nav.shocks": "bolt",
+    "nav.construction": "adjustments",
+    "nav.optimiser": "chart-dots",
+    "nav.backtests": "microscope",
+    "nav.data": "database",
+    "nav.activity": "activity",
+    "nav.settings": "settings",
+}
+"""Page -> its Tabler icon (``resources/icons``)."""
 
 
 class MainWindow(QMainWindow):
@@ -144,44 +196,69 @@ class MainWindow(QMainWindow):
             on_language=self.change_language,
             on_recent_change=self.home.refresh_recent,
         )
-        pages: list[tuple[str, QWidget]] = [
-            ("nav.home", self.home),
-            ("nav.portfolios", self.portfolios),
-        ]
-        pages += [
-            (key, screen) for (key, _), screen in zip(ANALYSIS_SCREENS, self.analysis, strict=True)
-        ]
-        pages += [
-            ("nav.data", self.data),
-            ("nav.queue", self.queue_screen),
-            ("nav.history", self.history),
-            ("nav.settings", self.settings_screen),
-        ]
-        self._refreshers: list[Callable[[], None]] = [  # one per page, in navigation order
-            self.home.refresh_recent,
-            self.portfolios.refresh,
-            *(screen.refresh for screen in self.analysis),
-            self.data.refresh,
-            self.queue_screen.refresh,
-            self.history.refresh,
-            self.settings_screen.refresh,
-        ]
+        self.activity = QSplitter(Qt.Orientation.Vertical)
+        self.activity.addWidget(self.queue_screen)
+        self.activity.addWidget(self.history)
+        by_key: dict[str, tuple[QWidget, Callable[[], None]]] = {
+            "nav.home": (self.home, self.home.refresh_recent),
+            "nav.portfolios": (self.portfolios, self.portfolios.refresh),
+            **{
+                key: (screen, screen.refresh)
+                for (key, _), screen in zip(ANALYSIS_SCREENS, self.analysis, strict=True)
+            },
+            "nav.data": (self.data, self.data.refresh),
+            "nav.activity": (self.activity, self._refresh_activity),
+            "nav.settings": (self.settings_screen, self.settings_screen.refresh),
+        }
         self.navigation = QListWidget()
+        self.navigation.setObjectName("navigation")
+        self.navigation.setIconSize(QSize(18, 18))
         self.stack = QStackedWidget()
-        for key, page in pages:
-            self.navigation.addItem(tr(key, language))
-            self.stack.addWidget(page)
+        self.page_keys: list[str] = []  # stack index -> navigation key
+        self._refreshers: list[Callable[[], None]] = []  # stack index -> its refresh
+        colour = current_palette(QApplication.instance()).text_secondary  # type: ignore[arg-type]
+        for group, keys in NAVIGATION:
+            if group is not None:
+                heading = QListWidgetItem(tr(group, language))
+                heading.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.navigation.addItem(heading)
+            for key in keys:
+                page, refresh = by_key.pop(key)
+                item = QListWidgetItem(icon(NAV_ICONS[key], colour), tr(key, language))
+                item.setData(Qt.ItemDataRole.UserRole, self.stack.addWidget(page))
+                self.navigation.addItem(item)
+                self.page_keys.append(key)
+                self._refreshers.append(refresh)
+        assert not by_key, f"pages missing from NAVIGATION: {sorted(by_key)}"
         self.navigation.currentRowChanged.connect(self._show)
-        self.navigation.setFixedWidth(190)
+        self.navigation.setFixedWidth(230)
+        self.page_title = QLabel()
+        self.page_title.setProperty("role", "title")
+        self.page_question = QLabel()
+        self.page_question.setProperty("role", "subtitle")
+        self.page_question.setWordWrap(True)
         self.refresh_shortcut = QShortcut(QKeySequence.StandardKey.Refresh, self)
         self.refresh_shortcut.activated.connect(self.refresh_current)
         central = QWidget()
         layout = QHBoxLayout(central)
+        layout.setContentsMargins(12, 12, 12, 0)
+        layout.setSpacing(16)
         layout.addWidget(self.navigation)
-        layout.addWidget(self.stack)
+        right = QVBoxLayout()
+        right.setSpacing(4)
+        right.addWidget(self.page_title)
+        right.addWidget(self.page_question)
+        right.addSpacing(8)
+        right.addWidget(self.stack, 1)
+        layout.addLayout(right, 1)
         self.setCentralWidget(central)
+        self.status = QStatusBar()
+        self.status_text = QLabel()
+        self.status.addWidget(self.status_text)
+        self.setStatusBar(self.status)
+        self._status(-1)
         self.setWindowIcon(QIcon(str(ICON)))
-        self.navigation.setCurrentRow(0)
+        self.go_to(self.home)
         self.resize(1280, 800)
         if settings.geometry:
             self.restoreGeometry(QByteArray.fromHex(settings.geometry.encode("ascii")))
@@ -190,6 +267,18 @@ class MainWindow(QMainWindow):
         self.timer.setInterval(QUEUE_TICK_MS)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
+
+    def page_row(self, page: QWidget) -> int:
+        """Return the navigation row of a page (group headings take rows too)."""
+        index = self.stack.indexOf(page)
+        for row in range(self.navigation.count()):
+            if self.navigation.item(row).data(Qt.ItemDataRole.UserRole) == index:
+                return row
+        raise KeyError(page)
+
+    def go_to(self, page: QWidget) -> None:
+        """Show a page, as a click on its entry in the side bar would."""
+        self.navigation.setCurrentRow(self.page_row(page))
 
     def screen_for(self, kind: str) -> ExperimentScreen:
         """Return the analysis screen that shows ``kind``."""
@@ -202,7 +291,7 @@ class MainWindow(QMainWindow):
         """Show a report config created on the Portfolio screen, on the report's screen."""
         screen = self.screen_for("portfolio_report")
         screen.open_config(path)
-        self.navigation.setCurrentRow(self.stack.indexOf(screen))
+        self.go_to(screen)
 
     def tick(self, changed: Sequence[QueueEntry] = ()) -> None:
         """Collect the running run's outcome, start the next one and show what changed.
@@ -217,6 +306,7 @@ class MainWindow(QMainWindow):
         if changed or seconds != self._shown_seconds:
             self._shown_seconds = seconds
             self.queue_screen.refresh()
+            self._status(seconds)
         if self.workspace.root is not None and any(e.result is not None for e in changed):
             self.history.refresh()
 
@@ -288,12 +378,37 @@ class MainWindow(QMainWindow):
         )
 
     def _show(self, row: int) -> None:
-        self.stack.setCurrentIndex(row)
+        index = self.navigation.item(row).data(Qt.ItemDataRole.UserRole)
+        if index is None:  # a group heading: nothing to show
+            return
+        self.stack.setCurrentIndex(index)
+        key = self.page_keys[index]
+        self.page_title.setText(tr(key, self.language))
+        self.page_question.setText(tr(f"{key}.question", self.language))
         page = self.stack.currentWidget()
-        if self.workspace.root is not None and isinstance(page, (DataScreen, HistoryScreen)):
+        if self.workspace.root is not None and isinstance(page, DataScreen):
             page.refresh()
-        if isinstance(page, QueueScreen):
-            page.refresh()
+        if page is self.activity:
+            self._refresh_activity()
+
+    def _refresh_activity(self) -> None:
+        self.queue_screen.refresh()
+        if self.workspace.root is not None:
+            self.history.refresh()
+
+    def _status(self, seconds: int) -> None:
+        """Say in the status bar what is running and what waits."""
+        active = self.queue.active()
+        running = next((e for e in active if e.started is not None), None)
+        waiting = len(active) - (running is not None)
+        if running is None and not waiting:
+            text = tr("status.idle", self.language)
+        elif running is None:
+            text = tr("status.waiting", self.language, count=waiting)
+        else:
+            text = tr("status.running", self.language, name=running.config.stem,
+                      seconds=max(seconds, 0), count=waiting)  # fmt: skip
+        self.status_text.setText(text)
 
 
 class AppShell:

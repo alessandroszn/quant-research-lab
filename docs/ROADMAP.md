@@ -62,9 +62,14 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 11 Complete report | total returns, benchmark, stamp duty and IVAFE, VaR backtest and proxies, small items | **M11 Complete report** (done) | 30–48 |
 | 12 Usable app | forms from parameter schemas, cancel and queue, interactive charts, PDF and icon | **M12 App 1.x** (done) | 36–52 |
 | 14 Portfolio Lab | building blocks and their history, the history lab, the future lab, trust in the models, what-if and construction, the lab in the app, macOS | **M14 Portfolio Lab** | 96–142 |
+| 15 Your portfolio and outside data | download from the app, your portfolio in the lab, fund-price sources and terms, real funds against their blocks | **M15 Your portfolio in the lab** | 30–45 |
+| 16 Deeper risk | extreme value theory, GARCH and DCC, copulas, regimes, reverse stress tests | **M16 Deeper risk** | 45–65 |
+| 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** | 70–100 |
 | 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** | 38–56 |
 
-Level 14 comes before Level 13, by the owner's decision of 2026-11-17.
+Level 14 comes before Level 13, by the owner's decision of 2026-11-17. Levels 15 to 17 follow
+Level 14 (plan `docs/design/levels-15-17-plan.md`, approved 2026-11-18); where 14.7 and
+Level 13 go is still the owner's call.
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
@@ -517,13 +522,81 @@ paths under one of three methods; 14.3b, rebalancing bands and sensitivity.
 - Shocks on building blocks, risk contributions, the efficient frontier with group bounds.
 
 ### 14.6 The Portfolio Lab in the app (18–26 h)
-- A screen to build and compare up to four candidates; a project saved as one `.qrlab` file.
+
+In three steps (`docs/design/14.6-portfolio-lab-app.md`): 14.6a, the project file and
+`qrlab lab` (done); 14.6b, the Lab screen, with 15.1's *Download* button; 14.6c, the double
+click on a project.
+
+- A screen to build and compare up to six candidates; a project saved as one `.qrlab` file.
 
 ### 14.7 The same program on macOS (10–16 h)
 - A `.app` in a disk image, built and self-tested in CI.
 
 **M14 — a lab to build and test a portfolio of asset classes against history and simulated
 futures, on Windows and macOS.**
+
+## Level 15 — Your portfolio and outside data → M15
+
+Plan: `docs/design/levels-15-17-plan.md` (approved 2026-11-18). Each phase has its own design
+note, approved before any code.
+
+### 15.1 Download from the app (4–6 h)
+- *Download* on the Data screen for the datasets `qrlab fetch` lists; built inside 14.6b.
+
+### 15.2 Your portfolio in the Lab (10–14 h)
+- Each fund mapped to building blocks by the owner; the real portfolio as a lab candidate.
+
+### 15.3 Fund prices: sources and terms (6–10 h)
+- The other issuers' terms read and recorded; mappings only where the terms allow.
+
+### 15.4 Real funds against their blocks (10–15 h)
+- Tracking difference and error against the blocks; a fund's own history in the lab.
+
+**M15 — the owner's real portfolio in the lab next to the alternatives.**
+
+## Level 16 — Deeper risk → M16
+
+### 16.1 Extreme value theory (10–14 h)
+- Peaks over threshold with a generalised Pareto tail; EVT VaR and ES, backtested.
+
+### 16.2 GARCH and dynamic correlations (12–18 h)
+- GARCH(1,1) and GJR-GARCH by maximum likelihood; DCC correlations.
+
+### 16.3 Copulas (8–12 h)
+- Gaussian, Student-t and Clayton copulas; tail dependence; a copula method in the future lab.
+
+### 16.4 Regimes (8–12 h)
+- Markov-switching returns and a regime engine, checked by 14.4's calibration test.
+
+### 16.5 Reverse stress tests and factor stresses (7–9 h)
+- The most likely factor move behind a stated loss; factor shocks through estimated betas.
+
+**M16 — tails, clustering, joint crashes and regimes, each backtested.**
+
+## Level 17 — Derivatives pricing → M17
+
+### 17.1 Foundations and Black-Scholes (12–16 h)
+- Option contracts as data; Black-Scholes-Merton, Black-76, the Greeks, implied volatility.
+
+### 17.2 Trees and finite differences (12–16 h)
+- Binomial and trinomial trees for American exercise; Crank-Nicolson with barriers.
+
+### 17.3 Monte Carlo done properly (12–16 h)
+- Variance reduction, Sobol sequences, pathwise and likelihood-ratio Greeks.
+
+### 17.4 Exotic options (12–18 h)
+- Barriers three ways, Asian, lookback, digital and compound options.
+
+### 17.5 Volatility surfaces and local volatility (10–16 h)
+- SVI with arbitrage checks; Dupire's local volatility.
+
+### 17.6 Stochastic volatility: Heston (12–18 h)
+- Characteristic-function pricing, QE Monte Carlo, calibration with stability.
+
+### 17.7 Hedging and protection (8–12 h)
+- Discrete delta hedging with costs; protective puts and collars in the lab.
+
+**M17 — derivatives prices checked three ways, and what protection would have cost.**
 
 ## Level 13 — Deeper research → M13
 
