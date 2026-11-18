@@ -179,7 +179,10 @@ Seed: not used.
 | `filtered.warmup` | integer | yes | periods; ≥ 1 | Periods used to start the variance filter. |
 | `backtest` | table | yes |  | The VaR backtest: one-step forecasts from a rolling window. |
 | `backtest.window` | integer | yes | periods; ≥ 2 | Returns before each date used for its forecast. |
-| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher` | The VaR model of the forecasts. |
+| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher`, `evt`, `evt_filtered` | The VaR model of the forecasts; evt and evt_filtered need the evt table. |
+| `evt` | table | no |  | Extreme value theory: a generalised Pareto tail above a high threshold (optional). |
+| `evt.threshold_quantile` | number | yes | fraction; ≥ 0.8 and ≤ 0.99 | Quantile of the losses used as the threshold, between 0.80 and 0.99. |
+| `evt.min_exceedances` | integer | yes | ≥ 25 | The fewest losses above the threshold a fit accepts (at least 25). |
 
 Seed: not used.
 

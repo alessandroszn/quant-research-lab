@@ -14,6 +14,14 @@ says that return levels are understated by about the dividend yield.
   Cornish-Fisher is left empty, with the reason, when its expansion is not a quantile.
 - **VaR backtest** (``[parameters.backtest]``): one-step forecasts from the ``window`` returns
   before each date with the chosen ``model``, then Kupiec and Christoffersen tests.
+- **Extreme value theory**, only with the optional ``[parameters.evt]`` (design note 16.1): a
+  generalised Pareto tail above the stated ``threshold_quantile`` of the losses, fitted on the
+  returns (``evt``) and on the returns standardised by the EWMA filter (``evt_filtered``, scaled
+  back by the next period's volatility). The VaR and ES table gains both rows with their
+  standard errors; ``evt_tail`` gives the fits, ``evt_stability`` the fit at threshold
+  quantiles from 0.80 to 0.98 and ``evt_mean_excess`` the mean excess over each threshold; the
+  backtest ``model`` may be ``evt`` or ``evt_filtered``. Without the table the report is as
+  before.
 
 Risk measured on the whole history is descriptive; the VaR backtest uses only past data for
 each forecast and is tagged ``out_of_sample``.
@@ -54,6 +62,15 @@ from qrlab.risk.decomposition import (
     normal_es_contributions,
     volatility_contributions,
 )
+from qrlab.risk.evt import (
+    MIN_EXCEEDANCES,
+    THRESHOLD_QUANTILES,
+    Evt,
+    evt_stability,
+    evt_var_es,
+    filtered_evt,
+    mean_excess,
+)
 from qrlab.risk.var_backtest import var_backtest, var_forecasts
 from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 
@@ -61,9 +78,18 @@ from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 # what the numbers are and that they are not advice.
 CAVEATS = "Risk estimates from past returns under the stated model. Future losses can be larger."
 
-__all__ = ["BACKTEST_MODELS", "KIND", "SCHEMA"]
+EVT_CAVEAT = (
+    "Extreme value theory extrapolates a fitted tail beyond the data; its standard errors show "
+    "how uncertain that is."
+)
+
+__all__ = ["BACKTEST_MODELS", "EVT_MODELS", "EVT_QUANTILES", "KIND", "SCHEMA"]
 
 BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
+EVT_MODELS = ("evt", "evt_filtered")
+"""Backtest models that need ``[parameters.evt]``."""
+EVT_QUANTILES = tuple(round(0.80 + 0.01 * i, 2) for i in range(19))
+"""Threshold quantiles of the stability and mean-excess tables: 0.80 to 0.98."""
 
 _PARAMETERS = (
     "returns_format",
@@ -75,6 +101,13 @@ _PARAMETERS = (
     "filtered",
     "backtest",
 )
+_OPTIONAL = ("evt",)
+
+
+@dataclass(frozen=True)
+class _Evt:
+    threshold_quantile: float
+    min_exceedances: int
 
 
 @dataclass(frozen=True)
@@ -89,10 +122,45 @@ class _Parameters:
     filtered_warmup: int
     window: int
     model: str
+    evt: _Evt | None = None
+
+
+def _parse_evt(parameters: Mapping[str, object]) -> _Evt | None:
+    if "evt" not in parameters:
+        return None
+    evt = table(parameters, "evt", required={"threshold_quantile", "min_exceedances"},
+                optional=set())  # fmt: skip
+    low, high = THRESHOLD_QUANTILES
+    quantile = number(evt, "threshold_quantile")
+    if not low <= quantile <= high:
+        raise ValidationError(f"evt.threshold_quantile must be between {low} and {high}")
+    return _Evt(quantile, whole(evt, "min_exceedances", minimum=MIN_EXCEEDANCES))
+
+
+def _check_evt(evt: _Evt | None, confidence: float, model: str, window: int, warmup: int) -> None:
+    if evt is None:
+        if model in EVT_MODELS:
+            raise ValidationError(f"backtest model {model!r} needs [parameters.evt]")
+        return
+    if not confidence > evt.threshold_quantile:
+        raise ValidationError(
+            f"confidence {confidence} must be above evt.threshold_quantile "
+            f"{evt.threshold_quantile}: the tail model speaks only beyond its threshold"
+        )
+    if model in EVT_MODELS:
+        fitted = window - warmup if model == "evt_filtered" else window
+        exceedances = math.floor(fitted * (1.0 - evt.threshold_quantile) + 1e-9)
+        if exceedances < evt.min_exceedances:
+            raise ValidationError(
+                f"a backtest window of {window} gives {exceedances} exceedances per forecast "
+                f"with model {model!r}; evt.min_exceedances is {evt.min_exceedances}"
+            )
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
-    require_keys(parameters, required=set(_PARAMETERS), optional=set(), where="[parameters]")
+    require_keys(
+        parameters, required=set(_PARAMETERS), optional=set(_OPTIONAL), where="[parameters]"
+    )
     confidence = number(parameters, "confidence")
     if not 0.5 < confidence < 1.0:
         raise ValidationError("confidence must be in (0.5, 1), e.g. 0.99")
@@ -101,6 +169,11 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     weights_value = parameters["weights"]
     if not isinstance(weights_value, dict) or not weights_value:
         raise ValidationError("weights must be a non-empty table of asset = weight")
+    evt = _parse_evt(parameters)
+    model = choice(backtest, "model", set(BACKTEST_MODELS + EVT_MODELS))
+    window = whole(backtest, "window", minimum=2)
+    warmup = whole(filtered, "warmup", minimum=1)
+    _check_evt(evt, confidence, model, window, warmup)
     return _Parameters(
         returns_format=returns_format(parameters),
         returns_price_type=price_type(parameters, "returns_price_type"),
@@ -109,18 +182,79 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         confidence=confidence,
         periods_per_year=whole(parameters, "periods_per_year", minimum=1),
         filtered_decay=number(filtered, "decay"),
-        filtered_warmup=whole(filtered, "warmup", minimum=1),
-        window=whole(backtest, "window", minimum=2),
-        model=choice(backtest, "model", set(BACKTEST_MODELS)),
+        filtered_warmup=warmup,
+        window=window,
+        model=model,
+        evt=evt,
     )
 
 
-def _var_model(name: str, confidence: float) -> Callable[[pd.Series], float]:
-    if name == "historical":
+def _evt_model(p: _Parameters, name: str) -> Callable[[pd.Series], Evt]:
+    assert p.evt is not None  # checked by _parse
+    settings = {
+        "confidence": p.confidence,
+        "threshold_quantile": p.evt.threshold_quantile,
+        "min_exceedances": p.evt.min_exceedances,
+    }
+    if name == "evt":
+        return lambda r: evt_var_es(r, **settings)  # type: ignore[arg-type]
+    return lambda r: filtered_evt(
+        r,
+        decay=p.filtered_decay,
+        warmup=p.filtered_warmup,
+        **settings,  # type: ignore[arg-type]
+    )
+
+
+def _var_model(p: _Parameters) -> Callable[[pd.Series], float]:
+    confidence = p.confidence
+    if p.model == "historical":
         return lambda r: historical_var(r, confidence=confidence)
-    if name == "normal":
+    if p.model == "normal":
         return lambda r: parametric_var(r, confidence=confidence)
+    if p.model in EVT_MODELS:
+        model = _evt_model(p, p.model)
+        return lambda r: model(r).var
     return lambda r: cornish_fisher(r, confidence=confidence).var
+
+
+def _evt_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFrame]:
+    """Return the EVT rows of the VaR and ES table, and the tables of the tail fit."""
+    assert p.evt is not None
+    rows, tails = {}, {}
+    for method in EVT_MODELS:
+        try:
+            result = _evt_model(p, method)(portfolio)
+        except (ValidationError, UndefinedMetricError) as exc:  # reported, as for Cornish-Fisher
+            rows[method] = {"var": math.nan, "es": math.nan, "se_var": math.nan,
+                            "se_es": math.nan, "note": str(exc)}  # fmt: skip
+            continue
+        rows[method] = {"var": result.var, "es": result.es, "se_var": result.se_var,
+                        "se_es": result.se_es, "note": result.note}  # fmt: skip
+        tail, fit = result.tail, result.tail.fit
+        scale = 1.0 if result.next_volatility is None else result.next_volatility
+        tails[method] = {
+            "threshold": tail.threshold * scale,
+            "observations": tail.n,
+            "exceedances": tail.n_exceed,
+            "xi": fit.xi,
+            "se_xi": fit.se_xi,
+            "beta": fit.beta * scale,
+            "se_beta": fit.se_beta * scale,
+            "hill_xi": math.nan if tail.hill_xi is None else tail.hill_xi,
+            "next_volatility": math.nan if result.next_volatility is None else scale,
+        }
+    tail_frame = pd.DataFrame.from_dict(tails, orient="index")
+    tail_frame.index.name = "method"
+    settings = {"confidence": p.confidence, "min_exceedances": p.evt.min_exceedances}
+    stability = evt_stability(portfolio, quantiles=EVT_QUANTILES, **settings)  # type: ignore[arg-type]
+    excess = mean_excess(portfolio, quantiles=EVT_QUANTILES)
+    return {
+        "rows": pd.DataFrame.from_dict(rows, orient="index"),
+        "evt_tail": tail_frame,
+        "evt_stability": stability.set_index("threshold_quantile"),
+        "evt_mean_excess": excess.set_index("threshold_quantile"),
+    }
 
 
 def _run(context: RunContext) -> ExperimentOutput:
@@ -176,7 +310,14 @@ def _run(context: RunContext) -> ExperimentOutput:
             ["historical", "normal", "cornish_fisher", "filtered_historical"], name="method"
         ),
     )
-    forecasts = var_forecasts(portfolio, window=p.window, model=_var_model(p.model, p.confidence))
+    evt_tables: dict[str, Tagged] = {}
+    if p.evt is not None:
+        found = _evt_tables(p, portfolio)
+        var_es = pd.concat([var_es, found.pop("rows")])[["var", "es", "se_var", "se_es", "note"]]
+        var_es.index.name = "method"
+        var_es["note"] = var_es["note"].fillna("")
+        evt_tables = {name: Tagged(frame, "descriptive") for name, frame in found.items()}
+    forecasts = var_forecasts(portfolio, window=p.window, model=_var_model(p))
     test = var_backtest(portfolio.loc[forecasts.index], forecasts, confidence=p.confidence)
     path = pd.DataFrame(
         {
@@ -200,9 +341,12 @@ def _run(context: RunContext) -> ExperimentOutput:
             "contributions": Tagged(contributions, "descriptive"),
             "var_es": Tagged(var_es, "descriptive"),
             "var_backtest": Tagged(path, "out_of_sample"),
+            **evt_tables,
         },
         scalars=scalars,
-        notice=returns_notice(CAVEATS, p.returns_price_type),
+        notice=returns_notice(
+            CAVEATS if p.evt is None else f"{CAVEATS} {EVT_CAVEAT}", p.returns_price_type
+        ),
     )
 
 
@@ -269,11 +413,35 @@ SCHEMA = KindSchema(
                 ),
                 f.choice(
                     "model",
-                    "The VaR model of the forecasts.",
-                    "Il modello di VaR delle previsioni.",
-                    BACKTEST_MODELS,
+                    "The VaR model of the forecasts; evt and evt_filtered need the evt table.",
+                    "Il modello di VaR delle previsioni; evt ed evt_filtered richiedono la "
+                    "tabella evt.",
+                    BACKTEST_MODELS + EVT_MODELS,
                 ),
             ),
+        ),
+        f.table(
+            "evt",
+            "Extreme value theory: a generalised Pareto tail above a high threshold (optional).",
+            "Teoria dei valori estremi: una coda di Pareto generalizzata sopra una soglia alta "
+            "(facoltativa).",
+            (
+                f.number(
+                    "threshold_quantile",
+                    "Quantile of the losses used as the threshold, between 0.80 and 0.99.",
+                    "Quantile delle perdite usato come soglia, tra 0,80 e 0,99.",
+                    minimum=THRESHOLD_QUANTILES[0],
+                    maximum=THRESHOLD_QUANTILES[1],
+                    unit="fraction",
+                ),
+                f.integer(
+                    "min_exceedances",
+                    "The fewest losses above the threshold a fit accepts (at least 25).",
+                    "Il minimo di perdite sopra la soglia che una stima accetta (almeno 25).",
+                    minimum=MIN_EXCEEDANCES,
+                ),
+            ),
+            required=False,
         ),
     ),
 )
@@ -285,6 +453,7 @@ KIND = ExperimentKind(
     inputs=("returns",),
     needs_seed=False,
     parameters=_PARAMETERS,
+    optional_parameters=_OPTIONAL,
     parse=_parse,
     run=_run,
     schema=SCHEMA,

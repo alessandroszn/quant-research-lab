@@ -69,7 +69,8 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 
 Level 14 comes before Level 13, by the owner's decision of 2026-11-17. Levels 15 to 17 follow
 Level 14 (plan `docs/design/levels-15-17-plan.md`, approved 2026-11-18); where 14.7 and
-Level 13 go is still the owner's call.
+Level 13 go is still the owner's call. On 2026-11-18, after steps R1 to R3 of 14.6b, the owner
+moved Level 16 first: the rest of the redesign (R4 to R7) and Level 15 come after it, then 17.
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
@@ -556,8 +557,10 @@ note, approved before any code.
 
 ## Level 16 — Deeper risk → M16
 
-### 16.1 Extreme value theory (10–14 h)
+### 16.1 Extreme value theory (10–14 h) — built
 - Peaks over threshold with a generalised Pareto tail; EVT VaR and ES, backtested.
+- Built 2026-11-18 (design note `docs/design/16.1-extreme-value-theory.md`): `qrlab.risk.evt`
+  and an optional `[parameters.evt]` in `risk_report`, with a daily example.
 
 ### 16.2 GARCH and dynamic correlations (12–18 h)
 - GARCH(1,1) and GJR-GARCH by maximum likelihood; DCC correlations.

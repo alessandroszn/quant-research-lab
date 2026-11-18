@@ -36,6 +36,7 @@ __all__ = [
     "CornishFisher",
     "FilteredHistorical",
     "cornish_fisher",
+    "ewma_standardise",
     "filtered_historical",
 ]
 
@@ -96,6 +97,22 @@ def filtered_historical(
 ) -> FilteredHistorical:
     """Return the filtered-historical VaR and ES for the period after the last return."""
     _confidence(confidence)
+    z, next_vol = ewma_standardise(returns, decay=decay, warmup=warmup)
+    return FilteredHistorical(
+        var=next_vol * historical_var(z, confidence=confidence),
+        es=next_vol * historical_es(z, confidence=confidence),
+        next_volatility=next_vol,
+        n_filtered=len(z),
+    )
+
+
+def ewma_standardise(returns: pd.Series, *, decay: float, warmup: int) -> tuple[pd.Series, float]:
+    r"""Return the returns after the warm-up, each over the EWMA volatility known before it.
+
+    Also returns the volatility for the period after the last return. The variance starts at
+    the ``ddof=1`` variance of the first ``warmup`` returns; then
+    :math:`\hat\sigma^2_{t+1} = \lambda\hat\sigma^2_t + (1-\lambda) r_t^2`.
+    """
     if type(decay) is not float or not 0.0 < decay < 1.0:
         raise ValidationError(f"decay must be a float strictly between 0 and 1, got {decay!r}")
     if type(warmup) is not int or warmup < 2:
@@ -108,14 +125,7 @@ def filtered_historical(
     for r in values[warmup:]:
         standardised.append(r / math.sqrt(variance))
         variance = decay * variance + (1.0 - decay) * r * r
-    z = pd.Series(standardised, index=returns.index[warmup:])
-    next_vol = math.sqrt(variance)
-    return FilteredHistorical(
-        var=next_vol * historical_var(z, confidence=confidence),
-        es=next_vol * historical_es(z, confidence=confidence),
-        next_volatility=next_vol,
-        n_filtered=len(z),
-    )
+    return pd.Series(standardised, index=returns.index[warmup:]), math.sqrt(variance)
 
 
 def _quantile(z: float, s: float, k: float) -> float:

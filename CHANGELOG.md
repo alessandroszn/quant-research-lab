@@ -6,6 +6,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Extreme value theory for tail risk** (phase 16.1, design note
+  `docs/design/16.1-extreme-value-theory.md`).
+  - New module `qrlab.risk.evt`: peaks over threshold with a generalised Pareto tail, fitted
+    by maximum likelihood from probability-weighted moment starting values; standard errors
+    from the observed information; VaR and ES (McNeil, Frey and Embrechts 2015) with
+    delta-method standard errors; the Hill estimator as an independent check of the shape;
+    conditional EVT (McNeil and Frey 2000) on returns standardised by the EWMA filter; the
+    fit across thresholds and the mean excess.
+  - Refused with the reason: fewer exceedances than stated, a confidence not beyond the
+    threshold, a shape at or below -1/2, a fit that does not converge. ES is left empty when
+    the shape is 1 or more, and a VaR rarer than one in the history says so. The refusals
+    have their Italian form in `qrlab.reporting.messages`.
+  - `qrlab.risk.ewma_standardise`: the EWMA filter of filtered historical simulation, now
+    public and shared by both methods. Filtered historical simulation gives the same numbers.
+  - `risk_report` takes an optional `[parameters.evt]` (`threshold_quantile`,
+    `min_exceedances`, both required inside it). With it, the VaR and ES table gains the rows
+    `evt` and `evt_filtered` with their standard errors, three tables are added (`evt_tail`,
+    `evt_stability`, `evt_mean_excess`), the VaR backtest takes the models `evt` and
+    `evt_filtered`, and the app shows EVT's VaR and ES as headline numbers. Without it the
+    report is as before, byte for byte.
+  - A new example, `example_risk_report_evt.toml`, on synthetic daily returns with fat tails
+    and clustered volatility (`scripts/make_example_daily_returns.py`, checked by a test).
+    On it the filtered EVT 99 % VaR is exceeded 20 times in 2000 one-step forecasts, against
+    20 expected (Kupiec p = 1.00, conditional coverage p = 0.82). The data are made up for
+    the example; this is not evidence about real markets.
+  - No new dependency: SciPy's optimiser and NumPy only.
+
 ### Changed
 
 - **The answer first** (phase 14.6b, step R3 of the redesign).
