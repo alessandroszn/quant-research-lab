@@ -1,9 +1,12 @@
 """Interactive charts of dated tables, on Matplotlib's Qt canvas (design note 12.3b).
 
 The chart draws each numeric column of a dated table as it is written: nothing is computed.
-Matplotlib's own toolbar zooms, pans, goes back and forward and saves an image; a vertical line
-follows the cursor and the readout below gives the nearest date's values in the app's
-language. Tick boxes show or hide the lines (at most eight are shown at first).
+A small toolbar in words (design 14.6b, R8) zooms, pans, shows the whole chart again, saves an
+image and copies the data; a vertical line follows the cursor and the readout below gives the
+nearest date's values in their unit and the app's language. Tick boxes show or hide the lines
+(at most eight are shown at first). A main chart also draws its bands, its reference lines and
+its marked rows. The colours are the Okabe-Ito set, told apart with every common colour
+blindness.
 
 The chart is drawn the first time it is shown, so a result with many tables opens quickly.
 """
@@ -16,6 +19,7 @@ from matplotlib import dates as mdates
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_qt import NavigationToolbar2QT
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
@@ -23,21 +27,26 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from qrlab_app.charts import ChartModel
-from qrlab_app.display import cell_text
 from qrlab_app.strings import tr
 from qrlab_app.theme import Palette, current_palette
 
 __all__ = ["ChartView"]
 
 _LIST_HEIGHT = 90  # pixels: the tick boxes stay a short strip under the chart
+COLOURS = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442")
+"""The Okabe-Ito colours (without black, which a dark theme hides), in drawing order."""
+_BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
+_MARK = "#D55E00"
 
 
 class ChartView(QWidget):
@@ -50,12 +59,30 @@ class ChartView(QWidget):
         self.language = language
         self.drawn = False
         self.lines: dict[str, Line2D] = {}
+        self.fills: dict[str, list[PolyCollection]] = {}
+        self.extras: list[Line2D] = []  # reference lines and markers, kept in the legend
         self.marker: Line2D | None = None
         self.figure = Figure(figsize=(8, 4), layout="constrained")
         self.axes = self.figure.add_subplot()
         self._colour(current_palette(QApplication.instance()))  # type: ignore[arg-type]
         self.canvas = FigureCanvasQTAgg(self.figure)
-        self.toolbar = NavigationToolbar2QT(self.canvas, self)
+        self.toolbar = NavigationToolbar2QT(self.canvas, self)  # its actions, under our words
+        self.toolbar.hide()
+        self.buttons: dict[str, QPushButton] = {}
+        bar = QHBoxLayout()
+        for key, action, checkable in (
+            ("chart.zoom", self.toolbar.zoom, True),
+            ("chart.pan", self.toolbar.pan, True),
+            ("chart.home", self.toolbar.home, False),
+            ("chart.save", self.toolbar.save_figure, False),
+            ("chart.copy", self.copy_data, False),
+        ):
+            button = QPushButton(tr(key, language))
+            button.setCheckable(checkable)
+            button.clicked.connect(lambda _=False, a=action, k=key: self._act(k, a))
+            bar.addWidget(button)
+            self.buttons[key] = button
+        bar.addStretch()
         self.readout = QLabel("")
         self.readout.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.choices = QListWidget()
@@ -69,6 +96,7 @@ class ChartView(QWidget):
         self.choices.itemChanged.connect(self._toggled)
         self.choices.setVisible(len(chart.columns) > 1)
         layout = QVBoxLayout(self)
+        layout.addLayout(bar)
         layout.addWidget(self.toolbar)
         layout.addWidget(self.canvas, stretch=1)
         layout.addWidget(self.readout)
@@ -99,15 +127,20 @@ class ChartView(QWidget):
         chart, axes = self.chart, self.axes
         days = mdates.date2num(chart.dates)  # Matplotlib's day numbers, for the date axis
         for row, name in enumerate(chart.columns):
-            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=1.2)
+            colour = COLOURS[row % len(COLOURS)]
+            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=1.4, color=colour)
+            self.fills[name] = [
+                axes.fill_between(days, low, high, color=colour, alpha=alpha, linewidth=0)
+                for (low, high), alpha in zip(chart.bands.get(name, ()), _BAND_ALPHA, strict=False)
+            ]
             item = self.choices.item(row)
-            line.set_visible(item.checkState() == Qt.CheckState.Checked)
-            self.lines[name] = line
+            self._show_line(name, line, item.checkState() == Qt.CheckState.Checked)
+        self._references(days)
         locator = mdates.AutoDateLocator()
         axes.xaxis.set_major_locator(locator)
         axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
         axes.yaxis.set_major_formatter(
-            FuncFormatter(lambda value, _: cell_text(float(value), self.language))
+            FuncFormatter(lambda value, _: chart.value_text(float(value), self.language))
         )
         axes.grid(alpha=0.3, color=self.colours.text)
         first = float(mdates.date2num(chart.dates[0]))
@@ -116,6 +149,50 @@ class ChartView(QWidget):
         self.canvas.mpl_connect("motion_notify_event", self._moved)
         self.canvas.draw_idle()
         self.drawn = True
+
+    def _show_line(self, name: str, line: Line2D, on: bool) -> None:
+        line.set_visible(on)
+        for fill in self.fills.get(name, []):
+            fill.set_visible(on)
+        self.lines[name] = line
+
+    def _references(self, days: object) -> None:
+        """Draw the run's reference lines and the marked rows, as the plan declares them."""
+        chart, axes, muted = self.chart, self.axes, self.colours.text_secondary
+        for axis, label, value in chart.references:
+            if axis == "y" and isinstance(value, int | float) and not isinstance(value, bool):
+                ref = axes.axhline(float(value), color=muted, linestyle="--", linewidth=1.0)
+            else:
+                when = chart.reference_date(value)
+                if when is None:
+                    continue  # the run's value is not a date of this chart
+                ref = axes.axvline(float(mdates.date2num(when)), color=muted, linestyle=":",
+                                   linewidth=1.2)  # fmt: skip
+            ref.set_label(label)
+            self.extras.append(ref)
+        if chart.markers and chart.columns:
+            first = chart.series[chart.columns[0]]
+            marked = [i for i, on in enumerate(chart.markers) if on]
+            (points,) = axes.plot(
+                [mdates.date2num(chart.dates[i]) for i in marked],
+                [first[i] for i in marked],
+                linestyle="none", marker="o", markersize=4, color=_MARK,
+                label=chart.markers_label,
+            )  # fmt: skip
+            self.extras.append(points)
+
+    def copy_data(self) -> None:
+        """Put the dates and the shown lines, as drawn, on the clipboard."""
+        clipboard = QApplication.clipboard()
+        clipboard.setText(self.chart.table_text(self.shown() or list(self.chart.columns)))
+
+    def _act(self, key: str, action: object) -> None:
+        """Run a toolbar action; zoom and pan exclude each other, as in Matplotlib."""
+        assert callable(action)
+        action()
+        if key in ("chart.zoom", "chart.pan"):
+            other = "chart.pan" if key == "chart.zoom" else "chart.zoom"
+            self.buttons[other].setChecked(False)
 
     def point_at(self, when: date) -> None:
         """Move the cursor line to the date nearest ``when`` and show its values."""
@@ -141,12 +218,13 @@ class ChartView(QWidget):
 
     def _toggled(self, item: QListWidgetItem) -> None:
         self.draw()
-        self.lines[item.text()].set_visible(item.checkState() == Qt.CheckState.Checked)
+        name = item.text()
+        self._show_line(name, self.lines[name], item.checkState() == Qt.CheckState.Checked)
         self._legend()
         self.canvas.draw_idle()
 
     def _legend(self) -> None:
-        visible = [self.lines[name] for name in self.shown()]
+        visible = [self.lines[name] for name in self.shown()] + self.extras
         legend = self.axes.get_legend()
         if legend is not None:
             legend.remove()

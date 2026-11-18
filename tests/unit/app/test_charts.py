@@ -82,3 +82,70 @@ def test_the_readout_in_both_languages() -> None:
     )
     assert chart.readout(2, ["net"], "en") == "2026-03-31  ·  net: \u2014"  # a gap in the line
     assert chart.readout(2, [], "en") == "2026-03-31"
+
+
+# ------------------------------------------------------------------- main charts (14.6b, R8)
+def _fan() -> pd.DataFrame:
+    return _frame(
+        DATES,
+        a_p5=[90.0, 85.0, 80.0], a_p25=[95.0, 96.0, 97.0], a_p50=[100.0, 102.0, 104.0],
+        a_p75=[105.0, 108.0, 111.0], a_p95=[110.0, 120.0, 130.0],
+    )  # fmt: skip
+
+
+def test_a_main_chart_from_its_plan() -> None:
+    from qrlab.experiments.headlines import chart_plan
+    from qrlab.experiments.labels import Unit
+
+    frame = _fan()
+    plan = chart_plan(
+        "future_lab", frame, {"config": {"content": {"parameters": {"goal_real": 103}}}}
+    )
+    assert plan is not None
+    chart = ChartModel.from_plan(frame, plan, {"a_p50": "a, median"}, unit=Unit.MONEY,
+                                 markers_label="", references=[("y", "Goal", 103)])  # fmt: skip
+    assert chart is not None
+    assert chart.columns == ("a, median",)  # the band edges are not lines of their own
+    assert chart.bands["a, median"] == (
+        ((95.0, 96.0, 97.0), (105.0, 108.0, 111.0)),
+        ((90.0, 85.0, 80.0), (110.0, 120.0, 130.0)),
+    )
+    assert chart.references == (("y", "Goal", 103),)
+    # The readout gives the widest band, as written, in the chart's unit.
+    dash = "\N{EN DASH}"
+    expected = f"28/02/2026  ·  a, median: 102,00 [85,00 {dash} 120,00]"
+    assert chart.readout(1, ["a, median"], "it") == expected
+    assert chart.table_text(["a, median"]) == (
+        "date\ta, median\n2026-01-31\t100.0\n2026-02-28\t102.0\n2026-03-31\t104.0\n"
+    )
+
+
+def test_flipped_lines_and_markers() -> None:
+    from qrlab.experiments.headlines import chart_plan
+
+    columns: dict[str, Sequence[object]] = {
+        "return": [0.01, -0.05, 0.02], "var": [0.03, 0.03, 0.03],
+        "exceedance": [False, True, False],
+    }  # fmt: skip
+    frame = _frame(DATES, **columns)
+    plan = chart_plan("risk_report", frame, {})
+    assert plan is not None
+    chart = ChartModel.from_plan(frame, plan, {"return": "Return", "var": "VaR"}, unit=None,
+                                 markers_label="Loss beyond the VaR", references=[])  # fmt: skip
+    assert chart is not None
+    assert chart.columns == ("Return", "\N{MINUS SIGN}VaR")  # said as drawn
+    assert chart.series["\N{MINUS SIGN}VaR"] == (-0.03, -0.03, -0.03)
+    assert chart.markers == (False, True, False)
+    assert chart.markers_label == "Loss beyond the VaR"
+    assert chart.value_text(0.5, "en") == "0.5"  # no unit: as the table writes it
+    undated = _frame(["a", "b"], **{"return": [1.0, 2.0], "var": [1.0, 1.0]})
+    assert ChartModel.from_plan(undated, plan, {}, unit=None, markers_label="",
+                                references=[]) is None  # fmt: skip
+
+
+def test_reference_dates() -> None:
+    chart = ChartModel.from_frame(_frame(["1936-12-31", "1937-12-31"], x=[1.0, 0.0]))
+    assert chart is not None
+    assert chart.reference_date("1937") == date(1937, 12, 31)  # a year: its first date
+    assert chart.reference_date("1936-12-31") == date(1936, 12, 31)
+    assert chart.reference_date(1950) is None

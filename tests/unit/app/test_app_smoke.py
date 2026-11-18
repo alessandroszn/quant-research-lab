@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.experiments import RunResult
-from qrlab.experiments.headlines import Headline
+from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
 from qrlab.instruments import INSTRUMENT_FIELDS
@@ -525,7 +525,8 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     )  # fmt: skip
     panel.show_result(
         replace(view, kind="future_lab", headlines=cards,
-                tables=(TableView("fan_real", "in_sample", fan),), scalars=())
+                tables=(TableView("fan_real", "in_sample", fan),), scalars=(),
+                chart=chart_plan("future_lab", fan, {}))
     )  # fmt: skip
     assert panel.cards.count() == 2
     first = panel.cards.itemAt(0)

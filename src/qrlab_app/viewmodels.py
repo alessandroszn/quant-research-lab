@@ -14,7 +14,7 @@ import pandas as pd
 import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
-from qrlab.experiments.headlines import Headline, headlines
+from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import (
@@ -129,6 +129,7 @@ class ResultView:
     notice: str | None = None
     kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
     headlines: tuple[Headline, ...] = ()  # the answer first (design note 14.6b, R3)
+    chart: ChartPlan | None = None  # the kind's main chart on this run (design 14.6b, R8)
 
 
 def load_result(output_dir: Path) -> ResultView:
@@ -149,6 +150,11 @@ def load_result(output_dir: Path) -> ResultView:
     scalars = tuple(
         (name, item["value"], str(item["tag"])) for name, item in sorted(record["scalars"].items())
     )
+    kind = str(record.get("experiment", {}).get("kind", ""))
+    plan = None
+    if kind in MAIN_CHARTS:
+        table = next((t for t in tables if t.name == MAIN_CHARTS[kind].table), None)
+        plan = None if table is None else chart_plan(kind, table.frame, record)
     return ResultView(
         output_dir=Path(output_dir),
         status=str(record["status"]),
@@ -158,8 +164,9 @@ def load_result(output_dir: Path) -> ResultView:
         figures=tuple(figures),
         report=report,
         notice=record.get("notice"),
-        kind=str(record.get("experiment", {}).get("kind", "")),
+        kind=kind,
         headlines=tuple(headlines(Path(output_dir))) if "experiment" in record else (),
+        chart=plan,
     )
 
 

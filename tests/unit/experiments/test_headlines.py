@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 
-from qrlab.experiments.headlines import MAX_HEADLINES, headlines, main_chart
+from qrlab.experiments.headlines import MAX_HEADLINES, chart_plan, headlines, main_chart
 from qrlab.experiments.labels import Unit
 
 
@@ -129,6 +129,40 @@ def test_missing_tables_or_columns_give_nothing(tmp_path: Path) -> None:
     other = pd.DataFrame({"block": ["x"], "something_else": [1.0]})
     assert headlines(_run(tmp_path / "b", "asset_history", tables={"summary": other})) == []
     assert headlines(_run(tmp_path / "c", "shock_lab", tables={"shocks": other})) == []
+
+
+def test_chart_plans_resolve_on_a_run() -> None:
+    fan = pd.DataFrame(columns=[f"{n}_p{q}" for n in ("balanced", "growth") for q in
+                                (5, 25, 50, 75, 95)] + ["cautious_p50"])  # fmt: skip
+    record = {"config": {"content": {"parameters": {"goal_real": 200000}}}}
+    plan = chart_plan("future_lab", fan, record)
+    assert plan is not None
+    assert plan.table == "fan_real"
+    assert plan.lines == ("balanced_p50", "growth_p50", "cautious_p50")
+    assert plan.bands["balanced_p50"] == (("balanced_p25", "balanced_p75"),
+                                          ("balanced_p5", "balanced_p95"))  # fmt: skip
+    assert plan.bands["cautious_p50"] == ()  # its edges are not in the table
+    assert [(r.key, v) for r, v in plan.references] == [("goal_real", 200000)]
+    assert plan.references[0][0].text("it") == "Obiettivo, a prezzi di oggi"
+    assert chart_plan("future_lab", fan, {}).references == ()  # type: ignore[union-attr]
+    projection = pd.DataFrame(columns=["P5", "P25", "P50", "P75", "P95"])
+    single = chart_plan("projection", projection, record)
+    assert single is not None
+    assert single.bands == {"P50": (("P25", "P75"), ("P5", "P95"))}
+    path = pd.DataFrame(columns=["gross", "net", "net_real"])
+    ran_out = chart_plan("history_lab", path, {"scalars": {"depleted_on": {"value": "1937"}}})
+    assert ran_out is not None
+    assert [(r.axis, v) for r, v in ran_out.references] == [("x", "1937")]
+    assert chart_plan("history_lab", path, {"scalars": {"x": 1}}).references == ()  # type: ignore[union-attr]
+    risk = pd.DataFrame(columns=["return", "var", "exceedance"])
+    backtest = chart_plan("risk_report", risk, {})
+    assert backtest is not None
+    assert backtest.lines == ("return", "var")
+    assert backtest.markers == "exceedance"
+    assert backtest.flip == ("var",)
+    assert chart_plan("risk_report", risk[["return"]], {}).markers is None  # type: ignore[union-attr]
+    assert chart_plan("model_check", fan, record) is None
+    assert chart_plan("future_lab", pd.DataFrame(columns=["x"]), record) is None
 
 
 def test_main_chart_columns() -> None:

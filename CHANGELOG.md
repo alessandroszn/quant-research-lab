@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Charts made for reading** (phase 14.6b, step R8 of the redesign).
+  - A kind's main chart now declares, in `qrlab.experiments.headlines`:
+    - the bands around its lines;
+    - reference lines whose values come from the run (the goal from the config, the year
+      the money ran out from the scalars);
+    - rows to mark;
+    - lines drawn with their sign changed.
+    `chart_plan` resolves a chart on one run, and the app only draws what it says.
+  - **The future lab and projections** show each median with its 25–75 % and 5–95 % bands
+    and the goal as a dashed line.
+  - **The history lab** marks the year the money ran out.
+  - **The risk report** gains a main chart: the returns, the VaR drawn as the loss it is a
+    threshold for (labelled with a minus sign), and the exceedances as dots.
+  - **Values in their unit** on the axis and in the readout under the mouse, which also
+    gives the widest band.
+  - **Colours** from the Okabe-Ito set, told apart with every common colour blindness.
+  - **A small toolbar in words** (Zoom, Pan, Whole chart, Save image…, Copy data) in place of
+    Matplotlib's eight icons. *Copy data* copies the dates and the lines as drawn.
+  - Nothing a run writes has changed.
+
 - **Guided inputs** (phase 14.6b, step R4 of the redesign).
   - Every analysis screen now opens a config in an *Essentials* tab: the kind's few
     questions in plain words, as declared by the library in the new
