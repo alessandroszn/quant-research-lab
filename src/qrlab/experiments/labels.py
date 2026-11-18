@@ -1,0 +1,837 @@
+"""Labels and units of every output, in Italian and English (design note 14.6b, step R2).
+
+Each analysis writes tables and scalars whose columns are named for code (``p_goal``,
+``annual_volatility``). This module says what each one is, in words a person uses, and in
+which unit it is written, so that the app, the command line and the reports show the same
+thing:
+
+- **per table:** a title, and a label and unit for each column. A column name can mean
+  different things in different tables (``developed_equity`` is a growth index in one, a
+  weight in another, a correlation in a third), so tables override the common glossary;
+- **dynamic columns:** columns named after blocks, candidates or bands follow a rule
+  (``balanced_p50`` is *balanced, 50th percentile*);
+- **scalars:** the same, per kind.
+
+Nothing here computes a number: :func:`format_value` only writes one in a unit and a
+language. A fraction in ``percent`` is shown times 100 (``0.0287`` is ``2,9 %``).
+"""
+
+from __future__ import annotations
+
+import math
+import numbers
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+
+from qrlab.blocks import CATALOGUE
+from qrlab.reporting.formatting import (
+    Language,
+    format_number,
+    format_percent,
+    format_significant,
+    style_for,
+)
+
+__all__ = [
+    "ADVICE_NOTE",
+    "COMMON",
+    "KIND_NOTES",
+    "SCALARS",
+    "TABLES",
+    "Label",
+    "Note",
+    "TableLabels",
+    "Unit",
+    "column_label",
+    "format_value",
+    "kind_notes",
+    "scalar_label",
+    "table_title",
+]
+
+
+class Unit(Enum):
+    """How a value is written."""
+
+    PERCENT = "percent"  # a fraction shown as a percentage
+    MONEY = "money"  # an amount in the run's currency
+    INDEX = "index"  # a growth index (1 = the start)
+    RATIO = "ratio"  # a dimensionless ratio (Sharpe, bets, a share above 1)
+    CORRELATION = "correlation"
+    NUMBER = "number"  # anything else numeric
+    COUNT = "count"
+    YEARS = "years"
+    PERIODS = "periods"
+    PVALUE = "pvalue"
+    TEXT = "text"  # also dates and periods written as text
+    BLOCK = "block"  # a building block's id, shown by its name in the catalogue
+    BOOL = "bool"
+
+
+@dataclass(frozen=True)
+class Label:
+    """What a column or scalar is, in both languages, and its unit."""
+
+    en: str
+    it: str
+    unit: Unit
+    help_en: str = ""
+    help_it: str = ""
+
+    def text(self, language: str) -> str:
+        """Return the label in ``language`` (``it`` or ``en``)."""
+        return self.it if language == "it" else self.en
+
+
+def _l(en: str, it: str, unit: Unit, help_en: str = "", help_it: str = "") -> Label:
+    return Label(en, it, unit, help_en, help_it)
+
+
+P, M, IDX, R, C, N = Unit.PERCENT, Unit.MONEY, Unit.INDEX, Unit.RATIO, Unit.CORRELATION, Unit.NUMBER
+K, Y, PER, PV, T, B = Unit.COUNT, Unit.YEARS, Unit.PERIODS, Unit.PVALUE, Unit.TEXT, Unit.BOOL
+BLK = Unit.BLOCK
+
+COMMON: Mapping[str, Label] = {
+    "": _l("", "", T),
+    "Unnamed: 0": _l("", "", T),
+    "date": _l("Date", "Data", T),
+    "block": _l("Building block", "Mattone", BLK),
+    "asset": _l("Asset", "Attivo", T),
+    "asset_class": _l("Asset class", "Classe di attivo", T),
+    "candidate": _l("Candidate", "Candidato", T),
+    "portfolio": _l("Portfolio", "Portafoglio", T),
+    "method": _l("Method", "Metodo", T),
+    "shock": _l("Shock", "Shock", T),
+    "scenario": _l("Scenario", "Scenario", T),
+    "episode": _l("Episode", "Episodio", T),
+    "description": _l("Description", "Descrizione", T),
+    "note": _l("Note", "Nota", T),
+    "notes": _l("Notes", "Note", T),
+    "source": _l("Source", "Fonte", T),
+    "sources": _l("Sources", "Fonti", T),
+    "currency": _l("Currency", "Valuta", T),
+    "country": _l("Country", "Paese", T),
+    "sector": _l("Sector", "Settore", T),
+    "isin": _l("ISIN", "ISIN", T),
+    "issuer": _l("Issuer", "Emittente", T),
+    "security": _l("Security", "Titolo", T),
+    "name": _l("Name", "Nome", T),
+    "name_en": _l("Name (English)", "Nome (inglese)", T),
+    "name_it": _l("Name (Italian)", "Nome (italiano)", T),
+    "holding": _l("Holding", "Posizione", T),
+    "kind": _l("Kind", "Tipo", T),
+    "weight": _l("Weight", "Peso", P),
+    "horizon_years": _l("Horizon (years)", "Orizzonte (anni)", Y),
+    "years": _l("Years", "Anni", Y),
+    "months": _l("Months", "Mesi", K),
+    "periods": _l("Periods", "Periodi", K),
+    "windows": _l("Windows", "Finestre", K),
+    "cohorts": _l("Cohorts", "Coorti", K),
+    "origins": _l("Origins", "Origini", K),
+    "independent_origins": _l(
+        "Independent origins",
+        "Origini indipendenti",
+        K,
+        "Non-overlapping origins: the only ones tested.",
+        "Origini che non si sovrappongono: le sole su cui si fanno i test.",
+    ),
+    "trades": _l("Trades", "Operazioni", K),
+    "resamples": _l("Resamples", "Ricampionamenti", K),
+    "failed": _l("Failed", "Falliti", K),
+    "tests_in_run": _l("Tests in the run", "Test nell'esecuzione", K),
+    "annualised_return": _l("Annualised return", "Rendimento annualizzato", P),
+    "annualised_volatility": _l("Annualised volatility", "Volatilità annualizzata", P),
+    "annual_volatility": _l("Annual volatility", "Volatilità annua", P),
+    "annual_return": _l("Annual return", "Rendimento annuo", P),
+    "annual_mean": _l("Annual mean", "Media annua", P),
+    "annual_mean_log_return": _l("Annual mean (log return)", "Media annua (rendimento log)", P),
+    "standard_error_of_mean": _l(
+        "Standard error of the mean",
+        "Errore standard della media",
+        P,
+        "How far the window's mean may be from the true one.",
+        "Quanto la media della finestra può distare da quella vera.",
+    ),
+    "max_drawdown": _l("Deepest fall", "Caduta massima", P),
+    "worst_drawdown": _l("Deepest fall", "Caduta massima", P),
+    "worst_real_drawdown": _l("Deepest real fall", "Caduta reale massima", P),
+    "total_return": _l("Total return", "Rendimento totale", P),
+    "final_value": _l("Final value", "Valore finale", M),
+    "final_real_value": _l("Final value, today's money", "Valore finale, in soldi di oggi", M),
+    "nominal_return": _l("Nominal return", "Rendimento nominale", P),
+    "real_return": _l("Real return", "Rendimento reale", P),
+    "value_change": _l("Change in value", "Variazione di valore", M),
+    "real_value_change": _l("Change in value, real", "Variazione di valore, reale", M),
+    "contribution": _l("Contribution", "Contributo", P),
+    "shocked_return": _l("Shocked return", "Rendimento sotto shock", P),
+    "rules": _l("Rules applied", "Regole applicate", T),
+    "shocked": _l("Shocked", "Colpito", B),
+    "p_goal": _l("Chance of the goal", "Probabilità dell'obiettivo", P),
+    "p_goal_se": _l("Standard error (goal)", "Errore standard (obiettivo)", P),
+    "p_depleted": _l("Chance of running out", "Probabilità di esaurire", P),
+    "p_depleted_se": _l("Standard error (running out)", "Errore standard (esaurimento)", P),
+    "median_depletion_period": _l(
+        "Median period of running out", "Periodo mediano di esaurimento", PER
+    ),
+    "mean_real": _l("Mean final wealth, real", "Patrimonio finale medio, reale", M),
+    "mean_real_se": _l("Standard error (mean)", "Errore standard (media)", M),
+    "sequence_worst": _l(
+        "Worst early sequence: final wealth", "Peggior sequenza iniziale: patrimonio finale", M
+    ),
+    "sequence_best": _l(
+        "Best early sequence: final wealth", "Miglior sequenza iniziale: patrimonio finale", M
+    ),
+    "share_higher": _l("Share of paths ahead", "Quota di percorsi in vantaggio", P),
+    "share_higher_se": _l("Standard error (share)", "Errore standard (quota)", P),
+    "mean_difference": _l("Mean difference", "Differenza media", M),
+    "mean_difference_se": _l("Standard error (difference)", "Errore standard (differenza)", M),
+    "reference": _l("Compared with", "Confrontato con", T),
+    "effective_bets": _l(
+        "Effective bets",
+        "Scommesse effettive",
+        R,
+        "How many independent bets the portfolio really makes.",
+        "Quante scommesse indipendenti fa davvero il portafoglio.",
+    ),
+    "sharpe": _l("Sharpe ratio", "Indice di Sharpe", R),
+    "es_per_period": _l(
+        "Expected shortfall (one period)",
+        "Expected shortfall (un periodo)",
+        P,
+        "The average loss in the worst periods.",
+        "La perdita media nei periodi peggiori.",
+    ),
+    "volatility_contribution": _l("Contribution to volatility", "Contributo alla volatilità", P),
+    "volatility_share": _l("Share of the risk", "Quota del rischio", P),
+    "es_contribution": _l("Contribution to the shortfall", "Contributo all'expected shortfall", P),
+    "es_share": _l("Share of the shortfall", "Quota dell'expected shortfall", P),
+    "constraints": _l("Constraints", "Vincoli", T),
+    "binding": _l("At their limit", "Al limite", T),
+    "breaks": _l("Constraints broken", "Vincoli violati", T),
+    "expected_return": _l("Expected return used", "Rendimento atteso usato", P),
+    "expected_source": _l("From", "Da", T),
+    "point": _l("Point", "Punto", K),
+    "spread": _l("Range 5-95", "Intervallo 5-95", P),
+    "pit": _l(
+        "PIT",
+        "PIT",
+        R,
+        "Where the outcome fell in the simulated range (0 to 1).",
+        "Dove è caduto l'esito nell'intervallo simulato (da 0 a 1).",
+    ),
+    "crps": _l(
+        "CRPS",
+        "CRPS",
+        N,
+        "A score of the whole forecast: lower is better.",
+        "Un punteggio dell'intera previsione: più basso è meglio.",
+    ),
+    "mean_crps": _l("Mean CRPS", "CRPS medio", N),
+    "crps_minus_first": _l("CRPS against the first method", "CRPS rispetto al primo metodo", N),
+    "crps_minus_first_se": _l(
+        "Standard error (CRPS difference)", "Errore standard (differenza di CRPS)", N
+    ),
+    "mean_pit": _l("Mean PIT", "PIT medio", R),
+    "share_below_p5": _l("Below the 5th percentile", "Sotto il 5° percentile", P),
+    "share_above_p95": _l("Above the 95th percentile", "Sopra il 95° percentile", P),
+    "below_p5": _l("Below the 5th percentile", "Sotto il 5° percentile", B),
+    "above_p95": _l("Above the 95th percentile", "Sopra il 95° percentile", B),
+    "independent": _l("Independent", "Indipendente", B),
+    "origin": _l("Origin", "Origine", T),
+    "window_first": _l("Window from", "Finestra dal", T),
+    "window_last": _l("Window to", "Finestra al", T),
+    "realised": _l("Outcome (log return)", "Esito (rendimento log)", P),
+    "band": _l("Band (%)", "Banda (%)", N),
+    "nominal": _l("Promised", "Promessa", P),
+    "observed": _l("Observed", "Osservata", P),
+    "observed_independent": _l(
+        "Observed, independent origins", "Osservata, origini indipendenti", P
+    ),
+    "p_value": _l("p-value", "p-value", PV),
+    "p_holm": _l("p-value, Holm", "p-value, Holm", PV),
+    "ks_p_value": _l("Kolmogorov-Smirnov p-value", "p-value di Kolmogorov-Smirnov", PV),
+    "ks_p_holm": _l("Kolmogorov-Smirnov p-value, Holm", "p-value di Kolmogorov-Smirnov, Holm", PV),
+    "share_below_zero": _l("Share of windows below zero", "Quota di finestre sotto zero", P),
+    "worst": _l("Worst (annualised)", "Peggiore (annualizzato)", P),
+    "median": _l("Median (annualised)", "Mediana (annualizzata)", P),
+    "best": _l("Best (annualised)", "Migliore (annualizzato)", P),
+    "worst_from": _l("Worst from", "Peggiore dal", T),
+    "worst_to": _l("Worst to", "Peggiore al", T),
+    "drawdown": _l("Fall no.", "Caduta n.", K),
+    "peak": _l("Peak", "Massimo", T),
+    "trough": _l("Trough", "Minimo", T),
+    "recovery": _l("Recovered", "Recuperato", T),
+    "recovered": _l("Recovered", "Recuperato", T),
+    "depth": _l("Depth", "Profondità", P),
+    "periods_to_trough": _l("Periods to the trough", "Periodi fino al minimo", PER),
+    "periods_to_recovery": _l("Periods to recover", "Periodi per recuperare", PER),
+    "periods_to_recover": _l("Periods to recover", "Periodi per recuperare", PER),
+    "covered": _l("In the data", "Nei dati", B),
+    "dating": _l("Dates from", "Date da", T),
+    "measure": _l("Measure", "Misura", T),
+    "worst_start": _l("Worst start", "Inizio peggiore", T),
+    "best_start": _l("Best start", "Inizio migliore", T),
+    "share_depleted": _l("Share that ran out", "Quota esaurita", P),
+    "share_lost": _l("Share that lost money", "Quota in perdita", P),
+    "start": _l("Start", "Inizio", T),
+    "end": _l("End", "Fine", T),
+    "depleted": _l("Ran out", "Esaurito", B),
+    "depleted_on": _l("Ran out in", "Esaurito nel", T),
+    "paid_in_real": _l("Paid in, real", "Versato, reale", M),
+    "taken_out_real": _l("Taken out, real", "Prelevato, reale", M),
+    "money_weighted_return": _l("Money-weighted return", "Rendimento ponderato per il denaro", P),
+    "money_weighted_real_return": _l(
+        "Money-weighted real return", "Rendimento reale ponderato per il denaro", P
+    ),
+    "gross": _l("Value before costs", "Valore prima dei costi", M),
+    "net": _l("Value after costs and taxes", "Valore dopo costi e tasse", M),
+    "gross_real": _l("Value before costs, real", "Valore prima dei costi, reale", M),
+    "net_real": _l("Value after costs and taxes, real", "Valore dopo costi e tasse, reale", M),
+    "net_return": _l("Return after costs", "Rendimento dopo i costi", P),
+    "net_real_return": _l("Real return after costs", "Rendimento reale dopo i costi", P),
+    "flow": _l("Flow", "Flusso", M),
+    "requested": _l("Requested", "Richiesto", M),
+    "made": _l("Made", "Eseguito", M),
+    "cost": _l("Costs", "Costi", M),
+    "tax": _l("Taxes", "Tasse", M),
+    "traded": _l("Traded", "Scambiato", M),
+    "turnover": _l("Turnover", "Rotazione", P),
+    "executed": _l("Executed", "Eseguito il", T),
+    "decided": _l("Decided", "Deciso il", T),
+    "period": _l("Period", "Periodo", T),
+    "ledger": _l("Ledger", "Conto", T),
+    "first_month": _l("First month", "Primo mese", T),
+    "last_month": _l("Last month", "Ultimo mese", T),
+    "first_year": _l("First year", "Primo anno", T),
+    "last_year": _l("Last year", "Ultimo anno", T),
+    "first_date": _l("From", "Dal", T),
+    "last_date": _l("To", "Al", T),
+    "worst_12_months": _l("Worst 12 months", "Peggiori 12 mesi", P),
+    "construction": _l("How it is built", "Come è costruito", T),
+    "published_currency": _l("Published in", "Pubblicato in", T),
+    "interpolated_years": _l("Years interpolated", "Anni interpolati", T),
+    "series": _l("Series", "Serie", BLK),
+    "after_tax": _l("After taxes", "Dopo le tasse", M),
+    "real": _l("Real", "Reale", M),
+    "change": _l("Change", "Variazione", T),
+    "key": _l("Key", "Chiave", T),
+    "median_real": _l("Median, real", "Mediana, reale", M),
+    "base_return": _l("Return in its currency", "Rendimento nella sua valuta", P),
+    "local_return": _l("Local return", "Rendimento locale", P),
+    "fx_return": _l("Currency effect", "Effetto cambio", P),
+    "pnl": _l("Profit or loss", "Utile o perdita", M),
+    "portfolio_return": _l("Portfolio return", "Rendimento del portafoglio", P),
+    "not_covered_weight": _l("Weight not covered", "Peso non coperto", P),
+    "var": _l("Value at risk", "Value at risk", P),
+    "es": _l("Expected shortfall", "Expected shortfall", P),
+    "exceedance": _l("Loss beyond the VaR", "Perdita oltre il VaR", B),
+    "return": _l("Return", "Rendimento", P),
+    "volatility": _l("Volatility", "Volatilità", P),
+    "marginal_volatility": _l("Marginal volatility", "Volatilità marginale", P),
+    "historical_es": _l("Historical expected shortfall", "Expected shortfall storico", P),
+    "historical_es_share": _l("Share of historical ES", "Quota dell'ES storico", P),
+    "normal_es": _l("Normal expected shortfall", "Expected shortfall normale", P),
+    "normal_es_share": _l("Share of normal ES", "Quota dell'ES normale", P),
+    "mean_return": _l("Mean return (one period)", "Rendimento medio (un periodo)", P),
+    "cumulative_twr": _l("Time-weighted return, cumulative", "Rendimento TWR cumulato", P),
+    "row": _l("Row", "Riga", K),
+    "check": _l("Check", "Controllo", T),
+    "severity": _l("Severity", "Gravità", T),
+    "subject": _l("Subject", "Oggetto", T),
+    "threshold": _l("Threshold", "Soglia", N),
+    "underlying_currency": _l("Underlying currency", "Valuta sottostante", T),
+}
+"""Columns whose meaning is the same in every table."""
+
+
+def _block_name(block_id: str, language: str) -> str | None:
+    item = CATALOGUE.get(block_id)
+    if item is None:
+        return None
+    return item.name_it if language == "it" else item.name_en
+
+
+@dataclass(frozen=True)
+class TableLabels:
+    """A table's title, its own column labels, and the label of its other columns.
+
+    ``others`` labels every column the table names after a block, an asset or a candidate
+    (its text is that name, or the block's name in the catalogue).
+    """
+
+    en: str
+    it: str
+    columns: Mapping[str, Label] = field(default_factory=dict)
+    others: Unit | None = None
+
+
+TABLES: Mapping[tuple[str, str], TableLabels] = {
+    ("future_lab", "assumptions"): TableLabels("Assumptions", "Ipotesi"),
+    ("future_lab", "candidates"): TableLabels("Candidates' outcomes", "Esiti dei candidati"),
+    ("future_lab", "correlation"): TableLabels("Correlations", "Correlazioni", others=C),
+    ("future_lab", "fan_real"): TableLabels(
+        "Wealth over time, real", "Patrimonio nel tempo, reale"
+    ),
+    ("future_lab", "paired"): TableLabels("Candidates compared", "Candidati a confronto"),
+    ("projection", "fan_real"): TableLabels(
+        "Wealth over time, real", "Patrimonio nel tempo, reale"
+    ),
+    ("projection", "terminal"): TableLabels(
+        "Final wealth",
+        "Patrimonio finale",
+        {
+            "nominal": _l("Nominal", "Nominale", M),
+        },
+    ),
+    ("projection", "sensitivity"): TableLabels("Sensitivity", "Sensibilità"),
+    ("history_lab", "summary"): TableLabels("Summary", "Sintesi"),
+    ("history_lab", "path"): TableLabels("Path", "Percorso"),
+    ("history_lab", "rolling"): TableLabels(
+        "Worst and best windows",
+        "Finestre peggiori e migliori",
+        {
+            "p5": _l("5th percentile (annualised)", "5° percentile (annualizzato)", P),
+        },
+    ),
+    ("history_lab", "episodes"): TableLabels("Named episodes", "Episodi storici"),
+    ("history_lab", "episode_blocks"): TableLabels(
+        "Episodes, block by block", "Episodi, mattone per mattone", others=P
+    ),
+    ("history_lab", "drawdowns"): TableLabels("Deepest falls", "Cadute più profonde"),
+    ("history_lab", "trades"): TableLabels("Rebalancing trades", "Ribilanciamenti"),
+    ("history_lab", "flows"): TableLabels("Contributions and withdrawals", "Versamenti e prelievi"),
+    ("history_lab", "cohorts"): TableLabels("Every start date", "Ogni data di inizio"),
+    ("history_lab", "cohort_summary"): TableLabels(
+        "Start dates, summary",
+        "Date di inizio, sintesi",
+        {
+            **{
+                f"p{q}": _l(f"{q}th percentile", f"{q}° percentile", M) for q in (5, 25, 50, 75, 95)
+            },
+        },
+    ),
+    ("asset_history", "summary"): TableLabels("Summary", "Sintesi"),
+    ("asset_history", "coverage"): TableLabels("Blocks and sources", "Mattoni e fonti"),
+    ("asset_history", "growth"): TableLabels("Growth of 1", "Crescita di 1", others=IDX),
+    ("asset_history", "returns"): TableLabels("Returns", "Rendimenti", others=P),
+    ("model_check", "origins"): TableLabels("Every origin", "Ogni origine"),
+    ("model_check", "coverage"): TableLabels("Coverage of the bands", "Copertura delle bande"),
+    ("model_check", "pit"): TableLabels("PIT histogram", "Istogramma PIT"),
+    ("model_check", "scores"): TableLabels("Scores", "Punteggi"),
+    ("shock_lab", "shocks"): TableLabels("Shocks", "Shock"),
+    ("shock_lab", "contributions"): TableLabels("Block by block", "Mattone per mattone"),
+    ("shock_lab", "coverage"): TableLabels("What each shock touched", "Cosa ha toccato ogni shock"),
+    ("construction_lab", "inputs"): TableLabels("Inputs from the window", "Dati della finestra"),
+    ("construction_lab", "portfolios"): TableLabels("Portfolios", "Portafogli"),
+    ("construction_lab", "risk"): TableLabels(
+        "Where the risk comes from", "Da dove viene il rischio"
+    ),
+    ("construction_lab", "frontier"): TableLabels(
+        "Efficient frontier", "Frontiera efficiente", others=P
+    ),
+    ("construction_lab", "stability"): TableLabels(
+        "Stability of the weights",
+        "Stabilità dei pesi",
+        {
+            **{f"p{q}": _l(f"{q}th percentile", f"{q}° percentile", P) for q in (5, 50, 95)},
+        },
+    ),
+    ("backtest", "values"): TableLabels("Values", "Valori"),
+    ("backtest", "weights"): TableLabels("Weights", "Pesi", others=P),
+    ("backtest", "trades"): TableLabels("Trades", "Operazioni"),
+    ("optimisation", "weights"): TableLabels("Weights", "Pesi"),
+    ("risk_report", "var_es"): TableLabels(
+        "Value at risk and expected shortfall", "Value at risk ed expected shortfall"
+    ),
+    ("risk_report", "var_backtest"): TableLabels("VaR backtest", "Verifica del VaR"),
+    ("risk_report", "contributions"): TableLabels("Contributions to risk", "Contributi al rischio"),
+    ("risk_report", "covariance"): TableLabels("Covariance", "Covarianza", others=N),
+    ("scenario_analysis", "scenarios"): TableLabels("Scenarios", "Scenari"),
+    ("scenario_analysis", "positions"): TableLabels(
+        "Position by position", "Posizione per posizione"
+    ),
+    ("portfolio_report", "check_findings"): TableLabels(
+        "Health check",
+        "Controlli di salute",
+        {
+            "observed": _l("Observed", "Osservato", N),
+        },
+    ),
+    ("portfolio_report", "exposures"): TableLabels("Exposures", "Esposizioni"),
+    ("portfolio_report", "twr"): TableLabels(
+        "Time-weighted return",
+        "Rendimento TWR",
+        {
+            "drawdown": _l("Fall from the peak", "Caduta dal massimo", P),
+        },
+    ),
+    ("portfolio_report", "value"): TableLabels("Value", "Valore"),
+}
+"""(kind, table) -> its title and the columns that differ from :data:`COMMON`."""
+
+_PERCENTILE = re.compile(r"^(?P<name>.+)_p(?P<q>5|25|50|75|95)$")
+_UPPER = re.compile(r"^P(?P<q>5|25|50|75|95)$")
+_INSIDE = re.compile(r"^inside_(?P<band>\d+)$")
+_BIN = re.compile(r"^bin_(?P<bin>\d+)$")
+_WEIGHT = re.compile(r"^weight_(?P<block>.+)$")
+_VALUE = re.compile(r"^value_(?P<ccy>[A-Z]{3})$")
+_SERIES = {
+    "real": ("real", "reale", M), "nominal": ("nominal", "nominale", M),
+    "after_tax": ("after taxes", "dopo le tasse", M), "difference": ("difference", "differenza", M),
+}  # fmt: skip
+
+
+def _rule(column: str) -> Label | None:
+    """Return the label of a column named by a rule (percentiles, bands, bins, weights)."""
+    if match := _UPPER.match(column):
+        q = match["q"]
+        return _l(f"{q}th percentile", f"{q}° percentile", M)
+    if match := _PERCENTILE.match(column):
+        name, q = match["name"], match["q"]
+        en, it, unit = _SERIES.get(name, (name, name, M))
+        return _l(f"{en}, {q}th percentile", f"{it}, {q}° percentile", unit)
+    if match := _INSIDE.match(column):
+        b = match["band"]
+        return _l(f"Inside the {b}% band", f"Dentro la banda del {b} %", B)
+    if match := _BIN.match(column):
+        n = match["bin"]
+        return _l(f"Tenth {n}", f"Decimo {n}", K)
+    if match := _WEIGHT.match(column):
+        block = match["block"]
+        en = _block_name(block, "en") or block
+        it = _block_name(block, "it") or block
+        return _l(f"Weight: {en}", f"Peso: {it}", P)
+    if match := _VALUE.match(column):
+        return _l(f"Value ({match['ccy']})", f"Valore ({match['ccy']})", M)
+    return None
+
+
+def column_label(kind: str, table: str, column: str) -> Label | None:
+    """Return the label of a column of a kind's table, or ``None`` if it is not declared."""
+    spec = TABLES.get((kind, table))
+    if spec is not None and column in spec.columns:
+        return spec.columns[column]
+    if column in COMMON and not (spec is not None and spec.others is not None
+                                 and column in CATALOGUE):  # fmt: skip
+        return COMMON[column]
+    if (rule := _rule(column)) is not None:
+        return rule
+    if spec is not None and spec.others is not None:
+        en = _block_name(column, "en") or column
+        it = _block_name(column, "it") or column
+        return _l(en, it, spec.others)
+    return None
+
+
+def table_title(kind: str, table: str, language: str) -> str | None:
+    """Return a table's title in ``language``, or ``None`` if it is not declared."""
+    spec = TABLES.get((kind, table))
+    if spec is None:
+        return None
+    return spec.it if language == "it" else spec.en
+
+
+SCALARS: Mapping[str, Label] = {
+    "annual_turnover": _l("Turnover a year", "Rotazione annua", P),
+    "costs_paid": _l("Costs paid", "Costi pagati", M),
+    "taxes_paid": _l("Taxes paid", "Tasse pagate", M),
+    "flow_costs": _l("Costs on contributions and withdrawals", "Costi su versamenti e prelievi", M),
+    "flow_taxes": _l("Taxes on withdrawals", "Tasse sui prelievi", M),
+    "net_annualised_return": _l(
+        "Annualised return after costs", "Rendimento annualizzato dopo i costi", P
+    ),
+    "net_annualised_volatility": _l(
+        "Annualised volatility after costs", "Volatilità annualizzata dopo i costi", P
+    ),
+    "net_max_drawdown": _l("Deepest fall after costs", "Caduta massima dopo i costi", P),
+    "net_total_return": _l("Total return after costs", "Rendimento totale dopo i costi", P),
+    "net_real_annualised_return": _l(
+        "Real annualised return after costs", "Rendimento reale annualizzato dopo i costi", P
+    ),
+    "net_real_max_drawdown": _l(
+        "Deepest real fall after costs", "Caduta reale massima dopo i costi", P
+    ),
+    "gross_annualised_return": _l(
+        "Annualised return before costs", "Rendimento annualizzato prima dei costi", P
+    ),
+    "gross_annualised_volatility": _l(
+        "Annualised volatility before costs", "Volatilità annualizzata prima dei costi", P
+    ),
+    "gross_max_drawdown": _l("Deepest fall before costs", "Caduta massima prima dei costi", P),
+    "gross_total_return": _l("Total return before costs", "Rendimento totale prima dei costi", P),
+    "money_weighted_return": COMMON["money_weighted_return"],
+    "money_weighted_real_return": COMMON["money_weighted_real_return"],
+    "first_month": COMMON["first_month"],
+    "last_month": COMMON["last_month"],
+    "first_year": COMMON["first_year"],
+    "last_year": COMMON["last_year"],
+    "months": COMMON["months"],
+    "years": COMMON["years"],
+    "depleted_on": COMMON["depleted_on"],
+    "method": COMMON["method"],
+    "paths": _l("Simulated paths", "Percorsi simulati", K),
+    "periods": _l("Periods simulated", "Periodi simulati", K),
+    "origins": COMMON["origins"],
+    "tests_in_run": COMMON["tests_in_run"],
+    "shocks": _l("Shocks", "Shock", K),
+    "unshocked_block_cases": _l("Blocks left unshocked", "Mattoni non colpiti", K),
+    "window_periods": _l("Periods in the window", "Periodi nella finestra", K),
+    "p_goal": COMMON["p_goal"],
+    "p_goal_se": COMMON["p_goal_se"],
+    "p_depleted": COMMON["p_depleted"],
+    "terminal_mean_real": _l("Mean final wealth, real", "Patrimonio finale medio, reale", M),
+    "scenarios_run": _l("Scenarios run", "Scenari eseguiti", K),
+    "active_constraints": _l("Constraints at their limit", "Vincoli al limite", T),
+    "effective_number_of_bets": COMMON["effective_bets"],
+    "mean_return_annual": _l("Mean return a year", "Rendimento medio annuo", P),
+    "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
+    "backtest_exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
+    "backtest_expected": _l("Expected number of them", "Numero atteso", N),
+    "kupiec_pvalue": _l("Kupiec p-value", "p-value di Kupiec", PV),
+    "independence_pvalue": _l("Independence p-value", "p-value di indipendenza", PV),
+    "conditional_coverage_pvalue": _l(
+        "Conditional coverage p-value", "p-value di copertura condizionata", PV
+    ),
+    "critical_findings": _l("Critical findings", "Problemi critici", K),
+    "end_value": _l("Value at the end", "Valore alla fine", M),
+    "twr_total": _l("Time-weighted return", "Rendimento TWR", P),
+    "unexplained_weight": _l("Weight not explained", "Peso non spiegato", P),
+    "lookthrough_funds": _l("Funds looked through", "Fondi analizzati in trasparenza", K),
+}
+"""Scalar name -> label; a candidate's ``<name>_p_goal`` and ``<name>_p_depleted`` by rule."""
+
+_CANDIDATE_SCALAR = re.compile(r"^(?P<name>.+)_(?P<what>p_goal|p_depleted)$")
+
+
+def scalar_label(name: str) -> Label | None:
+    """Return the label of a scalar, or ``None`` if it is not declared."""
+    if name in SCALARS:
+        return SCALARS[name]
+    if match := _CANDIDATE_SCALAR.match(name):
+        base = COMMON[match["what"]]
+        return _l(
+            f"{match['name']}: {base.en.lower()}", f"{match['name']}: {base.it.lower()}", base.unit
+        )
+    return None
+
+
+_DECIMALS = {Unit.PERCENT: 1, Unit.INDEX: 3, Unit.RATIO: 2, Unit.CORRELATION: 2}
+_MONEY_CENTS_BELOW = 1000.0  # small amounts (a trade's cost) keep their cents
+
+
+def format_value(value: object, unit: Unit, language: str) -> str:
+    """Write a value in its unit and language; text and missing values as they are."""
+    if value is None:
+        return ""
+    lang = Language.IT if language == "it" else Language.EN
+    style = style_for(lang)
+    if unit is Unit.BOOL or isinstance(value, bool) or type(value).__name__ == "bool_":
+        yes = str(value).strip().lower() in ("true", "1")
+        if str(value).strip().lower() not in ("true", "false", "1", "0"):
+            return str(value)
+        return ("Sì" if yes else "No") if lang is Language.IT else ("Yes" if yes else "No")
+    if unit is Unit.BLOCK:
+        return _block_name(str(value), language) or str(value)
+    if unit is Unit.TEXT or not isinstance(value, numbers.Real):
+        return str(value)
+    number = float(value)
+    if math.isnan(number):
+        return "—"
+    if math.isinf(number):
+        return "∞" if number > 0 else "-∞"
+    if unit is Unit.PERCENT:
+        return format_percent(number, _DECIMALS[unit], style=style)
+    if unit is Unit.MONEY:
+        cents = 2 if abs(number) < _MONEY_CENTS_BELOW else 0
+        return format_number(number, cents, style=style)
+    if unit in _DECIMALS:
+        return format_number(number, _DECIMALS[unit], style=style)
+    if unit in (Unit.COUNT, Unit.YEARS, Unit.PERIODS) and number.is_integer():
+        return format_number(number, 0, style=style)
+    if unit is Unit.PVALUE:
+        return format_number(number, 3, style=style)
+    return format_significant(number, 4, style=style)
+
+
+@dataclass(frozen=True)
+class Note:
+    """One point of a kind's notice, in both languages."""
+
+    en: str
+    it: str
+
+
+ADVICE_NOTE = Note(
+    "Research analytics, not investment advice.",
+    "Analisi a scopo di ricerca, non consulenza finanziaria.",
+)
+
+_BLOCKS = Note(
+    "Building blocks are index proxies or models, not funds: no fund costs, taxes or tracking "
+    "error.",
+    "I mattoni sono indici o modelli, non fondi: niente costi dei fondi, tasse o errore di "
+    "replica.",
+)
+_SURVIVORS = Note(
+    "The histories are those of markets that survived and kept records.",
+    "Le storie sono quelle dei mercati sopravvissuti e documentati.",
+)
+_STUDY = Note(
+    "A published study reproduced on public data; each table says whether it is in-sample or "
+    "out-of-sample.",
+    "Uno studio pubblicato riprodotto su dati pubblici; ogni tabella dice se è in campione o "
+    "fuori campione.",
+)
+
+KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
+    "portfolio_report": (
+        Note(
+            "Your portfolio as recorded: returns, costs, composition and health checks.",
+            "Il tuo portafoglio come registrato: rendimenti, costi, composizione e controlli.",
+        ),
+        Note(
+            "Time-weighted and money-weighted returns are shown apart, never mixed.",
+            "I rendimenti ponderati per il tempo e per il denaro sono separati, mai mescolati.",
+        ),
+    ),
+    "risk_report": (
+        Note(
+            "Risk estimated from past returns under the stated model.",
+            "Rischio stimato dai rendimenti passati con il modello dichiarato.",
+        ),
+        Note(
+            "Future losses can be larger than any of these numbers.",
+            "Le perdite future possono essere maggiori di questi numeri.",
+        ),
+    ),
+    "scenario_analysis": (
+        Note(
+            "What-if stress tests on today's weights.", 'Prove di stress "e se" sui pesi di oggi.'
+        ),
+        Note(
+            "They are not forecasts, and not probabilities of loss.",
+            "Non sono previsioni, né probabilità di perdita.",
+        ),
+    ),
+    "projection": (
+        Note(
+            "Scenarios from the stated assumptions, not a forecast.",
+            "Scenari dalle ipotesi dichiarate, non una previsione.",
+        ),
+        Note(
+            "The outcome is a distribution: no single path is expected.",
+            "L'esito è una distribuzione: nessun percorso singolo è quello atteso.",
+        ),
+    ),
+    "optimisation": (
+        Note(
+            "In-sample weights: what this method does with these estimates.",
+            "Pesi in campione: cosa fa questo metodo con queste stime.",
+        ),
+        Note(
+            "Not a forecast and not a recommendation.",
+            "Non è una previsione né una raccomandazione.",
+        ),
+    ),
+    "backtest": (
+        Note(
+            "One historical path, with the stated costs, lag and taxes.",
+            "Un solo percorso storico, con i costi, il ritardo e le tasse dichiarati.",
+        ),
+        Note("Past results are not a forecast.", "I risultati passati non sono una previsione."),
+    ),
+    "asset_history": (
+        Note(
+            "How each building block behaved in the data, in your currency.",
+            "Come si è comportato ogni mattone nei dati, nella tua valuta.",
+        ),
+        _BLOCKS,
+    ),
+    "history_lab": (
+        Note(
+            "One historical path of a fixed allocation, before and after costs and taxes.",
+            "Un solo percorso storico di un'allocazione fissa, prima e dopo costi e tasse.",
+        ),
+        Note(
+            "Rolling windows, episodes and start dates overlap: they describe the past and are "
+            "not probabilities.",
+            "Finestre, episodi e date di inizio si sovrappongono: descrivono il passato, non "
+            "sono probabilità.",
+        ),
+        _BLOCKS,
+        _SURVIVORS,
+    ),
+    "future_lab": (
+        Note(
+            "A distribution under the stated assumptions, not a forecast.",
+            "Una distribuzione sotto le ipotesi dichiarate, non una previsione.",
+        ),
+        Note(
+            "Every candidate runs on the same simulated paths: differences come from the weights.",
+            "Tutti i candidati sugli stessi percorsi simulati: le differenze vengono dai pesi.",
+        ),
+        Note(
+            "Probabilities carry their Monte Carlo standard errors.",
+            "Le probabilità hanno il loro errore standard Monte Carlo.",
+        ),
+    ),
+    "model_check": (
+        Note(
+            "Each method was calibrated only on data before each origin and compared with what "
+            "came next.",
+            "Ogni metodo è stato calibrato solo sui dati prima di ogni origine e confrontato con "
+            "ciò che è venuto dopo.",
+        ),
+        Note(
+            "Tests use the non-overlapping origins only: few origins mean little power, and "
+            "'not rejected' is not 'well calibrated'.",
+            "I test usano solo le origini che non si sovrappongono: poche origini, poca forza; "
+            "'non respinto' non vuol dire 'ben calibrato'.",
+        ),
+        _SURVIVORS,
+    ),
+    "shock_lab": (
+        Note(
+            "Stated what-ifs, applied at once with the weights held: not probabilities, not "
+            "forecasts.",
+            "Ipotesi dichiarate, applicate in un colpo con i pesi fermi: non probabilità, non "
+            "previsioni.",
+        ),
+        Note(
+            "Every block a shock does not touch is listed as unshocked.",
+            "Ogni mattone che uno shock non tocca è elencato come non colpito.",
+        ),
+    ),
+    "construction_lab": (
+        Note(
+            "Every number is estimated on the stated window: in-sample.",
+            "Ogni numero è stimato sulla finestra dichiarata: in campione.",
+        ),
+        Note(
+            "A constructed portfolio is a starting point, not a recommendation: optimisers "
+            "magnify estimation error.",
+            "Un portafoglio costruito è un punto di partenza, non una raccomandazione: gli "
+            "ottimizzatori ingigantiscono l'errore di stima.",
+        ),
+        Note(
+            "The stability table shows how much of each weight is the window's noise.",
+            "La tabella di stabilità mostra quanto di ogni peso è rumore della finestra.",
+        ),
+    ),
+    "study_volatility_managed": (_STUDY,),
+    "study_one_over_n": (_STUDY,),
+    "study_factor_zoo": (_STUDY,),
+    "study_rebalancing": (_STUDY,),
+}
+"""Kind -> the points of its notice that hold for every run; the run's full notice stays too."""
+
+
+def kind_notes(kind: str, language: str) -> tuple[str, ...]:
+    """Return a kind's notice as short points in ``language``, the not-advice line last.
+
+    A kind without declared points gets the not-advice line alone.
+    """
+    notes = (*KIND_NOTES.get(kind, ()), ADVICE_NOTE)
+    return tuple(n.it if language == "it" else n.en for n in notes)

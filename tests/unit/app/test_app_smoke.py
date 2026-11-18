@@ -7,13 +7,14 @@ import json
 import time
 import tomllib
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QTableWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QTableView, QTableWidget
 
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
@@ -335,10 +336,8 @@ def test_frame_model_and_results_panel(qapp: QApplication, tmp_path: Path) -> No
         report=report,
     )
     panel.show_result(view)
-    assert panel.tabs.tabText(0) == "t [in-sample]"
+    assert panel.tabs.tabText(0) == "t · in-sample"  # no kind: the table's own name
     assert panel.notice.text() == ""
-    from dataclasses import replace
-
     panel.show_result(replace(view, notice="Not a forecast."))
     assert panel.notice.text() == "Not a forecast."
     panel.report_button.click()
@@ -444,8 +443,8 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
 def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     frame = pd.DataFrame({"x": [0.0317, float("nan"), 1234567.891], "n": [1, 2, 2024]})
     model = FrameModel(frame, "it")
-    assert [model.data(model.index(r, 1)) for r in range(3)] == ["0,0317", "—", "1.234.570"]
-    assert model.data(model.index(2, 2)) == "2024"
+    assert [model.data(model.index(r, 0)) for r in range(3)] == ["0,0317", "—", "1.234.570"]
+    assert model.data(model.index(2, 1)) == "2024"  # the plain row count is not a column
     panel = ResultsPanel("it", lambda path: None)
     view = ResultView(
         output_dir=tmp_path,
@@ -458,13 +457,72 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     )
     panel.show_result(view)
     assert panel.title.text().endswith(": riuscita")
-    assert panel.tabs.tabText(0) == "weights [in campione]"
+    assert panel.tabs.tabText(0) == "weights · in campione"
     assert panel.tabs.tabText(1) == "Valori"
     scalars = panel.tabs.widget(1)
     assert isinstance(scalars, QTableWidget)
     assert _header(scalars, 2) == "Campione"
     assert [_cell(scalars, 0, c) for c in range(3)] == ["p", "0,25", "fuori campione"]
-    assert _cell(scalars, 1, 1) == "hrp"
+    assert [_cell(scalars, 1, c) for c in range(2)] == ["Metodo", "hrp"]  # a declared scalar
+
+    # With its kind, a result shows labels and units (design note 14.6b, step R2).
+    outcomes = pd.DataFrame(
+        {"p_goal": [0.4995], "real_p50": [199888.5], "mystery": [1.23456789]},
+        index=pd.Index(["balanced"], name="candidate"),
+    )
+    panel.show_result(
+        replace(
+            view,
+            kind="future_lab",
+            tables=(TableView("candidates", "in_sample", outcomes),),
+            scalars=(("balanced_p_goal", 0.4995, "in_sample"),),
+        )
+    )
+    assert panel.tabs.tabText(0) == "Esiti dei candidati · in campione"
+    assert panel.notice.text().startswith("• Una distribuzione sotto le ipotesi dichiarate")
+    assert panel.notice.text().endswith("non consulenza finanziaria.")
+    assert panel.full_notice_button.isHidden()  # nothing recorded to show in full
+    grid = panel.tabs.widget(0)
+    assert isinstance(grid, QTableView)
+    labelled = grid.model()
+    headers = [labelled.headerData(c, Qt.Orientation.Horizontal) for c in range(4)]
+    assert headers == ["Candidato", "Probabilità dell'obiettivo", "reale, 50° percentile",
+                       "mystery"]  # fmt: skip
+    cells = [labelled.data(labelled.index(0, c)) for c in range(4)]
+    assert cells == ["balanced", "50,0 %", "199.889", "1,23457"]  # undeclared: as recorded
+    tip = Qt.ItemDataRole.ToolTipRole
+    assert labelled.headerData(1, Qt.Orientation.Horizontal, tip) is None  # no help for this one
+    assert labelled.headerData(0, Qt.Orientation.Vertical, tip) is None
+    scalars = panel.tabs.widget(1)
+    assert isinstance(scalars, QTableWidget)
+    assert [_cell(scalars, 0, c) for c in range(2)] == [
+        "balanced: probabilità dell'obiettivo", "50,0 %"
+    ]  # fmt: skip
+    # Regression: a plain row count is not shown, so it is never read as a block's weight.
+    frontier = pd.DataFrame({"point": [1, 2], "euro_cash": [0.3, 0.1]})
+    rows = FrameModel(frontier, "it", "construction_lab", "frontier")
+    assert rows.columnCount() == 2
+    assert [rows.headerData(c, Qt.Orientation.Horizontal) for c in range(2)] == [
+        "Punto", "Liquidità in euro"
+    ]  # fmt: skip
+    assert rows.data(rows.index(1, 1)) == "10,0 %"
+    help_frame = pd.DataFrame({"effective_bets": [2.5]})
+    panel.show_result(
+        replace(view, kind="construction_lab", tables=(TableView("portfolios", "in_sample",
+                                                                 help_frame),))
+    )  # fmt: skip
+    grid = panel.tabs.widget(0)
+    assert isinstance(grid, QTableView)
+    assert grid.model().headerData(0, Qt.Orientation.Horizontal, tip).startswith("Quante")
+    panel.show_result(replace(view, kind="shock_lab", notice="Shocks are stated what-ifs."))
+    assert panel.notice.text().startswith("• Ipotesi dichiarate")
+    assert not panel.full_notice_button.isHidden()
+    assert panel.full_notice.isHidden()
+    panel.full_notice_button.click()
+    assert not panel.full_notice.isHidden()
+    assert panel.full_notice.text() == "Shocks are stated what-ifs."
+    panel.show_result(replace(view, kind="shock_lab", notice="Again."))
+    assert panel.full_notice.isHidden()  # a new result starts folded
 
 
 def test_data_and_history_in_italian(qapp: QApplication, tmp_path: Path) -> None:
@@ -670,7 +728,7 @@ def test_the_full_portfolio_example_runs_in_the_app(qapp: QApplication, tmp_path
     _wait(portfolio)
     assert portfolio.message.text() == "Finished: success."
     tabs = [portfolio.results.tabs.tabText(i) for i in range(portfolio.results.tabs.count())]
-    assert "exposures [descriptive]" in tabs
+    assert "Exposures · descriptive" in tabs
     assert portfolio.results.report_button.isEnabled()
     window.close()
 

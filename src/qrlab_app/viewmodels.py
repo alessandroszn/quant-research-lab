@@ -124,6 +124,7 @@ class ResultView:
     figures: tuple[Path, ...]
     report: Path | None
     notice: str | None = None
+    kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
 
 
 def load_result(output_dir: Path) -> ResultView:
@@ -153,6 +154,7 @@ def load_result(output_dir: Path) -> ResultView:
         figures=tuple(figures),
         report=report,
         notice=record.get("notice"),
+        kind=str(record.get("experiment", {}).get("kind", "")),
     )
 
 

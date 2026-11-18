@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **Words and units in the app's results** (phase 14.6b, step R2 of the redesign).
+  - Every table and scalar that the examples write now has a title or label in Italian and
+    English and a unit, declared in the new `qrlab.experiments.labels`. A column name can mean
+    different things in different tables, so labels are declared per table, with rules for
+    columns named after blocks, candidates, percentiles and bands.
+  - The app shows the labels as headers and the values in their unit: `2,9 %` instead of
+    `0,0287213`, `199.889` instead of `199888.518`, block names instead of their ids, Sì/No.
+  - Each kind's notice is shown as short points in the app's language. The full notice of
+    the run, in English as recorded, is one click away.
+  - A plain row count (0, 1, 2, …) is no longer shown as a column; on the frontier it had
+    been formatted as a block's weight, 0 % to 600 %. This was caught on the screenshots
+    before the commit and has a regression test.
+  - Nothing a run writes has changed.
+
 - **The app's look and navigation** (phase 14.6b, step R1 of the redesign).
   - A theme: a light and a dark palette that follow Windows' setting, a type scale, primary
     and secondary buttons, cards and badges, all in `qrlab_app.theme`.

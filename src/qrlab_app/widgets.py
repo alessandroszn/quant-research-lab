@@ -34,6 +34,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.labels import (
+    column_label,
+    format_value,
+    kind_notes,
+    scalar_label,
+    table_title,
+)
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
 from qrlab_app.display import cell_text, date_text
@@ -54,13 +61,26 @@ _ModelIndex = QModelIndex | QPersistentModelIndex
 
 
 class FrameModel(QAbstractTableModel):
-    """Read-only view of a DataFrame (index as the first column), formatted for a language."""
+    """Read-only view of a DataFrame (index as the first column), formatted for a language.
 
-    def __init__(self, frame: pd.DataFrame, language: str) -> None:
-        """Show ``frame`` with its index as the first column."""
+    With the ``kind`` and ``table`` it came from, each column shows its label and its values
+    in their unit (:mod:`qrlab.experiments.labels`); a column without a label shows its name
+    and its values as recorded.
+    """
+
+    def __init__(self, frame: pd.DataFrame, language: str, kind: str = "", table: str = "") -> None:
+        """Show ``frame`` with its index as the first column (a plain row count is left out)."""
         super().__init__()
-        self._frame = frame.reset_index()
+        index = frame.index
+        plain = index.name is None and index.equals(pd.RangeIndex(len(frame)))
+        # A row count (0, 1, 2, ...) says nothing the row numbers do not; shown as a column it
+        # would also be read as data (design note 14.6b, R2: it showed as 0 % to 600 %).
+        self._frame = frame.reset_index(drop=plain)
         self._language = language
+        self._labels = [
+            column_label(kind, table, str(column)) if kind else None
+            for column in self._frame.columns
+        ]
 
     def rowCount(self, parent: _ModelIndex = QModelIndex()) -> int:  # noqa: N802, B008
         """Return the number of rows."""
@@ -74,16 +94,24 @@ class FrameModel(QAbstractTableModel):
         """Cell text (``display`` role only)."""
         if role != Qt.ItemDataRole.DisplayRole or not index.isValid():
             return None
-        return cell_text(self._frame.iloc[index.row(), index.column()], self._language)
+        value = self._frame.iloc[index.row(), index.column()]
+        label = self._labels[index.column()]
+        if label is None:
+            return cell_text(value, self._language)
+        return format_value(value, label.unit, self._language)
 
     def headerData(  # noqa: N802
         self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
     ) -> Any:
-        """Column names (as recorded) and row numbers."""
+        """Column labels (their help as a tooltip) and row numbers."""
+        horizontal = orientation == Qt.Orientation.Horizontal
+        label = self._labels[section] if horizontal else None
+        if role == Qt.ItemDataRole.ToolTipRole and label is not None:
+            return (label.help_it if self._language == "it" else label.help_en) or None
         if role != Qt.ItemDataRole.DisplayRole:
             return None
-        if orientation == Qt.Orientation.Horizontal:
-            return str(self._frame.columns[section])
+        if horizontal:
+            return label.text(self._language) if label else str(self._frame.columns[section])
         return str(section + 1)
 
 
@@ -102,6 +130,14 @@ def fill_table(
         for c, value in enumerate(row):
             table.setItem(r, c, QTableWidgetItem(cell_text(value, language)))
     table.resizeColumnsToContents()
+
+
+def _scalar_row(name: str, value: object, tag: str, language: str) -> tuple[str, str, str]:
+    """Return a scalar's label, its value in its unit and its tag (its name if undeclared)."""
+    label = scalar_label(name)
+    if label is None:
+        return name, cell_text(value, language), tag
+    return label.text(language), format_value(value, label.unit, language), tag
 
 
 class ResultsPanel(QWidget):
@@ -129,6 +165,13 @@ class ResultsPanel(QWidget):
         self.title = QLabel("")
         self.notice = QLabel("")
         self.notice.setWordWrap(True)
+        self.full_notice = QLabel("")
+        self.full_notice.setWordWrap(True)
+        self.full_notice.setProperty("role", "caption")
+        self.full_notice.setVisible(False)
+        self.full_notice_button = QPushButton(tr("results.full_notice", language))
+        self.full_notice_button.setCheckable(True)
+        self.full_notice_button.toggled.connect(self.full_notice.setVisible)
         self.tabs = QTabWidget()
         self.report_button = QPushButton(tr("screen.open_report", language))
         self.folder_button = QPushButton(tr("screen.open_folder", language))
@@ -145,6 +188,8 @@ class ResultsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.title)
         layout.addWidget(self.notice)
+        layout.addWidget(self.full_notice_button)
+        layout.addWidget(self.full_notice)
         layout.addWidget(self.tabs)
         layout.addLayout(buttons)
         layout.addWidget(self.export_message)
@@ -160,7 +205,12 @@ class ResultsPanel(QWidget):
         self.pdf_button.setEnabled(has_report and self._pick_save_file is not None)
         self.export_message.setText("")
         self.folder_button.setEnabled(view is not None)
-        self.notice.setText("" if view is None or not view.notice else view.notice)
+        points = kind_notes(view.kind, self._language) if view is not None and view.kind else ()
+        recorded = "" if view is None or not view.notice else view.notice
+        self.notice.setText("\n".join(f"• {p}" for p in points) if points else recorded)
+        self.full_notice.setText(recorded if points else "")
+        self.full_notice_button.setChecked(False)
+        self.full_notice_button.setVisible(bool(points and recorded))
         if view is None:
             self.title.setText("")
             return
@@ -168,7 +218,8 @@ class ResultsPanel(QWidget):
         self.title.setText(f"{view.output_dir.name}: {tr_value('status', view.status, language)}")
         for table in view.tables:
             grid = QTableView()
-            grid.setModel(FrameModel(table.frame, language))
+            grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
+            grid.resizeColumnsToContents()
             chart = ChartModel.from_frame(table.frame)
             widget: QWidget = grid
             if chart is not None:
@@ -178,11 +229,13 @@ class ResultsPanel(QWidget):
                 views.addTab(chart_view, tr("results.chart", language))
                 self.charts.append(chart_view)
                 widget = views
-            self.tabs.addTab(widget, f"{table.name} [{tr_value('tag', table.tag, language)}]")
+            title = table_title(view.kind, table.name, language) or table.name
+            self.tabs.addTab(widget, f"{title} · {tr_value('tag', table.tag, language)}")
         if view.scalars:
             scalars = QTableWidget()
             rows = [
-                (name, value, tr_value("tag", tag, language)) for name, value, tag in view.scalars
+                _scalar_row(name, value, tr_value("tag", tag, language), language)
+                for name, value, tag in view.scalars
             ]
             fill_table(scalars, tr("results.scalar_columns", language).split("|"), rows, language)
             self.tabs.addTab(scalars, tr("results.scalars", language))
