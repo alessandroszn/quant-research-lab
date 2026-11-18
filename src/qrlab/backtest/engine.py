@@ -19,6 +19,17 @@ whether and to what to trade, judged on the net portfolio and applied to both le
 (:class:`~qrlab.optimization.CostModel`) and capital-gains tax on realised gains (average cost
 basis per asset; :class:`~qrlab.simulation.TaxModel`, wealth tax ignored) are paid pro rata from
 the net ledger after the trade. The gross ledger has neither.
+
+**Cash flows** (14.2b, :func:`run_backtest_targets` only, optional). A flow labelled with
+period :math:`t` happens at the start of that period, before its return. A contribution buys
+at the current target weights; a withdrawal sells pro rata of the holdings, so its realised
+gains are taxed. Both pay the proportional cost (no fixed fee), from the net ledger. A
+withdrawal at least as large as the value empties the portfolio: it is **depleted**, the
+investor receives what is left after tax and cost, and later flows are not made. The gross
+ledger, which pays no costs or taxes, keeps its own flows and rebalancing until it runs out
+too, so the two stay comparable. With flows,
+the returns are **time-weighted**: :math:`r_t = V_t / (V_{t-1} + c_t) - 1`, empty after
+depletion. Without flows nothing changes.
 """
 
 from __future__ import annotations
@@ -41,6 +52,7 @@ from qrlab.simulation.plan import TaxModel
 __all__ = [
     "BacktestResult",
     "Execution",
+    "FlowRecord",
     "Strategy",
     "TradeOnSignal",
     "run_backtest",
@@ -77,6 +89,17 @@ class Execution:
 
 
 @dataclass(frozen=True)
+class FlowRecord:
+    """One cash flow of the net ledger: asked for, made (signed, + in, - out), cost and tax."""
+
+    period: date
+    requested: float
+    made: float
+    cost: float
+    tax: float
+
+
+@dataclass(frozen=True)
 class BacktestResult:
     """Gross and net paths of one backtest, with its trades and settings."""
 
@@ -90,6 +113,8 @@ class BacktestResult:
     settings: dict[str, str | float]
     currency: str
     final_basis: pd.Series  # net-ledger cost basis per asset at the end (average cost)
+    flows: tuple[FlowRecord, ...] = ()
+    depleted: date | None = None  # the period whose withdrawal emptied the net ledger
 
     @property
     def costs_paid(self) -> float:
@@ -153,8 +178,13 @@ def run_backtest_targets(
     initial_weights: pd.Series,
     initial_value: Money,
     long_only: bool,
+    flows: pd.Series | None = None,
 ) -> BacktestResult:
-    """Run precomputed target weights, indexed by the date each was decided."""
+    """Run precomputed target weights, indexed by the date each was decided.
+
+    ``flows`` (optional, 14.2b): cash flows by period date, positive in and negative out,
+    made at the start of their period (see the module note).
+    """
     frame = _returns(returns)
     if not isinstance(targets.index, pd.DatetimeIndex) or not targets.index.isin(frame.index).all():
         raise ValidationError("target dates must be dates of the returns index")
@@ -176,6 +206,7 @@ def run_backtest_targets(
         initial_value,
         long_only,
         settings,
+        None if flows is None else _flow_array(flows, frame.index),
     )
 
 
@@ -190,6 +221,7 @@ def _run(
     initial_value: Money,
     long_only: bool,
     settings: dict[str, str | float],
+    flow_values: np.ndarray | None = None,
 ) -> BacktestResult:
     if type(lag) is not int or lag < 1:
         raise ValidationError(
@@ -228,14 +260,43 @@ def _run(
             pending[when + lag] = (weights, when)
     values_gross, values_net, realised = [], [], []
     executions: list[Execution] = []
+    records: list[FlowRecord] = []
+    starts_gross: list[float] = []
+    starts_net: list[float] = []
+    depleted: date | None = None
     r = frame.to_numpy()
     for t in range(1, len(frame) + 1):
+        if flow_values is not None:
+            amount = float(flow_values[t - 1])
+            if amount != 0.0 and gross.sum() > 0.0:
+                gross = _flow_gross(gross, amount, target.to_numpy(dtype=np.float64))
+            # The period starts with V(t-1) + c(t): a flow's cost and tax count against the
+            # period's return, as every other cost does.
+            begin = float(net.sum()) + amount if depleted is None else 0.0
+            if amount != 0.0 and depleted is None:
+                year = int(frame.index[t - 1].year)
+                net, basis, record, empty = _flow_net(
+                    net, basis, amount, target.to_numpy(dtype=np.float64), costs, rate,
+                    losses, year, frame.index[t - 1].date(),
+                )  # fmt: skip
+                records.append(record)
+                if empty:
+                    depleted = frame.index[t - 1].date()
+                    begin = 0.0
+            starts_gross.append(float(gross.sum()))
+            starts_net.append(begin)
         gross *= 1.0 + r[t - 1]
         net *= 1.0 + r[t - 1]
         new_signal = t in pending
         decided_at: int | None = None
         if new_signal:
             target, decided_at = pending[t]
+        if depleted is not None:
+            gross = _gross_alone(gross, policy, t, target, assets)
+            values_gross.append(float(gross.sum()))
+            values_net.append(0.0)
+            realised.append(np.full(len(assets), np.nan))
+            continue
         current = pd.Series(net / net.sum(), index=assets)
         if isinstance(policy, TradeOnSignal):
             due, destination = new_signal, target
@@ -267,6 +328,12 @@ def _run(
     start = index[0] - (index[1] - index[0]) if len(index) > 1 else index[0] - pd.Timedelta(days=1)
     gross_values = pd.Series([value, *values_gross], index=[start, *index], name="gross")
     net_values = pd.Series([value, *values_net], index=[start, *index], name="net")
+    if flow_values is None:
+        gross_returns = gross_values.pct_change().iloc[1:].rename("gross")
+        net_returns = net_values.pct_change().iloc[1:].rename("net")
+    else:
+        gross_returns = _time_weighted(values_gross, starts_gross, index, "gross")
+        net_returns = _time_weighted(values_net, starts_net, index, "net")
     settings.update(
         {
             "execution_lag": float(lag),
@@ -279,14 +346,16 @@ def _run(
     return BacktestResult(
         gross_values=gross_values,
         net_values=net_values,
-        gross_returns=gross_values.pct_change().iloc[1:].rename("gross"),
-        net_returns=net_values.pct_change().iloc[1:].rename("net"),
+        gross_returns=gross_returns,
+        net_returns=net_returns,
         weights=pd.DataFrame(realised, index=index, columns=assets),
         executions=tuple(executions),
         not_executed=tuple(not_executed),
         settings=settings,
         currency=initial_value.currency.code,
         final_basis=pd.Series(basis, index=assets, name="basis"),
+        flows=tuple(records),
+        depleted=depleted,
     )
 
 
@@ -321,6 +390,92 @@ def _trade_net(
         new * keep,
         basis * keep,
     )
+
+
+def _flow_array(flows: pd.Series, index: pd.Index) -> np.ndarray:
+    """Return the flows on ``index`` (0 where absent); every flow date must be a period."""
+    if not isinstance(flows.index, pd.DatetimeIndex) or not flows.index.isin(index).all():
+        raise ValidationError("flow dates must be dates of the returns index")
+    if flows.index.has_duplicates:
+        raise ValidationError("flow dates must be unique")
+    values = flows.reindex(index, fill_value=0.0).to_numpy(dtype=np.float64)
+    if not np.isfinite(values).all():
+        raise ValidationError("flows must be finite numbers")
+    return values
+
+
+def _flow_gross(holdings: np.ndarray, amount: float, target: np.ndarray) -> np.ndarray:
+    """Apply a flow to the gross ledger: no cost, no tax."""
+    if amount > 0:
+        return holdings + amount * target
+    value = float(holdings.sum())
+    if -amount >= value:
+        return np.zeros_like(holdings)
+    return holdings * (1.0 + amount / value)
+
+
+def _flow_net(
+    holdings: np.ndarray,
+    basis: np.ndarray,
+    amount: float,
+    target: np.ndarray,
+    costs: CostModel,
+    rate: float,
+    losses: tuple[np.ndarray, LossBalance, int] | None,
+    year: int,
+    period: date,
+) -> tuple[np.ndarray, np.ndarray, FlowRecord, bool]:
+    """Apply a flow to the net ledger; return holdings, basis, the record and depletion."""
+    if amount > 0:
+        holdings = holdings + amount * target
+        basis = basis + amount * target
+        cost = costs.proportional * amount
+        keep = 1.0 - cost / float(holdings.sum())
+        return holdings * keep, basis * keep, FlowRecord(period, amount, amount, cost, 0.0), False
+    wanted = -amount
+    value = float(holdings.sum())
+    share = min(wanted / value, 1.0) if value > 0 else 1.0
+    gains = share * (holdings - basis)
+    if losses is None:
+        tax = rate * float(np.clip(gains, 0.0, None).sum())
+    else:
+        funds, balance, first_year = losses
+        tax = float(realised_tax(gains[None, :], rate, funds, balance, year - first_year)[0])
+    cost = costs.proportional * min(wanted, value)
+    left = value * (1.0 - share) - tax - cost
+    if share >= 1.0 or left <= 0.0:
+        received = max(value - tax - cost, 0.0) if share >= 1.0 else wanted + left
+        empty = np.zeros_like(holdings)
+        return empty, empty.copy(), FlowRecord(period, amount, -received, cost, tax), True
+    remaining = holdings * (1.0 - share)
+    keep = left / float(remaining.sum())
+    record = FlowRecord(period, amount, amount, cost, tax)
+    return remaining * keep, basis * (1.0 - share) * keep, record, False
+
+
+def _gross_alone(
+    gross: np.ndarray, policy: Policy, period: int, target: pd.Series, assets: pd.Index
+) -> np.ndarray:
+    """Rebalance the gross ledger on its own weights once the net ledger is empty."""
+    value = float(gross.sum())
+    if isinstance(policy, TradeOnSignal) or value <= 0.0:
+        return gross
+    current = pd.Series(gross / value, index=assets)
+    if not policy.due(period, current, target):
+        return gross
+    destination = policy.destination(current, target).reindex(assets).to_numpy(dtype=np.float64)
+    return destination * value
+
+
+def _time_weighted(
+    values: list[float], starts: list[float], index: pd.Index, name: str
+) -> pd.Series:
+    """Return :math:`V_t / (V_{t-1} + c_t) - 1`, empty where the period started at zero."""
+    ends = np.array(values, dtype=np.float64)
+    begins = np.array(starts, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        returns = np.where(begins > 0, ends / begins - 1.0, np.nan)
+    return pd.Series(returns, index=index, name=name)
 
 
 def _returns(returns: pd.DataFrame) -> pd.DataFrame:

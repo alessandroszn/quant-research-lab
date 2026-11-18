@@ -387,3 +387,140 @@ def test_a_single_month(tmp_path: Path) -> None:
     summary = pd.read_csv(out / "summary.csv", index_col=0)
     assert summary["annualised_volatility"].isna().all()  # one return has no volatility
     assert pd.read_csv(out / "rolling.csv", index_col=0).loc[1, "windows"] == 0
+
+
+PLAN_BODY = """[parameters]
+blocks = ["jst_equity_ita", "jst_bonds_ita", "jst_bills_ita"]
+currency = "native"
+real = true
+capital_gains_tax = 0.26
+initial_value = 10000
+horizons = [1, 5, 10]
+
+[parameters.weights]
+jst_equity_ita = 0.5
+jst_bonds_ita = 0.3
+jst_bills_ita = 0.2
+
+[parameters.policy]
+type = "calendar"
+every = 1
+
+[parameters.costs]
+proportional = 0.001
+fixed = 0.0
+
+[parameters.plan]
+flow = -400
+indexed = true
+cohort_years = 30
+"""
+
+
+def _plan(tmp: Path, *, out: str = "plan", replace: Mapping[str, str] | None = None) -> Path:
+    return _config(
+        tmp, out=out, inputs={"jst": "JSTdatasetR6.xlsx"}, body=PLAN_BODY, replace=replace
+    )
+
+
+def test_a_withdrawal_plan_and_its_cohorts(tmp_path: Path) -> None:
+    result = run_experiment(_plan(tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "results" / "plan"
+    record = _record(out)
+    scalars = {k: v["value"] for k, v in record["scalars"].items()}  # type: ignore[attr-defined]
+    path = pd.read_csv(out / "path.csv", index_col=0)
+    flows = pd.read_csv(out / "flows.csv")
+    # The path's flow column is what the engine made, indexed to the CPI.
+    made = path["flow"].iloc[1:]
+    assert made.iloc[: len(flows)].tolist() == pytest.approx(flows["made"].tolist())
+    assert flows["requested"].iloc[0] == pytest.approx(-400.0)
+    level = (path["net"] / path["net_real"]).to_numpy()  # the price index on each date
+    assert flows["requested"].iloc[1] == pytest.approx(-400.0 * level[1])
+    # Depleted: the net value is 0 from then on and the time-weighted returns stop.
+    depleted = str(scalars["depleted_on"])
+    assert depleted != "never"
+    after = path.loc[f"{depleted}-12-31" :]
+    assert (after["net"] == 0.0).all()
+    assert after["net_return"].isna().all()
+    assert scalars["flow_taxes"] > 0
+    assert -1 < scalars["money_weighted_real_return"] < scalars["money_weighted_return"]
+    # The summary chains the time-weighted returns, flows removed.
+    summary = pd.read_csv(out / "summary.csv", index_col=0)
+    twr = path["net_return"].dropna().to_numpy()
+    assert summary.loc["net_nominal", "total_return"] == pytest.approx(np.prod(1 + twr) - 1)
+    # Cohorts: every 30-year start in 1901 to 1950, and their summary from the table.
+    table = pd.read_csv(out / "cohorts.csv", dtype={"start": str, "end": str})
+    assert len(table) == 21
+    assert (table["start"].iloc[0], table["end"].iloc[-1]) == ("1900", "1950")
+    summary_c = pd.read_csv(out / "cohort_summary.csv", index_col=0)
+    finals = table["final_real_value"].to_numpy()
+    assert summary_c.loc["final_real_value", "p50"] == pytest.approx(np.median(finals))
+    assert summary_c.loc["final_real_value", "share_depleted"] == pytest.approx(
+        table["depleted"].mean()
+    )
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "The two are never mixed." in notice
+    assert "Cohorts start at every period" in notice
+
+
+def test_a_contribution_plan_without_cohorts(tmp_path: Path) -> None:
+    config = _config(
+        tmp_path,
+        out="save",
+        replace={"horizons = [1, 3, 5]": "horizons = [1]\n\n[parameters.plan]\nflow = 200\n"
+                 "indexed = false"},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "results" / "save"
+    assert not (out / "cohorts.csv").exists()
+    flows = pd.read_csv(out / "flows.csv")
+    assert (flows["made"] == 200.0).all()
+    assert flows["cost"].tolist() == pytest.approx([0.2] * len(flows))  # 0.1 % of 200
+    path = pd.read_csv(out / "path.csv", index_col=0)
+    # Time-weighted: each month's return over its start value plus the contribution.
+    begin = path["net"].shift(1) + path["flow"]
+    assert path["net_return"].iloc[1:].to_numpy() == pytest.approx(
+        (path["net"] / begin - 1).iloc[1:].to_numpy(), rel=1e-12
+    )
+    assert _record(out)["scalars"]["depleted_on"]["value"] == "never"  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("real = true", "real = false", "an indexed plan follows the price index"),
+        ("cohort_years = 30", "cohort_years = 0", "cohort_years"),
+        ("cohort_years = 30", "cohort_years = 30\nmonthly = true", "unknown"),
+        ("flow = -400\n", "", "missing"),
+    ],
+)
+def test_plan_parameters(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_plan(tmp_path, replace={old: new}), kinds=KINDS)
+
+
+def test_a_plan_that_empties_the_portfolio_at_once(tmp_path: Path) -> None:
+    config = _plan(tmp_path, out="gone", replace={"flow = -400": "flow = -20000"})
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "the plan empties the portfolio in its first period" in str(result.record["error"])
+
+
+def test_a_nominal_plan(tmp_path: Path) -> None:
+    config = _plan(
+        tmp_path, out="nominal",
+        replace={"real = true": "real = false", "indexed = true": "indexed = false",
+                 "cohort_years = 30": "cohort_years = 40"},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "results" / "nominal"
+    scalars = _record(out)["scalars"]
+    assert "money_weighted_real_return" not in scalars  # type: ignore[operator]
+    assert set(pd.read_csv(out / "summary.csv", index_col=0).index) == {
+        "gross_nominal", "net_nominal",
+    }  # fmt: skip
+    summary = pd.read_csv(out / "cohort_summary.csv", index_col=0)
+    assert list(summary.index) == ["final_value"]

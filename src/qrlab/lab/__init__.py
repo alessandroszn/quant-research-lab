@@ -4,6 +4,8 @@
   result was seen.
 - :mod:`qrlab.lab.history`: an allocation held through history with the backtest engine, its
   real values, rolling windows, episodes and drawdowns.
+- :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
+  at every start date (14.2b).
 
 Pure functions over the returns of :func:`qrlab.blocks.block_returns`; no files, no network.
 """
@@ -20,18 +22,34 @@ from qrlab.lab.history import (
     price_index,
     rolling_table,
 )
+from qrlab.lab.plans import (
+    Plan,
+    cohort_summary,
+    cohorts,
+    money_weighted,
+    period_starts,
+    plan_flows,
+    plan_records,
+)
 
 __all__ = [
     "EPISODES",
     "PERIODS_PER_YEAR",
     "Episode",
+    "Plan",
     "check_weights",
+    "cohort_summary",
+    "cohorts",
     "deep_drawdowns",
     "episode",
     "episode_block_returns",
     "episode_table",
     "hold",
     "label",
+    "money_weighted",
+    "period_starts",
+    "plan_flows",
+    "plan_records",
     "price_index",
     "rolling_table",
 ]
