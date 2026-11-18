@@ -691,6 +691,74 @@ Seed: not used.
    :no-index:
 ```
 
+### `construction_lab`
+
+*Risk contributions of candidates and constructed portfolios of building blocks, the constrained frontier and the stability of the weights over resamples.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `real` | boolean | yes |  | Deflate by inflation before estimating. |
+| `window_start` | date | yes |  | First day of the window. |
+| `window_end` | date | yes |  | Last day of the window. |
+| `covariance` | choice | yes | `sample`, `ledoit_wolf` | The covariance estimator. |
+| `methods` | list of choice | yes | may be empty | Construction methods, and frontier for the efficient frontier. |
+| `es_confidence` | number | yes | fraction; > 0 and < 1 | Confidence of the historical expected shortfall. |
+| `stability` | table | yes |  | Resampling of the window for the stability of the weights. |
+| `stability.resamples` | integer | yes | ≥ 100 | Stationary-bootstrap resamples (at least 100). |
+| `stability.mean_block_length` | number | yes | periods; ≥ 1 | Mean block length, in periods. |
+| `candidates` | map of map | no | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
+| `constraints` | table | no | may be empty | Long-only bounds and groups for the methods that take them. |
+| `constraints.bounds` | map of list | no | keys: text | Per block, [min, max]. |
+| `constraints.classes` | map of list | no | keys: text | Per asset class, [min, max] of its blocks together. |
+| `constraints.groups` | map of table | no | keys: text | Named groups of blocks with a [min, max] together. |
+| `constraints.groups.<key>.blocks` | list of text | yes |  | The group's blocks. |
+| `constraints.groups.<key>.range` | list of number | yes |  | [min, max], fractions between 0 and 1. |
+| `expected` | variant | no |  | Expected returns, for maximum_sharpe and frontier only. |
+| `expected.source` | choice | yes | `window`, `typed` | Selects the fields below. |
+| `expected(source = typed).returns` | map of number | yes | keys: text | Per block, the expected annual return. |
+| `risk_free` | number | no | fraction per year | Annual risk-free rate, for maximum Sharpe and Sharpe ratios. |
+| `frontier_points` | integer | no | ≥ 2 | Points on the frontier (at least 2). |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.construction_lab
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

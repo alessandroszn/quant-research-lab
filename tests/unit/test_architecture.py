@@ -109,10 +109,13 @@ ALLOWED: dict[str, set[str]] = {
     "cli": {"core", "data", "experiments"},
     # Building blocks of the Portfolio Lab (14.1): pure functions over parsed data.
     "blocks": {"core", "data", "metrics"},
-    # The Portfolio Lab's analyses (14.2): blocks held with the backtest engine.
+    # The Portfolio Lab's analyses (14.2): blocks held with the backtest engine; construction
+    # (14.5b) uses the risk models and the stationary bootstrap directly.
     "lab": {
         "core",
+        "stats",
         "metrics",
+        "risk",
         "optimization",
         "simulation",
         "backtest",
