@@ -1,0 +1,276 @@
+"""The answer first: each kind's headline numbers and main chart (design note 14.6b, step R3).
+
+A finished run's results page opens with a few headline numbers and one chart, before the
+full tables. This module says, per kind, which numbers and which chart, chosen from what the
+run already wrote:
+
+- **headlines** are copies of scalars or of table cells, with their label, unit and tag.
+  Where a rule picks a row (the worst shock of each candidate, the worst scenario), the
+  number shown is that row's own cell, not a new number;
+- **the main chart** is one of the run's dated tables and the columns to draw.
+
+Nothing is computed, so the full tables always show the same numbers.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from qrlab.experiments.labels import Label, Unit, column_label, format_value, scalar_label
+
+__all__ = ["MAIN_CHARTS", "MAX_HEADLINES", "Headline", "MainChart", "headlines", "main_chart"]
+
+MAX_HEADLINES = 6
+"""At most this many headline numbers (one per candidate, at most six candidates)."""
+
+
+@dataclass(frozen=True)
+class Headline:
+    """One headline number: its words in both languages, the value as recorded, its unit."""
+
+    en: str
+    it: str
+    value: object
+    unit: Unit
+    tag: str
+
+    def text(self, language: str) -> str:
+        """Return the words in ``language``."""
+        return self.it if language == "it" else self.en
+
+
+@dataclass(frozen=True)
+class MainChart:
+    """The table a kind's results page charts first, and which of its columns."""
+
+    table: str
+    columns: str  # a regular expression matched against the column names
+
+
+MAIN_CHARTS: Mapping[str, MainChart] = {
+    "future_lab": MainChart("fan_real", r".+_p50"),
+    "projection": MainChart("fan_real", r"P(5|50|95)"),
+    "history_lab": MainChart("path", r"net(_real)?"),
+    "asset_history": MainChart("growth", r".+"),
+    "backtest": MainChart("values", r"(gross|net)"),
+    "portfolio_report": MainChart("twr", r"cumulative_twr"),
+}
+"""Kind -> its main chart; kinds without a dated table have none."""
+
+_Record = Mapping[str, Any]
+_Rule = Callable[[_Record, Path], list[Headline]]
+
+
+def _scalar(name: str) -> _Rule:
+    def rule(record: _Record, folder: Path) -> list[Headline]:
+        item = record["scalars"].get(name)
+        label = scalar_label(name)
+        if item is None or label is None:
+            return []
+        return [_headline(label, item["value"], str(item["tag"]))]
+
+    return rule
+
+
+def _scalars_matching(pattern: str) -> _Rule:
+    def rule(record: _Record, folder: Path) -> list[Headline]:
+        out = []
+        for name in sorted(record["scalars"]):
+            label = scalar_label(name)
+            if re.fullmatch(pattern, name) and label is not None:
+                item = record["scalars"][name]
+                out.append(_headline(label, item["value"], str(item["tag"])))
+        return out
+
+    return rule
+
+
+def _rows(
+    table: str,
+    column: str,
+    names: tuple[str, ...],
+    where: Mapping[str, str] | None = None,
+    en: str = "{names}: {label}",
+    it: str = "{names}: {label}",
+) -> _Rule:
+    """One headline per row of ``table``, named by its ``names`` cells and the column's label.
+
+    ``en`` and ``it`` are templates: ``{names}`` is the row's ``names`` cells (blocks by their
+    name), ``{label}`` the column's label in lower case, and any column of the row by its name.
+    """
+
+    def rule(record: _Record, folder: Path) -> list[Headline]:
+        frame, tag = _table(record, folder, table)
+        kind = str(record["experiment"]["kind"])
+        if frame is None or column not in frame or not set(names) <= set(frame.columns):
+            return []
+        label = column_label(kind, table, column)
+        assert label is not None  # every example column is labelled (test_kinds)
+        out = []
+        for _, row in frame.iterrows():
+            if where and any(_text(row[k]) != v for k, v in where.items()):
+                continue
+            words = {}
+            for language, template in (("en", en), ("it", it)):
+                shown = ", ".join(_shown(kind, table, n, row[n], language) for n in names)
+                cells = {str(c): _text(row[c]) for c in frame.columns}
+                words[language] = template.format(
+                    **cells, names=shown, label=label.text(language).lower()
+                )
+            out.append(Headline(words["en"], words["it"], _value(row[column]), label.unit, tag))
+        return out
+
+    return rule
+
+
+def _worst(table: str, column: str, by: str | None, name: str, en: str, it: str) -> _Rule:
+    """Pick the row with the lowest ``column`` (per ``by`` when given), named by its ``name``.
+
+    The number shown is that row's own cell.
+    """
+
+    def rule(record: _Record, folder: Path) -> list[Headline]:
+        frame, tag = _table(record, folder, table)
+        kind = str(record["experiment"]["kind"])
+        if frame is None or column not in frame or name not in frame:
+            return []
+        values = pd.to_numeric(frame[column], errors="coerce")
+        frame = frame.assign(_value=values)[values.notna()]
+        groups = [frame] if by is None else [g for _, g in frame.groupby(by, sort=False)]
+        label = column_label(kind, table, column)
+        assert label is not None
+        out = []
+        for group in groups:
+            row = group.iloc[int(np.argmin(group["_value"].to_numpy(dtype=float)))]
+            words = {}
+            for language, text in (("en", en), ("it", it)):
+                what = _shown(kind, table, name, row[name], language)
+                prefix = "" if by is None else f"{_shown(kind, table, by, row[by], language)}: "
+                words[language] = f"{prefix}{text} ({what})"
+            out.append(Headline(words["en"], words["it"], _value(row[column]), label.unit, tag))
+        return out
+
+    return rule
+
+
+def _table(record: _Record, folder: Path, table: str) -> tuple[pd.DataFrame | None, str]:
+    info = record["outputs"].get(f"{table}.csv")
+    if info is None:
+        return None, ""
+    frame = pd.read_csv(folder / f"{table}.csv", keep_default_na=False, na_values=[""])
+    return frame, str(info["tag"])
+
+
+def _text(value: object) -> str:
+    """Return a cell as text, whole numbers without their ``.0``."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _shown(kind: str, table: str, column: str, value: object, language: str) -> str:
+    """Return a naming cell in ``language``: a block by its name, anything else as text."""
+    label = column_label(kind, table, column)
+    if label is not None and label.unit is Unit.BLOCK:
+        return format_value(value, Unit.BLOCK, language)
+    return _text(value)
+
+
+def _value(value: object) -> object:
+    """Return a cell as a plain Python value (NumPy scalars become floats or ints)."""
+    item = getattr(value, "item", None)
+    return item() if callable(item) else value
+
+
+def _headline(label: Label, value: object, tag: str) -> Headline:
+    return Headline(label.en, label.it, value, label.unit, tag)
+
+
+HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
+    "future_lab": (_scalars_matching(r".+_p_goal"),),
+    "projection": (_scalar("p_goal"), _scalar("terminal_mean_real"), _scalar("p_depleted")),
+    "history_lab": (
+        _scalar("net_annualised_return"),
+        _scalar("net_real_annualised_return"),
+        _scalar("net_max_drawdown"),
+        _scalar("money_weighted_return"),
+    ),
+    "asset_history": (_rows("summary", "annualised_return", ("block",)),),
+    "model_check": (
+        _rows(
+            "coverage",
+            "observed",
+            ("method",),
+            where={"band": "90"},
+            en="{names} ({horizon_years}-year horizon): the 90% band held",
+            it="{names} (orizzonte {horizon_years} a.): la banda del 90 % ha contenuto",
+        ),
+    ),
+    "shock_lab": (
+        _worst("shocks", "nominal_return", "candidate", "shock", "worst shock", "shock peggiore"),
+    ),
+    "construction_lab": (
+        _rows("portfolios", "annual_volatility", ("portfolio",), where={"source": "candidate"}),
+    ),
+    "backtest": (
+        _scalar("net_annualised_return"),
+        _scalar("net_max_drawdown"),
+        _scalar("gross_annualised_return"),
+        _scalar("annual_turnover"),
+    ),
+    "portfolio_report": (_scalar("twr_total"), _scalar("end_value"), _scalar("critical_findings")),
+    "risk_report": (
+        _scalar("volatility_annual"),
+        _scalar("effective_number_of_bets"),
+        _scalar("backtest_exceedances"),
+    ),
+    "scenario_analysis": (
+        _worst(
+            "scenarios",
+            "portfolio_return",
+            None,
+            "scenario",
+            "Worst scenario",
+            "Scenario peggiore",
+        ),
+    ),
+    "optimisation": (
+        _scalar("mean_return_annual"),
+        _scalar("volatility_annual"),
+        _scalar("effective_number_of_bets"),
+    ),
+}
+"""Kind -> how to pick its headline numbers; studies and other kinds have none."""
+
+
+def headlines(output_dir: Path) -> list[Headline]:
+    """Return a finished run's headline numbers, at most :data:`MAX_HEADLINES`."""
+    record = json.loads((Path(output_dir) / "record.json").read_text(encoding="utf-8"))
+    if record.get("status") != "success":
+        return []
+    rules = HEADLINES.get(str(record["experiment"]["kind"]), ())
+    found = [h for rule in rules for h in rule(record, Path(output_dir))]
+    return [h for h in found if _real(h.value)][:MAX_HEADLINES]
+
+
+def _real(value: object) -> bool:
+    """Leave out a missing number (a candidate with no goal, say)."""
+    return not (isinstance(value, float) and math.isnan(value))
+
+
+def main_chart(kind: str, frame: pd.DataFrame) -> list[str] | None:
+    """Return the columns of ``frame`` a kind's main chart draws, or ``None`` without one."""
+    chart = MAIN_CHARTS.get(kind)
+    if chart is None:
+        return None
+    columns = [str(c) for c in frame.columns if re.fullmatch(chart.columns, str(c))]
+    return columns or None

@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from labelled import assert_labelled
 from qrlab.cli import main
 from qrlab.core.errors import ValidationError
 from qrlab.experiments import run_experiment, validate_experiment
@@ -124,6 +125,7 @@ def test_study_runs_end_to_end_through_the_cli(tmp_path: Path, rng: np.random.Ge
     assert main(["run", str(_config(tmp_path, paths))]) == 0
     out = tmp_path / "results" / "run"
     record = _record(out)
+    assert_labelled(record, out)
     assert record["status"] == "success", record["error"]
     for name in (
         "asset_returns.csv",

@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **The answer first** (phase 14.6b, step R3 of the redesign).
+  - A finished run's results open with its headline numbers as cards (each with its tag) and
+    its main chart, then the notice in points. Every table, the full notice and the files
+    are under *Details*.
+  - The headline numbers and main charts are declared per kind in the new
+    `qrlab.experiments.headlines`. They are copies of scalars or table cells; where a rule
+    picks a row (each candidate's worst shock, the worst scenario), the number is that row's
+    own cell. Nothing is computed.
+  - On every analysis screen the results take the whole width; the form and the TOML are in
+    a *Settings* tab next to them.
+  - Charts follow the app's light or dark palette, and the theme now sets Qt's palette too.
+    Before this, a light window on a dark Windows had dark scroll areas; this was caught on
+    the screenshots and has a test.
+  - The four studies' tables and scalars have labels and units as well, and their
+    end-to-end tests require them.
+
 - **Words and units in the app's results** (phase 14.6b, step R2 of the redesign).
   - Every table and scalar that the examples write now has a title or label in Italian and
     English and a unit, declared in the new `qrlab.experiments.labels`. A column name can mean

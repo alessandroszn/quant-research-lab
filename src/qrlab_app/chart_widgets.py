@@ -21,11 +21,19 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QShowEvent
-from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from qrlab_app.charts import ChartModel
 from qrlab_app.display import cell_text
 from qrlab_app.strings import tr
+from qrlab_app.theme import Palette, current_palette
 
 __all__ = ["ChartView"]
 
@@ -45,6 +53,7 @@ class ChartView(QWidget):
         self.marker: Line2D | None = None
         self.figure = Figure(figsize=(8, 4), layout="constrained")
         self.axes = self.figure.add_subplot()
+        self._colour(current_palette(QApplication.instance()))  # type: ignore[arg-type]
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.toolbar = NavigationToolbar2QT(self.canvas, self)
         self.readout = QLabel("")
@@ -69,6 +78,15 @@ class ChartView(QWidget):
         layout.addWidget(self.choices)
 
     # ------------------------------------------------------------------------ drawing
+    def _colour(self, palette: Palette) -> None:
+        """Give the figure the app's palette (design note 14.6b, R3), not Matplotlib's white."""
+        self.figure.set_facecolor(palette.surface)
+        self.axes.set_facecolor(palette.surface)
+        for spine in self.axes.spines.values():
+            spine.set_color(palette.border)
+        self.axes.tick_params(colors=palette.text_secondary)
+        self.colours = palette
+
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         """Draw the chart the first time it is shown."""
         super().showEvent(event)
@@ -91,7 +109,7 @@ class ChartView(QWidget):
         axes.yaxis.set_major_formatter(
             FuncFormatter(lambda value, _: cell_text(float(value), self.language))
         )
-        axes.grid(alpha=0.3)
+        axes.grid(alpha=0.3, color=self.colours.text)
         first = float(mdates.date2num(chart.dates[0]))
         self.marker = axes.axvline(first, color="0.4", linewidth=0.8, visible=False)
         self._legend()
@@ -133,4 +151,9 @@ class ChartView(QWidget):
         if legend is not None:
             legend.remove()
         if visible:
-            self.axes.legend(handles=visible, loc="best", fontsize=8)
+            legend = self.axes.legend(handles=visible, loc="best", fontsize=8)
+            frame = legend.get_frame()
+            frame.set_facecolor(self.colours.surface)
+            frame.set_edgecolor(self.colours.border)
+            for text in legend.get_texts():
+                text.set_color(self.colours.text)

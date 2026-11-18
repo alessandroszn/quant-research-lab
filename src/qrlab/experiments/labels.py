@@ -367,7 +367,290 @@ class TableLabels:
     others: Unit | None = None
 
 
+_DIFF = "Difference from the reference"
+_DIFF_IT = "Differenza dal riferimento"
+
+
+def _quantiles(name: str, en: str, it: str, unit: Unit) -> dict[str, Label]:
+    """Label the median, 5th and 95th percentiles of a difference across paths."""
+    return {
+        f"{name}_median": _l(f"{en}: median", f"{it}: mediana", unit),
+        f"{name}_p05": _l(f"{en}: 5th percentile", f"{it}: 5° percentile", unit),
+        f"{name}_p95": _l(f"{en}: 95th percentile", f"{it}: 95° percentile", unit),
+    }
+
+
+_ONE_OVER_N_TEST = {
+    "dataset": _l("Data", "Dati", T),
+    "window": _l("Window (months)", "Finestra (mesi)", K),
+    "cost_per_unit": _l("Cost per unit traded", "Costo per unità scambiata", N),
+    "strategy": _l("Strategy", "Strategia", T),
+    "robust": _l("Robust version", "Versione robusta", T),
+    "sample": _l("Sample version", "Versione campionaria", T),
+    "difference_per_month": _l("Sharpe difference a month", "Differenza di Sharpe al mese", R),
+    "z_hac": _l("z (HAC)", "z (HAC)", R),
+    "pvalue_hac": _l("p-value (HAC)", "p-value (HAC)", PV),
+    "z_jkm": _l("z (Jobson-Korkie-Memmel)", "z (Jobson-Korkie-Memmel)", R),
+    "pvalue_jkm": _l("p-value (Jobson-Korkie-Memmel)", "p-value (Jobson-Korkie-Memmel)", PV),
+    "sharpe_low": _l("Sharpe difference: low end", "Differenza di Sharpe: estremo basso", R),
+    "sharpe_high": _l("Sharpe difference: high end", "Differenza di Sharpe: estremo alto", R),
+    "ceq_difference_annual": _l(
+        "Certainty-equivalent difference a year", "Differenza di equivalente certo all'anno", P
+    ),
+    "ceq_low_annual": _l("Its low end", "Suo estremo basso", P),
+    "ceq_high_annual": _l("Its high end", "Suo estremo alto", P),
+    "holm": _l("p-value, Holm", "p-value, Holm", PV),
+    "bh": _l("p-value, Benjamini-Hochberg", "p-value, Benjamini-Hochberg", PV),
+}
+_REBALANCING_RUN = {
+    "path": _l("Path", "Percorso", K),
+    "policy": _l("Policy", "Regola", T),
+    "after_tax_wealth": _l("Wealth after taxes", "Patrimonio dopo le tasse", M),
+    "after_tax_return": _l("Return after taxes, a year", "Rendimento dopo le tasse, annuo", P),
+    "volatility": _l("Volatility", "Volatilità", P),
+    "max_drawdown": _l("Deepest fall", "Caduta massima", P),
+    "mean_abs_deviation": _l("Mean drift from the target", "Deriva media dall'obiettivo", P),
+    "max_abs_deviation": _l("Largest drift from the target", "Deriva massima dall'obiettivo", P),
+    "final_equity_weight": _l("Equity weight at the end", "Peso azionario alla fine", P),
+    "annual_turnover": _l("Turnover a year", "Rotazione annua", P),
+    "costs": _l("Costs", "Costi", M),
+    "taxes": _l("Taxes", "Tasse", M),
+    "deferred_tax": _l("Tax deferred", "Tasse differite", M),
+    "after_tax_wealth_p05": _l(
+        "Wealth after taxes: 5th percentile", "Patrimonio dopo le tasse: 5° percentile", M
+    ),
+    "after_tax_wealth_p95": _l(
+        "Wealth after taxes: 95th percentile", "Patrimonio dopo le tasse: 95° percentile", M
+    ),
+    "paths": _l("Paths", "Percorsi", K),
+}
+_ZOO_TEST = {
+    "predictor": _l("Predictor", "Predittore", T),
+    "mean": _l("Mean return a month", "Rendimento medio mensile", P),
+    "t": _l("t statistic", "Statistica t", R),
+    "p": _l("p-value", "p-value", PV),
+    "n": _l("Months", "Mesi", K),
+}
+
+
 TABLES: Mapping[tuple[str, str], TableLabels] = {
+    ("study_one_over_n", "performance"): TableLabels(
+        "Performance",
+        "Risultati",
+        {
+            **_ONE_OVER_N_TEST,
+            "mean": _l("Mean excess return a year", "Extra-rendimento medio annuo", P),
+            "volatility": _l("Volatility a year", "Volatilità annua", P),
+            "ceq": _l("Certainty equivalent a year", "Equivalente certo annuo", P),
+            "turnover": _l("Turnover a month", "Rotazione mensile", P),
+            "fallbacks": _l("Fallbacks to 1/N", "Ripieghi su 1/N", K),
+            "n": _l("Months", "Mesi", K),
+        },
+    ),
+    ("study_one_over_n", "against_1n"): TableLabels("Against 1/N", "Contro 1/N", _ONE_OVER_N_TEST),
+    ("study_one_over_n", "robust_pairs"): TableLabels(
+        "Robust against sample estimates", "Stime robuste contro campionarie", _ONE_OVER_N_TEST
+    ),
+    ("study_factor_zoo", "by_predictor"): TableLabels(
+        "Predictor by predictor",
+        "Predittore per predittore",
+        {
+            "predictor": _ZOO_TEST["predictor"],
+            **{
+                f"{phase}_{what}": _l(
+                    f"{en}: {label.en.lower()}", f"{it}: {label.it.lower()}", label.unit
+                )
+                for phase, en, it in (
+                    ("in", "In sample", "In campione"),
+                    ("post_sample", "After the sample", "Dopo il campione"),
+                    ("post_pub", "After publication", "Dopo la pubblicazione"),
+                )
+                for what, label in (
+                    ("mean", _ZOO_TEST["mean"]),
+                    ("t", _ZOO_TEST["t"]),
+                    ("p", _ZOO_TEST["p"]),
+                    ("n", _ZOO_TEST["n"]),
+                )
+            },
+            "Authors": _l("Authors", "Autori", T),
+            "Year": _l("Year", "Anno", T),
+            "SampleStartYear": _l("Sample from", "Campione dal", T),
+            "SampleEndYear": _l("Sample to", "Campione al", T),
+        },
+    ),
+    ("study_factor_zoo", "in_sample_tests"): TableLabels(
+        "In-sample tests", "Test in campione", _ZOO_TEST
+    ),
+    ("study_factor_zoo", "composite_in_sample"): TableLabels(
+        "Composite, in sample",
+        "Composito, in campione",
+        {
+            **_ZOO_TEST,
+            "phase": _l("Phase", "Fase", T),
+            "months": _l("Months", "Mesi", K),
+            "average_predictors": _l("Predictors on average", "Predittori in media", N),
+        },
+    ),
+    ("study_factor_zoo", "composites_later"): TableLabels(
+        "Composites, later",
+        "Compositi, dopo",
+        {
+            **_ZOO_TEST,
+            "phase": _l("Phase", "Fase", T),
+            "months": _l("Months", "Mesi", K),
+            "average_predictors": _l("Predictors on average", "Predittori in media", N),
+        },
+    ),
+    ("study_factor_zoo", "decay"): TableLabels(
+        "Decay after the sample",
+        "Calo dopo il campione",
+        {
+            "beta_post_sample": _l("Change after the sample", "Variazione dopo il campione", P),
+            "beta_post_publication": _l(
+                "Change after publication", "Variazione dopo la pubblicazione", P
+            ),
+            "se_post_sample": _l(
+                "Its standard error (sample)", "Suo errore standard (campione)", P
+            ),
+            "se_post_publication": _l(
+                "Its standard error (publication)", "Suo errore standard (pubblicazione)", P
+            ),
+            "p_post_sample": _l("p-value (after the sample)", "p-value (dopo il campione)", PV),
+            "p_post_publication": _l(
+                "p-value (after publication)", "p-value (dopo la pubblicazione)", PV
+            ),
+            "difference": _l("Publication minus sample", "Pubblicazione meno campione", P),
+            "p_difference": _l("p-value of the difference", "p-value della differenza", PV),
+            "in_sample_mean": _l("Mean in sample, a month", "Media in campione, mensile", P),
+            "decay_post_sample": _l("Decay after the sample", "Calo dopo il campione", P),
+            "decay_post_publication": _l(
+                "Decay after publication", "Calo dopo la pubblicazione", P
+            ),
+            "nobs": _l("Observations", "Osservazioni", K),
+            "n_predictors": _l("Predictors", "Predittori", K),
+            "n_months": _l("Months", "Mesi", K),
+        },
+    ),
+    ("study_factor_zoo", "in_sample_counts"): TableLabels(
+        "How many pass, in sample",
+        "Quanti superano, in campione",
+        {
+            "rule": _l("Rule", "Regola", T),
+            "significant": _l("Significant", "Significativi", K),
+            "positive": _l("Positive", "Positivi", K),
+            "tested": _l("Tested", "Provati", K),
+            "share": _l("Share significant", "Quota significativa", P),
+        },
+    ),
+    ("study_factor_zoo", "post_publication_counts"): TableLabels(
+        "How many pass, after publication",
+        "Quanti superano, dopo la pubblicazione",
+        {
+            "rule": _l("Rule", "Regola", T),
+            "significant": _l("Significant", "Significativi", K),
+            "positive": _l("Positive", "Positivi", K),
+            "tested": _l("Tested", "Provati", K),
+            "share": _l("Share significant", "Quota significativa", P),
+        },
+    ),
+    ("study_rebalancing", "asset_returns"): TableLabels(
+        "Monthly returns", "Rendimenti mensili", others=P
+    ),
+    ("study_rebalancing", "historical"): TableLabels(
+        "On the history", "Sulla storia", _REBALANCING_RUN
+    ),
+    ("study_rebalancing", "simulated_runs"): TableLabels(
+        "Every simulated path", "Ogni percorso simulato", _REBALANCING_RUN
+    ),
+    ("study_rebalancing", "simulated_summary"): TableLabels(
+        "Simulated paths, summary", "Percorsi simulati, sintesi", _REBALANCING_RUN
+    ),
+    ("study_rebalancing", "against_reference"): TableLabels(
+        "Against the reference policy",
+        "Contro la regola di riferimento",
+        {
+            "policy": _l("Policy", "Regola", T),
+            **_quantiles(
+                "after_tax_wealth",
+                f"{_DIFF}: wealth after taxes",
+                f"{_DIFF_IT}: patrimonio dopo le tasse",
+                M,
+            ),
+            **_quantiles(
+                "mean_abs_deviation", f"{_DIFF}: mean drift", f"{_DIFF_IT}: deriva media", P
+            ),
+            **_quantiles("volatility", f"{_DIFF}: volatility", f"{_DIFF_IT}: volatilità", P),
+            **_quantiles(
+                "max_drawdown", f"{_DIFF}: deepest fall", f"{_DIFF_IT}: caduta massima", P
+            ),
+            **_quantiles(
+                "costs_and_taxes", f"{_DIFF}: costs and taxes", f"{_DIFF_IT}: costi e tasse", M
+            ),
+            "share_wealth_higher": _l(
+                "Share of paths with more wealth", "Quota di percorsi con più patrimonio", P
+            ),
+        },
+    ),
+    ("study_rebalancing", "hypotheses"): TableLabels(
+        "Hypotheses",
+        "Ipotesi",
+        {
+            "hypothesis": _l("Hypothesis", "Ipotesi", T),
+            "condition": _l("Condition", "Condizione", T),
+            "share": _l("Share of paths", "Quota di percorsi", P),
+            "supported": _l("Supported", "Confermata", B),
+        },
+    ),
+    ("study_volatility_managed", "in_sample"): TableLabels(
+        "In sample",
+        "In campione",
+        {
+            "factor": _l("Factor", "Fattore", T),
+            "n": _l("Months", "Mesi", K),
+            "scale": _l("Scale", "Scala", N),
+            "alpha_annual": _l("Alpha a year", "Alfa annuo", P),
+            "alpha_t": _l("Alpha's t", "t dell'alfa", R),
+            "alpha_pvalue": _l("Alpha's p-value", "p-value dell'alfa", PV),
+            "beta": _l("Beta", "Beta", R),
+            "appraisal_ratio": _l("Appraisal ratio", "Appraisal ratio", R),
+            "r_squared": _l("R squared", "R quadro", R),
+            "sharpe_factor": _l("Sharpe, the factor", "Sharpe, il fattore", R),
+            "sharpe_managed": _l("Sharpe, managed", "Sharpe, gestito", R),
+            "alpha_holm": _l("Alpha's p-value, Holm", "p-value dell'alfa, Holm", PV),
+            "alpha_bh": _l(
+                "Alpha's p-value, Benjamini-Hochberg", "p-value dell'alfa, Benjamini-Hochberg", PV
+            ),
+        },
+    ),
+    ("study_volatility_managed", "out_of_sample"): TableLabels(
+        "Out of sample",
+        "Fuori campione",
+        {
+            "factor": _l("Factor", "Fattore", T),
+            "n": _l("Months", "Mesi", K),
+            "cap": _l("Weight cap", "Tetto del peso", N),
+            "cost_per_unit": _l("Cost per unit traded", "Costo per unità scambiata", N),
+            "sharpe_factor": _l("Sharpe, the factor", "Sharpe, il fattore", R),
+            "sharpe_managed_net": _l(
+                "Sharpe, managed, after costs", "Sharpe, gestito, dopo i costi", R
+            ),
+            "difference_per_period": _l(
+                "Sharpe difference a month", "Differenza di Sharpe al mese", R
+            ),
+            "z_hac": _l("z (HAC)", "z (HAC)", R),
+            "pvalue_hac": _l("p-value (HAC)", "p-value (HAC)", PV),
+            "bootstrap_low": _l("Bootstrap: low end", "Bootstrap: estremo basso", R),
+            "bootstrap_high": _l("Bootstrap: high end", "Bootstrap: estremo alto", R),
+            "mean_weight": _l("Mean weight", "Peso medio", R),
+            "max_weight": _l("Largest weight", "Peso massimo", R),
+            "annual_turnover": _l("Turnover a year", "Rotazione annua", P),
+            "holm": _l("p-value, Holm", "p-value, Holm", PV),
+            "bh": _l("p-value, Benjamini-Hochberg", "p-value, Benjamini-Hochberg", PV),
+        },
+    ),
+    ("study_volatility_managed", "weights"): TableLabels(
+        "Weights over time", "Pesi nel tempo", others=R
+    ),
     ("future_lab", "assumptions"): TableLabels("Assumptions", "Ipotesi"),
     ("future_lab", "candidates"): TableLabels("Candidates' outcomes", "Esiti dei candidati"),
     ("future_lab", "correlation"): TableLabels("Correlations", "Correlazioni", others=C),
@@ -534,6 +817,29 @@ def table_title(kind: str, table: str, language: str) -> str | None:
 
 
 SCALARS: Mapping[str, Label] = {
+    "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
+    "dsr_best_variant": _l("Best variant", "Variante migliore", T),
+    "dsr_probability": _l("Deflated Sharpe: probability", "Sharpe deflazionato: probabilità", P),
+    "dsr_trials": _l("Variants tried", "Varianti provate", K),
+    "in_sample_alpha_rejections_holm": _l(
+        "Alphas significant in sample (Holm)", "Alfa significativi in campione (Holm)", K
+    ),
+    "out_of_sample_rejections_holm": _l(
+        "Significant out of sample (Holm)", "Significativi fuori campione (Holm)", K
+    ),
+    "better_than_1n_holm": _l("Better than 1/N (Holm)", "Migliori di 1/N (Holm)", K),
+    "worse_than_1n_holm": _l("Worse than 1/N (Holm)", "Peggiori di 1/N (Holm)", K),
+    "robust_better_holm": _l(
+        "Robust versions better (Holm)", "Versioni robuste migliori (Holm)", K
+    ),
+    "composite_post_publication_mean": _l(
+        "Composite after publication, a month", "Composito dopo la pubblicazione, mensile", P
+    ),
+    "decay_post_sample": _l("Decay after the sample", "Calo dopo il campione", P),
+    "decay_post_publication": _l("Decay after publication", "Calo dopo la pubblicazione", P),
+    "excluded_for_gaps": _l("Predictors left out for gaps", "Predittori esclusi per buchi", K),
+    "p_post_publication": _l("p-value after publication", "p-value dopo la pubblicazione", PV),
+    "predictors": _l("Predictors", "Predittori", K),
     "annual_turnover": _l("Turnover a year", "Rotazione annua", P),
     "costs_paid": _l("Costs paid", "Costi pagati", M),
     "taxes_paid": _l("Taxes paid", "Tasse pagate", M),
@@ -603,12 +909,16 @@ SCALARS: Mapping[str, Label] = {
 """Scalar name -> label; a candidate's ``<name>_p_goal`` and ``<name>_p_depleted`` by rule."""
 
 _CANDIDATE_SCALAR = re.compile(r"^(?P<name>.+)_(?P<what>p_goal|p_depleted)$")
+_HYPOTHESIS_SCALAR = re.compile(r"^(?P<h>H\d+)_(?P<scenario>[a-z]+)_supported$")
 
 
 def scalar_label(name: str) -> Label | None:
     """Return the label of a scalar, or ``None`` if it is not declared."""
     if name in SCALARS:
         return SCALARS[name]
+    if match := _HYPOTHESIS_SCALAR.match(name):
+        h, scenario = match["h"], match["scenario"]
+        return _l(f"{h} supported ({scenario})", f"{h} confermata ({scenario})", B)
     if match := _CANDIDATE_SCALAR.match(name):
         base = COMMON[match["what"]]
         return _l(
@@ -634,6 +944,8 @@ def format_value(value: object, unit: Unit, language: str) -> str:
         return ("Sì" if yes else "No") if lang is Language.IT else ("Yes" if yes else "No")
     if unit is Unit.BLOCK:
         return _block_name(str(value), language) or str(value)
+    if unit is Unit.TEXT and isinstance(value, float) and value.is_integer():
+        return str(int(value))  # a year written as 1995.0
     if unit is Unit.TEXT or not isinstance(value, numbers.Real):
         return str(value)
     number = float(value)

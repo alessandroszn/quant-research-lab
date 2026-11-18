@@ -34,6 +34,7 @@ from qrlab_app.viewmodels import (
     DataViewModel,
     ExperimentViewModel,
     HistoryViewModel,
+    ResultView,
     SettingsViewModel,
     WorkspaceViewModel,
 )
@@ -164,6 +165,8 @@ class ExperimentScreen(QWidget):
 
     FORM_TAB = 0
     TOML_TAB = 1
+    RESULTS_VIEW = 0
+    SETTINGS_VIEW = 1
 
     def __init__(
         self,
@@ -233,15 +236,24 @@ class ExperimentScreen(QWidget):
         row.addWidget(self.cancel_button)
         centre_layout.addLayout(row)
         centre_layout.addWidget(self.message)
+        # The results take the whole width; the settings have their own tab (14.6b, R3).
+        self.views = QTabWidget()
+        self.views.addTab(self.results, tr("screen.results_tab", language))
+        self.views.addTab(centre, tr("screen.settings_tab", language))
         splitter = QSplitter()
-        for part in (left, centre, self.results):
+        for part in (left, self.views):
             splitter.addWidget(part)
-        splitter.setSizes([220, 480, 580])  # configs narrow, editor and results wide
+        splitter.setSizes([240, 1040])
         layout = QVBoxLayout(self)
         layout.addWidget(splitter)
         self._enable()
 
     # ------------------------------------------------------------------------ actions
+    def _show_result(self, view: ResultView | None) -> None:
+        """Show a result in the Results tab, or the settings when there is none."""
+        self.results.show_result(view)
+        self.views.setCurrentIndex(self.RESULTS_VIEW if view is not None else self.SETTINGS_VIEW)
+
     def refresh(self) -> None:
         """Reload the list of configs."""
         try:
@@ -267,14 +279,14 @@ class ExperimentScreen(QWidget):
         self.refresh()
         self.message.setText("")
         self._show_text(self.model.select(path))
-        self.results.show_result(self.model.result)
+        self._show_result(self.model.result)
         self.refresh()
 
     def reset(self) -> None:
         """Forget the selection and reload (another workspace was opened)."""
         self.model.clear()
         self._show_text("")
-        self.results.show_result(None)
+        self._show_result(None)
         self.message.setText("")
         self.refresh()
 
@@ -349,7 +361,7 @@ class ExperimentScreen(QWidget):
             return
         self.message.setText("")
         self._show_text(self.model.select(path))
-        self.results.show_result(self.model.result)
+        self._show_result(self.model.result)
         self.show_state()
 
     def _new(self) -> None:
@@ -381,7 +393,7 @@ class ExperimentScreen(QWidget):
             return
         self.refresh()
         self._show_text(self.model.text)
-        self.results.show_result(self.model.result)
+        self._show_result(self.model.result)
 
     def _save(self) -> None:
         if self.model.selected is not None and not self._active() and self._may_save():
@@ -448,7 +460,7 @@ class ExperimentScreen(QWidget):
     def _ended(self, entry: QueueEntry) -> None:
         if entry.result is not None:
             view = self.model.finish(entry.result)
-            self.results.show_result(view)
+            self._show_result(view)
             if self.model.status == "done":
                 status = tr_value("status", view.status, self.language)
                 text = tr("screen.done", self.language, status=status)

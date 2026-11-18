@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from labelled import assert_labelled
 from qrlab.cli import main
 from qrlab.core.errors import ValidationError
 from qrlab.data.ken_french import ken_french_url
@@ -132,6 +133,7 @@ def test_study_runs_end_to_end_through_the_cli(
     assert main(["run", str(config)]) == 0
     out = tmp_path / "results" / "run"
     record = _record(out)
+    assert_labelled(record, out)
     assert record["status"] == "success", record["error"]
     outputs = record["outputs"]
     assert outputs["in_sample.csv"]["tag"] == "in_sample"  # type: ignore[index]
