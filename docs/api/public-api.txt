@@ -264,6 +264,16 @@ qrlab.experiments.run_experiment  function(config_path: 'Path', *, kinds: 'Mappi
 qrlab.experiments.staging_dir  function(output_dir: 'Path') -> 'Path'
 qrlab.experiments.validate_experiment  function(config_path: 'Path', *, kinds: 'Mapping[str, ExperimentKind]') -> 'tuple[ExperimentConfig, ExperimentKind, object]'
 qrlab.experiments.kinds.KINDS  constant mappingproxy
+qrlab.experiments.lab_projects.ANALYSES  constant dict
+qrlab.experiments.lab_projects.FORMAT  constant int = 1
+qrlab.experiments.lab_projects.LAB_FOLDER  constant str = 'lab'
+qrlab.experiments.lab_projects.LabProject  class(path: 'Path', id: 'str', name: 'str', seed: 'int', blocks: 'tuple[str, ...]', currency: 'str', real: 'bool', candidates: 'Mapping[str, Mapping[str, float]]', analyses: 'Mapping[str, Mapping[str, object]]') -> None
+qrlab.experiments.lab_projects.lab_comparison  function(project: 'LabProject', workspace: 'Path') -> 'tuple[pd.DataFrame, pd.DataFrame]'
+qrlab.experiments.lab_projects.project_configs  function(project: 'LabProject', workspace: 'Path') -> 'dict[str, str]'
+qrlab.experiments.lab_projects.project_workspace  function(project: 'LabProject') -> 'Path'
+qrlab.experiments.lab_projects.read_project  function(path: 'Path') -> 'LabProject'
+qrlab.experiments.lab_projects.write_comparison  function(project: 'LabProject', workspace: 'Path') -> 'list[Path]'
+qrlab.experiments.lab_projects.write_project_configs  function(project: 'LabProject', workspace: 'Path') -> 'list[Path]'
 qrlab.experiments.workspace.ConfigEntry  class(path: 'Path', name: 'str | None', kind: 'str | None', valid: 'bool', error: 'str | None') -> None
 qrlab.experiments.workspace.RawFileEntry  class(path: 'Path', source: 'str', dataset: 'str', url: 'str', retrieved_at: 'datetime', size_bytes: 'int', sha256: 'str', terms: 'str', latest: 'bool', age_days: 'int') -> None
 qrlab.experiments.workspace.RunEntry  class(output_dir: 'Path', name: 'str', kind: 'str', status: 'str', started: 'str', finished: 'str', config_sha256: 'str', configurations_tried: 'int', error: 'str | None') -> None

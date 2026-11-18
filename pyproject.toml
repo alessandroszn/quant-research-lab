@@ -39,6 +39,7 @@ dependencies = [
     "statsmodels>=0.14",
     "matplotlib>=3.9",
     "openpyxl>=3.1",
+    "tomli-w>=1.2",
 ]
 
 [project.urls]
@@ -58,7 +59,6 @@ parquet = [
 ]
 app = [
     "pyside6-essentials>=6.8",
-    "tomli-w>=1.2",
 ]
 
 [dependency-groups]

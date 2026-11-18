@@ -25,7 +25,11 @@ from types import ModuleType
 
 __all__ = ["ALSO_PUBLIC", "SNAPSHOT", "describe", "listing", "public_modules"]
 
-ALSO_PUBLIC = ("qrlab.experiments.kinds", "qrlab.experiments.workspace")
+ALSO_PUBLIC = (
+    "qrlab.experiments.kinds",
+    "qrlab.experiments.lab_projects",
+    "qrlab.experiments.workspace",
+)
 """Deeper modules that are public: ``KINDS`` is what ``run_experiment`` needs."""
 
 SNAPSHOT = Path(__file__).parents[1] / "docs" / "api" / "public-api.txt"

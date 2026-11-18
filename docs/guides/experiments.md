@@ -56,6 +56,9 @@ directory = "../../results/example-risk-report"
 | `qrlab run CONFIG --overwrite` | Replaces an existing output folder. |
 | `qrlab fetch DATASET ... --data-dir DIR` | Downloads Ken French, ECB and Bundesbank source files into the raw store under `DIR`, with provenance (phases 14.1 and 14.1b). Nothing else is downloaded. |
 | `qrlab fetch --list` | Lists the datasets `qrlab fetch` can download. |
+| `qrlab lab PROJECT.qrlab` | Writes the configs a Portfolio Lab project stands for, runs them and writes the comparison (phase 14.6a; see below). |
+| `qrlab lab PROJECT.qrlab --write-only` | Writes the configs without running them. |
+| `qrlab lab PROJECT.qrlab --summary` | Rewrites the comparison from the results already there. |
 
 Exit codes:
 
@@ -64,6 +67,42 @@ Exit codes:
   the files downloaded before it are kept);
 - 2: the config or its inputs were refused before running;
 - 130: the run was cancelled with Ctrl+C; the earlier outputs are unchanged.
+
+## Portfolio Lab projects
+
+A project is one file, `<name>.qrlab`, in a workspace's `lab/` folder (design note 14.6). It
+holds what the lab's analyses share and, for each analysis chosen, the rest of that kind's
+parameters, unchanged:
+
+- **`[project]`:** `format = 1`, a `name` and the `seed` of every seeded analysis.
+- **`[portfolio]`:** `blocks`, `currency` and `real`, written once.
+- **`[candidates]`:** up to six, each `name = { block = weight }`, adding up to 1.
+- **`[analyses.history]`, `[analyses.future]`, `[analyses.check]`, `[analyses.shocks]`,
+  `[analyses.construction]`:** the parameters of `history_lab`, `future_lab`,
+  `model_check`, `shock_lab` and `construction_lab`, without the shared keys.
+  - `history` and `check` take one portfolio, so they run once per candidate, on that
+    candidate's blocks.
+  - Own series are not available in a project.
+
+A project holds **no paths**:
+
+- every input is the newest file of the dataset in the workspace's raw store (`qrlab fetch`,
+  or the Data screen for the JST workbook);
+- every output goes to `results/lab/<name>/<analysis>[-<candidate>]/`.
+
+`qrlab lab` validates every config before writing any of them to `lab/<name>/configs/`; they
+are ordinary configs, and `qrlab run` reproduces any result from them alone.
+
+`results/lab/<name>/comparison.csv` copies the analyses' key numbers, one row per candidate,
+analysis and measure:
+
+- each row carries its table's tag and the run, file, row and column it came from;
+- its status is `current`, `stale` (the project changed since that run), `not run` or
+  `failed`;
+- nothing in it is computed.
+
+`history_paths.csv` puts each candidate's history value index in one dated table. An example
+project is in `examples/lab/`.
 
 ## What a run writes
 

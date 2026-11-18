@@ -43,6 +43,7 @@ from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.jst import SOURCE as JST_SOURCE
 from qrlab.data.jst import TERMS as JST_TERMS
 from qrlab.data.jst import parse_jst
+from qrlab.data.ken_french import SOURCE as KEN_FRENCH_SOURCE
 from qrlab.data.ken_french import parse_ken_french
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
@@ -70,6 +71,7 @@ __all__ = [
     "own_blocks",
     "parse_candidates",
     "parse_own",
+    "source_of",
 ]
 
 _CURVE = sorted({m for years in BOND_MATURITIES for m in (years - 1, years)})
@@ -252,14 +254,26 @@ def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
     return parsers.get(dataset, parse_yield_curve)
 
 
+def source_of(dataset: str) -> str:
+    """Return the source (raw-store folder) of one of the blocks' datasets."""
+    if dataset.startswith(("F-F_", "Developed", "Europe", "Emerging")):
+        return KEN_FRENCH_SOURCE
+    if dataset == JST_DATASET:
+        return JST_SOURCE
+    if dataset.startswith("bund_spot_"):
+        return BUNDESBANK_SOURCE
+    return ECB_SOURCE
+
+
 def load(path: Path, dataset: str) -> Dataset:
     """Read and parse one source file, with its provenance."""
-    if dataset.startswith(("F-F_", "Developed", "Europe", "Emerging")):
+    source = source_of(dataset)
+    if source == KEN_FRENCH_SOURCE:
         provenance = ken_french_provenance(path, dataset)
-    elif dataset == JST_DATASET:
+    elif source == JST_SOURCE:
         provenance = raw_provenance(path, source=JST_SOURCE, dataset=dataset, terms=JST_TERMS)
         return parse_jst(path.read_bytes(), provenance)
-    elif dataset.startswith("bund_spot_"):
+    elif source == BUNDESBANK_SOURCE:
         provenance = raw_provenance(
             path, source=BUNDESBANK_SOURCE, dataset=dataset, terms=BUNDESBANK_TERMS
         )
