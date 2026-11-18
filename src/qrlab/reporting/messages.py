@@ -198,6 +198,27 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         "(asimmetria {0}, curtosi in eccesso {1})",
         {},
     ),
+    # --- extreme value theory (design note 16.1) ----------------------------------------
+    (
+        r"the exceedances are all equal: no tail to fit",
+        "le perdite sopra la soglia sono tutte uguali: nessuna coda da stimare",
+        {},
+    ),
+    (
+        r"the tail fit did not converge: (.+)",
+        "la stima della coda non è arrivata a convergenza: {0}",
+        {},
+    ),
+    (
+        r"the fitted shape is (\S+): at or below -1/2 the fit's standard errors do not hold",
+        "la forma stimata è {0}: a -1/2 o sotto gli errori standard della stima non valgono",
+        {},
+    ),
+    (
+        r"the fit's information matrix is not positive definite",
+        "la matrice d'informazione della stima non è definita positiva",
+        {},
+    ),
     # --- import notes -------------------------------------------------------------------
     (
         r"File listed newest first; rows reversed as a whole \(chronological order\)\.",

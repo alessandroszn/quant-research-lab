@@ -1,0 +1,27 @@
+# Example experiment: tail risk by extreme value theory on synthetic daily returns (design 16.1).
+# Run with: uv run qrlab run configs/experiments/example_risk_report_evt.toml
+# The returns are made up (scripts/make_example_daily_returns.py): fat tails and volatility that
+# clusters. Monthly histories are too short for a tail fit; daily ones over years are not.
+# Risk on the whole history is descriptive; the VaR backtest uses only past data per forecast.
+
+[experiment]
+name = "example-risk-report-evt"
+kind = "risk_report"
+hypothesis = "descriptive"
+
+[inputs]
+returns = "../../examples/data/daily_returns.csv"
+
+[parameters]
+confidence = 0.99
+periods_per_year = 252
+returns_format = { date_column = "date", date_format = "%Y-%m-%d", delimiter = ",", decimal_separator = "." }
+returns_price_type = "total_return"
+weights = { equity_world = 0.5, equity_em = 0.2, bonds = 0.3 }
+covariance = { estimator = "ledoit_wolf" }
+filtered = { decay = 0.94, warmup = 250 }
+backtest = { window = 1000, model = "evt_filtered" }
+evt = { threshold_quantile = 0.90, min_exceedances = 50 }
+
+[output]
+directory = "../../results/example-risk-report-evt"

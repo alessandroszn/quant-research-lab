@@ -726,7 +726,85 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("backtest", "trades"): TableLabels("Trades", "Operazioni"),
     ("optimisation", "weights"): TableLabels("Weights", "Pesi"),
     ("risk_report", "var_es"): TableLabels(
-        "Value at risk and expected shortfall", "Value at risk ed expected shortfall"
+        "Value at risk and expected shortfall",
+        "Value at risk ed expected shortfall",
+        {
+            "se_var": _l("Standard error of the VaR", "Errore standard del VaR", P),
+            "se_es": _l("Standard error of the ES", "Errore standard dell'ES", P),
+        },
+    ),
+    ("risk_report", "evt_tail"): TableLabels(
+        "The tail fit (extreme value theory)",
+        "La stima della coda (teoria dei valori estremi)",
+        {
+            "threshold": _l(
+                "Threshold (a loss)",
+                "Soglia (una perdita)",
+                P,
+                "For evt_filtered, the standardised threshold times the next period's volatility.",
+                "Per evt_filtered, la soglia standardizzata per la volatilità del prossimo "
+                "periodo.",
+            ),
+            "observations": _l("Losses used", "Perdite usate", K),
+            "exceedances": _l("Losses above the threshold", "Perdite sopra la soglia", K),
+            "xi": _l(
+                "Tail shape ξ",
+                "Forma della coda ξ",
+                N,
+                "Above 0: a fat tail (about 1/n for Student-t with n degrees); 0: exponential.",
+                "Sopra 0: coda grassa (circa 1/n per una t di Student con n gradi); 0: "
+                "esponenziale.",
+            ),
+            "se_xi": _l("Standard error of ξ", "Errore standard di ξ", N),
+            "beta": _l("Tail scale β", "Scala della coda β", P),
+            "se_beta": _l("Standard error of β", "Errore standard di β", P),
+            "hill_xi": _l(
+                "Hill estimate of ξ",
+                "Stima di Hill di ξ",
+                N,
+                "An independent check on the same losses; it is biased when the threshold is "
+                "far from zero.",
+                "Un controllo indipendente sulle stesse perdite; è distorto quando la soglia è "
+                "lontana da zero.",
+            ),
+            "next_volatility": _l("Next period's volatility", "Volatilità del prossimo periodo", P),
+        },
+    ),
+    ("risk_report", "evt_stability"): TableLabels(
+        "Does the threshold matter?",
+        "La soglia conta?",
+        {
+            "threshold_quantile": _l("Threshold quantile", "Quantile della soglia", P),
+            "threshold": _l("Threshold (a loss)", "Soglia (una perdita)", P),
+            "exceedances": _l("Losses above the threshold", "Perdite sopra la soglia", K),
+            "xi": _l("Tail shape ξ", "Forma della coda ξ", N),
+            "se_xi": _l("Standard error of ξ", "Errore standard di ξ", N),
+            "modified_scale": _l(
+                "Modified scale β - ξu",
+                "Scala modificata β - ξu",
+                P,
+                "Constant above a good threshold, like ξ.",
+                "Costante sopra una buona soglia, come ξ.",
+            ),
+        },
+    ),
+    ("risk_report", "evt_mean_excess"): TableLabels(
+        "Mean excess over the threshold",
+        "Eccesso medio sopra la soglia",
+        {
+            "threshold_quantile": _l("Threshold quantile", "Quantile della soglia", P),
+            "threshold": _l("Threshold (a loss)", "Soglia (una perdita)", P),
+            "exceedances": _l("Losses above the threshold", "Perdite sopra la soglia", K),
+            "mean_excess": _l(
+                "Mean excess",
+                "Eccesso medio",
+                P,
+                "Rising roughly in a line above a good threshold for a fat tail; flat for an "
+                "exponential one.",
+                "Cresce circa in linea retta sopra una buona soglia per una coda grassa; piatto "
+                "per una esponenziale.",
+            ),
+        },
     ),
     ("risk_report", "var_backtest"): TableLabels("VaR backtest", "Verifica del VaR"),
     ("risk_report", "contributions"): TableLabels("Contributions to risk", "Contributi al rischio"),

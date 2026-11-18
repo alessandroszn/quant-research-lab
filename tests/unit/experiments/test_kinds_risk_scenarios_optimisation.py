@@ -14,6 +14,7 @@ from qrlab.core.errors import ValidationError
 from qrlab.experiments import run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.workspace import config_template
+from qrlab.risk import evt_var_es, filtered_evt
 
 ROOT = Path(__file__).parents[3]
 FORMAT = (
@@ -78,6 +79,8 @@ def test_risk_contributions_by_hand(tmp_path: Path) -> None:
     assert scalars["kupiec_pvalue"]["tag"] == "out_of_sample"
     var_es = pd.read_csv(result.output_dir / "var_es.csv", index_col="method")
     assert list(var_es.index) == ["historical", "normal", "cornish_fisher", "filtered_historical"]
+    assert list(var_es.columns) == ["var", "es", "note"]  # no EVT columns without [evt]
+    assert not (result.output_dir / "evt_tail.csv").exists()
     # +-1.5 % returns have excess kurtosis -2: Cornish-Fisher is not a quantile, left empty.
     assert var_es["var"].isna()["cornish_fisher"]
     assert "not a quantile" in str(var_es.loc["cornish_fisher", "note"])
@@ -140,6 +143,117 @@ def test_risk_with_ewma_and_other_backtest_models(tmp_path: Path, rng: np.random
     )
     assert not result.succeeded
     assert "not a quantile" in str(result.record["error"])
+
+
+# ------------------------------------------------------------------------- risk_report: EVT
+EVT = "evt = { threshold_quantile = 0.9, min_exceedances = 50 }"
+
+
+def _fat_tails(tmp: Path, rng: np.random.Generator, n: int = 600) -> tuple[Path, pd.Series]:
+    """Two assets with Student-t(4) returns; the 50/50 portfolio as the kind computes it."""
+    a, b = rng.standard_t(4, n) * 0.01, rng.standard_t(4, n) * 0.02
+    path = _returns(tmp, {"a": list(a), "b": list(b)})
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    return path, (returns["a"] * 0.5 + returns["b"] * 0.5).rename("portfolio")
+
+
+def test_risk_evt_rows_and_tables(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, portfolio = _fat_tails(tmp_path, rng)
+    params = RISK.replace("confidence = 0.95", "confidence = 0.99").replace(
+        'window = 20, model = "normal"', 'window = 500, model = "evt"'
+    )
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{EVT}", "evt"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    var_es = pd.read_csv(out / "var_es.csv", index_col="method")
+    assert list(var_es.columns) == ["var", "es", "se_var", "se_es", "note"]
+    assert list(var_es.index)[-2:] == ["evt", "evt_filtered"]
+    assert var_es["se_var"].isna()["historical"]  # only the tail fits have standard errors
+    # The rows are the library's results on the portfolio's returns, unchanged.
+    settings = {"confidence": 0.99, "threshold_quantile": 0.9, "min_exceedances": 50}
+    plain = evt_var_es(portfolio, **settings)  # type: ignore[arg-type]
+    assert var_es.loc["evt", ["var", "es", "se_var", "se_es"]].to_numpy().tolist() == pytest.approx(
+        [plain.var, plain.es, plain.se_var, plain.se_es]
+    )
+    conditional = filtered_evt(portfolio, decay=0.9, warmup=10, **settings)  # type: ignore[arg-type]
+    assert var_es.loc["evt_filtered", "var"] == pytest.approx(conditional.var)
+    tail = pd.read_csv(out / "evt_tail.csv", index_col="method")
+    assert tail.loc["evt", "exceedances"] == 60  # floor(600 * 0.1)
+    assert tail.loc["evt", "xi"] == pytest.approx(plain.tail.fit.xi)
+    assert math.isnan(float(tail.loc["evt", "next_volatility"]))  # type: ignore[arg-type]
+    # The filtered fit is shown in return units: standardised threshold and scale times the
+    # next period's volatility, which is how its VaR is built.
+    vol = conditional.next_volatility
+    assert vol is not None
+    assert tail.loc["evt_filtered", "next_volatility"] == pytest.approx(vol)
+    assert tail.loc["evt_filtered", "threshold"] == pytest.approx(conditional.tail.threshold * vol)
+    assert tail.loc["evt_filtered", "beta"] == pytest.approx(conditional.tail.fit.beta * vol)
+    assert tail.loc["evt_filtered", "exceedances"] == 59  # floor(590 * 0.1) after the warm-up
+    stability = pd.read_csv(out / "evt_stability.csv", index_col="threshold_quantile")
+    assert stability.index.tolist() == pytest.approx([0.80 + 0.01 * i for i in range(19)])
+    assert stability["var"][0.9] == pytest.approx(plain.var)
+    assert "need 50" in str(stability["note"][0.98])  # 12 exceedances: refused, reported
+    excess = pd.read_csv(out / "evt_mean_excess.csv", index_col="threshold_quantile")
+    assert excess["exceedances"][0.9] == 60
+    # The backtest's first forecast is the EVT VaR of the 500 returns before it.
+    backtest = pd.read_csv(out / "var_backtest.csv", index_col=0)
+    assert len(backtest) == 100
+    first = evt_var_es(portfolio.iloc[:500], **settings)  # type: ignore[arg-type]
+    assert backtest["var"].iloc[0] == pytest.approx(first.var)
+    assert "Extreme value theory extrapolates" in str(result.record["notice"])
+
+
+def test_risk_evt_refusals_are_reported(tmp_path: Path, rng: np.random.Generator) -> None:
+    # 100 returns: 10 exceedances above the 90 % quantile, fewer than the 50 asked for.
+    path, _ = _fat_tails(tmp_path, rng, n=100)
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{EVT}", "few"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    var_es = pd.read_csv(result.output_dir / "var_es.csv", index_col="method")
+    assert var_es.loc[["evt", "evt_filtered"], "var"].isna().all()
+    assert "10 exceedances above the 0.9 quantile of 100 losses; need 50" in str(
+        var_es.loc["evt", "note"]
+    )
+    tail = pd.read_csv(result.output_dir / "evt_tail.csv")
+    assert tail.empty  # no fit to show
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (EVT, "", "backtest model 'evt' needs \\[parameters.evt\\]"),
+        ("confidence = 0.95", "confidence = 0.9", "must be above evt.threshold_quantile"),
+        ("window = 500", "window = 400", "gives 40 exceedances per forecast with model 'evt'"),
+        ("0.9, min", "0.7, min", "between 0.8 and 0.99"),
+        ("min_exceedances = 50", "min_exceedances = 10", "min_exceedances"),
+        (", min_exceedances = 50", "", "missing"),
+    ],
+)
+def test_risk_evt_parameters_are_validated(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    params = RISK.replace('window = 20, model = "normal"', 'window = 500, model = "evt"')
+    params = f"{params}\n{EVT}".replace(old, new)
+    config = _config(tmp_path, "risk_report", {"returns": path}, params, "bad")
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_risk_evt_filtered_window_counts_after_the_warmup(tmp_path: Path) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    # 500 returns less a warm-up of 10 leave 490: 49 exceedances, one short of 50.
+    params = RISK.replace('window = 20, model = "normal"', 'window = 500, model = "evt_filtered"')
+    config = _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{EVT}", "bad")
+    with pytest.raises(ValidationError, match="gives 49 exceedances"):
+        validate_experiment(config, kinds=KINDS)
 
 
 # --------------------------------------------------------------------------------- optimisation
@@ -368,7 +482,13 @@ def test_unknown_and_optional_inputs(tmp_path: Path) -> None:
 
 # ------------------------------------------------------------------------------ the examples
 @pytest.mark.parametrize(
-    "name", ["example_risk_report.toml", "example_optimisation.toml", "example_scenarios.toml"]
+    "name",
+    [
+        "example_risk_report.toml",
+        "example_risk_report_evt.toml",
+        "example_optimisation.toml",
+        "example_scenarios.toml",
+    ],
 )
 def test_examples_run(tmp_path: Path, name: str) -> None:
     text = (ROOT / "configs" / "experiments" / name).read_text(encoding="utf-8")
