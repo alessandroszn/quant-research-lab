@@ -20,6 +20,15 @@ inflation_paths=)``).
 The assumptions table states, per block, the annual mean log return and volatility and the
 **standard error of the mean**, :math:`\sigma_{annual}/\sqrt{\text{years}}`: how little a
 window says about the expected return.
+
+**Sensitivity** (14.3b) changes one assumption at a time on **the same draws**: the scenario's
+paths are transformed, not drawn again. Lowering every block's mean by :math:`s` a year
+multiplies each period's gross return by :math:`e^{-s/P}`; raising volatility by 25 %
+stretches each period's log return around its mean, :math:`\mu + 1.25(\ell - \mu)`; raising
+inflation by one point multiplies each gross inflation by :math:`e^{0.01/P}` (or adds one
+point to a constant inflation). For normal and Student-t draws this is exactly what drawing
+again with the changed moments and the same seed gives. The bootstrap has no mean to stretch
+around: its volatility change is listed as not applicable.
 """
 
 from __future__ import annotations
@@ -52,11 +61,14 @@ from qrlab.simulation import (
 __all__ = [
     "INFLATION",
     "METHODS",
+    "SENSITIVITY",
     "Scenario",
     "candidate_table",
     "fan_table",
     "paired_table",
     "project_candidates",
+    "sensitivity_table",
+    "shifted_scenario",
     "simulate_bootstrap",
     "simulate_estimated",
     "simulate_typed",
@@ -65,6 +77,14 @@ __all__ = [
 ]
 
 METHODS = ("estimated", "bootstrap", "typed")
+SENSITIVITY = (
+    ("base", "as assumed"),
+    ("mean_down", "every block's mean 1 point a year lower"),
+    ("vol_up", "every block's volatility 25 % higher"),
+    ("inflation_up", "inflation 1 point a year higher"),
+    ("cost_up", "costs 0.5 point a year higher"),
+)
+"""The one-at-a-time changes of the sensitivity table: key and description."""
 INFLATION = "inflation"
 """The window's column that holds inflation, simulated jointly with the blocks."""
 
@@ -83,6 +103,7 @@ class Scenario:
     method: str
     assumptions: pd.DataFrame
     correlation: pd.DataFrame
+    period_means: pd.Series | None = None  # per-period mean log returns of the blocks
 
 
 def _assumptions(moments: LogMoments, ppy: int, source: str) -> pd.DataFrame:
@@ -162,7 +183,7 @@ def simulate_estimated(
     source = f"estimated from {_label(frame.index[0])} to {_label(frame.index[-1])}"
     return Scenario(
         returns, inflation, "estimated", _assumptions(moments, periods_per_year, source),
-        _correlation(moments),
+        _correlation(moments), moments.mean.drop(INFLATION, errors="ignore"),
     )  # fmt: skip
 
 
@@ -251,7 +272,7 @@ def simulate_typed(
     table = _assumptions(moments, periods_per_year, "typed by the owner")
     table["standard_error_of_mean"] = math.nan  # no sample: nothing estimated
     table["periods"] = 0
-    return Scenario(sim, None, "typed", table, _correlation(moments))
+    return Scenario(sim, None, "typed", table, _correlation(moments), moments.mean)
 
 
 def project_candidates(
@@ -269,6 +290,74 @@ def project_candidates(
             replace(plan, weights=full), scenario.returns, inflation_paths=scenario.inflation
         )
     return out
+
+
+def shifted_scenario(scenario: Scenario, key: str, *, periods_per_year: int) -> Scenario | None:
+    """Return the scenario with one assumption changed (see the module note), or ``None``.
+
+    ``None`` means the change does not apply (the bootstrap's volatility). ``cost_up`` and a
+    constant inflation's ``inflation_up`` change the plan, not the paths: the scenario is
+    returned unchanged.
+    """
+    returns = scenario.returns.returns
+    inflation = scenario.inflation
+    if key == "mean_down":
+        returns = (1.0 + returns) * math.exp(-0.01 / periods_per_year) - 1.0
+    elif key == "vol_up":
+        if scenario.period_means is None:
+            return None
+        mu = scenario.period_means.reindex(list(scenario.returns.assets)).to_numpy(np.float64)
+        returns = np.expm1(mu + 1.25 * (np.log1p(returns) - mu))
+    elif key == "inflation_up" and inflation is not None:
+        inflation = (1.0 + inflation) * math.exp(0.01 / periods_per_year) - 1.0
+    elif key not in ("base", "inflation_up", "cost_up"):
+        raise ValidationError(f"unknown sensitivity {key!r}; known: {[k for k, _ in SENSITIVITY]}")
+    return replace(
+        scenario,
+        returns=replace(scenario.returns, returns=returns),
+        inflation=inflation,
+    )
+
+
+def sensitivity_table(
+    scenario: Scenario,
+    candidates: Mapping[str, pd.Series],
+    plan: Plan,
+    *,
+    goal_real: float,
+) -> pd.DataFrame:
+    """Return, per candidate and change, the goal probability and the median real wealth."""
+    rows: list[dict[str, object]] = []
+    for key, label in SENSITIVITY:
+        changed = shifted_scenario(scenario, key, periods_per_year=plan.periods_per_year)
+        if changed is None:
+            rows.extend(
+                {"candidate": name, "change": key, "description": label, "applicable": False}
+                for name in candidates
+            )
+            continue
+        changed_plan = plan
+        if key == "cost_up":
+            changed_plan = replace(plan, annual_cost=min(plan.annual_cost + 0.005, 0.999))
+        elif key == "inflation_up" and scenario.inflation is None:
+            changed_plan = replace(plan, inflation=plan.inflation + 0.01)
+        for name, projection in project_candidates(changed, candidates, changed_plan).items():
+            terminal = projection.real[:, -1]
+            p = float((terminal >= goal_real).mean())
+            rows.append(
+                {
+                    "candidate": name,
+                    "change": key,
+                    "description": label,
+                    "applicable": True,
+                    "p_goal": p,
+                    "p_goal_se": math.sqrt(p * (1 - p) / len(terminal)),
+                    "median_real": float(np.median(terminal)),
+                }
+            )
+    columns = ["candidate", "change", "description", "applicable", "p_goal", "p_goal_se",
+               "median_real"]  # fmt: skip
+    return pd.DataFrame(rows).reindex(columns=columns)
 
 
 def candidate_table(summaries: Mapping[str, ProjectionSummary]) -> pd.DataFrame:

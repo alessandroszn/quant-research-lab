@@ -353,7 +353,8 @@ qrlab.lab.INFLATION  constant str = 'inflation'
 qrlab.lab.METHODS  constant tuple = ['estimated', 'bootstrap', 'typed']
 qrlab.lab.PERIODS_PER_YEAR  constant dict
 qrlab.lab.Plan  class(flow: 'float', indexed: 'bool') -> None
-qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame') -> None
+qrlab.lab.SENSITIVITY  constant tuple
+qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame', period_means: 'pd.Series | None' = None) -> None
 qrlab.lab.candidate_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
 qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]') -> 'pd.Series'
 qrlab.lab.cohort_summary  function(table: 'pd.DataFrame', *, real: 'bool') -> 'pd.DataFrame'
@@ -373,6 +374,8 @@ qrlab.lab.plan_records  function(result: 'BacktestResult', frequency: 'Frequency
 qrlab.lab.price_index  function(inflation: 'pd.Series', periods: 'pd.DatetimeIndex') -> 'pd.Series'
 qrlab.lab.project_candidates  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan') -> 'dict[str, Projection]'
 qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[int]', frequency: 'Frequency') -> 'pd.DataFrame'
+qrlab.lab.sensitivity_table  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan', *, goal_real: 'float') -> 'pd.DataFrame'
+qrlab.lab.shifted_scenario  function(scenario: 'Scenario', key: 'str', *, periods_per_year: 'int') -> 'Scenario | None'
 qrlab.lab.simulate_bootstrap  function(window: 'pd.DataFrame', *, mean_block_length: 'float', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_estimated  function(window: 'pd.DataFrame', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_typed  function(moments: 'LogMoments', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
@@ -620,7 +623,8 @@ qrlab.simulation.Flow  class(kind: 'str', amount: 'float', first: 'int', last: '
 qrlab.simulation.LogMoments  class(mean: 'pd.Series', covariance: 'pd.DataFrame', n_obs: 'int') -> None
 qrlab.simulation.LossRules  class(carry_years: 'int', fund_assets: 'frozenset[str]') -> None
 qrlab.simulation.MAX_CELLS  constant int = 50000000
-qrlab.simulation.Plan  class(initial_wealth: 'float', currency: 'Currency', weights: 'pd.Series', periods_per_year: 'int', flows: 'tuple[Flow, ...]', flow_timing: 'str', rebalance_every: 'int | None', annual_cost: 'float', inflation: 'float', taxes: 'TaxModel') -> None
+qrlab.simulation.Plan  class(initial_wealth: 'float', currency: 'Currency', weights: 'pd.Series', periods_per_year: 'int', flows: 'tuple[Flow, ...]', flow_timing: 'str', rebalance_every: 'int | None', annual_cost: 'float', inflation: 'float', taxes: 'TaxModel', rebalance_band: 'float | None' = None, band_to: 'str' = 'target') -> None
+qrlab.simulation.Plan.band_to  attribute str = 'target'
 qrlab.simulation.Projection  class(nominal: 'np.ndarray', real: 'np.ndarray', depleted_period: 'np.ndarray', shortfall: 'np.ndarray', taxes_paid: 'np.ndarray', liquidation_value: 'np.ndarray', plan: 'Plan', engine: 'str') -> None
 qrlab.simulation.ProjectionResult  class(summary: 'ProjectionSummary', sensitivity: 'tuple[SensitivityRow, ...]') -> None
 qrlab.simulation.ProjectionSummary  class(dates: 'tuple[date, ...]', percentiles: 'tuple[float, ...]', fan_nominal: 'np.ndarray', fan_real: 'np.ndarray', terminal_mean_real: 'float', terminal_mean_real_se: 'float', terminal_real: 'tuple[float, ...]', terminal_nominal: 'tuple[float, ...]', terminal_after_tax: 'tuple[float, ...]', goal_real: 'float', p_goal: 'float', p_goal_se: 'float', p_depleted: 'float', p_depleted_se: 'float', median_depletion_period: 'float | None', early_periods: 'int', sequence_worst: 'float', sequence_best: 'float', n_paths: 'int', engine: 'str', plan: 'Plan') -> None

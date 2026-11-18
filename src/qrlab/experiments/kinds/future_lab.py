@@ -15,6 +15,11 @@ Outputs: ``assumptions`` and ``correlation`` (with the standard error of each me
 percentiles, goal and depletion probabilities with their Monte Carlo errors, sequence risk)
 and ``paired`` (every candidate against the first, path by path). ``estimated`` and
 ``bootstrap`` results are tagged ``in_sample``, ``typed`` ones ``descriptive``.
+
+14.3b: the plan may rebalance on a band (``rebalance_band``, ``band_to``) instead of a
+calendar, and ``sensitivity = true`` adds the table ``sensitivity``: per candidate, the goal
+probability and median real wealth with one assumption changed at a time, on the same draws
+(:func:`qrlab.lab.sensitivity_table`).
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import (
+    boolean,
     choice,
     day,
     loss_rules,
@@ -55,6 +61,7 @@ from qrlab.lab import (
     fan_table,
     paired_table,
     project_candidates,
+    sensitivity_table,
     simulate_bootstrap,
     simulate_estimated,
     simulate_typed,
@@ -110,6 +117,7 @@ class _Parameters:
     goal: float
     percentiles: tuple[float, ...]
     early: int
+    sensitivity: bool = False
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -117,7 +125,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "candidates", "assumptions", "plan", "paths", "start",
                   "goal_real", "percentiles", "early_periods", "flows"},
-        optional=set(),
+        optional={"sensitivity"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -172,9 +180,20 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         "plan",
         required={"initial_wealth", "flow_timing", "rebalance_every", "annual_cost",
                   "capital_gains_tax", "wealth_tax", "horizon_years"},
-        optional={"losses"},
+        optional={"losses", "rebalance_band", "band_to"},
     )  # fmt: skip
     losses = loss_rules(plan_table, where="[parameters.plan]", fund_assets=True)
+    every = whole(plan_table, "rebalance_every", minimum=0)
+    band = number(plan_table, "rebalance_band") if "rebalance_band" in plan_table else None
+    if band is not None and every:
+        raise ValidationError(
+            "rebalance on a calendar or on a band: rebalance_every = 0 with a band"
+        )
+    if "band_to" in plan_table and band is None:
+        raise ValidationError("band_to goes with rebalance_band")
+    band_to = (
+        choice(plan_table, "band_to", {"target", "band"}) if "band_to" in plan_table else "target"
+    )
     code = currency if currency != NATIVE else chosen[0].currency
     first = next(iter(candidates.values()))
     plan = Plan(
@@ -184,7 +203,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         periods_per_year=ppy,
         flows=parse_flows(parameters["flows"]),
         flow_timing=choice(plan_table, "flow_timing", {"start", "end"}),
-        rebalance_every=whole(plan_table, "rebalance_every", minimum=0) or None,
+        rebalance_every=every or None,
         annual_cost=number(plan_table, "annual_cost"),
         inflation=inflation,
         taxes=TaxModel(
@@ -192,6 +211,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             number(plan_table, "wealth_tax"),
             losses=None if losses is None else LossRules(*losses),
         ),
+        rebalance_band=band,
+        band_to=band_to,
     )
     levels = parameters["percentiles"]
     if not isinstance(levels, list) or not all(type(x) in (int, float) for x in levels):
@@ -214,6 +235,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         goal=number(parameters, "goal_real"),
         percentiles=tuple(float(x) for x in levels),
         early=whole(parameters, "early_periods", minimum=1),
+        sensitivity=boolean(parameters, "sensitivity") if "sensitivity" in parameters else False,
     )
 
 
@@ -337,6 +359,10 @@ def _run(context: RunContext) -> ExperimentOutput:
     }
     if len(projections) > 1:
         tables["paired"] = Tagged(paired_table(projections, p.percentiles), tag)
+    if p.sensitivity:
+        tables["sensitivity"] = Tagged(
+            sensitivity_table(scenario, weights, p.plan, goal_real=p.goal), tag
+        )
     scalars = {
         "method": Tagged(p.method, tag),
         "paths": Tagged(float(p.paths), tag),
@@ -504,6 +530,26 @@ SCHEMA = KindSchema(
                     minimum=1,
                     unit="years",
                 ),
+                s.number(
+                    "rebalance_band",
+                    "Optional: rebalance a path when a weight drifts more than this from its "
+                    "target (then rebalance_every = 0).",
+                    "Facoltativo: ribilancia un percorso quando un peso si scosta più di così "
+                    "dal suo obiettivo (allora rebalance_every = 0).",
+                    minimum=0.0,
+                    maximum=1.0,
+                    open_minimum=True,
+                    open_maximum=True,
+                    unit="fraction",
+                    required=False,
+                ),
+                s.choice(
+                    "band_to",
+                    "With a band: trade back to the target (default) or to the band's edge.",
+                    "Con una banda: torna all'obiettivo (predefinito) o al bordo della banda.",
+                    ("target", "band"),
+                    required=False,
+                ),
             ),
         ),
         FLOWS,
@@ -529,6 +575,12 @@ SCHEMA = KindSchema(
             "Periodi della finestra iniziale, per il rischio di sequenza.",
             minimum=1,
             unit="periods",
+        ),
+        s.boolean(
+            "sensitivity",
+            "Optional: one assumption changed at a time, on the same draws.",
+            "Facoltativo: un'ipotesi cambiata alla volta, sulle stesse estrazioni.",
+            required=False,
         ),
     ),
 )
@@ -557,6 +609,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
+    optional_parameters=("sensitivity",),
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

@@ -571,6 +571,8 @@ Seed: not used.
 | `plan.capital_gains_tax` | number | yes | fraction; ≥ 0 and < 1 | Tax rate on realised gains; 0 means no tax. |
 | `plan.wealth_tax` | number | yes | fraction; ≥ 0 and < 1 | Yearly tax rate on wealth; 0 means no tax. |
 | `plan.horizon_years` | integer | yes | years; ≥ 1 | Length of the projection in years. |
+| `plan.rebalance_band` | number | no | fraction; > 0 and < 1 | Optional: rebalance a path when a weight drifts more than this from its target (then rebalance_every = 0). |
+| `plan.band_to` | choice | no | `target`, `band` | With a band: trade back to the target (default) or to the band's edge. |
 | `flows` | records | yes | may be empty | Contributions and withdrawals of the plan; an empty list for none. |
 | `flows[].kind` | choice | yes | `contribution`, `withdrawal` | Whether money goes in (contribution) or out (withdrawal). |
 | `flows[].amount` | number | yes | currency units; > 0 | Amount of each flow, in today's money when indexed. |
@@ -582,6 +584,7 @@ Seed: not used.
 | `goal_real` | number | yes | currency units | Target terminal wealth in today's money. |
 | `percentiles` | list of number | yes |  | Percentiles of wealth to report, increasing, between 0 and 100. |
 | `early_periods` | integer | yes | periods; ≥ 1 | Periods of the early window, for sequence-of-returns risk. |
+| `sensitivity` | boolean | no |  | Optional: one assumption changed at a time, on the same draws. |
 
 Seed: required.
 

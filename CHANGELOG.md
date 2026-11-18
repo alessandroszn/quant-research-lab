@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Bands and sensitivity in the future lab** (phase 14.3b).
+  - `qrlab.simulation.Plan` gains `rebalance_band` and `band_to`: a path is rebalanced when a
+    weight is more than the band from its target, back to the target or to the band's edge
+    (the residual to the weights inside the band), as the backtest's threshold policy does.
+    Without a band nothing changes.
+  - `future_lab` takes the band in its plan (instead of `rebalance_every`) and an optional
+    `sensitivity = true`: per candidate, the goal probability and median real wealth with
+    every block's mean 1 point a year lower, volatility 25 % higher, inflation 1 point a year
+    higher or costs 0.5 point a year higher, one at a time, **on the same draws** (the paths
+    are transformed, which equals drawing again with the same seed). The bootstrap has no
+    volatility change and says so.
+  - `qrlab.lab`: `SENSITIVITY`, `shifted_scenario`, `sensitivity_table`;
+    `Scenario.period_means`.
+
 - **The future lab** (phase 14.3a): candidate allocations projected on the same simulated
   paths.
   - A new experiment kind `future_lab` and its *Future lab* screen: up to six candidates over
