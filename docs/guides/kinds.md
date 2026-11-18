@@ -509,6 +509,88 @@ Seed: not used.
    :no-index:
 ```
 
+### `future_lab`
+
+*Candidate allocations of building blocks projected on the same simulated paths, under assumptions estimated, bootstrapped or typed.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
+| `assumptions` | variant | yes |  | How the future paths are made, by method; never mixed. |
+| `assumptions.method` | choice | yes | `estimated`, `bootstrap`, `typed` | Selects the fields below. |
+| `assumptions(method = estimated).window_start` | date | yes |  | First day of the window. |
+| `assumptions(method = estimated).window_end` | date | yes |  | Last day of the window. |
+| `assumptions(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `assumptions(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `assumptions(method = bootstrap).window_start` | date | yes |  | First day of the window. |
+| `assumptions(method = bootstrap).window_end` | date | yes |  | Last day of the window. |
+| `assumptions(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `assumptions(method = typed).means` | map of number | yes | keys: text | Per block: the annual mean log return. |
+| `assumptions(method = typed).volatilities` | map of number | yes | keys: text | Per block: the annual volatility of the log return. |
+| `assumptions(method = typed).correlation` | matrix | yes |  | Correlations of the log returns, one row per block in the order of blocks. |
+| `assumptions(method = typed).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `assumptions(method = typed).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `assumptions(method = typed).inflation` | number | yes | fraction; > -1 and < 1 | The constant yearly inflation of the typed world. |
+| `plan` | table | yes |  | The plan every candidate follows: wealth, timing, rebalancing, costs, taxes, horizon. |
+| `plan.initial_wealth` | number | yes | currency units; ≥ 0 | Wealth at the start. |
+| `plan.flow_timing` | choice | yes | `start`, `end` | Whether flows happen at the start or the end of each period. |
+| `plan.rebalance_every` | integer | yes | periods; ≥ 0 | Periods between two rebalancings to the weights; 0 means never. |
+| `plan.annual_cost` | number | yes | fraction; ≥ 0 and < 1 | Yearly cost as a fraction of wealth (fund costs: blocks have none). |
+| `plan.capital_gains_tax` | number | yes | fraction; ≥ 0 and < 1 | Tax rate on realised gains; 0 means no tax. |
+| `plan.wealth_tax` | number | yes | fraction; ≥ 0 and < 1 | Yearly tax rate on wealth; 0 means no tax. |
+| `plan.horizon_years` | integer | yes | years; ≥ 1 | Length of the projection in years. |
+| `flows` | records | yes | may be empty | Contributions and withdrawals of the plan; an empty list for none. |
+| `flows[].kind` | choice | yes | `contribution`, `withdrawal` | Whether money goes in (contribution) or out (withdrawal). |
+| `flows[].amount` | number | yes | currency units; > 0 | Amount of each flow, in today's money when indexed. |
+| `flows[].first` | integer | yes | periods; ≥ 0 | First period of the flow, counted from 0. |
+| `flows[].last` | integer | yes | periods; ≥ 0 | Last period of the flow, included. |
+| `flows[].indexed` | boolean | yes |  | Whether the amount grows with inflation. |
+| `paths` | integer | yes | ≥ 10 | Number of simulated paths. |
+| `start` | date | yes |  | Date at the start of the projection. |
+| `goal_real` | number | yes | currency units | Target terminal wealth in today's money. |
+| `percentiles` | list of number | yes |  | Percentiles of wealth to report, increasing, between 0 and 100. |
+| `early_periods` | integer | yes | periods; ≥ 1 | Periods of the early window, for sequence-of-returns risk. |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.future_lab
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

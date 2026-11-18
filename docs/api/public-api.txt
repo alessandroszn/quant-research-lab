@@ -349,8 +349,12 @@ qrlab.instruments.write_instruments_toml  function(instruments: 'Sequence[Instru
 qrlab.lab.EPISODES  constant mappingproxy
 qrlab.lab.Episode  class(name: 'str', description: 'str', first: 'str', last: 'str', dating: 'str') -> None
 qrlab.lab.Episode.window  method(frequency: 'Frequency') -> 'tuple[pd.Timestamp, pd.Timestamp]'
+qrlab.lab.INFLATION  constant str = 'inflation'
+qrlab.lab.METHODS  constant tuple = ['estimated', 'bootstrap', 'typed']
 qrlab.lab.PERIODS_PER_YEAR  constant dict
 qrlab.lab.Plan  class(flow: 'float', indexed: 'bool') -> None
+qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame') -> None
+qrlab.lab.candidate_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
 qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]') -> 'pd.Series'
 qrlab.lab.cohort_summary  function(table: 'pd.DataFrame', *, real: 'bool') -> 'pd.DataFrame'
 qrlab.lab.cohorts  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money', plan: 'Plan', horizon_years: 'int', frequency: 'Frequency', inflation: 'pd.Series | None') -> 'pd.DataFrame'
@@ -358,14 +362,22 @@ qrlab.lab.deep_drawdowns  function(returns: 'pd.Series', frequency: 'Frequency',
 qrlab.lab.episode  function(name: 'str') -> 'Episode'
 qrlab.lab.episode_block_returns  function(returns: 'pd.DataFrame', episodes: 'Sequence[Episode]', frequency: 'Frequency') -> 'pd.DataFrame'
 qrlab.lab.episode_table  function(nominal: 'pd.Series', real: 'pd.Series | None', episodes: 'Sequence[Episode]', frequency: 'Frequency') -> 'pd.DataFrame'
+qrlab.lab.fan_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
 qrlab.lab.hold  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money', flows: 'pd.Series | None' = None) -> 'BacktestResult'
 qrlab.lab.label  function(day: 'pd.Timestamp', frequency: 'Frequency') -> 'str'
 qrlab.lab.money_weighted  function(result: 'BacktestResult', starts: 'pd.DatetimeIndex', *, index: 'pd.Series | None' = None) -> 'float'
+qrlab.lab.paired_table  function(projections: 'Mapping[str, Projection]', percentiles: 'Sequence[float]') -> 'pd.DataFrame'
 qrlab.lab.period_starts  function(periods: 'pd.DatetimeIndex', frequency: 'Frequency') -> 'pd.DatetimeIndex'
 qrlab.lab.plan_flows  function(periods: 'pd.DatetimeIndex', plan: 'Plan', index: 'pd.Series | None') -> 'pd.Series'
 qrlab.lab.plan_records  function(result: 'BacktestResult', frequency: 'Frequency') -> 'pd.DataFrame'
 qrlab.lab.price_index  function(inflation: 'pd.Series', periods: 'pd.DatetimeIndex') -> 'pd.Series'
+qrlab.lab.project_candidates  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan') -> 'dict[str, Projection]'
 qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[int]', frequency: 'Frequency') -> 'pd.DataFrame'
+qrlab.lab.simulate_bootstrap  function(window: 'pd.DataFrame', *, mean_block_length: 'float', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
+qrlab.lab.simulate_estimated  function(window: 'pd.DataFrame', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
+qrlab.lab.simulate_typed  function(moments: 'LogMoments', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
+qrlab.lab.summaries  function(projections: 'Mapping[str, Projection]', scenario: 'Scenario', *, start: 'date', goal_real: 'float', percentiles: 'Sequence[float]', early_periods: 'int') -> 'dict[str, ProjectionSummary]'
+qrlab.lab.typed_moments  function(means: 'pd.Series', volatilities: 'pd.Series', correlation: 'pd.DataFrame', *, periods_per_year: 'int') -> 'LogMoments'
 qrlab.lookthrough.CASH  constant str = 'cash'
 qrlab.lookthrough.Dimension  enum
 qrlab.lookthrough.Dimension.COUNTRY  member = 'country'
@@ -622,7 +634,7 @@ qrlab.simulation.TaxModel.taxable_yield  attribute float = 0.0
 qrlab.simulation.bootstrap_returns  function(history: 'pd.DataFrame', *, kind: 'ReturnKind', missing: 'NanPolicy', mean_block_length: 'float', n_paths: 'int', n_periods: 'int', rng: 'np.random.Generator', max_cells: 'int') -> 'SimulatedReturns'
 qrlab.simulation.log_moments  function(returns: 'pd.DataFrame', *, kind: 'ReturnKind', missing: 'NanPolicy') -> 'LogMoments'
 qrlab.simulation.normal_returns  function(moments: 'LogMoments', *, n_paths: 'int', n_periods: 'int', rng: 'np.random.Generator', max_cells: 'int') -> 'SimulatedReturns'
-qrlab.simulation.project  function(plan: 'Plan', returns: 'SimulatedReturns') -> 'Projection'
+qrlab.simulation.project  function(plan: 'Plan', returns: 'SimulatedReturns', inflation_paths: 'np.ndarray | None' = None) -> 'Projection'
 qrlab.simulation.sensitivity  function(plan: 'Plan', simulate: 'Callable[[float, float], SimulatedReturns]', *, goal_real: 'float') -> 'tuple[SensitivityRow, ...]'
 qrlab.simulation.shifted_moments  function(moments: 'LogMoments', *, annual_mean_shift: 'float', vol_scale: 'float', periods_per_year: 'int') -> 'LogMoments'
 qrlab.simulation.student_t_returns  function(moments: 'LogMoments', *, dof: 'float', n_paths: 'int', n_periods: 'int', rng: 'np.random.Generator', max_cells: 'int') -> 'SimulatedReturns'

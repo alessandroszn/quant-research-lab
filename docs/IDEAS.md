@@ -72,3 +72,5 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | JST currency conversion | 14.1c JST blocks | Convert JST returns with its `xrusd` once its convention (year-end or average) is established; an average rate cannot convert a year-end-to-year-end return. |
 | More JST countries and housing | 14.1c JST blocks | The other 12 countries are one catalogue entry each; housing total returns are in the file but are not an investable asset class. |
 | Italian loss carry-forward in the history lab | 14.2a `history_lab` | The engine has it (`LossRules`); the history lab taxes realised gains without carrying losses. |
+| Regime switching in the future lab | 14.3 `future_lab` | Two or more states with their own moments; it cannot be checked with this little data, so 14.4 first shows how the simple methods do. |
+| Own series in the future lab | 14.3a `future_lab` | The owner's series as blocks of a simulation (their currency and their shorter history make the window rules more complex). |

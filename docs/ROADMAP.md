@@ -503,6 +503,10 @@ worst periods and the named episodes; 14.2b, contributions, withdrawals and coho
   cohort; the worst real returns over 1 to 20 years.
 
 ### 14.3 The future lab (16–24 h)
+
+In two steps (`docs/design/14.3-future-lab.md`): 14.3a, candidates on the same simulated
+paths under one of three methods; 14.3b, rebalancing bands and sensitivity.
+
 - Assumptions estimated from history, bootstrapped from it or typed, never mixed silently;
   candidates compared on the same random paths.
 

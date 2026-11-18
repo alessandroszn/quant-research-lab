@@ -8,6 +8,7 @@ from types import MappingProxyType
 from qrlab.experiments.kinds import (
     asset_history,
     backtest,
+    future_lab,
     history_lab,
     optimisation,
     portfolio_report,
@@ -39,6 +40,7 @@ KINDS: Mapping[str, ExperimentKind] = MappingProxyType(
             study_rebalancing.KIND,
             asset_history.KIND,
             history_lab.KIND,
+            future_lab.KIND,
         )
     }
 )

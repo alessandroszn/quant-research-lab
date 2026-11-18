@@ -1,0 +1,562 @@
+"""Experiment kind ``future_lab``: candidates projected on the same simulated paths (14.3a).
+
+The third piece of the Portfolio Lab (``docs/design/14.3-future-lab.md``). Up to six candidate
+weight sets over the chosen building blocks are projected with one plan (contributions,
+withdrawals, costs, taxes) on **the same** simulated paths, so their differences come from the
+weights. The paths come from exactly one method (:mod:`qrlab.lab.future`):
+
+- ``estimated``: the log moments of the blocks and of inflation over a stated window, normal
+  or Student-t draws;
+- ``bootstrap``: the window's rows resampled in stationary-bootstrap blocks;
+- ``typed``: the owner's annual moments and a constant inflation (no input files needed).
+
+Outputs: ``assumptions`` and ``correlation`` (with the standard error of each mean),
+``fan_real`` (real wealth percentiles of every candidate by date), ``candidates`` (terminal
+percentiles, goal and depletion probabilities with their Monte Carlo errors, sequence risk)
+and ``paired`` (every candidate against the first, path by path). ``estimated`` and
+``bootstrap`` results are tagged ``in_sample``, ``typed`` ones ``descriptive``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
+from qrlab.core.calendar import Frequency
+from qrlab.core.errors import ValidationError
+from qrlab.core.money import Currency
+from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._params import (
+    choice,
+    day,
+    loss_rules,
+    number,
+    table,
+    text,
+    whole,
+)
+from qrlab.experiments.kinds.projection import FLOWS, parse_flows
+from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
+from qrlab.experiments.schema import Field, FieldKind, KindSchema
+from qrlab.lab import (
+    INFLATION,
+    PERIODS_PER_YEAR,
+    Scenario,
+    candidate_table,
+    check_weights,
+    fan_table,
+    paired_table,
+    project_candidates,
+    simulate_bootstrap,
+    simulate_estimated,
+    simulate_typed,
+    summaries,
+    typed_moments,
+)
+from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, TaxModel
+
+__all__ = ["KIND", "SCHEMA"]
+
+_NAME = "future_lab"
+_MAX_CANDIDATES = 6
+_NOTICES = {
+    "estimated": (
+        "Assumptions estimated from the stated window: the window's means, volatilities and "
+        "correlations, drawn as {engine} log returns; serial dependence and regime changes are "
+        "not kept."
+    ),
+    "bootstrap": (
+        "Assumptions resampled from the stated window in blocks: its crises and fat tails are "
+        "kept, nothing worse than the window can happen."
+    ),
+    "typed": "Assumptions typed by the owner, drawn as {engine} log returns, with a constant "
+    "inflation.",
+}
+_COMMON = (
+    "Every candidate is projected on the same simulated paths, so their differences come from "
+    "their weights; probabilities carry their Monte Carlo standard errors."
+)
+_ESTIMATION = (
+    "The standard error of each block's mean shows how little the window says about expected "
+    "returns."
+)
+_NOT_A_FORECAST = "A distribution under the stated assumptions, not a forecast."
+
+
+@dataclass(frozen=True)
+class _Parameters:
+    blocks: tuple[str, ...]
+    currency: str
+    candidates: Mapping[str, Mapping[str, float]]
+    method: str
+    window: tuple[date, date] | None
+    engine: str | None
+    dof: float | None
+    block_length: float | None
+    typed: LogMoments | None
+    inflation: float
+    plan: Plan
+    horizon_years: int
+    paths: int
+    start: date
+    goal: float
+    percentiles: tuple[float, ...]
+    early: int
+
+
+def _parse(parameters: Mapping[str, object]) -> _Parameters:
+    require_keys(
+        parameters,
+        required={"blocks", "currency", "candidates", "assumptions", "plan", "paths", "start",
+                  "goal_real", "percentiles", "early_periods", "flows"},
+        optional=set(),
+        where="[parameters]",
+    )  # fmt: skip
+    currency = text(parameters, "currency")
+    assumptions = parameters["assumptions"]
+    if not isinstance(assumptions, dict):
+        raise ValidationError("assumptions must be a table")
+    method = choice(assumptions, "method", {"estimated", "bootstrap", "typed"})
+    chosen = b.check_terms(parameters["blocks"], currency, method != "typed", ())
+    countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
+    if len(countries) > 1:
+        raise ValidationError(f"a JST run uses one country's blocks: got {sorted(countries)}")
+    if currency == NATIVE and len({c.currency for c in chosen}) > 1:
+        raise ValidationError("the candidates share one currency: set currency")
+    names = [c.id for c in chosen]
+    candidates = _candidates(parameters["candidates"], names)
+    window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
+    ppy = PERIODS_PER_YEAR[chosen[0].frequency]
+    if method in ("estimated", "bootstrap"):
+        keys = {"method", "window_start", "window_end"}
+        keys |= {"engine"} if method == "estimated" else {"mean_block_length"}
+        require_keys(assumptions, required=keys, optional={"dof"}, where="assumptions")
+        window = (day(assumptions, "window_start"), day(assumptions, "window_end"))
+        if window[0] > window[1]:
+            raise ValidationError("window_start must not be after window_end")
+        if method == "estimated":
+            engine, dof = _engine(assumptions)
+        else:
+            if "dof" in assumptions:
+                raise ValidationError("the bootstrap takes no dof")
+            length = number(assumptions, "mean_block_length")
+            if length < 1:
+                raise ValidationError("mean_block_length must be at least 1 period")
+    else:
+        require_keys(
+            assumptions,
+            required={"method", "means", "volatilities", "correlation", "engine", "inflation"},
+            optional={"dof"},
+            where="assumptions",
+        )
+        engine, dof = _engine(assumptions)
+        typed = typed_moments(
+            _per_block(assumptions, "means", names),
+            _per_block(assumptions, "volatilities", names),
+            _matrix(assumptions["correlation"], names),
+            periods_per_year=ppy,
+        )
+        inflation = number(assumptions, "inflation")
+        if not -1.0 < inflation < 1.0:
+            raise ValidationError("inflation must be between -100 % and 100 % a year")
+    plan_table = table(
+        parameters,
+        "plan",
+        required={"initial_wealth", "flow_timing", "rebalance_every", "annual_cost",
+                  "capital_gains_tax", "wealth_tax", "horizon_years"},
+        optional={"losses"},
+    )  # fmt: skip
+    losses = loss_rules(plan_table, where="[parameters.plan]", fund_assets=True)
+    code = currency if currency != NATIVE else chosen[0].currency
+    first = next(iter(candidates.values()))
+    plan = Plan(
+        initial_wealth=number(plan_table, "initial_wealth"),
+        currency=Currency(code),
+        weights=pd.Series(first).reindex(names, fill_value=0.0),
+        periods_per_year=ppy,
+        flows=parse_flows(parameters["flows"]),
+        flow_timing=choice(plan_table, "flow_timing", {"start", "end"}),
+        rebalance_every=whole(plan_table, "rebalance_every", minimum=0) or None,
+        annual_cost=number(plan_table, "annual_cost"),
+        inflation=inflation,
+        taxes=TaxModel(
+            number(plan_table, "capital_gains_tax"),
+            number(plan_table, "wealth_tax"),
+            losses=None if losses is None else LossRules(*losses),
+        ),
+    )
+    levels = parameters["percentiles"]
+    if not isinstance(levels, list) or not all(type(x) in (int, float) for x in levels):
+        raise ValidationError("percentiles must be a list of numbers")
+    return _Parameters(
+        blocks=tuple(names),
+        currency=currency,
+        candidates=candidates,
+        method=method,
+        window=window,
+        engine=engine,
+        dof=dof,
+        block_length=length,
+        typed=typed,
+        inflation=inflation,
+        plan=plan,
+        horizon_years=whole(plan_table, "horizon_years", minimum=1),
+        paths=whole(parameters, "paths", minimum=10),
+        start=day(parameters, "start"),
+        goal=number(parameters, "goal_real"),
+        percentiles=tuple(float(x) for x in levels),
+        early=whole(parameters, "early_periods", minimum=1),
+    )
+
+
+def _engine(assumptions: Mapping[str, object]) -> tuple[str, float | None]:
+    engine = choice(assumptions, "engine", {"normal", "student_t"})
+    if engine == "student_t":
+        if "dof" not in assumptions:
+            raise ValidationError("a student_t engine needs dof")
+        dof = number(assumptions, "dof")
+        if dof <= 2:
+            raise ValidationError("dof must be above 2 (a finite variance)")
+        return engine, dof
+    if "dof" in assumptions:
+        raise ValidationError("dof goes only with the student_t engine")
+    return engine, None
+
+
+def _candidates(value: object, names: list[str]) -> dict[str, dict[str, float]]:
+    if not isinstance(value, dict) or not value:
+        raise ValidationError("candidates must be a table: name = { block = weight }")
+    if len(value) > _MAX_CANDIDATES:
+        raise ValidationError(f"at most {_MAX_CANDIDATES} candidates, got {len(value)}")
+    out = {}
+    for name, weights in value.items():
+        if not isinstance(weights, dict) or not weights:
+            raise ValidationError(f"candidate {name}: weights must be a table block = weight")
+        values = {str(k): number(weights, k) for k in weights}
+        try:  # every weight's block must be chosen; the candidate's blocks are those it names
+            check_weights(values, [n for n in names if n in values])
+        except ValidationError as exc:
+            raise ValidationError(f"candidate {name}: {exc}") from None
+        out[str(name)] = values
+    return out
+
+
+def _per_block(assumptions: Mapping[str, object], key: str, names: list[str]) -> pd.Series:
+    value = assumptions[key]
+    if not isinstance(value, dict) or sorted(value) != sorted(names):
+        raise ValidationError(f"assumptions.{key} must give one number per block: {names}")
+    return pd.Series([number(value, n) for n in names], index=names)
+
+
+def _matrix(value: object, names: list[str]) -> pd.DataFrame:
+    rows = np.array(value, dtype=np.float64) if isinstance(value, list) else None
+    if rows is None or rows.shape != (len(names), len(names)):
+        raise ValidationError(
+            f"assumptions.correlation must be a {len(names)} x {len(names)} matrix in the "
+            "order of blocks"
+        )
+    return pd.DataFrame(rows, index=names, columns=names)
+
+
+def _check_inputs(parameters: object, given: frozenset[str]) -> None:
+    assert isinstance(parameters, _Parameters)
+    if parameters.method == "typed":
+        return
+    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=True)
+    b.check_inputs(needed, given, (), _NAME)
+
+
+def _scenario(p: _Parameters, context: RunContext, periods: int) -> Scenario:
+    rng = np.random.default_rng(context.seed)
+    ppy = p.plan.periods_per_year
+    if p.method == "typed":
+        assert p.typed is not None
+        assert p.engine is not None
+        return simulate_typed(
+            p.typed, engine=p.engine, dof=p.dof, paths=p.paths, periods=periods, rng=rng,
+            periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
+    assert p.window is not None
+    needed = needed_datasets(p.blocks, currency=p.currency, real=True)
+    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    history = block_returns(
+        p.blocks, datasets, currency=p.currency, real=False, start=p.window[0], end=p.window[1]
+    )
+    window = history.returns.copy()
+    window[INFLATION] = request_inflation(history.blocks, datasets).reindex(window.index)
+    if p.method == "estimated":
+        assert p.engine is not None
+        return simulate_estimated(
+            window, engine=p.engine, dof=p.dof, paths=p.paths, periods=periods, rng=rng,
+            periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
+    assert p.block_length is not None
+    return simulate_bootstrap(
+        window, mean_block_length=p.block_length, paths=p.paths, periods=periods, rng=rng,
+        periods_per_year=ppy, max_cells=MAX_CELLS,
+    )  # fmt: skip
+
+
+def _run(context: RunContext) -> ExperimentOutput:
+    p = context.parameters
+    assert isinstance(p, _Parameters)
+    ppy = p.plan.periods_per_year
+    periods = p.horizon_years * ppy
+    if p.early > periods:
+        raise ValidationError(f"early_periods ({p.early}) is longer than the horizon ({periods})")
+    scenario = _scenario(p, context, periods)
+    weights = {name: pd.Series(w) for name, w in p.candidates.items()}
+    projections = project_candidates(scenario, weights, p.plan)
+    summary = summaries(
+        projections, scenario, start=p.start, goal_real=p.goal, percentiles=p.percentiles,
+        early_periods=p.early,
+    )  # fmt: skip
+    tag = "descriptive" if p.method == "typed" else "in_sample"
+    assumptions = scenario.assumptions
+    if p.method == "typed":  # the constant inflation is an assumption too
+        inflation = pd.DataFrame(
+            {"annual_mean_log_return": [p.inflation], "annual_volatility": [0.0],
+             "standard_error_of_mean": [float("nan")], "periods": [0],
+             "source": ["typed by the owner (a constant yearly rate, not a log return)"]},
+            index=pd.Index([INFLATION], name="series"),
+        )  # fmt: skip
+        assumptions = pd.concat([assumptions, inflation])
+    tables = {
+        "assumptions": Tagged(assumptions, tag),
+        "correlation": Tagged(scenario.correlation, tag),
+        "fan_real": Tagged(fan_table(summary), tag),
+        "candidates": Tagged(candidate_table(summary), tag),
+    }
+    if len(projections) > 1:
+        tables["paired"] = Tagged(paired_table(projections, p.percentiles), tag)
+    scalars = {
+        "method": Tagged(p.method, tag),
+        "paths": Tagged(float(p.paths), tag),
+        "periods": Tagged(float(periods), tag),
+    }
+    for name, row in candidate_table(summary).iterrows():
+        scalars[f"{name}_p_goal"] = Tagged(float(row["p_goal"]), tag)
+        scalars[f"{name}_p_depleted"] = Tagged(float(row["p_depleted"]), tag)
+    engine = "bootstrap" if p.engine is None else p.engine.replace("_", "-")
+    notice = [_NOTICES[p.method].format(engine=engine), _COMMON]
+    if p.method != "typed":
+        notice.append(_ESTIMATION)
+    notice.extend((_NOT_A_FORECAST, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+_ENGINE_FIELD = s.choice(
+    "engine",
+    "The distribution of the log returns: normal or Student t.",
+    "La distribuzione dei rendimenti logaritmici: normale o t di Student.",
+    ("normal", "student_t"),
+)
+_DOF_FIELD = s.number(
+    "dof",
+    "Degrees of freedom of the Student t (above 2); only with student_t.",
+    "Gradi di libertà della t di Student (sopra 2); solo con student_t.",
+    minimum=2.0,
+    open_minimum=True,
+    required=False,
+)
+_WINDOW = (
+    s.day("window_start", "First day of the window.", "Primo giorno della finestra."),
+    s.day("window_end", "Last day of the window.", "Ultimo giorno della finestra."),
+)
+
+
+def _rate(key: str, en: str, it: str) -> Field:
+    return s.number(key, en, it, minimum=0.0, maximum=1.0, open_maximum=True, unit="fraction")
+
+
+SCHEMA = KindSchema(
+    inputs=b.input_specs()[:-2],  # no own series in 14.3a
+    parameters=(
+        b.BLOCKS_FIELD,
+        b.CURRENCY_FIELD,
+        s.mapping(
+            "candidates",
+            "Up to six candidates by name, each a table block = weight adding up to 1.",
+            "Fino a sei candidati per nome, ognuno una tabella blocco = peso con somma 1.",
+            FieldKind.TEXT,
+            s.mapping(
+                "weights",
+                "The candidate's weight of each block.",
+                "Il peso di ogni blocco nel candidato.",
+                FieldKind.TEXT,
+                s.number("weight", "A block's weight.", "Il peso di un blocco.", unit="fraction"),
+            ),
+        ),
+        s.variant(
+            "assumptions",
+            "How the future paths are made, by method; never mixed.",
+            "Come si costruiscono i percorsi futuri, per metodo; mai mescolati.",
+            "method",
+            {
+                "estimated": (*_WINDOW, _ENGINE_FIELD, _DOF_FIELD),
+                "bootstrap": (
+                    *_WINDOW,
+                    s.number(
+                        "mean_block_length",
+                        "Mean length of the resampled blocks.",
+                        "Lunghezza media dei blocchi ricampionati.",
+                        minimum=1.0,
+                        unit="periods",
+                    ),
+                ),
+                "typed": (
+                    s.mapping(
+                        "means",
+                        "Per block: the annual mean log return.",
+                        "Per blocco: il rendimento logaritmico medio annuo.",
+                        FieldKind.TEXT,
+                        s.number("mean", "Annual mean.", "Media annua.", unit="fraction"),
+                    ),
+                    s.mapping(
+                        "volatilities",
+                        "Per block: the annual volatility of the log return.",
+                        "Per blocco: la volatilità annua del rendimento logaritmico.",
+                        FieldKind.TEXT,
+                        s.number(
+                            "volatility",
+                            "Annual volatility.",
+                            "Volatilità annua.",
+                            minimum=0.0,
+                            unit="fraction",
+                        ),
+                    ),
+                    s.matrix(
+                        "correlation",
+                        "Correlations of the log returns, one row per block in the order of "
+                        "blocks.",
+                        "Correlazioni dei rendimenti logaritmici, una riga per blocco "
+                        "nell'ordine di blocks.",
+                    ),
+                    _ENGINE_FIELD,
+                    _DOF_FIELD,
+                    s.number(
+                        "inflation",
+                        "The constant yearly inflation of the typed world.",
+                        "L'inflazione annua costante delle ipotesi inserite.",
+                        minimum=-1.0,
+                        maximum=1.0,
+                        open_minimum=True,
+                        open_maximum=True,
+                        unit="fraction",
+                    ),
+                ),
+            },
+        ),
+        s.table(
+            "plan",
+            "The plan every candidate follows: wealth, timing, rebalancing, costs, taxes, horizon.",
+            "Il piano che ogni candidato segue: patrimonio, tempi, ribilanciamento, costi, "
+            "imposte, orizzonte.",
+            (
+                s.number(
+                    "initial_wealth",
+                    "Wealth at the start.",
+                    "Patrimonio all'inizio.",
+                    minimum=0.0,
+                    unit="currency units",
+                ),
+                s.choice(
+                    "flow_timing",
+                    "Whether flows happen at the start or the end of each period.",
+                    "Se i flussi avvengono all'inizio o alla fine di ogni periodo.",
+                    ("start", "end"),
+                ),
+                s.integer(
+                    "rebalance_every",
+                    "Periods between two rebalancings to the weights; 0 means never.",
+                    "Periodi tra due ribilanciamenti ai pesi; 0 significa mai.",
+                    minimum=0,
+                    unit="periods",
+                ),
+                _rate(
+                    "annual_cost",
+                    "Yearly cost as a fraction of wealth (fund costs: blocks have none).",
+                    "Costo annuo come frazione del patrimonio (costi dei fondi: i blocchi non ne "
+                    "hanno).",
+                ),
+                _rate(
+                    "capital_gains_tax",
+                    "Tax rate on realised gains; 0 means no tax.",
+                    "Aliquota sulle plusvalenze realizzate; 0 significa nessuna imposta.",
+                ),
+                _rate(
+                    "wealth_tax",
+                    "Yearly tax rate on wealth; 0 means no tax.",
+                    "Aliquota annua sul patrimonio; 0 significa nessuna imposta.",
+                ),
+                s.integer(
+                    "horizon_years",
+                    "Length of the projection in years.",
+                    "Durata della proiezione in anni.",
+                    minimum=1,
+                    unit="years",
+                ),
+            ),
+        ),
+        FLOWS,
+        s.integer(
+            "paths", "Number of simulated paths.", "Numero di percorsi simulati.", minimum=10
+        ),
+        s.day("start", "Date at the start of the projection.", "Data di inizio della proiezione."),
+        s.number(
+            "goal_real",
+            "Target terminal wealth in today's money.",
+            "Patrimonio finale obiettivo in moneta di oggi.",
+            unit="currency units",
+        ),
+        s.listing(
+            "percentiles",
+            "Percentiles of wealth to report, increasing, between 0 and 100.",
+            "Percentili del patrimonio da riportare, crescenti, tra 0 e 100.",
+            s.number("percentile", "A percentile.", "Un percentile."),
+        ),
+        s.integer(
+            "early_periods",
+            "Periods of the early window, for sequence-of-returns risk.",
+            "Periodi della finestra iniziale, per il rischio di sequenza.",
+            minimum=1,
+            unit="periods",
+        ),
+    ),
+)
+
+KIND = ExperimentKind(
+    name=_NAME,
+    description=(
+        "Candidate allocations of building blocks projected on the same simulated paths, under "
+        "assumptions estimated, bootstrapped or typed"
+    ),
+    inputs=(),
+    needs_seed=True,
+    parameters=(
+        "blocks",
+        "currency",
+        "candidates",
+        "assumptions",
+        "plan",
+        "flows",
+        "paths",
+        "start",
+        "goal_real",
+        "percentiles",
+        "early_periods",
+    ),
+    parse=_parse,
+    run=_run,
+    optional_inputs=tuple(b.INPUTS),
+    check_inputs=_check_inputs,
+    schema=SCHEMA,
+)

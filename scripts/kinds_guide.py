@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/guides/kinds.md"
 GENERAL = (
     "portfolio_report", "risk_report", "scenario_analysis", "projection", "optimisation",
-    "backtest", "asset_history", "history_lab",
+    "backtest", "asset_history", "history_lab", "future_lab",
 )  # fmt: skip
 STUDIES = (
     "study_volatility_managed", "study_one_over_n", "study_factor_zoo", "study_rebalancing",

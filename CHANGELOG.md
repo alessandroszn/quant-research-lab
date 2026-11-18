@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The future lab** (phase 14.3a): candidate allocations projected on the same simulated
+  paths.
+  - A new experiment kind `future_lab` and its *Future lab* screen: up to six candidates over
+    the chosen building blocks, one plan (contributions, withdrawals, costs, taxes, Italian
+    loss rules), and assumptions from exactly one method: `estimated` (the log moments of a
+    stated window, normal or Student-t draws), `bootstrap` (the window resampled in
+    stationary blocks) or `typed` (the owner's annual moments and a constant inflation; no
+    files needed). Outputs: the assumptions with the standard error of each mean, the
+    correlations, the real fan chart of every candidate, a candidate table (terminal
+    percentiles, goal and depletion probabilities with their Monte Carlo errors, sequence
+    risk) and a paired comparison against the first candidate, path by path.
+    `estimated` and `bootstrap` results are tagged in-sample, `typed` ones descriptive.
+  - `qrlab.lab.future`: `simulate_estimated`, `simulate_bootstrap`, `simulate_typed`,
+    `typed_moments`, `project_candidates`, `summaries`, `candidate_table`, `fan_table`,
+    `paired_table`.
+  - Inflation by path: `qrlab.simulation.project(..., inflation_paths=)` deflates each path
+    with its own price index and grows its indexed flows with it; with `estimated` and
+    `bootstrap` inflation is simulated jointly with the blocks. Without it nothing changes.
+  - Three examples, one per method.
+
 - **Plans and cohorts in the history lab** (phase 14.2b).
   - The backtest engine takes optional cash flows (`run_backtest_targets(..., flows=)`): a
     contribution buys at the target weights, a withdrawal sells pro rata and pays tax on its
