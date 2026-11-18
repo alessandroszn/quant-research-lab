@@ -8,6 +8,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Risk contributions and construction on building blocks** (phase 14.5b).
+  - A new experiment kind `construction_lab` and its *Construction lab* screen. On one stated
+    window (sample or Ledoit-Wolf covariance, nominal or real), for each candidate and each
+    method (`minimum_variance`, `risk_parity`, `maximum_diversification`, `hrp`,
+    `maximum_sharpe`):
+    - each block's contributions to volatility (Euler) and to historical expected shortfall,
+      which add up, and the effective number of bets;
+    - per-block bounds and group bounds (by asset class or a named list), imposed on the
+      methods that take them and checked on the others;
+    - the constrained efficient frontier;
+    - the 5th, 50th and 95th percentiles of every method's weights over stationary-bootstrap
+      resamples of the window (at least 100, the same for every method).
+  - Expected returns are the window's means, shown with their standard errors, or typed per
+    block. With typed returns the tables are descriptive; otherwise everything is in-sample.
+  - `qrlab.lab.construction`: `estimate_covariance`, `window_moments`, `construct`,
+    `risk_table`, `constraint_breaks`, `constraint_binding`, `frontier_table`,
+    `stability_table`, `excess_returns`.
+  - An example, `configs/experiments/example_construction_lab.toml`.
+- **Maximum Sharpe and maximum diversification under bounds and groups.**
+  - `qrlab.optimization.maximum_sharpe` and `maximum_diversification` take an optional
+    keyword `constraints`: long-only bounds and groups, solved exactly by the Charnes-Cooper
+    change of variables with the constraints made homogeneous
+    (`qrlab.optimization.constraints.solve_ratio`).
+  - Without it, or with plain long-only constraints, the result is exactly that of the call
+    without `constraints`.
+
 - **What-if shocks on building blocks** (phase 14.5a).
   - A new experiment kind `shock_lab` and its *What-if shocks* screen: up to six candidate
     allocations and named shocks, each setting any of `equity` (a return for every equity

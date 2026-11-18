@@ -9,6 +9,8 @@
 - :mod:`qrlab.lab.future`: candidates projected on the same simulated paths, under assumptions
   estimated from a window, bootstrapped from it or typed (14.3a).
 - :mod:`qrlab.lab.shocks`: what-if shocks on building blocks, block by block (14.5a).
+- :mod:`qrlab.lab.construction`: risk contributions, constrained construction, the frontier
+  and the stability of the weights over resamples of the window (14.5b).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
   at every start date (14.2b).
 
@@ -25,6 +27,20 @@ from qrlab.lab.check import (
     pit,
     pit_test,
     portfolio_log_outcome,
+)
+from qrlab.lab.construction import (
+    CONSTRAINED,
+    CONSTRUCTION_METHODS,
+    ESTIMATORS,
+    constraint_binding,
+    constraint_breaks,
+    construct,
+    estimate_covariance,
+    excess_returns,
+    frontier_table,
+    risk_table,
+    stability_table,
+    window_moments,
 )
 from qrlab.lab.episodes import EPISODES, Episode, episode
 from qrlab.lab.future import (
@@ -67,7 +83,10 @@ from qrlab.lab.plans import (
 from qrlab.lab.shocks import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
 
 __all__ = [
+    "CONSTRAINED",
+    "CONSTRUCTION_METHODS",
     "EPISODES",
+    "ESTIMATORS",
     "INFLATION",
     "METHODS",
     "PERIODS_PER_YEAR",
@@ -84,13 +103,19 @@ __all__ = [
     "check_weights",
     "cohort_summary",
     "cohorts",
+    "constraint_binding",
+    "constraint_breaks",
+    "construct",
     "coverage_test",
     "crps",
     "deep_drawdowns",
     "episode",
     "episode_block_returns",
     "episode_table",
+    "estimate_covariance",
+    "excess_returns",
     "fan_table",
+    "frontier_table",
     "hold",
     "independent",
     "label",
@@ -105,6 +130,7 @@ __all__ = [
     "portfolio_log_outcome",
     "price_index",
     "project_candidates",
+    "risk_table",
     "rolling_table",
     "sensitivity_table",
     "shifted_scenario",
@@ -113,6 +139,8 @@ __all__ = [
     "simulate_bootstrap",
     "simulate_estimated",
     "simulate_typed",
+    "stability_table",
     "summaries",
     "typed_moments",
+    "window_moments",
 ]

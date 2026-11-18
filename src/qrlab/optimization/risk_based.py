@@ -5,7 +5,9 @@ r"""Risk-based portfolios and Black-Litterman.
   :math:`\min \tfrac12 y^\top\Sigma y - \sum_i b_i\ln y_i` by damped Newton steps, then
   :math:`w = y/\sum y`. Long-only and fully invested by construction.
 - **Maximum diversification** (Choueifaty and Coignard 2008): minimum variance on the
-  correlation matrix (long-only), rescaled by :math:`1/\sigma_i`.
+  correlation matrix (long-only), rescaled by :math:`1/\sigma_i`. With bounds or groups, it is
+  the maximum Sharpe ratio with :math:`\mu = \sigma` under the same change of variables
+  (:func:`~qrlab.optimization.constraints.solve_ratio`).
 - **Hierarchical risk parity** (Lopez de Prado 2016): correlation distance
   :math:`\sqrt{(1-\rho)/2}`, single-linkage clustering, quasi-diagonal order, recursive
   bisection with inverse-variance weights inside each cluster.
@@ -27,7 +29,7 @@ from scipy.cluster import hierarchy
 from scipy.spatial.distance import squareform
 
 from qrlab.core.errors import ValidationError
-from qrlab.optimization.constraints import Constraints
+from qrlab.optimization.constraints import Constraints, solve_ratio
 from qrlab.optimization.mean_variance import OptimizationResult, _result, minimum_variance
 from qrlab.risk.covariance import CovarianceEstimate
 
@@ -87,12 +89,31 @@ def risk_budgeting(covariance: CovarianceEstimate, budgets: pd.Series) -> Optimi
     )
 
 
-def maximum_diversification(covariance: CovarianceEstimate) -> OptimizationResult:
-    """Return the long-only portfolio maximising the diversification ratio."""
+def maximum_diversification(
+    covariance: CovarianceEstimate, *, constraints: Constraints | None = None
+) -> OptimizationResult:
+    """Return the long-only portfolio maximising the diversification ratio.
+
+    ``constraints`` may add per-asset bounds and groups (long-only, no turnover); without them,
+    or with plain long-only constraints, the result is exactly that of the call without
+    ``constraints``.
+    """
     sigma, assets = _matrix(covariance)
     vol = np.sqrt(np.diag(sigma))
     if np.any(vol <= 0):
         raise ValidationError("every asset needs positive volatility for maximum diversification")
+    if constraints is not None and constraints != _LONG_ONLY:
+        outcome = solve_ratio(assets, vol, sigma, constraints)
+        return _result(
+            covariance,
+            outcome.weights,
+            "maximum_diversification",
+            outcome.objective,
+            constraints,
+            {"diversification_ratio": outcome.objective},
+            outcome.active,
+            outcome.iterations,
+        )
     corr = sigma / np.outer(vol, vol)
     on_corr = minimum_variance(
         CovarianceEstimate(

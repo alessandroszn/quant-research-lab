@@ -26,7 +26,7 @@ from scipy import optimize
 
 from qrlab.core.errors import ValidationError
 
-__all__ = ["TOLERANCE", "Constraints", "SolverOutcome", "solve"]
+__all__ = ["TOLERANCE", "Constraints", "SolverOutcome", "solve", "solve_ratio"]
 
 TOLERANCE = 1e-8
 SNAP = 1e-12
@@ -200,6 +200,96 @@ def solve(
         if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
     )
     return SolverOutcome(w, float(objective(w)), int(result.nit), active)
+
+
+def solve_ratio(
+    assets: list[str], mu: np.ndarray, sigma: np.ndarray, constraints: Constraints
+) -> SolverOutcome:
+    r"""Maximise :math:`\mu^\top w/\sqrt{w^\top\Sigma w}` under long-only bounds and groups.
+
+    Charnes-Cooper: with :math:`y = \kappa w`, :math:`\kappa = \mathbf 1^\top y > 0` and
+    :math:`\mu^\top y = 1`, the problem becomes :math:`\min y^\top\Sigma y` subject to
+    :math:`y \ge 0` and the constraints made homogeneous: :math:`y_i - l_i\mathbf 1^\top y \ge 0`,
+    :math:`u_i\mathbf 1^\top y - y_i \ge 0`, and likewise for each group. It is convex, and
+    :math:`w = y/\mathbf 1^\top y`. The ratio's numerator must be positive for some feasible
+    :math:`w`; a linear program finds the feasible :math:`w` with the largest :math:`\mu^\top w`,
+    which is also the start. Turnover is not supported.
+    """
+    if not constraints.long_only:
+        raise ValidationError("the ratio optimisers are long-only: set long_only")
+    if constraints.turnover is not None:
+        raise ValidationError("the ratio optimisers do not support a turnover limit")
+    n = len(assets)
+    lower, upper = _bounds(assets, constraints)
+    groups = _groups(assets, constraints)
+    a_ub: list[np.ndarray] = []
+    b_ub: list[float] = []
+    for mask, low, high in groups:
+        a_ub += [-mask, mask]
+        b_ub += [-low, high]
+    box = [(lo, hi if math.isfinite(hi) else None) for lo, hi in zip(lower, upper, strict=True)]
+    lp = optimize.linprog(
+        -mu,
+        A_ub=np.array(a_ub) if a_ub else None,
+        b_ub=np.array(b_ub) if b_ub else None,
+        A_eq=np.ones((1, n)),
+        b_eq=np.array([1.0]),
+        bounds=box,
+        method="highs",
+    )
+    if lp.status != 0:
+        raise ValidationError(f"constraints are infeasible: {lp.message}")
+    best = float(mu @ lp.x)
+    if not best > 0:
+        raise ValidationError(
+            "no portfolio within the constraints has a positive numerator (expected excess return)"
+        )
+    ones = np.ones(n)
+    rows = []
+    for i in range(n):
+        unit = np.eye(n)[i]
+        if lower[i] > 0:
+            rows.append(unit - lower[i] * ones)
+        if math.isfinite(upper[i]):
+            rows.append(upper[i] * ones - unit)
+    for mask, low, high in groups:
+        rows += [mask - low * ones, high * ones - mask]
+    homogeneous = np.array(rows)  # never empty: bounds are finite and a group gives two rows
+    cons: list[Any] = [
+        {"type": "eq", "fun": lambda y: mu @ y - 1.0, "jac": lambda y: mu},
+        {"type": "ineq", "fun": lambda y: homogeneous @ y, "jac": lambda y: homogeneous},
+    ]
+
+    def variance(y: np.ndarray) -> float:
+        return float(y @ sigma @ y)
+
+    def gradient(y: np.ndarray) -> np.ndarray:
+        return np.asarray(2.0 * sigma @ y, dtype=np.float64)
+
+    result = optimize.minimize(
+        variance,
+        np.asarray(lp.x, dtype=np.float64) / best,
+        jac=gradient,
+        method="SLSQP",
+        bounds=[(0.0, None)] * n,
+        constraints=cons,
+        options={"ftol": 1e-15, "maxiter": 2000},
+    )
+    y = np.clip(np.asarray(result.x, dtype=np.float64), 0.0, None)
+    w = y / y.sum()
+    w = np.where(np.abs(w - lower) <= SNAP, lower, w)
+    w = np.where(np.abs(w - upper) <= SNAP, upper, w)
+    problems = _violations(w, lower, upper, groups, None, None, ())
+    if not result.success or problems:
+        raise ValidationError(
+            f"optimisation failed: {result.message}; {problems or 'no violations'}"
+        )
+    active = tuple(
+        a
+        for a, wi, lo, hi in zip(assets, w, lower, upper, strict=True)
+        if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
+    )
+    return SolverOutcome(w, float(w @ mu / math.sqrt(w @ sigma @ w)), int(result.nit), active)
 
 
 def _pad(row: np.ndarray, extra: int) -> np.ndarray:

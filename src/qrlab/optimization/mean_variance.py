@@ -8,7 +8,8 @@ r"""Equal weights, minimum variance, mean-variance and the efficient frontier.
 - **Maximum Sharpe (long-only):** :math:`\max w^\top\mu/\sqrt{w^\top\Sigma w}` with
   :math:`w\ge 0`, solved as :math:`\min y^\top\Sigma y` subject to :math:`\mu^\top y = 1`,
   :math:`y\ge 0`, then :math:`w=y/\mathbf 1^\top y` (Cornuejols and Tutuncu 2007); :math:`\mu`
-  are expected **excess** returns.
+  are expected **excess** returns. With bounds or groups, the same change of variables makes
+  them homogeneous (:func:`~qrlab.optimization.constraints.solve_ratio`).
 
 Inputs are one-period figures; :math:`\mu` and :math:`\Sigma` must have the same asset labels.
 """
@@ -25,7 +26,7 @@ import pandas as pd
 from scipy import optimize
 
 from qrlab.core.errors import ValidationError
-from qrlab.optimization.constraints import SNAP, TOLERANCE, Constraints, solve
+from qrlab.optimization.constraints import SNAP, TOLERANCE, Constraints, solve, solve_ratio
 from qrlab.risk.covariance import CovarianceEstimate
 from qrlab.risk.decomposition import RiskContributions, volatility_contributions
 
@@ -133,19 +134,23 @@ def mean_variance(
     )
 
 
-def maximum_sharpe(expected: pd.Series, covariance: CovarianceEstimate) -> OptimizationResult:
+def maximum_sharpe(
+    expected: pd.Series, covariance: CovarianceEstimate, *, constraints: Constraints | None = None
+) -> OptimizationResult:
     """Return the long-only, fully invested weights with the highest Sharpe ratio.
 
     ``expected`` are one-period expected excess returns. The objective reported is the
-    one-period Sharpe ratio of the weights. Other constraints (bounds, groups, turnover) are not
-    supported: the change of variables does not preserve them.
+    one-period Sharpe ratio of the weights. ``constraints`` may add per-asset bounds and groups
+    (long-only, no turnover); without them, or with plain long-only constraints, the result is
+    exactly that of the call without ``constraints``.
 
     Raises
     ------
     ValidationError
         If no asset has a positive expected excess return (the maximum Sharpe ratio is then not
-        positive and the change of variables fails), if an asset has zero variance, or if the
-        solver fails.
+        positive and the change of variables fails), if no portfolio within the constraints
+        has one, if an asset has zero variance, if the constraints are infeasible, long-short
+        or set a turnover limit, or if the solver fails.
     """
     assets = _assets(covariance)
     mu = _expected(expected, assets)
@@ -155,6 +160,18 @@ def maximum_sharpe(expected: pd.Series, covariance: CovarianceEstimate) -> Optim
         raise ValidationError("every asset needs positive variance for the maximum Sharpe ratio")
     if not np.any(mu > 0):
         raise ValidationError("maximum Sharpe needs at least one positive expected excess return")
+    if constraints is not None and constraints != _LONG_ONLY:
+        outcome = solve_ratio(assets, mu, sigma, constraints)
+        return _result(
+            covariance,
+            outcome.weights,
+            "maximum_sharpe",
+            outcome.objective,
+            constraints,
+            {},
+            outcome.active,
+            outcome.iterations,
+        )
     ratios = np.where(mu > 0, mu / np.sqrt(variances), -np.inf)
     start = np.zeros(len(assets))
     best = int(np.argmax(ratios))
