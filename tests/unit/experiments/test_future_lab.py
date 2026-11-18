@@ -265,3 +265,61 @@ def test_run_time_refusals(tmp_path: Path) -> None:
     )  # fmt: skip
     result = run_experiment(long_blocks, kinds=KINDS, overwrite=False)
     assert "longer than the window (50 periods)" in str(result.record["error"])
+
+
+def test_a_band_and_the_sensitivity_table(tmp_path: Path) -> None:
+    config = _localise(
+        T, tmp_path,
+        **{"rebalance_every = 12": "rebalance_every = 0\nrebalance_band = 0.05\nband_to = \"band\"",
+           "early_periods = 60": "early_periods = 60\nsensitivity = true"},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = _out(tmp_path, T)
+    table = pd.read_csv(out / "sensitivity.csv")
+    assert len(table) == 5 * 2
+    assert table["applicable"].all()
+    median, goal = _by(table, "median_real"), _by(table, "p_goal")
+    candidates = pd.read_csv(out / "candidates.csv", index_col=0)
+    assert goal["balanced", "base"] == pytest.approx(candidates["p_goal"].to_numpy(dtype=float)[0])
+    assert median["balanced", "base"] == pytest.approx(
+        candidates["real_p50"].to_numpy(dtype=float)[0]
+    )
+    for change in ("mean_down", "inflation_up", "cost_up"):
+        assert median["growth", change] < median["growth", "base"]
+    bootstrap = _localise(
+        "example_future_lab_bootstrap.toml", tmp_path / "boot",
+        **{"early_periods = 10": "early_periods = 10\nsensitivity = true"},
+    )  # fmt: skip
+    result = run_experiment(bootstrap, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(
+        _out(tmp_path / "boot", "example_future_lab_bootstrap.toml") / "sensitivity.csv"
+    )
+    vol = table[table["change"] == "vol_up"]
+    assert not vol["applicable"].any()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("rebalance_every = 12", "rebalance_every = 12\nrebalance_band = 0.05",
+         "rebalance_every = 0 with a band"),
+        ("rebalance_every = 12", "rebalance_every = 12\nband_to = \"band\"",
+         "band_to goes with rebalance_band"),
+        ("rebalance_every = 12", "rebalance_every = 0\nrebalance_band = 1.0", "rebalance_band"),
+        ("early_periods = 60", "early_periods = 60\nsensitivity = 1", "sensitivity"),
+    ],
+)  # fmt: skip
+def test_band_and_sensitivity_parameters(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_localise(T, tmp_path, **{old: new}), kinds=KINDS)
+
+
+def _by(table: pd.DataFrame, column: str) -> dict[tuple[str, str], float]:
+    """Map (candidate, change) to a column's value, as floats."""
+    values = table[column].to_numpy(dtype=float)
+    return {
+        (str(c), str(k)): float(v)
+        for c, k, v in zip(table["candidate"], table["change"], values, strict=True)
+    }

@@ -18,6 +18,8 @@ from qrlab.lab import (
     fan_table,
     paired_table,
     project_candidates,
+    sensitivity_table,
+    shifted_scenario,
     simulate_bootstrap,
     simulate_estimated,
     simulate_typed,
@@ -265,3 +267,71 @@ def test_a_window_without_inflation(rng: np.random.Generator) -> None:
     )  # fmt: skip
     assert scenario.inflation is None
     assert scenario.returns.assets == ("eq", "bd")
+
+
+def test_shifted_scenarios_by_hand() -> None:
+    returns = np.array([[[0.10, 0.02]]])  # one path, one month
+    scenario = Scenario(
+        SimulatedReturns(returns, ("eq", "bd"), "test"), np.array([[0.01]]), "estimated",
+        pd.DataFrame(), pd.DataFrame(), pd.Series({"eq": 0.005, "bd": 0.001}),
+    )  # fmt: skip
+    down = shifted_scenario(scenario, "mean_down", periods_per_year=12)
+    assert down is not None
+    assert down.returns.returns[0, 0].tolist() == pytest.approx(
+        [1.10 * math.exp(-0.01 / 12) - 1, 1.02 * math.exp(-0.01 / 12) - 1]
+    )
+    up = shifted_scenario(scenario, "vol_up", periods_per_year=12)
+    assert up is not None
+    expected = math.expm1(0.005 + 1.25 * (math.log(1.10) - 0.005))
+    assert up.returns.returns[0, 0, 0] == pytest.approx(expected)
+    hot = shifted_scenario(scenario, "inflation_up", periods_per_year=12)
+    assert hot is not None
+    assert hot.inflation is not None
+    assert hot.inflation[0, 0] == pytest.approx(1.01 * math.exp(0.01 / 12) - 1)
+    assert (hot.returns.returns == returns).all()  # inflation alone changes
+    same = shifted_scenario(scenario, "cost_up", periods_per_year=12)
+    assert same is not None
+    assert (same.returns.returns == returns).all()
+    no_means = Scenario(scenario.returns, None, "bootstrap", pd.DataFrame(), pd.DataFrame(), None)
+    assert shifted_scenario(no_means, "vol_up", periods_per_year=12) is None
+    with pytest.raises(ValidationError, match="unknown sensitivity 'luck'"):
+        shifted_scenario(scenario, "luck", periods_per_year=12)
+
+
+def test_the_sensitivity_table() -> None:
+    corr = pd.DataFrame(np.eye(2), index=NAMES, columns=NAMES)
+    moments = typed_moments(
+        pd.Series([0.05, 0.02], index=NAMES), pd.Series([0.15, 0.05], index=NAMES), corr,
+        periods_per_year=12,
+    )  # fmt: skip
+    scenario = simulate_typed(
+        moments, engine="normal", dof=None, paths=400, periods=60,
+        rng=np.random.default_rng(5), periods_per_year=12, max_cells=MAX_CELLS,
+    )  # fmt: skip
+    candidates = {"mix": pd.Series({"eq": 0.6, "bd": 0.4}), "eq": pd.Series({"eq": 1.0})}
+    plan = _plan(annual_cost=0.002, inflation=0.02)
+    table = sensitivity_table(scenario, candidates, plan, goal_real=110.0)
+    assert len(table) == 10
+    assert table["applicable"].all()
+    goal, median, se = _by(table, "p_goal"), _by(table, "median_real"), _by(table, "p_goal_se")
+    base = project_candidates(scenario, candidates, plan)["mix"].real[:, -1]
+    assert goal["mix", "base"] == pytest.approx(float((base >= 110.0).mean()))
+    assert median["mix", "base"] == pytest.approx(float(np.median(base)))
+    for change in ("mean_down", "inflation_up", "cost_up"):
+        assert median["mix", change] < median["mix", "base"]
+    p = goal["eq", "base"]
+    assert se["eq", "base"] == pytest.approx(math.sqrt(p * (1 - p) / 400))
+    boot = Scenario(scenario.returns, None, "bootstrap", pd.DataFrame(), pd.DataFrame(), None)
+    no_vol = sensitivity_table(boot, candidates, plan, goal_real=110.0)
+    vol = no_vol[no_vol["change"] == "vol_up"]
+    assert not vol["applicable"].astype(bool).any()
+    assert vol["p_goal"].isna().all()
+
+
+def _by(table: pd.DataFrame, column: str) -> dict[tuple[str, str], float]:
+    """Map (candidate, change) to a column's value, as floats."""
+    values = table[column].to_numpy(dtype=float)
+    return {
+        (str(c), str(k)): float(v)
+        for c, k, v in zip(table["candidate"], table["change"], values, strict=True)
+    }

@@ -9,7 +9,10 @@ Within each period :math:`t` (0-based):
 2. the simulated returns of period :math:`t`;
 3. ongoing costs and the wealth tax, both annual rates charged pro rata on value;
 4. flows with ``flow_timing="end"``;
-5. rebalancing to the target weights every ``rebalance_every`` periods (``None``: never).
+5. rebalancing to the target weights every ``rebalance_every`` periods (``None``: never);
+6. with ``rebalance_band`` (14.3b), rebalancing of the paths where a weight is more than the
+   band away from its target, back to the target or to the band's edge (``band_to``), as the
+   backtest's threshold policy does.
 
 **Flows.** Contributions are invested at the target weights. Withdrawals are **net** amounts to
 spend: holdings are sold in proportion to their value, and the capital-gains tax on the gains
@@ -132,6 +135,8 @@ class Plan:
     annual_cost: float
     inflation: float
     taxes: TaxModel
+    rebalance_band: float | None = None
+    band_to: str = "target"
 
     def __post_init__(self) -> None:
         """Validate the plan."""
@@ -152,6 +157,12 @@ class Plan:
             type(self.rebalance_every) is not int or self.rebalance_every < 1
         ):
             raise ValidationError("rebalance_every must be None or a positive int")
+        if self.rebalance_band is not None and (
+            type(self.rebalance_band) not in (int, float) or not 0.0 < self.rebalance_band < 1.0
+        ):
+            raise ValidationError("rebalance_band must be None or a fraction in (0, 1)")
+        if self.band_to not in ("target", "band"):
+            raise ValidationError('band_to must be "target" or "band"')
         if type(self.annual_cost) not in (int, float) or not 0.0 <= self.annual_cost < 1.0:
             raise ValidationError("annual_cost must be in [0, 1)")
         if type(self.inflation) not in (int, float) or not -1.0 < self.inflation < 1.0:
@@ -265,6 +276,8 @@ def project(
             _apply_flows(state, plan, t, index, target, rate)
         if plan.rebalance_every is not None and (t + 1) % plan.rebalance_every == 0:
             _rebalance(state, target, rate)
+        if plan.rebalance_band is not None:
+            _rebalance_band(state, target, rate, plan.rebalance_band, plan.band_to)
         state.holdings[~state.alive] = 0.0
         nominal[:, t + 1] = state.holdings.sum(axis=1)
     deflator = (
@@ -403,7 +416,30 @@ def _gross_withdrawal(
     return np.where(beyond, offset, gross)
 
 
+def _rebalance_band(state: _State, target: np.ndarray, rate: float, band: float, to: str) -> None:
+    """Rebalance the live paths with a weight more than ``band`` from its target."""
+    wealth = state.holdings.sum(axis=1, keepdims=True)
+    live = state.alive & (wealth[:, 0] > 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        current = np.where(wealth > 0, state.holdings / wealth, target)
+    deviation = current - target
+    due = live & (np.abs(deviation).max(axis=1) > band)
+    if not due.any():
+        return
+    if to == "target":
+        destination = np.broadcast_to(target, current.shape)
+    else:  # to the band's edge; the residual goes to the weights inside the band
+        weights = target + np.clip(deviation, -band, band)
+        residual = 1.0 - weights.sum(axis=1)
+        inside = np.abs(deviation) <= band
+        receivers = np.where(inside.any(axis=1, keepdims=True), np.where(inside, target, 0.0),
+                             target)  # fmt: skip
+        destination = weights + residual[:, None] * receivers / receivers.sum(axis=1, keepdims=True)
+    _rebalance(state, np.where(due[:, None], destination, current), rate)
+
+
 def _rebalance(state: _State, target: np.ndarray, rate: float) -> None:
+    """Trade every path to ``target``: one weight vector, or one row per path."""
     wealth = state.holdings.sum(axis=1, keepdims=True)
     goal = wealth * target
     with np.errstate(divide="ignore", invalid="ignore"):
