@@ -117,11 +117,29 @@ def test_risk_report_headlines_with_and_without_evt(tmp_path: Path) -> None:
         ("Volatility a year", "Volatilità annua", 0.1),
         ("EVT: value at risk", "EVT: value at risk", 0.018),
         ("EVT: expected shortfall", "EVT: expected shortfall", 0.027),
-        ("Filtered EVT: value at risk", "EVT filtrato: value at risk", 0.013),
         ("Losses beyond the VaR", "Perdite oltre il VaR", 20.0),
+        ("Filtered EVT: value at risk", "EVT filtrato: value at risk", 0.013),
     ]
     plain = headlines(_run(tmp_path / "b", "risk_report", scalars, {"var_es": var_es[:1]}))
     assert [h.en for h in plain] == ["Volatility a year", "Losses beyond the VaR"]
+    # With GARCH as well: its two numbers come second and third, six at most.
+    garch = pd.concat([var_es, pd.DataFrame({"method": ["garch"], "var": [0.014], "es": [0.02]})])
+    both = headlines(
+        _run(
+            tmp_path / "c",
+            "risk_report",
+            scalars | {"garch_next_volatility_annual": 0.08},
+            {"var_es": garch},
+        )
+    )
+    assert [(h.en, h.value) for h in both] == [
+        ("Volatility a year", 0.1),
+        ("GARCH volatility, next period, a year", 0.08),
+        ("GARCH: value at risk", 0.014),
+        ("EVT: value at risk", 0.018),
+        ("EVT: expected shortfall", 0.027),
+        ("Losses beyond the VaR", 20.0),
+    ]
 
 
 def test_missing_tables_or_columns_give_nothing(tmp_path: Path) -> None:

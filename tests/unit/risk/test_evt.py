@@ -233,6 +233,25 @@ def test_gradients_at_xi_zero_match_finite_differences() -> None:
     assert np.isnan(heavy).all()
 
 
+def test_a_simplex_outside_the_support_does_not_break_the_fit() -> None:
+    # Regression (found in 16.2a): on these exceedances, several Nelder-Mead vertices fell
+    # outside the GPD's support, where the likelihood is infinite, and inf - inf in SciPy's
+    # stopping rule raised "invalid value encountered in subtract". Warnings are errors here.
+    y = np.array([
+        1.690287, 1.303687, 1.245173, 1.217633, 1.044881, 0.892684, 0.775481, 0.717288,
+        0.705218, 0.702257, 0.687182, 0.682892, 0.681947, 0.640893, 0.613956, 0.607126,
+        0.601728, 0.582593, 0.540642, 0.53887, 0.528281, 0.502381, 0.453954, 0.431025,
+        0.426899, 0.422168, 0.415346, 0.397118, 0.345084, 0.329228, 0.327657, 0.316418,
+        0.302689, 0.260305, 0.215804, 0.200716, 0.188425, 0.187325, 0.175875, 0.149643,
+        0.149439, 0.145578, 0.131298, 0.127512, 0.124394, 0.040289, 0.036685, 0.022858,
+        0.014749, 0.012303,
+    ])  # fmt: skip
+    fit = fit_gpd(y)
+    shape, _, scale = stats.genpareto.fit(y, floc=0.0)
+    assert fit.xi == pytest.approx(shape, abs=2e-3)
+    assert fit.beta == pytest.approx(scale, rel=2e-3)
+
+
 def test_the_likelihood_and_its_guards() -> None:
     y = np.array([0.01, 0.02, 0.05])
     assert evt._negloglik(0.1, -0.01, y) == math.inf  # scale must be positive
@@ -255,6 +274,15 @@ def test_fits_that_are_refused(rng: np.random.Generator, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(optimize, "minimize", failing)
     with pytest.raises(UndefinedMetricError, match="did not converge: made to fail"):
+        fit_gpd(rng.exponential(0.01, size=100))
+
+    def outside(*args: object, **kwargs: object) -> object:
+        result = original(*args, **kwargs)  # type: ignore[call-overload]
+        result.fun = 1e300  # "converged", but where the likelihood is zero
+        return result
+
+    monkeypatch.setattr(optimize, "minimize", outside)
+    with pytest.raises(UndefinedMetricError, match="did not converge: it ended outside the"):
         fit_gpd(rng.exponential(0.01, size=100))
 
 

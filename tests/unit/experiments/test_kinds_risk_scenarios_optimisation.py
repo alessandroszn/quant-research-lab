@@ -14,7 +14,15 @@ from qrlab.core.errors import ValidationError
 from qrlab.experiments import run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.workspace import config_template
-from qrlab.risk import evt_var_es, filtered_evt
+from qrlab.risk import (
+    GarchSpec,
+    evt_var_es,
+    filtered_evt,
+    fit_garch,
+    garch_evt,
+    garch_filtered_historical,
+    garch_var_es,
+)
 
 ROOT = Path(__file__).parents[3]
 FORMAT = (
@@ -256,6 +264,167 @@ def test_risk_evt_filtered_window_counts_after_the_warmup(tmp_path: Path) -> Non
         validate_experiment(config, kinds=KINDS)
 
 
+# ----------------------------------------------------------------------- risk_report: GARCH
+GARCH = (
+    'garch = { model = "garch", distribution = "normal", mean = "constant", '
+    "diagnostic_lags = 5, refit_every = 50 }"
+)
+
+
+def _clustered(tmp: Path, rng: np.random.Generator, n: int = 600) -> tuple[Path, pd.Series]:
+    """Two assets driven by one GARCH(1,1) shock; the 50/50 portfolio as the kind computes it."""
+    shock, variance = np.empty(n), 1e-4
+    z = rng.standard_normal(n)
+    for t in range(n):
+        shock[t] = math.sqrt(variance) * z[t]
+        variance = 4e-6 + 0.12 * shock[t] ** 2 + 0.84 * variance
+    a, b = 0.0005 + shock, 0.0002 + 0.5 * shock + rng.normal(0.0, 0.003, n)
+    path = _returns(tmp, {"a": list(a), "b": list(b)})
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    return path, (returns["a"] * 0.5 + returns["b"] * 0.5).rename("portfolio")
+
+
+def test_risk_garch_rows_and_tables(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, portfolio = _clustered(tmp_path, rng)
+    params = RISK.replace("confidence = 0.95", "confidence = 0.99").replace(
+        'window = 20, model = "normal"', 'window = 300, model = "garch"'
+    )
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{GARCH}", "garch"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    var_es = pd.read_csv(out / "var_es.csv", index_col="method")
+    assert list(var_es.columns) == ["var", "es", "se_var", "se_es", "note"]
+    assert list(var_es.index)[-2:] == ["garch", "garch_filtered_historical"]  # no EVT asked
+    fit = fit_garch(portfolio, GarchSpec("garch", "normal", "constant"))
+    assert var_es.loc["garch", ["var", "es"]].to_numpy().tolist() == pytest.approx(
+        list(garch_var_es(fit, confidence=0.99))
+    )
+    assert var_es.loc["garch_filtered_historical", "var"] == pytest.approx(
+        garch_filtered_historical(fit, confidence=0.99)[0]
+    )
+    table = pd.read_csv(out / "garch_fit.csv", index_col="series")
+    assert list(table.index) == ["portfolio"]
+    assert table.loc["portfolio", "alpha"] == pytest.approx(fit.params["alpha"])
+    assert table.loc["portfolio", "se_beta"] == pytest.approx(fit.std_errors["beta"])
+    assert "gamma" not in table.columns  # GARCH, not GJR
+    assert "nu" not in table.columns  # normal innovations
+    annual = math.sqrt(12)
+    assert table.loc["portfolio", "long_run_volatility_annual"] == pytest.approx(
+        fit.long_run_volatility * annual
+    )
+    assert table.loc["portfolio", "observations"] == 600
+    diagnostics = pd.read_csv(out / "garch_diagnostics.csv", index_col="series")
+    assert diagnostics["lags"].unique().tolist() == [5]
+    assert len(diagnostics) == 6
+    volatility = pd.read_csv(out / "garch_volatility.csv", index_col="date")
+    assert volatility["volatility_annual"].to_numpy() == pytest.approx(
+        fit.volatility.to_numpy() * annual
+    )
+    scalars = result.record["scalars"]
+    assert scalars["garch_next_volatility_annual"]["value"] == pytest.approx(
+        fit.next_volatility * annual
+    )
+    # The backtest's first forecast is the GARCH VaR fitted on the 300 returns before it.
+    backtest = pd.read_csv(out / "var_backtest.csv", index_col=0)
+    first = fit_garch(portfolio.iloc[:300], GarchSpec("garch", "normal", "constant"))
+    assert backtest["var"].iloc[0] == pytest.approx(garch_var_es(first, confidence=0.99)[0])
+    assert "GARCH volatility is estimated" in str(result.record["notice"])
+
+
+def test_risk_garch_with_evt(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, portfolio = _clustered(tmp_path, rng)
+    params = RISK.replace("confidence = 0.95", "confidence = 0.99").replace(
+        'window = 20, model = "normal"', 'window = 500, model = "evt_garch"'
+    )
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{EVT}\n{GARCH}", "both"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    var_es = pd.read_csv(result.output_dir / "var_es.csv", index_col="method")
+    assert list(var_es.index)[-5:] == [
+        "evt", "evt_filtered", "garch", "garch_filtered_historical", "evt_garch"
+    ]  # fmt: skip
+    fit = fit_garch(portfolio, GarchSpec("garch", "normal", "constant"))
+    tail = garch_evt(fit, confidence=0.99, threshold_quantile=0.9, min_exceedances=50)
+    assert var_es.loc["evt_garch", ["var", "es", "se_var"]].to_numpy().tolist() == pytest.approx(
+        [tail.var, tail.es, tail.se_var]
+    )
+    assert len(pd.read_csv(result.output_dir / "var_backtest.csv")) == 100
+
+
+def test_risk_evt_garch_refused_while_garch_fits(tmp_path: Path, rng: np.random.Generator) -> None:
+    # 300 returns: enough for GARCH (250), but 30 exceedances above 90 %, fewer than 50.
+    path, _ = _clustered(tmp_path, rng, n=300)
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{EVT}\n{GARCH}", "mixed"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    var_es = pd.read_csv(result.output_dir / "var_es.csv", index_col="method")
+    assert var_es.loc[["garch", "garch_filtered_historical"], "var"].notna().all()
+    assert var_es["var"].isna()["evt_garch"]
+    assert "30 exceedances above the 0.9 quantile of 300 losses; need 50" in str(
+        var_es.loc["evt_garch", "note"]
+    )
+
+
+def test_risk_garch_refusals_are_reported(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng, n=100)  # fewer than a GARCH fit needs
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{GARCH}", "short"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    var_es = pd.read_csv(result.output_dir / "var_es.csv", index_col="method")
+    assert var_es.loc[["garch", "garch_filtered_historical"], "var"].isna().all()
+    assert "100 returns; a GARCH fit needs at least 250" in str(var_es.loc["garch", "note"])
+    assert pd.read_csv(result.output_dir / "garch_fit.csv").empty
+    assert "garch_next_volatility_annual" not in result.record["scalars"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (GARCH, "", "backtest model 'garch' needs \\[parameters.garch\\]"),
+        (
+            'window = 300, model = "garch"',
+            'window = 300, model = "evt_garch"',
+            "'evt_garch' needs \\[parameters.evt\\] too",
+        ),
+        ("window = 300", "window = 200", "too short for a GARCH fit; it needs at least 250"),
+        ('"garch", distribution', '"egarch", distribution', "model"),
+        ("diagnostic_lags = 5, ", "", "missing"),
+        ("refit_every = 50", "refit_every = 0", "refit_every"),
+    ],
+)
+def test_risk_garch_parameters_are_validated(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    params = RISK.replace('window = 20, model = "normal"', 'window = 300, model = "garch"')
+    params = f"{params}\n{GARCH}".replace(old, new)
+    config = _config(tmp_path, "risk_report", {"returns": path}, params, "bad")
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_risk_evt_garch_window_needs_the_exceedances(tmp_path: Path) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    # 300 returns above the 90 % quantile: 30 exceedances, fewer than 50.
+    params = RISK.replace('window = 20, model = "normal"', 'window = 300, model = "evt_garch"')
+    config = _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{EVT}\n{GARCH}", "w")
+    with pytest.raises(ValidationError, match="gives 30 exceedances per forecast"):
+        validate_experiment(config, kinds=KINDS)
+
+
 # --------------------------------------------------------------------------------- optimisation
 def _optimisation(method: str, bounds: str = "{ min = 0.0, max = 1.0 }") -> str:
     return f"""periods_per_year = 12
@@ -486,6 +655,7 @@ def test_unknown_and_optional_inputs(tmp_path: Path) -> None:
     [
         "example_risk_report.toml",
         "example_risk_report_evt.toml",
+        "example_risk_report_garch.toml",
         "example_optimisation.toml",
         "example_scenarios.toml",
     ],

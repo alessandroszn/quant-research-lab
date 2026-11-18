@@ -22,6 +22,12 @@ says that return levels are understated by about the dividend yield.
   quantiles from 0.80 to 0.98 and ``evt_mean_excess`` the mean excess over each threshold; the
   backtest ``model`` may be ``evt`` or ``evt_filtered``. Without the table the report is as
   before.
+- **GARCH volatility**, only with the optional ``[parameters.garch]`` (design note 16.2): a
+  GARCH or GJR-GARCH fit on the portfolio's returns with its robust standard errors and
+  diagnostics. The VaR and ES table gains ``garch`` (parametric), ``garch_filtered_historical``
+  and, with ``[parameters.evt]``, ``evt_garch`` (McNeil and Frey); ``garch_fit``,
+  ``garch_diagnostics`` and ``garch_volatility`` are added; the backtest ``model`` may be any of
+  the three, re-estimated every ``refit_every`` forecasts.
 
 Risk measured on the whole history is descriptive; the VaR backtest uses only past data for
 each forecast and is tagged ``out_of_sample``.
@@ -71,6 +77,20 @@ from qrlab.risk.evt import (
     filtered_evt,
     mean_excess,
 )
+from qrlab.risk.garch import (
+    DISTRIBUTIONS,
+    MEANS,
+    MIN_OBSERVATIONS,
+    MODELS,
+    GarchFit,
+    GarchSpec,
+    fit_garch,
+    garch_diagnostics,
+    garch_evt,
+    garch_filtered_historical,
+    garch_forecasts,
+    garch_var_es,
+)
 from qrlab.risk.var_backtest import var_backtest, var_forecasts
 from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 
@@ -83,13 +103,20 @@ EVT_CAVEAT = (
     "how uncertain that is."
 )
 
-__all__ = ["BACKTEST_MODELS", "EVT_MODELS", "EVT_QUANTILES", "KIND", "SCHEMA"]
+GARCH_CAVEAT = (
+    "GARCH volatility is estimated by maximum likelihood; the p-values of its diagnostics are "
+    "approximate."
+)
+
+__all__ = ["BACKTEST_MODELS", "EVT_MODELS", "EVT_QUANTILES", "GARCH_MODELS", "KIND", "SCHEMA"]
 
 BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
 EVT_MODELS = ("evt", "evt_filtered")
 """Backtest models that need ``[parameters.evt]``."""
 EVT_QUANTILES = tuple(round(0.80 + 0.01 * i, 2) for i in range(19))
 """Threshold quantiles of the stability and mean-excess tables: 0.80 to 0.98."""
+GARCH_MODELS = ("garch", "garch_filtered_historical", "evt_garch")
+"""Backtest models that need ``[parameters.garch]`` (``evt_garch`` also ``[parameters.evt]``)."""
 
 _PARAMETERS = (
     "returns_format",
@@ -101,13 +128,21 @@ _PARAMETERS = (
     "filtered",
     "backtest",
 )
-_OPTIONAL = ("evt",)
+_OPTIONAL = ("evt", "garch")
+_GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every"}
 
 
 @dataclass(frozen=True)
 class _Evt:
     threshold_quantile: float
     min_exceedances: int
+
+
+@dataclass(frozen=True)
+class _Garch:
+    spec: GarchSpec
+    diagnostic_lags: int
+    refit_every: int
 
 
 @dataclass(frozen=True)
@@ -123,6 +158,42 @@ class _Parameters:
     window: int
     model: str
     evt: _Evt | None = None
+    garch: _Garch | None = None
+
+
+def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
+    if "garch" not in parameters:
+        return None
+    garch = table(parameters, "garch", required=_GARCH_KEYS, optional=set())
+    spec = GarchSpec(
+        choice(garch, "model", set(MODELS)),
+        choice(garch, "distribution", set(DISTRIBUTIONS)),
+        choice(garch, "mean", set(MEANS)),
+    )
+    return _Garch(spec, whole(garch, "diagnostic_lags", minimum=1),
+                  whole(garch, "refit_every", minimum=1))  # fmt: skip
+
+
+def _check_garch(garch: _Garch | None, evt: _Evt | None, model: str, window: int) -> None:
+    if model not in GARCH_MODELS:
+        return
+    if garch is None:
+        raise ValidationError(f"backtest model {model!r} needs [parameters.garch]")
+    if model == "evt_garch" and evt is None:
+        raise ValidationError("backtest model 'evt_garch' needs [parameters.evt] too")
+    if window < MIN_OBSERVATIONS:
+        raise ValidationError(
+            f"a backtest window of {window} is too short for a GARCH fit; it needs at least "
+            f"{MIN_OBSERVATIONS} returns"
+        )
+    if model == "evt_garch":
+        assert evt is not None
+        exceedances = math.floor(window * (1.0 - evt.threshold_quantile) + 1e-9)
+        if exceedances < evt.min_exceedances:
+            raise ValidationError(
+                f"a backtest window of {window} gives {exceedances} exceedances per forecast "
+                f"with model 'evt_garch'; evt.min_exceedances is {evt.min_exceedances}"
+            )
 
 
 def _parse_evt(parameters: Mapping[str, object]) -> _Evt | None:
@@ -170,10 +241,12 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if not isinstance(weights_value, dict) or not weights_value:
         raise ValidationError("weights must be a non-empty table of asset = weight")
     evt = _parse_evt(parameters)
-    model = choice(backtest, "model", set(BACKTEST_MODELS + EVT_MODELS))
+    garch = _parse_garch(parameters)
+    model = choice(backtest, "model", set(BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS))
     window = whole(backtest, "window", minimum=2)
     warmup = whole(filtered, "warmup", minimum=1)
     _check_evt(evt, confidence, model, window, warmup)
+    _check_garch(garch, evt, model, window)
     return _Parameters(
         returns_format=returns_format(parameters),
         returns_price_type=price_type(parameters, "returns_price_type"),
@@ -186,6 +259,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         window=window,
         model=model,
         evt=evt,
+        garch=garch,
     )
 
 
@@ -216,6 +290,87 @@ def _var_model(p: _Parameters) -> Callable[[pd.Series], float]:
         model = _evt_model(p, p.model)
         return lambda r: model(r).var
     return lambda r: cornish_fisher(r, confidence=confidence).var
+
+
+_Risk = tuple[float, float, float, float, str]  # VaR, ES, their standard errors, a note
+
+
+def _garch_model(p: _Parameters, name: str) -> Callable[[GarchFit], _Risk]:
+    """Return how a GARCH fit gives VaR, ES, their standard errors and a note."""
+    confidence = p.confidence
+    if name == "garch":
+        return lambda f: (*garch_var_es(f, confidence=confidence), math.nan, math.nan, "")
+    if name == "garch_filtered_historical":
+        return lambda f: (*garch_filtered_historical(f, confidence=confidence), math.nan,
+                          math.nan, "")  # fmt: skip
+    assert p.evt is not None
+    evt = p.evt
+
+    def tail(f: GarchFit) -> _Risk:
+        result = garch_evt(f, confidence=confidence, threshold_quantile=evt.threshold_quantile,
+                           min_exceedances=evt.min_exceedances)  # fmt: skip
+        return result.var, result.es, result.se_var, result.se_es, result.note
+
+    return tail
+
+
+def _garch_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFrame]:
+    """Return the GARCH rows of the VaR and ES table, and the tables of the fit."""
+    assert p.garch is not None
+    methods = GARCH_MODELS if p.evt is not None else GARCH_MODELS[:2]
+    nan_row = {"var": math.nan, "es": math.nan, "se_var": math.nan, "se_es": math.nan}
+    try:
+        fit = fit_garch(portfolio, p.garch.spec)
+    except (ValidationError, UndefinedMetricError) as exc:  # reported, as for Cornish-Fisher
+        rows = {method: {**nan_row, "note": str(exc)} for method in methods}
+        empty = pd.DataFrame(index=pd.Index([], name="series"))
+        return {
+            "rows": pd.DataFrame.from_dict(rows, orient="index"),
+            "garch_fit": empty,
+            "garch_diagnostics": empty,
+            "garch_volatility": pd.DataFrame(index=pd.DatetimeIndex([], name="date")),
+        }
+    rows = {}
+    for method in methods:
+        try:
+            var, es, se_var, se_es, note = _garch_model(p, method)(fit)
+        except (ValidationError, UndefinedMetricError) as exc:
+            rows[method] = {**nan_row, "note": str(exc)}
+            continue
+        notes = "; ".join(n for n in (*fit.notes, note) if n)
+        rows[method] = {"var": var, "es": es, "se_var": se_var, "se_es": se_es, "note": notes}
+    annual = math.sqrt(p.periods_per_year)
+    row: dict[str, object] = {}
+    for name in fit.spec.names:
+        row[name] = fit.params[name]
+        row[f"se_{name}"] = fit.std_errors[name]
+    row |= {
+        "persistence": fit.persistence,
+        "half_life": fit.half_life,
+        "long_run_volatility_annual": fit.long_run_volatility * annual,
+        "next_volatility": fit.next_volatility,
+        "loglik": fit.loglik,
+        "observations": fit.n,
+        "note": "; ".join(fit.notes),
+    }
+    fit_frame = pd.DataFrame([row], index=pd.Index(["portfolio"], name="series"))
+    volatility = (fit.volatility * annual).rename("volatility_annual").to_frame()
+    volatility.index.name = "date"
+    return {
+        "rows": pd.DataFrame.from_dict(rows, orient="index"),
+        "garch_fit": fit_frame,
+        "garch_diagnostics": garch_diagnostics(fit, lags=p.garch.diagnostic_lags).set_index(
+            "series"
+        ),
+        "garch_volatility": volatility,
+    }
+
+
+def _garch_forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
+    assert p.garch is not None
+    model = _garch_model(p, p.model)
+    return garch_forecasts(portfolio, window=p.window, refit_every=p.garch.refit_every,
+                           spec=p.garch.spec, model=lambda f: model(f)[0])  # fmt: skip
 
 
 def _evt_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFrame]:
@@ -310,14 +465,21 @@ def _run(context: RunContext) -> ExperimentOutput:
             ["historical", "normal", "cornish_fisher", "filtered_historical"], name="method"
         ),
     )
-    evt_tables: dict[str, Tagged] = {}
-    if p.evt is not None:
-        found = _evt_tables(p, portfolio)
-        var_es = pd.concat([var_es, found.pop("rows")])[["var", "es", "se_var", "se_es", "note"]]
+    extra: dict[str, Tagged] = {}
+    rows = []
+    for wanted, build in ((p.evt, _evt_tables), (p.garch, _garch_tables)):
+        if wanted is not None:
+            found = build(p, portfolio)
+            rows.append(found.pop("rows"))
+            extra |= {name: Tagged(frame, "descriptive") for name, frame in found.items()}
+    if rows:
+        var_es = pd.concat([var_es, *rows])[["var", "es", "se_var", "se_es", "note"]]
         var_es.index.name = "method"
         var_es["note"] = var_es["note"].fillna("")
-        evt_tables = {name: Tagged(frame, "descriptive") for name, frame in found.items()}
-    forecasts = var_forecasts(portfolio, window=p.window, model=_var_model(p))
+    if p.model in GARCH_MODELS:
+        forecasts = _garch_forecasts(p, portfolio)
+    else:
+        forecasts = var_forecasts(portfolio, window=p.window, model=_var_model(p))
     test = var_backtest(portfolio.loc[forecasts.index], forecasts, confidence=p.confidence)
     path = pd.DataFrame(
         {
@@ -335,18 +497,31 @@ def _run(context: RunContext) -> ExperimentOutput:
         "independence_pvalue": Tagged(test.independence_pvalue, "out_of_sample"),
         "conditional_coverage_pvalue": Tagged(test.conditional_coverage_pvalue, "out_of_sample"),
     }
+    garch_fit = extra["garch_fit"].value if "garch_fit" in extra else None
+    if isinstance(garch_fit, pd.DataFrame) and not garch_fit.empty:
+        next_vol = float(garch_fit["next_volatility"].iloc[0])
+        scalars["garch_next_volatility_annual"] = Tagged(
+            next_vol * math.sqrt(p.periods_per_year), "descriptive"
+        )
+    caveats = " ".join(
+        text
+        for text, used in (
+            (CAVEATS, True),
+            (EVT_CAVEAT, p.evt is not None),
+            (GARCH_CAVEAT, p.garch is not None),
+        )
+        if used
+    )
     return ExperimentOutput(
         tables={
             "covariance": Tagged(cov.matrix, "descriptive"),
             "contributions": Tagged(contributions, "descriptive"),
             "var_es": Tagged(var_es, "descriptive"),
             "var_backtest": Tagged(path, "out_of_sample"),
-            **evt_tables,
+            **extra,
         },
         scalars=scalars,
-        notice=returns_notice(
-            CAVEATS if p.evt is None else f"{CAVEATS} {EVT_CAVEAT}", p.returns_price_type
-        ),
+        notice=returns_notice(caveats, p.returns_price_type),
     )
 
 
@@ -413,10 +588,11 @@ SCHEMA = KindSchema(
                 ),
                 f.choice(
                     "model",
-                    "The VaR model of the forecasts; evt and evt_filtered need the evt table.",
+                    "The VaR model of the forecasts; evt and evt_filtered need the evt table, "
+                    "the garch models the garch table.",
                     "Il modello di VaR delle previsioni; evt ed evt_filtered richiedono la "
-                    "tabella evt.",
-                    BACKTEST_MODELS + EVT_MODELS,
+                    "tabella evt, i modelli garch la tabella garch.",
+                    BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS,
                 ),
             ),
         ),
@@ -439,6 +615,47 @@ SCHEMA = KindSchema(
                     "The fewest losses above the threshold a fit accepts (at least 25).",
                     "Il minimo di perdite sopra la soglia che una stima accetta (almeno 25).",
                     minimum=MIN_EXCEEDANCES,
+                ),
+            ),
+            required=False,
+        ),
+        f.table(
+            "garch",
+            "GARCH volatility: a GARCH or GJR-GARCH fit by maximum likelihood (optional).",
+            "Volatilità GARCH: una stima GARCH o GJR-GARCH di massima verosimiglianza "
+            "(facoltativa).",
+            (
+                f.choice(
+                    "model",
+                    "garch, or gjr (losses raise volatility more than gains of the same size).",
+                    "garch, o gjr (le perdite alzano la volatilità più dei guadagni uguali).",
+                    MODELS,
+                ),
+                f.choice(
+                    "distribution",
+                    "The innovations: normal or Student-t.",
+                    "Le innovazioni: normale o t di Student.",
+                    DISTRIBUTIONS,
+                ),
+                f.choice(
+                    "mean",
+                    "An estimated constant mean, or zero.",
+                    "Una media costante stimata, oppure zero.",
+                    MEANS,
+                ),
+                f.integer(
+                    "diagnostic_lags",
+                    "Lags of the Ljung-Box and ARCH-LM tests.",
+                    "Ritardi dei test di Ljung-Box e ARCH-LM.",
+                    minimum=1,
+                    unit="periods",
+                ),
+                f.integer(
+                    "refit_every",
+                    "In the backtest, re-estimate the parameters every this many forecasts.",
+                    "Nel backtest, stima di nuovo i parametri ogni questo numero di previsioni.",
+                    minimum=1,
+                    unit="periods",
                 ),
             ),
             required=False,

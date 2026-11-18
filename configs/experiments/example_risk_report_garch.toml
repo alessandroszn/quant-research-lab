@@ -1,0 +1,28 @@
+# Example experiment: GARCH volatility and conditional EVT on synthetic daily returns (design 16.2).
+# Run with: uv run qrlab run configs/experiments/example_risk_report_garch.toml
+# The returns are made up (scripts/make_example_daily_returns.py) by a GARCH(1,1) with
+# Student-t(4) innovations, so the fit can be compared with the truth. The VaR backtest uses
+# only past data per forecast and re-estimates the model every 20 forecasts.
+
+[experiment]
+name = "example-risk-report-garch"
+kind = "risk_report"
+hypothesis = "descriptive"
+
+[inputs]
+returns = "../../examples/data/daily_returns.csv"
+
+[parameters]
+confidence = 0.99
+periods_per_year = 252
+returns_format = { date_column = "date", date_format = "%Y-%m-%d", delimiter = ",", decimal_separator = "." }
+returns_price_type = "total_return"
+weights = { equity_world = 0.5, equity_em = 0.2, bonds = 0.3 }
+covariance = { estimator = "ledoit_wolf" }
+filtered = { decay = 0.94, warmup = 250 }
+backtest = { window = 1000, model = "evt_garch" }
+evt = { threshold_quantile = 0.90, min_exceedances = 50 }
+garch = { model = "gjr", distribution = "t", mean = "constant", diagnostic_lags = 10, refit_every = 20 }
+
+[output]
+directory = "../../results/example-risk-report-garch"

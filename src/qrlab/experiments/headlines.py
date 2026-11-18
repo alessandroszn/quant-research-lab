@@ -230,9 +230,13 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     "portfolio_report": (_scalar("twr_total"), _scalar("end_value"), _scalar("critical_findings")),
     "risk_report": (
         _scalar("volatility_annual"),
+        # Only with [parameters.garch] (design note 16.2): next period's volatility and VaR.
+        _scalar("garch_next_volatility_annual"),
+        _rows("var_es", "var", (), {"method": "garch"}, "GARCH: {label}", "GARCH: {label}"),
         # Only with [parameters.evt] (design note 16.1): the tail fits' VaR and ES.
         _rows("var_es", "var", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),
         _rows("var_es", "es", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),
+        _scalar("backtest_exceedances"),
         _rows(
             "var_es",
             "var",
@@ -241,7 +245,6 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
             "Filtered EVT: {label}",
             "EVT filtrato: {label}",
         ),
-        _scalar("backtest_exceedances"),
         _scalar("effective_number_of_bets"),
     ),
     "scenario_analysis": (

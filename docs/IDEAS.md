@@ -46,7 +46,6 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Sector for direct positions | 2.5 `lookthrough` | Master data has no sector field, so direct stocks show an unknown sector. |
 | Constant-correlation shrinkage target | 3.1 `risk` | Ledoit-Wolf (2004, JPM) target; only the scaled identity is implemented. |
 | Minimum-torsion effective bets | 3.1 `risk` | Meucci et al. (2015) remove the dependence of ENB on the principal-component rotation. |
-| GARCH volatility filter | 3.1 `risk` | Filtered historical simulation uses EWMA; GARCH needs maximum-likelihood estimation and diagnostics. |
 | Basel traffic-light zones | 3.1 `risk` | Green/yellow/red classification of 250-day VaR backtests. |
 | Duration-based rate shocks | 3.2 `scenarios` | Needs a duration (and convexity) field in master data for bond funds. |
 | Residual risk in proxy replays | 3.2 `scenarios` | Proxy replays ignore specific risk; a band from the residual variance would show the uncertainty. |
@@ -82,4 +81,6 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Turnover in the ratio optimisers | 14.5b `solve_ratio` | The Charnes-Cooper change of variables can carry a turnover limit as well (it is homogeneous in the scaled weights); not needed by the lab yet. |
 | ES backtests | 16.1 EVT | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report backtests VaR alone. |
 | Threshold choice by a stated rule | 16.1 EVT | The threshold quantile is the owner's choice, shown against the stability and mean-excess tables; an automatic rule (e.g. a goodness-of-fit sequence) could suggest one. |
+| GARCH and DCC in the future lab | 16.2 GARCH | A simulation method with clustered volatility and moving correlations; monthly block returns show little clustering, so 14.4's calibration check must show it helps first. |
+| Multi-step volatility forecasts | 16.2 GARCH | The term structure of GARCH volatility (the forecast `h` periods ahead reverts to the long-run level at the rate of the persistence), for VaR over horizons longer than one period. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
