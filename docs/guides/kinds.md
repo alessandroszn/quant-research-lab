@@ -594,6 +594,72 @@ Seed: required.
    :no-index:
 ```
 
+### `model_check`
+
+*The future lab's methods checked against history: PIT, band coverage and CRPS at every origin, tests on non-overlapping origins.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `real` | boolean | yes |  | Check real outcomes (the HICP, or a JST country's CPI) rather than nominal ones. |
+| `weights` | map of number | yes | keys: text | The weight of each block in the portfolio checked, adding up to 1; long only. |
+| `methods` | map of variant | yes | keys: text | The methods to check, by name, each as in future_lab's assumptions. |
+| `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `typed` | Selects the fields below. |
+| `methods.<key>(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `methods.<key>(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `methods.<key>(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `methods.<key>(method = typed).means` | map of number | yes | keys: text | Per block: the annual mean log return. |
+| `methods.<key>(method = typed).volatilities` | map of number | yes | keys: text | Per block: the annual volatility. |
+| `methods.<key>(method = typed).correlation` | matrix | yes |  | Correlations, one row per block in blocks' order. |
+| `methods.<key>(method = typed).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `methods.<key>(method = typed).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `methods.<key>(method = typed).inflation` | number | yes | fraction; > -1 and < 1 | The constant yearly inflation. |
+| `window_years` | integer | yes | years; ≥ 1 | Calibration window in years (rolling), or the shortest window (expanding). |
+| `expanding` | boolean | no |  | Optional: an expanding window from the first period instead of a rolling one. |
+| `horizons_years` | list of integer | yes |  | Horizons to check, in whole years. |
+| `origin_every` | integer | yes | periods; ≥ 1 | Periods between two origins. |
+| `bands` | list of number | yes |  | Central bands to check, in percent, e.g. 50, 80, 90. |
+| `paths` | integer | yes | ≥ 100 | Simulated paths at each origin. |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.model_check
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

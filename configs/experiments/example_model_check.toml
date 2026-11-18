@@ -1,0 +1,48 @@
+# Example experiment: estimated assumptions against the owner's typed ones, checked on the
+# monthly history of a 60/40 euro portfolio (design note 14.4).
+# Run with: uv run qrlab run configs/experiments/example_model_check.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. With seven years of data, the check has very little power: the point of the example.
+
+[experiment]
+name = "example-model-check"
+kind = "model_check"
+hypothesis = "The methods' bands hold the realised outcomes as often as they claim"
+seed = 20261118
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+hicp = "../../examples/data/blocks/hicp_euro_area.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y"]
+currency = "EUR"
+real = true
+window_years = 3
+horizons_years = [1]
+origin_every = 1
+bands = [50, 80, 90]
+paths = 1000
+
+[parameters.weights]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[parameters.methods.estimated]
+method = "estimated"
+engine = "student_t"
+dof = 5
+
+[parameters.methods.typed]
+method = "typed"
+means = { developed_equity = 0.05, euro_gov_10y = 0.02 }
+volatilities = { developed_equity = 0.16, euro_gov_10y = 0.07 }
+correlation = [[1.0, 0.1], [0.1, 1.0]]
+engine = "normal"
+inflation = 0.02
+
+[output]
+directory = "../../results/example-model-check"

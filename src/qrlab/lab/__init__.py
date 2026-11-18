@@ -4,6 +4,8 @@
   result was seen.
 - :mod:`qrlab.lab.history`: an allocation held through history with the backtest engine, its
   real values, rolling windows, episodes and drawdowns.
+- :mod:`qrlab.lab.check`: the future lab's methods checked against the history they could
+  not see: PIT, band coverage, CRPS and tests on non-overlapping origins (14.4).
 - :mod:`qrlab.lab.future`: candidates projected on the same simulated paths, under assumptions
   estimated from a window, bootstrapped from it or typed (14.3a).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
@@ -12,6 +14,17 @@
 Pure functions over the returns of :func:`qrlab.blocks.block_returns`; no files, no network.
 """
 
+from qrlab.lab.check import (
+    Origin,
+    band_hits,
+    coverage_test,
+    crps,
+    independent,
+    origins,
+    pit,
+    pit_test,
+    portfolio_log_outcome,
+)
 from qrlab.lab.episodes import EPISODES, Episode, episode
 from qrlab.lab.future import (
     INFLATION,
@@ -58,24 +71,33 @@ __all__ = [
     "PERIODS_PER_YEAR",
     "SENSITIVITY",
     "Episode",
+    "Origin",
     "Plan",
     "Scenario",
+    "band_hits",
     "candidate_table",
     "check_weights",
     "cohort_summary",
     "cohorts",
+    "coverage_test",
+    "crps",
     "deep_drawdowns",
     "episode",
     "episode_block_returns",
     "episode_table",
     "fan_table",
     "hold",
+    "independent",
     "label",
     "money_weighted",
+    "origins",
     "paired_table",
     "period_starts",
+    "pit",
+    "pit_test",
     "plan_flows",
     "plan_records",
+    "portfolio_log_outcome",
     "price_index",
     "project_candidates",
     "rolling_table",
