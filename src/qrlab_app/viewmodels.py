@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,9 +11,10 @@ from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
+import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
-from qrlab.experiments.headlines import Headline, headlines
+from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import (
@@ -127,6 +129,7 @@ class ResultView:
     notice: str | None = None
     kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
     headlines: tuple[Headline, ...] = ()  # the answer first (design note 14.6b, R3)
+    chart: ChartPlan | None = None  # the kind's main chart on this run (design 14.6b, R8)
 
 
 def load_result(output_dir: Path) -> ResultView:
@@ -147,6 +150,11 @@ def load_result(output_dir: Path) -> ResultView:
     scalars = tuple(
         (name, item["value"], str(item["tag"])) for name, item in sorted(record["scalars"].items())
     )
+    kind = str(record.get("experiment", {}).get("kind", ""))
+    plan = None
+    if kind in MAIN_CHARTS:
+        table = next((t for t in tables if t.name == MAIN_CHARTS[kind].table), None)
+        plan = None if table is None else chart_plan(kind, table.frame, record)
     return ResultView(
         output_dir=Path(output_dir),
         status=str(record["status"]),
@@ -156,8 +164,9 @@ def load_result(output_dir: Path) -> ResultView:
         figures=tuple(figures),
         report=report,
         notice=record.get("notice"),
-        kind=str(record.get("experiment", {}).get("kind", "")),
+        kind=kind,
         headlines=tuple(headlines(Path(output_dir))) if "experiment" in record else (),
+        chart=plan,
     )
 
 
@@ -290,6 +299,37 @@ class ExperimentViewModel:
         path.write_text(config_template(self.kinds[kind_name]), encoding="utf-8", newline="\n")
         self.select(path)
         return path
+
+    def examples(self, kind_name: str) -> list[Path]:
+        """Return the workspace's example configs of a kind (``example_*.toml``), by name."""
+        return [
+            e.path
+            for e in self.entries
+            if e.kind == kind_name and e.path.name.startswith("example_")
+        ]
+
+    def example_text(self, kind_name: str) -> str | None:
+        """Return the text of the kind's first example config, or None when there is none."""
+        found = self.examples(kind_name)
+        return found[0].read_text(encoding="utf-8") if found else None
+
+    def new_from_example(self, file_name: str, example: Path) -> Path:
+        """Copy an example to ``configs/<file_name>.toml`` with its own name and output folder.
+
+        The values are the example's, shown in the form as example values; the output goes to
+        ``results/<file_name>``, so the example's results are never overwritten.
+        """
+        path = self._new_path(file_name)
+        config = tomllib.loads(Path(example).read_text(encoding="utf-8"))
+        config["experiment"]["name"] = path.stem
+        config["output"] = {"directory": f"../results/{path.stem}"}
+        path.write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        self.select(path)
+        return path
+
+    def workspace_root(self) -> Path | None:
+        """Return the open workspace's folder, or None."""
+        return self.workspace.root
 
     def duplicate(self, file_name: str) -> Path:
         """Copy the selected config to ``configs/<file_name>.toml`` and select the copy."""

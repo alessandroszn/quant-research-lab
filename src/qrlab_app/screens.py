@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import platform
+import tomllib
 from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -24,9 +25,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.guided import questions
 from qrlab_app.display import date_text, timestamp_text
 from qrlab_app.form import FormModel
 from qrlab_app.form_widgets import FormView
+from qrlab_app.guided_widgets import GuidedView
 from qrlab_app.runs import ACTIVE, CANCELLED, RUNNING, WAITING, QueueEntry, RunQueue
 from qrlab_app.strings import LANGUAGES, tr, tr_value
 from qrlab_app.viewmodels import (
@@ -156,15 +159,19 @@ class HomeScreen(QWidget):
 
 
 class ExperimentScreen(QWidget):
-    """Configs of some kinds, the Form and TOML tabs with Validate and Run, and the results.
+    """Configs of some kinds, the Essentials, Advanced and TOML tabs, and the results.
 
-    Both tabs edit the same text (design 12.1b). Opening the Form tab reads the text; a text
-    the form cannot show stays in the TOML tab with the reason. Every change in the form writes
-    the text again, as TOML without comments: saving it asks first when the file has comments.
+    The three tabs edit the same text (design 12.1b; 14.6b, R4). *Essentials* asks the kind's
+    few questions in plain words, *Advanced* is the full form of the schema, *TOML* the file.
+    Opening a form tab reads the text; a text the forms cannot show stays in the TOML tab with
+    the reason. Every change in a form writes the text again, as TOML without comments: saving
+    it asks first when the file has comments. A config opens in *Essentials* when its kind has
+    questions, else in *Advanced*.
     """
 
-    FORM_TAB = 0
-    TOML_TAB = 1
+    GUIDED_TAB = 0
+    FORM_TAB = 1
+    TOML_TAB = 2
     RESULTS_VIEW = 0
     SETTINGS_VIEW = 1
 
@@ -201,7 +208,11 @@ class ExperimentScreen(QWidget):
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.editor.textChanged.connect(self._edited)
         self.form = FormView(language, dialogs.pick_file, self._form_changed)
+        self.guided = GuidedView(
+            language, dialogs.pick_file, self._form_changed, model.workspace_root
+        )
         self.tabs = QTabWidget()
+        self.tabs.addTab(self.guided, tr("screen.guided", language))
         self.tabs.addTab(self.form, tr("screen.form", language))
         self.tabs.addTab(self.editor, tr("screen.toml", language))
         self.tabs.currentChanged.connect(self._tab_changed)
@@ -309,33 +320,72 @@ class ExperimentScreen(QWidget):
         self._loading = True
         self.editor.setPlainText(text)
         self._loading = False
-        if self.tabs.currentIndex() == self.FORM_TAB:
+        if self.tabs.currentIndex() != self.TOML_TAB:
+            self._pick_form_tab(text)
             self._load_form()
 
+    def _pick_form_tab(self, text: str) -> None:
+        """Open a config in *Essentials* when its kind has questions, else in *Advanced*."""
+        try:
+            kind = str(tomllib.loads(text).get("experiment", {}).get("kind", ""))
+        except tomllib.TOMLDecodeError:
+            return  # the form tab will send it to the TOML tab with the reason
+        wanted = self.GUIDED_TAB if questions(kind) else self.FORM_TAB
+        if text and self.tabs.currentIndex() != wanted:
+            self.tabs.blockSignals(True)
+            self.tabs.setCurrentIndex(wanted)
+            self.tabs.blockSignals(False)
+
+    def _view(self) -> FormView:
+        """Return the form of the current tab (the guided one is a FormView too)."""
+        return self.guided if self.tabs.currentIndex() == self.GUIDED_TAB else self.form
+
     def _load_form(self) -> None:
-        """Show the text in the form, or go to the TOML tab with the reason it cannot."""
+        """Show the text in the current form, or go to the TOML tab with the reason it cannot."""
+        view = self._view()
         if self.model.selected is None:
-            self.form.show_model(None)
+            view.show_model(None)
             return
         try:
             form = FormModel.from_text(self.model.text, self.model.kinds)
         except AppError as exc:
-            self.form.show_model(None)
+            view.show_model(None)
             self.tabs.blockSignals(True)
             self.tabs.setCurrentIndex(self.TOML_TAB)
             self.tabs.blockSignals(False)
             self.message.setText(exc.text(self.language))
             return
-        self.form.show_model(form, self.model.selected)
+        if view is self.guided:
+            example = self._example(form.kind.name, self.model.selected)
+            self.guided.show_model(form, self.model.selected, example)
+        else:
+            self.form.show_model(form, self.model.selected)
+
+    def _example(self, kind: str, selected: Path) -> FormModel | None:
+        """Return the example to compare with, as a form, or None.
+
+        An example config is its own example; any other config is compared with the
+        workspace's first example of its kind.
+        """
+        if selected.name.startswith("example_"):
+            text: str | None = self.model.saved_text
+        else:
+            text = self.model.example_text(kind)
+        if text is None:
+            return None
+        try:
+            return FormModel.from_text(text, self.model.kinds)
+        except AppError:  # an example the form cannot show marks nothing
+            return None
 
     def _tab_changed(self, index: int) -> None:
-        if index == self.FORM_TAB:
+        if index != self.TOML_TAB:
             self.message.setText("")
             self._load_form()
 
     def _form_changed(self) -> None:
-        form = self.form.model
-        assert form is not None  # the form changes only while it shows a config
+        form = self._view().model
+        assert form is not None  # a form changes only while it shows a config
         self.model.set_form_text(form.to_text())
         self._loading = True
         self.editor.setPlainText(self.model.text)
@@ -376,7 +426,20 @@ class ExperimentScreen(QWidget):
         name = None if kind is None else self.dialogs.ask_text(tr("screen.new_name", self.language))
         if kind is None or name is None:
             return
-        self._guard(lambda: self.model.new_from_template(kind, name))
+        examples = self.model.examples(kind)
+        if not examples:
+            self._guard(lambda: self.model.new_from_template(kind, name))
+            return
+        empty = tr("screen.empty_template", self.language)
+        options = [*(e.name for e in examples), empty]
+        start = self.dialogs.ask_choice(tr("screen.start_from", self.language), options)
+        if start is None:
+            return
+        if start == empty:
+            self._guard(lambda: self.model.new_from_template(kind, name))
+        else:
+            chosen = examples[options.index(start)]
+            self._guard(lambda: self.model.new_from_example(name, chosen))
 
     def _duplicate(self) -> None:
         if not self.confirm_discard():
@@ -493,6 +556,7 @@ class ExperimentScreen(QWidget):
         self.new_button.setEnabled(self.model.workspace.root is not None)
         self.editor.setReadOnly(not idle or not selected)
         self.form.setEnabled(idle and selected)
+        self.guided.setEnabled(idle and selected)
 
 
 class QueueScreen(QWidget):

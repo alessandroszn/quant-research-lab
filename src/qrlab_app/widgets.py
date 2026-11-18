@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from qrlab.experiments.headlines import MAIN_CHARTS, Headline, main_chart
+from qrlab.experiments.headlines import Headline
 from qrlab.experiments.labels import (
     column_label,
     format_value,
@@ -322,19 +322,26 @@ class ResultsPanel(QWidget):
         self.details.setVisible(not answer)
 
     def _main_chart_model(self, view: ResultView | None) -> ChartModel | None:
-        """Return the kind's main chart, its lines named by their labels, or ``None``."""
-        if view is None or view.kind not in MAIN_CHARTS:
+        """Return the kind's main chart as the library plans it, its lines named by labels."""
+        plan = None if view is None else view.chart
+        if view is None or plan is None:
             return None
-        wanted = MAIN_CHARTS[view.kind].table
-        table = next((t for t in view.tables if t.name == wanted), None)
-        columns = None if table is None else main_chart(view.kind, table.frame)
-        if table is None or columns is None:
-            return None
+        table = next(t for t in view.tables if t.name == plan.table)
+        language = self._language
         names = {}
-        for column in columns:
-            label = column_label(view.kind, wanted, column)
-            names[column] = label.text(self._language) if label else column
-        return ChartModel.from_frame(table.frame[columns].rename(columns=names))
+        for column in plan.lines:
+            label = column_label(view.kind, plan.table, column)
+            names[column] = label.text(language) if label else column
+        first = column_label(view.kind, plan.table, plan.lines[0])
+        marks = None if plan.markers is None else column_label(view.kind, plan.table, plan.markers)
+        return ChartModel.from_plan(
+            table.frame,
+            plan,
+            names,
+            unit=None if first is None else first.unit,
+            markers_label="" if marks is None else marks.text(language),
+            references=[(r.axis, r.text(language), value) for r, value in plan.references],
+        )
 
     def output_name(self) -> str:
         """Return the name of the shown result's output folder (empty when none is shown)."""

@@ -1,0 +1,401 @@
+"""Guided inputs: each kind's few questions, and its data from the raw store (14.6b, step R4).
+
+The full form of a config (design 12.1b) shows every key of a kind's schema. Most analyses are
+decided by a handful of them: the blocks and their weights, the horizon, the saving, the goal.
+This module declares, per kind, those **questions**: a path into ``[parameters]``, a label in
+plain words in Italian and English, a one-line help, and how it is asked:
+
+- ``FIELD``: the full form's own widget for that key, under the plain label;
+- ``PERCENT``: a fraction typed as a percentage (``26`` for ``0.26``);
+- ``BLOCKS``: building blocks picked from the catalogue by name;
+- ``WEIGHTS``: one weight per chosen block, typed as percentages, with their sum shown;
+- ``CANDIDATES``: named allocations, each a weight per block.
+
+Nothing here fills a value in: a question only points at a key the config already has or
+the user types. The kinds' schemas stay the single description of what a config may hold;
+:func:`field_at` resolves a question's path in it, and the tests check every question.
+
+:func:`stored_inputs` answers the other half of a guided form: which of the workspace's stored
+files an analysis on building blocks reads, and which datasets are missing. The Portfolio Lab's
+projects use the same function, so a project and a single analysis read the same files.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+
+from qrlab.blocks import CATALOGUE, needed_datasets
+from qrlab.core.errors import ValidationError
+from qrlab.data.errors import DataNotFoundError
+from qrlab.data.store import RawStore
+from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.schema import Field, FieldKind, KindSchema
+
+__all__ = [
+    "BLOCK_KINDS",
+    "GUIDED",
+    "Control",
+    "Question",
+    "StoredInputs",
+    "block_names",
+    "field_at",
+    "questions",
+    "stored_inputs",
+    "workspace_inputs",
+]
+
+
+class Control(Enum):
+    """How a question is asked."""
+
+    FIELD = "field"
+    PERCENT = "percent"
+    BLOCKS = "blocks"
+    WEIGHTS = "weights"
+    CANDIDATES = "candidates"
+
+
+@dataclass(frozen=True)
+class Question:
+    """One question of a guided form: a key of ``[parameters]`` in plain words."""
+
+    path: tuple[str, ...]
+    control: Control
+    en: str
+    it: str
+    help_en: str = ""
+    help_it: str = ""
+
+    def text(self, language: str) -> str:
+        """Return the label in ``language`` (``it`` or ``en``)."""
+        return self.it if language == "it" else self.en
+
+    def help(self, language: str) -> str:
+        """Return the one-line help in ``language``; empty when the label says enough."""
+        return self.help_it if language == "it" else self.help_en
+
+
+def _q(
+    path: str, control: Control, en: str, it: str, help_en: str = "", help_it: str = ""
+) -> Question:
+    return Question(tuple(path.split(".")), control, en, it, help_en, help_it)
+
+
+F, PCT = Control.FIELD, Control.PERCENT
+
+_BLOCKS = _q(
+    "blocks",
+    Control.BLOCKS,
+    "Building blocks",
+    "Mattoni",
+    "The asset classes to use, from the catalogue.",
+    "Le classi di attivo da usare, dal catalogo.",
+)
+_WEIGHTS = _q(
+    "weights",
+    Control.WEIGHTS,
+    "Weights",
+    "Pesi",
+    "The share of each block; together 100 %.",
+    "La quota di ogni mattone; insieme 100 %.",
+)
+_CANDIDATES = _q(
+    "candidates",
+    Control.CANDIDATES,
+    "Portfolios to compare",
+    "Portafogli da confrontare",
+    "Each a name and a weight per block; each adds up to 100 %.",
+    "Ognuno un nome e un peso per mattone; ognuno somma a 100 %.",
+)
+_CURRENCY = _q(
+    "currency",
+    F,
+    "Currency",
+    "Valuta",
+    "The currency of the results; native keeps each block's own.",
+    "La valuta dei risultati; native tiene quella di ogni mattone.",
+)
+_REAL = _q(
+    "real",
+    F,
+    "After inflation",
+    "Al netto dell'inflazione",
+    "true: returns in today's money.",
+    "true: rendimenti a prezzi di oggi.",
+)
+_TAX = _q("capital_gains_tax", PCT, "Tax on capital gains", "Tassa sulle plusvalenze")
+
+
+GUIDED: Mapping[str, tuple[Question, ...]] = {
+    "asset_history": (
+        _BLOCKS,
+        _CURRENCY,
+        _REAL,
+        _q(
+            "start",
+            F,
+            "From",
+            "Dal",
+            "Empty: as far back as the data go.",
+            "Vuoto: fin dove arrivano i dati.",
+        ),
+        _q(
+            "end",
+            F,
+            "To",
+            "Al",
+            "Empty: up to the latest data.",
+            "Vuoto: fino ai dati più recenti.",
+        ),
+    ),
+    "history_lab": (
+        _BLOCKS,
+        _WEIGHTS,
+        _CURRENCY,
+        _REAL,
+        _q("initial_value", F, "Starting amount", "Capitale iniziale"),
+        _q(
+            "plan",
+            F,
+            "Saving or withdrawing every year",
+            "Versamenti o prelievi ogni anno",
+            "A negative amount is a withdrawal.",
+            "Un importo negativo è un prelievo.",
+        ),
+        _q("policy", F, "Rebalancing", "Ribilanciamento"),
+        _q(
+            "costs.proportional",
+            PCT,
+            "Trading costs",
+            "Costi di negoziazione",
+            "A share of every amount traded.",
+            "Una quota di ogni importo scambiato.",
+        ),
+        _TAX,
+    ),
+    "future_lab": (
+        _BLOCKS,
+        _CANDIDATES,
+        _CURRENCY,
+        _q("plan.initial_wealth", F, "Starting amount", "Capitale iniziale"),
+        _q(
+            "flows",
+            F,
+            "Monthly saving and withdrawals",
+            "Versamenti e prelievi mensili",
+            "first and last are months from the start (0 is the first).",
+            "first e last sono mesi dall'inizio (0 è il primo).",
+        ),
+        _q("plan.horizon_years", F, "Horizon (years)", "Orizzonte (anni)"),
+        _q("goal_real", F, "Goal, in today's money", "Obiettivo, a prezzi di oggi"),
+        _q("plan.annual_cost", PCT, "Fund costs a year", "Costi dei fondi all'anno"),
+        _q("plan.capital_gains_tax", PCT, "Tax on capital gains", "Tassa sulle plusvalenze"),
+        _q("plan.wealth_tax", PCT, "Stamp duty a year", "Imposta di bollo all'anno"),
+        _q(
+            "assumptions",
+            F,
+            "What the future is assumed to be like",
+            "Come si assume che sia il futuro",
+            "From a window of history (estimated) or typed in (typed).",
+            "Da una finestra di storia (estimated) o scritto a mano (typed).",
+        ),
+        _q("paths", F, "Simulated futures", "Futuri simulati"),
+    ),
+    "model_check": (
+        _BLOCKS,
+        _WEIGHTS,
+        _CURRENCY,
+        _REAL,
+        _q(
+            "window_years",
+            F,
+            "Years of history each forecast learns from",
+            "Anni di storia da cui impara ogni previsione",
+        ),
+        _q("horizons_years", F, "Horizons checked (years)", "Orizzonti controllati (anni)"),
+        _q("paths", F, "Simulated futures per forecast", "Futuri simulati per previsione"),
+    ),
+    "construction_lab": (
+        _BLOCKS,
+        _CURRENCY,
+        _REAL,
+        _q("window_start", F, "History from", "Storia dal"),
+        _q("window_end", F, "History to", "Storia al"),
+        _q("methods", F, "Methods", "Metodi"),
+        _q(
+            "candidates",
+            Control.CANDIDATES,
+            "Your portfolios, for comparison",
+            "I tuoi portafogli, per confronto",
+        ),
+        _q(
+            "es_confidence",
+            PCT,
+            "Confidence of the expected shortfall",
+            "Confidenza dell'expected shortfall",
+        ),
+    ),
+    "shock_lab": (
+        _BLOCKS,
+        _CANDIDATES,
+        _CURRENCY,
+        _q("value", F, "Value of the portfolio", "Valore del portafoglio"),
+        _q(
+            "shocks",
+            F,
+            "Shocks",
+            "Shock",
+            "equity and inflation as fractions, rates_bp in basis points.",
+            "equity e inflation come frazioni, rates_bp in punti base.",
+        ),
+    ),
+    "projection": (
+        _q("plan.initial_wealth", F, "Starting amount", "Capitale iniziale"),
+        _q("plan.currency", F, "Currency", "Valuta"),
+        _q("flows", F, "Saving and withdrawals", "Versamenti e prelievi"),
+        _q("periods", F, "Periods simulated", "Periodi simulati"),
+        _q("goal_real", F, "Goal, in today's money", "Obiettivo, a prezzi di oggi"),
+        _q("plan.annual_cost", PCT, "Costs a year", "Costi all'anno"),
+        _q("plan.inflation", PCT, "Inflation a year", "Inflazione all'anno"),
+        _q("paths", F, "Simulated futures", "Futuri simulati"),
+    ),
+    "risk_report": (
+        _q(
+            "weights",
+            F,
+            "Weight of each asset",
+            "Peso di ogni attivo",
+            "As fractions: 0.4 is 40 %.",
+            "Come frazioni: 0,4 è il 40 %.",
+        ),
+        _q("confidence", PCT, "Confidence of VaR and ES", "Confidenza di VaR ed ES"),
+        _q("covariance", F, "Covariance estimate", "Stima della covarianza"),
+        _q("backtest", F, "VaR backtest", "Verifica del VaR"),
+    ),
+    "optimisation": (
+        _q("method", F, "Method", "Metodo"),
+        _q("bounds", F, "Limits on each weight", "Limiti di ogni peso"),
+        _q("covariance", F, "Covariance estimate", "Stima della covarianza"),
+    ),
+    "backtest": (
+        _q("strategy", F, "Strategy", "Strategia"),
+        _q("policy", F, "Rebalancing", "Ribilanciamento"),
+        _q("initial_value", F, "Starting amount", "Capitale iniziale"),
+        _q("costs.proportional", PCT, "Trading costs", "Costi di negoziazione"),
+        _TAX,
+        _q(
+            "execution_lag",
+            F,
+            "Periods between signal and trade",
+            "Periodi tra segnale e operazione",
+        ),
+    ),
+    "scenario_analysis": (
+        _q("as_of", F, "Holdings as of", "Posizioni al"),
+        _q("value", F, "Value of the portfolio", "Valore del portafoglio"),
+        _q("currency", F, "Currency", "Valuta"),
+    ),
+    "portfolio_report": (
+        _q("title", F, "Title of the report", "Titolo del report"),
+        _q("base_currency", F, "Currency of the report", "Valuta del report"),
+        _q("language", F, "Language of the report", "Lingua del report"),
+        _q(
+            "target_weights",
+            F,
+            "Target weights",
+            "Pesi obiettivo",
+            "As fractions: 0.4 is 40 %.",
+            "Come frazioni: 0,4 è il 40 %.",
+        ),
+    ),
+}
+"""Kind -> its questions; the four studies have none and open in the full form."""
+
+
+def block_names(language: str) -> list[tuple[str, str]]:
+    """Return every catalogue block as (id, name in ``language``), in catalogue order."""
+    return [(k, v.name_it if language == "it" else v.name_en) for k, v in CATALOGUE.items()]
+
+
+def questions(kind: str) -> tuple[Question, ...]:
+    """Return a kind's questions; empty for a kind asked only in the full form."""
+    return GUIDED.get(kind, ())
+
+
+def field_at(schema: KindSchema, path: tuple[str, ...]) -> Field:
+    """Return the schema field a question's path points at (through tables only).
+
+    Raises
+    ------
+    ValidationError
+        When the path names no field, or passes through something other than a table.
+    """
+    fields: tuple[Field, ...] = schema.parameters
+    found: Field | None = None
+    for step in path:
+        match = next((f for f in fields if f.key == step), None)
+        if match is None:
+            raise ValidationError(f"no field {'.'.join(path)}")
+        found = match
+        fields = match.fields if match.kind is FieldKind.TABLE else ()
+    assert found is not None  # a path has at least one step
+    return found
+
+
+# ---------------------------------------------------------------------------- the data
+BLOCK_KINDS = frozenset(
+    {"asset_history", "history_lab", "future_lab", "model_check", "construction_lab"}
+)
+"""Kinds that read their building blocks' datasets from input files."""
+
+
+@dataclass(frozen=True)
+class StoredInputs:
+    """The workspace's newest stored file for each dataset an analysis needs."""
+
+    found: Mapping[str, Path] = field(default_factory=dict)  # input name -> stored file
+    missing: tuple[str, ...] = ()  # datasets not in the store
+    problem: str = ""  # why the needs could not be told (e.g. an unknown block)
+
+
+def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) -> StoredInputs:
+    """Return the stored files an analysis on building blocks reads, and what is missing.
+
+    The needs follow the kind's own rules: the blocks' datasets, the FX rates when a block is
+    in another currency, the HICP for real results (always, for the future lab). A future lab
+    with typed assumptions reads no data; kinds not on building blocks read none here.
+    """
+    if kind not in BLOCK_KINDS:
+        return StoredInputs()
+    real = parameters.get("real", False)
+    if kind == "future_lab":
+        assumptions = parameters.get("assumptions")
+        if isinstance(assumptions, Mapping) and assumptions.get("method") == "typed":
+            return StoredInputs()
+        real = True  # the future lab always needs inflation for its real results
+    blocks = parameters.get("blocks")
+    currency = parameters.get("currency")
+    if not isinstance(blocks, list) or not all(isinstance(x, str) for x in blocks):
+        return StoredInputs(problem="blocks must be a list of block names")
+    if not isinstance(currency, str):
+        return StoredInputs(problem="currency must be given")
+    try:
+        datasets = needed_datasets(blocks, currency=currency, real=real is True)
+    except ValidationError as exc:
+        return StoredInputs(problem=str(exc))
+    found: dict[str, Path] = {}
+    missing = []
+    for dataset in datasets:
+        try:  # the blocks' loaders accept a file only under its own source
+            found[b.INPUT_OF[dataset]] = store.latest(b.source_of(dataset), dataset).path
+        except DataNotFoundError:
+            missing.append(dataset)
+    return StoredInputs(found, tuple(missing))
+
+
+def workspace_inputs(kind: str, parameters: Mapping[str, object], workspace: Path) -> StoredInputs:
+    """Return :func:`stored_inputs` from a workspace's raw store (its ``data`` folder)."""
+    return stored_inputs(kind, parameters, RawStore(Path(workspace) / "data"))

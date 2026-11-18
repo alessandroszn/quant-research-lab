@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -15,8 +16,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTabWidget
 
 from qrlab.experiments import run_experiment
+from qrlab.experiments.headlines import chart_plan
 from qrlab.experiments.kinds import KINDS
-from qrlab_app.chart_widgets import ChartView
+from qrlab_app.chart_widgets import COLOURS, ChartView
 from qrlab_app.charts import MAX_LINES, ChartModel
 from qrlab_app.viewmodels import ResultView, TableView, load_result
 from qrlab_app.widgets import ResultsPanel
@@ -170,3 +172,63 @@ def test_the_results_panel_puts_a_chart_next_to_dated_tables(
     assert not isinstance(panel.tabs.widget(1), QTabWidget)  # no chart for named rows
     panel.show_result(None)
     assert panel.charts == []
+
+
+# ------------------------------------------------------------------- main charts (14.6b, R8)
+def _planned() -> ChartView:
+    index = ["1936-12-31", "1937-12-31", "1938-12-31"]
+    frame = pd.DataFrame(
+        {"a_p5": [1.0, 2.0, 3.0], "a_p25": [2.0, 3.0, 4.0], "a_p50": [3.0, 4.0, 5.0],
+         "a_p75": [4.0, 5.0, 6.0], "a_p95": [5.0, 6.0, 7.0], "b_p50": [3.0, 3.5, 4.0],
+         "hit": [False, True, False]},
+        index=index,
+    )  # fmt: skip
+    plan = chart_plan("future_lab", frame, {})
+    assert plan is not None
+    plan = replace(plan, markers="hit")
+    chart = ChartModel.from_plan(
+        frame, plan, {}, unit=None, markers_label="hits",
+        references=[("y", "Goal", 4.5), ("x", "Ran out", "1937"), ("x", "Never", "2100"),
+                    ("y", "Not a number", "x")],
+    )  # fmt: skip
+    assert chart is not None
+    return ChartView(chart, "en")
+
+
+def test_bands_references_and_markers_are_drawn(qapp: QApplication) -> None:
+    view = _planned()
+    view.draw()
+    assert len(view.fills["a_p50"]) == 2  # the 25-75 and the 5-95 band
+    assert view.fills["b_p50"] == []
+    assert [line.get_label() for line in view.extras] == ["Goal", "Ran out", "hits"]
+    legend = view.axes.get_legend()
+    assert legend is not None
+    assert [t.get_text() for t in legend.get_texts()] == ["a_p50", "b_p50", "Goal", "Ran out",
+                                                        "hits"]  # fmt: skip
+    points = view.extras[-1]
+    marked = points.get_ydata()
+    assert hasattr(marked, "tolist")
+    assert marked.tolist() == [4.0]  # the marked row, on the first line
+    view.choices.item(0).setCheckState(Qt.CheckState.Unchecked)
+    assert not any(fill.get_visible() for fill in view.fills["a_p50"])  # with its line
+    assert view.lines["a_p50"].get_color() == COLOURS[0]
+
+
+def test_the_toolbar_in_words(qapp: QApplication) -> None:
+    view = _planned()
+    view.draw()
+    assert [b.text() for b in view.buttons.values()] == [
+        "Zoom", "Pan", "Whole chart", "Save image…", "Copy data"
+    ]  # fmt: skip
+    assert not view.toolbar.isVisibleTo(view)  # Matplotlib's own bar: its actions only
+    view.buttons["chart.zoom"].click()
+    assert view.buttons["chart.zoom"].isChecked()
+    view.buttons["chart.pan"].click()
+    assert view.buttons["chart.pan"].isChecked()
+    assert not view.buttons["chart.zoom"].isChecked()  # one mode at a time
+    view.buttons["chart.pan"].click()
+    view.buttons["chart.home"].click()
+    view.buttons["chart.copy"].click()
+    copied = QApplication.clipboard().text()
+    assert copied.splitlines()[0] == "date	a_p50	b_p50"
+    assert copied.splitlines()[2] == "1937-12-31	4.0	3.5"

@@ -26,12 +26,12 @@ from typing import Any
 import pandas as pd
 import tomli_w
 
-from qrlab.blocks import block, needed_datasets
+from qrlab.blocks import block
 from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.data.automated import AUTOMATED
-from qrlab.data.errors import DataNotFoundError
 from qrlab.data.store import RawStore
 from qrlab.experiments.config import config_hash, require_keys
+from qrlab.experiments.guided import stored_inputs
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.runner import RECORD, validate_experiment
@@ -200,29 +200,18 @@ def _inputs(
     store: RawStore,
 ) -> dict[str, Path]:
     """Return input name -> newest stored file for the datasets this analysis needs."""
-    if analysis == "shocks":
-        return {}
-    real = project.real
-    if analysis == "future":
-        assumptions = table.get("assumptions")
-        if isinstance(assumptions, dict) and assumptions.get("method") == "typed":
-            return {}
-        real = True  # the future lab always needs inflation for its real results
-    out = {}
-    for dataset in needed_datasets(blocks, currency=project.currency, real=real):
-        try:  # the blocks' loaders accept a file only under its own source
-            stored = store.latest(b.source_of(dataset), dataset)
-        except DataNotFoundError:
-            how = (
-                f"`qrlab fetch {dataset} --data-dir data`"
-                if dataset in AUTOMATED
-                else "download the JST workbook by hand and import it on the Data screen"
-            )
-            raise ValidationError(
-                f"the workspace has no stored {dataset}, needed by {analysis}: {how}"
-            ) from None
-        out[b.INPUT_OF[dataset]] = stored.path
-    return out
+    parameters = {"blocks": blocks, "currency": project.currency, "real": project.real, **table}
+    stored = stored_inputs(ANALYSES[analysis], parameters, store)
+    assert not stored.problem, stored.problem  # read_project checked the blocks and currency
+    if stored.missing:
+        dataset = stored.missing[0]
+        how = (
+            f"`qrlab fetch {dataset} --data-dir data`"
+            if dataset in AUTOMATED
+            else "download the JST workbook by hand and import it on the Data screen"
+        )
+        raise ValidationError(f"the workspace has no stored {dataset}, needed by {analysis}: {how}")
+    return dict(stored.found)
 
 
 def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:

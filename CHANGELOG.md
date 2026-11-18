@@ -37,6 +37,49 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     independent implementation of GARCH to check ours against, as design note 16.2 decided.
     The library does not import it.
 
+- **Charts made for reading** (phase 14.6b, step R8 of the redesign).
+  - A kind's main chart now declares, in `qrlab.experiments.headlines`:
+    - the bands around its lines;
+    - reference lines whose values come from the run (the goal from the config, the year
+      the money ran out from the scalars);
+    - rows to mark;
+    - lines drawn with their sign changed.
+    `chart_plan` resolves a chart on one run, and the app only draws what it says.
+  - **The future lab and projections** show each median with its 25–75 % and 5–95 % bands
+    and the goal as a dashed line.
+  - **The history lab** marks the year the money ran out.
+  - **The risk report** gains a main chart: the returns, the VaR drawn as the loss it is a
+    threshold for (labelled with a minus sign), and the exceedances as dots.
+  - **Values in their unit** on the axis and in the readout under the mouse, which also
+    gives the widest band.
+  - **Colours** from the Okabe-Ito set, told apart with every common colour blindness.
+  - **A small toolbar in words** (Zoom, Pan, Whole chart, Save image…, Copy data) in place of
+    Matplotlib's eight icons. *Copy data* copies the dates and the lines as drawn.
+  - Nothing a run writes has changed.
+
+- **Guided inputs** (phase 14.6b, step R4 of the redesign).
+  - Every analysis screen now opens a config in an *Essentials* tab: the kind's few
+    questions in plain words, as declared by the library in the new
+    `qrlab.experiments.guided` (the four studies have none and open in *Advanced*).
+  - **Building blocks** are ticked from the catalogue by name, with the chosen ones listed.
+    **Weights** are typed as percentages, with their total. **Candidate portfolios** form a
+    table of blocks by portfolios, with each portfolio's total, and can be added and removed.
+    Shares such as taxes and costs are typed as percentages too (`26` for `0.26`).
+  - **The full form** of the schema is now the *Advanced* tab, and the file is the *TOML* tab:
+    the three edit the same text.
+  - **Example values are marked:** a value equal to the example's is labelled *esempio* until
+    it is changed. *New analysis…* can start from any of the workspace's examples of the kind,
+    with its own name and its own results folder, or from the empty template.
+  - **Data from the workspace:** for analyses on building blocks, a line says how many of the
+    workspace's stored files the analysis reads and which datasets are missing. Ticking
+    blocks, or changing the currency or *real*, sets those files as the config's inputs;
+    *Use this workspace's data* does it on request. There is no file picker for block data
+    any more.
+  - `qrlab.experiments.guided.stored_inputs` is the one rule for which stored files an
+    analysis reads; the Portfolio Lab's projects now use it too, with the same configs byte
+    for byte.
+  - Nothing a run writes has changed.
+
 - **Extreme value theory for tail risk** (phase 16.1, design note
   `docs/design/16.1-extreme-value-theory.md`).
   - New module `qrlab.risk.evt`: peaks over threshold with a generalised Pareto tail, fitted

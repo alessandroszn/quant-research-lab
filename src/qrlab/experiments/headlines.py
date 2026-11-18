@@ -27,7 +27,18 @@ import pandas as pd
 
 from qrlab.experiments.labels import Label, Unit, column_label, format_value, scalar_label
 
-__all__ = ["MAIN_CHARTS", "MAX_HEADLINES", "Headline", "MainChart", "headlines", "main_chart"]
+__all__ = [
+    "MAIN_CHARTS",
+    "MAX_HEADLINES",
+    "Band",
+    "ChartPlan",
+    "Headline",
+    "MainChart",
+    "Reference",
+    "chart_plan",
+    "headlines",
+    "main_chart",
+]
 
 MAX_HEADLINES = 6
 """At most this many headline numbers (one per candidate, at most six candidates)."""
@@ -49,22 +60,89 @@ class Headline:
 
 
 @dataclass(frozen=True)
+class Band:
+    """A band around a line: the columns of its lower and upper edge.
+
+    ``{name}`` stands for the line's name, the ``name`` group of the chart's column pattern
+    (``{name}_p5`` and ``{name}_p95`` around ``balanced_p50``).
+    """
+
+    lower: str
+    upper: str
+
+
+@dataclass(frozen=True)
+class Reference:
+    """A reference line, with its value taken from the run.
+
+    ``source`` is ``"parameter"`` (a dotted path in the config's ``[parameters]``) or
+    ``"scalar"``. ``axis`` is ``"y"`` for a level (the goal) or ``"x"`` for a date or a year
+    (the year the money ran out).
+    """
+
+    source: str
+    key: str
+    axis: str
+    en: str
+    it: str
+
+    def text(self, language: str) -> str:
+        """Return the label in ``language``."""
+        return self.it if language == "it" else self.en
+
+
+@dataclass(frozen=True)
 class MainChart:
-    """The table a kind's results page charts first, and which of its columns."""
+    """The table a kind's results page charts first, and how (design 14.6b, R3 and R8).
+
+    ``columns`` is a regular expression matched against the column names: the lines. Each line
+    may have ``bands`` around it, the run may give ``references``, the rows where a boolean
+    column ``markers`` is true are marked on the first line, and the columns in ``flip`` are
+    drawn with their sign changed (a VaR, written as a positive loss, drawn as the return it is
+    a threshold for). Nothing else is done to the numbers.
+    """
 
     table: str
-    columns: str  # a regular expression matched against the column names
+    columns: str
+    bands: tuple[Band, ...] = ()
+    references: tuple[Reference, ...] = ()
+    markers: str | None = None
+    flip: tuple[str, ...] = ()
 
+
+_FAN = (Band("{name}_p25", "{name}_p75"), Band("{name}_p5", "{name}_p95"))
+_GOAL = Reference("parameter", "goal_real", "y", "Goal, in today's money",
+                  "Obiettivo, a prezzi di oggi")  # fmt: skip
 
 MAIN_CHARTS: Mapping[str, MainChart] = {
-    "future_lab": MainChart("fan_real", r".+_p50"),
-    "projection": MainChart("fan_real", r"P(5|50|95)"),
-    "history_lab": MainChart("path", r"net(_real)?"),
+    "future_lab": MainChart("fan_real", r"(?P<name>.+)_p50", _FAN, (_GOAL,)),
+    "projection": MainChart("fan_real", r"P50", (Band("P25", "P75"), Band("P5", "P95")), (_GOAL,)),
+    "history_lab": MainChart(
+        "path",
+        r"net(_real)?",
+        references=(
+            Reference("scalar", "depleted_on", "x", "The money ran out", "Patrimonio esaurito"),
+        ),
+    ),
     "asset_history": MainChart("growth", r".+"),
     "backtest": MainChart("values", r"(gross|net)"),
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
+    "risk_report": MainChart("var_backtest", r"return|var", markers="exceedance", flip=("var",)),
 }
 """Kind -> its main chart; kinds without a dated table have none."""
+
+
+@dataclass(frozen=True)
+class ChartPlan:
+    """A main chart resolved on one run: its lines, their bands, references and markers."""
+
+    table: str
+    lines: tuple[str, ...]
+    bands: Mapping[str, tuple[tuple[str, str], ...]]  # line -> (lower, upper) columns
+    references: tuple[tuple[Reference, object], ...]  # with the run's value
+    markers: str | None
+    flip: tuple[str, ...]
+
 
 _Record = Mapping[str, Any]
 _Rule = Callable[[_Record, Path], list[Headline]]
@@ -288,3 +366,41 @@ def main_chart(kind: str, frame: pd.DataFrame) -> list[str] | None:
         return None
     columns = [str(c) for c in frame.columns if re.fullmatch(chart.columns, str(c))]
     return columns or None
+
+
+def chart_plan(kind: str, frame: pd.DataFrame, record: Mapping[str, Any]) -> ChartPlan | None:
+    """Return a kind's main chart resolved on one run's table and record, or ``None``.
+
+    A band is kept only when both its columns are in the table; a reference only when the run
+    has its value; markers only when their column is there. Every value is the run's own.
+    """
+    chart = MAIN_CHARTS.get(kind)
+    lines = main_chart(kind, frame)
+    if chart is None or lines is None:
+        return None
+    present = {str(c) for c in frame.columns}
+    bands = {}
+    for line in lines:
+        match = re.fullmatch(chart.columns, line)
+        assert match is not None  # main_chart matched it
+        name = match.groupdict().get("name") or ""
+        edges = tuple((b.lower.format(name=name), b.upper.format(name=name)) for b in chart.bands)
+        bands[line] = tuple(e for e in edges if e[0] in present and e[1] in present)
+    references = []
+    for reference in chart.references:
+        value = _reference_value(reference, record)
+        if value is not None:
+            references.append((reference, value))
+    markers = chart.markers if chart.markers in present else None
+    flip = tuple(c for c in chart.flip if c in lines)
+    return ChartPlan(chart.table, tuple(lines), bands, tuple(references), markers, flip)
+
+
+def _reference_value(reference: Reference, record: Mapping[str, Any]) -> object:
+    if reference.source == "scalar":
+        entry = record.get("scalars", {}).get(reference.key)
+        return entry.get("value") if isinstance(entry, Mapping) else None
+    node: object = record.get("config", {}).get("content", {}).get("parameters", {})
+    for step in reference.key.split("."):
+        node = node.get(step) if isinstance(node, Mapping) else None
+    return node

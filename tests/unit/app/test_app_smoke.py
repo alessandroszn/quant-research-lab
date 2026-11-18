@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.experiments import RunResult
-from qrlab.experiments.headlines import Headline
+from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
 from qrlab.instruments import INSTRUMENT_FIELDS
@@ -525,7 +525,8 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     )  # fmt: skip
     panel.show_result(
         replace(view, kind="future_lab", headlines=cards,
-                tables=(TableView("fan_real", "in_sample", fan),), scalars=())
+                tables=(TableView("fan_real", "in_sample", fan),), scalars=(),
+                chart=chart_plan("future_lab", fan, {}))
     )  # fmt: skip
     assert panel.cards.count() == 2
     first = panel.cards.itemAt(0)
@@ -988,12 +989,14 @@ def test_the_form_and_toml_tabs_edit_the_same_config(qapp: QApplication, tmp_pat
     window.home.open_button.click()
     screen = window.screen_for("projection")
     form_tab, toml_tab = ExperimentScreen.FORM_TAB, ExperimentScreen.TOML_TAB
-    assert screen.tabs.currentIndex() == form_tab
+    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB
     assert _form_model(screen) is None
     assert not screen.form.isEnabled()  # nothing selected
 
-    # The form shows the selected config; an edit there writes the TOML tab's text.
+    # The full form (Advanced) shows the selected config; an edit there writes the TOML text.
     screen.open_config(path)
+    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB  # a kind with questions
+    screen.tabs.setCurrentIndex(form_tab)
     assert screen.form.isEnabled()
     edit = screen.form.editors[("parameters", "paths")]
     assert isinstance(edit, QLineEdit)
