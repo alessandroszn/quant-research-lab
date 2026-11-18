@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Home, the first run and empty lists** (phase 14.6b, step R5 of the redesign).
+  - **Home asks "Cosa vuoi capire oggi?":**
+    - four question cards (my goal, the past, how much I could lose, what if markets fall),
+      each leading to its screen;
+    - the latest results, each opening its screen and config;
+    - the state of the building blocks' data: how many datasets and how old, and what is
+      not in the workspace yet;
+    - the recent workspaces.
+  - **Open the examples:** makes a ready-to-open workspace, from the examples shipped with
+    the program, in a folder you choose, and opens it. It holds one config of every
+    analysis, the synthetic data, a raw store of the synthetic block files and the example
+    Lab project. Every number in it is made up, and its README and its terms say so.
+    *Run the examples* puts the ones without results in the queue.
+  - New in the library: `qrlab.experiments.examples`, with `create_example_workspace`
+    (every config is validated in its new place) and `workspace_data`.
+  - **The Windows program ships the examples** (`packaging/qrlab.spec`, about 0.7 MB).
+  - **Every empty list says what to do next:** an analysis screen without configs, Data,
+    Activity and Portfolios.
+  - Nothing a run writes has changed.
+
 - **GARCH volatility** (phase 16.2, step 16.2a, design note `docs/design/16.2-garch-and-dcc.md`).
   - New module `qrlab.risk.garch`: GARCH(1,1) and GJR-GARCH(1,1,1) with normal or Student-t
     innovations and a constant or zero mean, by maximum likelihood (SLSQP on returns scaled to

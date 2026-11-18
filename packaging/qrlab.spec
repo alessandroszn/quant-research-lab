@@ -25,6 +25,14 @@ datas.append((str(ROOT / "src" / "qrlab_app" / "resources" / "qrlab.png"), "qrla
 datas.append(
     (str(ROOT / "src" / "qrlab_app" / "resources" / "icons"), "qrlab_app/resources/icons")
 )
+# The examples, in the repository's layout under examples/ (design note 14.6b, step R5): Home's
+# "Open the examples" makes a workspace from them (qrlab_app.examples). All synthetic.
+for config in sorted((ROOT / "configs" / "experiments").glob("example_*.toml")):
+    datas.append((str(config), "examples/configs/experiments"))
+for folder in ("checks", "csv_mappings", "scenarios"):
+    datas.append((str(ROOT / "configs" / folder), f"examples/configs/{folder}"))
+datas.append((str(ROOT / "examples" / "data"), "examples/examples/data"))
+datas.append((str(ROOT / "examples" / "lab"), "examples/examples/lab"))
 ICON = str(ROOT / "packaging" / "qrlab.ico")
 
 # Never needed at run time; leaving them out keeps the bundle smaller.
