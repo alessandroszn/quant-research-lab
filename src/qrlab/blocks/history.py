@@ -30,6 +30,7 @@ __all__ = [
     "BlockHistory",
     "block_returns",
     "needed_datasets",
+    "request_inflation",
 ]
 
 NATIVE = "native"
@@ -168,6 +169,23 @@ def block_returns(
 _ALIAS = {Frequency.MONTHLY: "ME", Frequency.ANNUAL: "YE"}
 _LABEL = {Frequency.MONTHLY: "%Y-%m", Frequency.ANNUAL: "%Y"}
 _OFFSET = {Frequency.MONTHLY: pd.offsets.MonthEnd(0), Frequency.ANNUAL: pd.offsets.YearEnd(0)}
+
+
+def request_inflation(
+    blocks: Sequence[BuildingBlock], datasets: Mapping[str, Dataset]
+) -> pd.Series:
+    """Return the period inflation that real terms use for ``blocks``.
+
+    The blocks' own deflator when every block has one (JST blocks of one country), else the
+    euro-area HICP's month-on-month change.
+    """
+    if blocks and all(b.deflator is not None for b in blocks):
+        deflator = blocks[0].deflator
+        assert deflator is not None
+        return deflator(datasets)
+    if HICP_DATASET not in datasets:
+        raise ValidationError(f"missing source data ['{HICP_DATASET}']")
+    return inflation_returns(datasets[HICP_DATASET].data["HICP"])
 
 
 def _all_in_euros(chosen: Sequence[BuildingBlock], currency: str) -> bool:

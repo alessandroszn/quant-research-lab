@@ -495,6 +495,10 @@ annual blocks).
   read first; a catalogue of asset-class building blocks with their sources and history.
 
 ### 14.2 The history lab (14–20 h)
+
+In two steps (`docs/design/14.2-history-lab.md`): 14.2a, the allocation through history, its
+worst periods and the named episodes; 14.2b, contributions, withdrawals and cohorts.
+
 - An allocation through all of history and through named episodes; every start date as a
   cohort; the worst real returns over 1 to 20 years.
 

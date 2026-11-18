@@ -27,6 +27,8 @@ CHARTABLE = {
     "example_asset_history.toml": ["growth", "returns"],
     "example_asset_history_own.toml": ["growth", "returns"],
     "example_asset_history_jst.toml": ["growth", "returns"],
+    "example_history_lab.toml": ["path"],
+    "example_history_lab_jst.toml": ["path"],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
     "example_portfolio_report.toml": ["twr", "value"],

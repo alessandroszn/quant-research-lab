@@ -51,6 +51,7 @@ qrlab.blocks.monthly_curve_bond_returns  function(curve_short: 'pd.Series', curv
 qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = ()) -> 'list[str]'
 qrlab.blocks.own_block  function(key: 'str', returns: 'pd.Series', *, name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', method: 'str') -> 'BuildingBlock'
 qrlab.blocks.price_returns  function(prices: 'pd.Series') -> 'tuple[pd.Series, bool]'
+qrlab.blocks.request_inflation  function(blocks: 'Sequence[BuildingBlock]', datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
 qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'
 qrlab.checks.ALL_CHECKS  constant tuple
 qrlab.checks.CASH  constant str = 'cash'
@@ -344,6 +345,19 @@ qrlab.instruments.parse_holdings_csv  function(content: 'bytes', provenance: 'Pr
 qrlab.instruments.parse_holdings_file  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None') -> 'HoldingsSnapshot'
 qrlab.instruments.validate_country  function(code: 'object') -> 'str'
 qrlab.instruments.write_instruments_toml  function(instruments: 'Sequence[Instrument]') -> 'str'
+qrlab.lab.EPISODES  constant mappingproxy
+qrlab.lab.Episode  class(name: 'str', description: 'str', first: 'str', last: 'str', dating: 'str') -> None
+qrlab.lab.Episode.window  method(frequency: 'Frequency') -> 'tuple[pd.Timestamp, pd.Timestamp]'
+qrlab.lab.PERIODS_PER_YEAR  constant dict
+qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]') -> 'pd.Series'
+qrlab.lab.deep_drawdowns  function(returns: 'pd.Series', frequency: 'Frequency', *, threshold: 'float' = 0.1) -> 'pd.DataFrame'
+qrlab.lab.episode  function(name: 'str') -> 'Episode'
+qrlab.lab.episode_block_returns  function(returns: 'pd.DataFrame', episodes: 'Sequence[Episode]', frequency: 'Frequency') -> 'pd.DataFrame'
+qrlab.lab.episode_table  function(nominal: 'pd.Series', real: 'pd.Series | None', episodes: 'Sequence[Episode]', frequency: 'Frequency') -> 'pd.DataFrame'
+qrlab.lab.hold  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money') -> 'BacktestResult'
+qrlab.lab.label  function(day: 'pd.Timestamp', frequency: 'Frequency') -> 'str'
+qrlab.lab.price_index  function(inflation: 'pd.Series', periods: 'pd.DatetimeIndex') -> 'pd.Series'
+qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[int]', frequency: 'Frequency') -> 'pd.DataFrame'
 qrlab.lookthrough.CASH  constant str = 'cash'
 qrlab.lookthrough.Dimension  enum
 qrlab.lookthrough.Dimension.COUNTRY  member = 'country'

@@ -47,6 +47,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.projections", ("projection",)),
     ("nav.optimiser", ("optimisation",)),
     ("nav.assets", ("asset_history",)),  # the Portfolio Lab's first piece (14.1)
+    ("nav.lab", ("history_lab",)),  # the history lab (14.2)
     (
         "nav.backtests",
         (
