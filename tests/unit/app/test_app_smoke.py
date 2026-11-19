@@ -178,8 +178,8 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
-    # Home, Portfolios, Data, Activity, Settings, the analyses, and four group headings.
-    assert window.navigation.count() == 5 + len(ANALYSIS_SCREENS) + 4
+    # Home, Portfolios, Lab, Data, Activity, Settings, the analyses, four group headings.
+    assert window.navigation.count() == 6 + len(ANALYSIS_SCREENS) + 4
     headings = [
         window.navigation.item(r).text()
         for r in range(window.navigation.count())

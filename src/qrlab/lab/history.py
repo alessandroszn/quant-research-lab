@@ -60,7 +60,7 @@ def check_weights(weights: Mapping[str, float], blocks: Sequence[str]) -> pd.Ser
     missing = [b for b in blocks if b not in weights]
     if missing:
         raise ValidationError(f"no weight for {missing}")
-    series = pd.Series({b: float(weights[b]) for b in blocks})
+    series = pd.Series({b: float(weights[b]) for b in blocks}, dtype=float)  # empty: no weight
     if not np.isfinite(series.to_numpy()).all() or (series < 0).any():
         raise ValidationError("weights must be finite and not negative (long only)")
     if abs(float(series.sum()) - 1.0) > _WEIGHT_TOLERANCE:

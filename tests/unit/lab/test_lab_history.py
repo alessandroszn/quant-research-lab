@@ -47,6 +47,10 @@ def test_weights_are_long_only_and_add_up_to_one() -> None:
         check_weights({"a": 0.5, "b": 0.3, "c": 0.2}, ["a", "b"])
     with pytest.raises(ValidationError, match=r"no weight for \['b'\]"):
         check_weights({"a": 1.0}, ["a", "b"])
+    # Regression (found in 14.6b, R7a): no weights at all raised a TypeError from NumPy, as the
+    # empty series had no number type; a new candidate in the Lab has none yet.
+    with pytest.raises(ValidationError, match=r"add up to 1, they add up to 0.0"):
+        check_weights({}, [])
 
 
 def test_monthly_rebalancing_with_costs_by_hand() -> None:

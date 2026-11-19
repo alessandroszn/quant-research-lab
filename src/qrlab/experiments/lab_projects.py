@@ -18,7 +18,7 @@ import os
 import re
 import shutil
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,13 +34,16 @@ from qrlab.experiments.config import config_hash, require_keys
 from qrlab.experiments.guided import stored_inputs
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds._params import number
 from qrlab.experiments.runner import RECORD, validate_experiment
+from qrlab.lab.history import check_weights
 
 __all__ = [
     "ANALYSES",
     "FORMAT",
     "LAB_FOLDER",
     "LabProject",
+    "candidate_totals",
     "lab_comparison",
     "project_configs",
     "project_workspace",
@@ -169,6 +172,31 @@ def read_project(path: Path) -> LabProject:
         candidates=candidates,
         analyses={a: analyses[a] for a in ANALYSES if a in analyses},
     )
+
+
+def candidate_totals(
+    candidates: Mapping[str, Mapping[str, object]], blocks: Sequence[str]
+) -> dict[str, tuple[float | None, str]]:
+    """Return each candidate's total weight and what is wrong with it ("" when nothing).
+
+    The check is the one a run makes (``check_weights``): long only, adding up to 1, and only
+    blocks the project chose. A weight that is not a number has no total.
+    """
+    out: dict[str, tuple[float | None, str]] = {}
+    for name, weights in candidates.items():
+        try:
+            values = {str(k): number(weights, k) for k in weights}
+        except QrlabError as exc:
+            out[name] = (None, str(exc))
+            continue
+        total = math.fsum(values.values())
+        try:  # the candidate's blocks are those it names, as in parse_candidates
+            check_weights(values, [x for x in blocks if x in values])
+            problem = ""
+        except QrlabError as exc:
+            problem = str(exc)
+        out[name] = (total, problem)
+    return out
 
 
 def project_workspace(project: LabProject) -> Path:

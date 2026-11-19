@@ -1,0 +1,289 @@
+"""The Lab screen (design notes 14.6 and 14.6b, step R7)."""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetItem
+
+from qrlab.experiments import run_experiment
+from qrlab.experiments.kinds import KINDS
+from qrlab_app.charts import ChartModel
+from qrlab_app.main_window import MainWindow
+from qrlab_app.runs import Outcome
+from qrlab_app.viewmodels import HomeViewModel, SettingsViewModel, WorkspaceViewModel
+from qrlab_app.widgets import Dialogs
+
+ROOT = Path(__file__).parents[3]
+NOW = datetime(2026, 11, 19, 12, tzinfo=UTC)
+
+
+class Memory:
+    """Settings kept in a dict."""
+
+    def __init__(self) -> None:
+        self.entries: dict[str, str] = {}
+
+    def get(self, key: str) -> str | None:
+        return self.entries.get(key)
+
+    def set(self, key: str, value: str) -> None:
+        self.entries[key] = value
+
+
+class Held:
+    """Runs that never end: the queue only holds them."""
+
+    def __call__(self, config: Path) -> Held:
+        return self
+
+    def poll(self) -> Outcome | None:
+        return None
+
+    def cancel(self) -> None:
+        return None
+
+
+class User:
+    """Answers the dialogs from preset values."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.texts: list[str | None] = []
+        self.choice: str | None = None
+        self.save_answer: str | None = "save"
+
+    def dialogs(self) -> Dialogs:
+        def choice(prompt: str, options: Sequence[str]) -> str | None:
+            return self.choice
+
+        return Dialogs(
+            pick_folder=lambda t: self.folder, ask_text=lambda p: self.texts.pop(0),
+            ask_choice=choice, confirm=lambda q: True, ask_save=lambda q: self.save_answer,
+            inform=lambda m: None, open_path=lambda p: None, pick_file=lambda t: None,
+            pick_save_file=lambda t, n: None,
+        )  # fmt: skip
+
+
+def _window(user: User) -> MainWindow:
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
+                        now=lambda: NOW, starter=Held())  # fmt: skip
+    window.home.open_button.click()
+    window.go_to(window.lab)
+    return window
+
+
+def _selected(window: MainWindow) -> str | None:
+    """Read the selected project afresh."""
+    return window.lab.model.selected
+
+
+def _examples(tmp_path: Path) -> Path:
+    return HomeViewModel(
+        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+    ).make_examples(tmp_path, "ws")
+
+
+def _cell(row: int, column: int, window: MainWindow) -> QTableWidgetItem:
+    item = window.lab.weights.item(row, column)
+    assert item is not None
+    return item
+
+
+def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
+    folder = _examples(tmp_path)
+    user = User(folder)
+    window = _window(user)
+    lab = window.lab
+    assert window.page_title.text() == "Compare candidates"
+    assert lab.compare_note.text() == "No comparison yet: check the project and run it."
+    lab.example_button.click()
+    assert [lab.projects.item(i).text() for i in range(lab.projects.count())] == [
+        "example-portfolio-lab"
+    ]
+    chosen = [
+        lab.blocks.item(r).data(Qt.ItemDataRole.UserRole)
+        for r in range(lab.blocks.count())
+        if lab.blocks.item(r).checkState() == Qt.CheckState.Checked
+    ]
+    assert chosen == ["developed_equity", "euro_gov_10y", "euro_cash"]
+    assert lab.blocks.item(0).text().endswith("equities, USD, from 1926-07")  # US equities
+    assert lab.currency.currentText() == "EUR"
+    assert lab.real.isChecked()
+    # The candidates: one column each, one row per block, the library's sums below.
+    assert lab.weights.columnCount() == 3
+    assert lab.weights.rowCount() == 4  # three blocks and the total
+    assert _cell(0, 0, window).text() == "60"  # balanced, developed equities
+    assert [_cell(3, c, window).text() for c in range(3)] == ["100 %", "100 %", "100 %"]
+    _cell(0, 0, window).setText("50")
+    total = _cell(3, 0, window)
+    assert total.text() == "90 %"
+    assert total.toolTip().startswith("weights must add up to 1")
+    _cell(0, 0, window).setText("60")
+    assert _cell(3, 0, window).toolTip() == ""
+    # Every analysis ticked, each with its short form: no shared question in it.
+    assert all(tick.isChecked() for tick in lab.ticks.values())
+    future = lab.forms["future"]
+    assert not future.isHidden()
+    asked = {path[1] for path in future.editors}
+    assert "paths" in asked
+    assert not {"blocks", "candidates", "currency", "weights", "real"} & asked
+    edit = future.editors[("parameters", "paths")]
+    line = edit if isinstance(edit, QLineEdit) else edit.findChild(QLineEdit)
+    assert isinstance(line, QLineEdit)
+    line.setText("500")
+    line.textEdited.emit("500")
+    assert tomllib.loads(lab.model.text)["analyses"]["future"]["paths"] == 500
+    assert "paths = 500" in lab.editor.toPlainText()
+    # Check, then run all: the nine configs are put in line.
+    lab.check_button.click()
+    assert lab.message.text() == "The project is valid: 9 analyses to run."
+    lab.run_button.click()
+    assert lab.message.text() == "9 analyses in line: the comparison appears when they end."
+    assert len(window.queue.active()) == 9
+    lab.run_button.click()  # already in line: nothing added twice
+    assert len(window.queue.active()) == 9
+    # The runs end (here run directly); the comparison appears as cards per question.
+    for config in sorted(lab.configs):
+        run_experiment(config, kinds=KINDS, overwrite=True)
+    window.queue.cancel_all()
+    window.tick(window.queue.entries)
+    assert lab.views.currentIndex() == lab.COMPARE_VIEW
+    boxes = [lab.compare_area.itemAt(i).widget() for i in range(lab.compare_area.count())]  # type: ignore[union-attr]
+    titles = [b.title() for b in boxes if isinstance(b, QGroupBox)]
+    assert titles[0] == "How would they have done in the past?"
+    assert len(titles) == 5
+    assert lab.chart is not None
+    assert lab.chart.chart.columns == ("balanced", "growth", "cautious")  # real paths, by name
+    assert lab.details.isHidden()
+    lab.details_button.click()
+    assert lab.details.rowCount() > 0
+    window.close()
+
+
+def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
+    folder = _examples(tmp_path)
+    user = User(folder)
+    window = _window(user)
+    lab = window.lab
+    user.texts = ["mine"]
+    lab.new_button.click()
+    assert lab.model.selected == "mine"
+    assert not any(tick.isChecked() for tick in lab.ticks.values())
+    lab.check_button.click()
+    assert lab.message.text() == "[analyses] must choose at least one analysis"
+    lab.ticks["shocks"].click()
+    assert "shocks" in tomllib.loads(lab.model.text)["analyses"]
+    lab.ticks["shocks"].click()
+    assert "shocks" not in tomllib.loads(lab.model.text)["analyses"]
+    lab.blocks.item(0).setCheckState(Qt.CheckState.Checked)  # us_equity added
+    assert tomllib.loads(lab.model.text)["portfolio"]["blocks"] == [
+        "us_equity", "developed_equity", "euro_gov_10y",
+    ]  # in the catalogue's order  # fmt: skip
+    lab.currency.setCurrentText("USD")
+    lab.real.setChecked(False)
+    portfolio = tomllib.loads(lab.model.text)["portfolio"]
+    assert (portfolio["currency"], portfolio["real"]) == ("USD", False)
+    # Candidates: at most six, and removed by name.
+    for number in range(5):
+        user.texts = [f"c{number}"]
+        lab.add_candidate_button.click()
+    assert not lab.add_candidate_button.isEnabled()  # six now
+    user.choice = "c0"
+    lab.remove_candidate_button.click()
+    assert "c0" not in tomllib.loads(lab.model.text)["candidates"]
+    user.choice = None
+    lab.remove_candidate_button.click()  # cancelled
+    user.texts = ["bad/name"]
+    lab.add_candidate_button.click()
+    assert lab.message.text() == "'bad/name' is not a valid file name."
+    # Text the tabs cannot show: only the TOML tab stays.
+    lab.tabs.setCurrentWidget(lab.editor)
+    lab.editor.setPlainText("not toml [")
+    lab.tabs.setCurrentIndex(0)
+    assert lab.tabs.currentWidget() is lab.editor
+    assert not lab.tabs.isTabEnabled(0)
+    assert lab.message.text().startswith("The project is not TOML the screen can edit")
+    # Unsaved edits: cancel keeps them, discard drops them.
+    user.texts = ["second"]
+    user.save_answer = None
+    lab.new_button.click()  # cancelled at the question
+    assert lab.model.selected == "mine"
+    user.save_answer = "discard"
+    user.texts = ["second"]
+    lab.new_button.click()
+    assert lab.model.selected == "second"
+    user.texts = [None]
+    lab.new_button.click()  # no name: nothing
+    user.texts = ["copy"]
+    lab.duplicate_button.click()
+    assert lab.model.selected == "copy"
+    user.texts = [None]
+    lab.duplicate_button.click()
+    rows = {lab.projects.item(r).text(): r for r in range(lab.projects.count())}
+    lab.projects.itemClicked.emit(lab.projects.item(rows["copy"]))  # already selected: nothing
+    lab.model.set_text(lab.model.text + "\n")
+    user.save_answer = "save"
+    lab.projects.itemClicked.emit(lab.projects.item(rows["mine"]))  # the edit is saved first
+    assert lab.model.selected == "mine"
+    user.texts = ["second"]
+    lab.new_button.click()
+    assert lab.message.text() == "second.qrlab already exists."
+    lab.save_button.click()
+    lab.model.set_text(lab.model.text.replace("format = 1", "format = 99"))
+    lab.run_button.click()
+    assert "update the program" in lab.message.text()
+    lab.example_button.click()
+    window.workspace_opened()  # another workspace: nothing selected
+    assert _selected(window) is None
+    window.close()
+
+
+def test_the_screen_without_a_workspace(qapp: QApplication, tmp_path: Path) -> None:
+    user = User(tmp_path)
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
+                        now=lambda: NOW, starter=Held())  # fmt: skip
+    window.lab.refresh()
+    assert window.lab.message.text() == "Open a workspace first (Home)."
+    assert not window.lab.new_button.isEnabled()
+    window.close()
+
+
+def test_more_guards(qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = _examples(tmp_path)
+    user = User(folder)
+    window = _window(user)
+    lab = window.lab
+    user.texts = ["mine"]
+    lab.new_button.click()
+    user.texts = [None]
+    lab.add_candidate_button.click()  # no name: nothing
+    lab.model.set_text(lab.model.text + "\n")
+    user.save_answer = None
+    lab.example_button.click()  # unsaved edits, cancelled: the example is not opened
+    assert lab.model.selected == "mine"
+    # A table the short form cannot show: the form stays empty and says why.
+    lab.tabs.setCurrentWidget(lab.editor)
+    lab.editor.setPlainText(lab.model.text + "\n[analyses.shocks]\nmystery = 1\n")
+    lab.tabs.setCurrentIndex(0)
+    assert lab.forms["shocks"].model is None
+    assert "mystery" in lab.message.text()
+    # A history without a chart to draw still shows its cards.
+    user.save_answer = "discard"
+    lab.example_button.click()
+    monkeypatch.setattr(ChartModel, "from_frame", staticmethod(lambda frame: None))
+    for config in lab.model.run_all():
+        run_experiment(config, kinds=KINDS, overwrite=True)
+    lab.configs = set(lab.model.run_all())
+    lab.queue_changed([])  # nothing of ours ended: nothing redrawn
+    lab._show_comparison()
+    assert lab.chart is None
+    assert lab.compare_area.count() == 5
+    window.close()

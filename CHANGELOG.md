@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The Lab screen** (phase 14.6b, step R7a of the redesign; design note 14.6).
+  - A new screen, *Confronta i candidati*, to compare up to six candidate portfolios across
+    the five Portfolio Lab analyses: the building blocks from the catalogue, the candidates'
+    weights with the library's sums, the analyses ticked with their short forms, and the
+    project file. *Run all* puts every run in the queue.
+  - **The comparison as cards,** one group per question (the past, the future, trust in the
+    models, what if, construction), each number copied with its tag, a stale or failed run
+    said on its card, the candidates' history paths on one chart, the full table under
+    *Details*. New module `qrlab.experiments.lab_cards`.
+  - New in the library: `candidate_totals` and `block_facts`.
+
 - **The Portfolios screen made usable** (phase 14.6b, step R6 of the redesign).
   - Transactions and funds are read-only lists in the user's language; a row is added or
     changed in a form.
@@ -185,6 +196,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **`check_weights` refused a candidate with no weights with a NumPy `TypeError`** instead of
+  its own message (found in R7a; no run could reach it, the Lab's sums can). Regression test.
 - **The results' old cards no longer linger over the new ones** when the results shown
   change (from step R3): they are hidden at once instead of when the event loop deletes them.
 - **A tail fit that could stop outside its support** (found in 16.2a, regression test added).

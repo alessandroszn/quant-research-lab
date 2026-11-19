@@ -38,6 +38,7 @@ HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
         ),
         "nav.risk": ("annualisation", "look-ahead-bias", "numerical-errors"),
         "nav.projections": ("projections", "annualisation"),
+        "nav.lab_project": ("overfitting", "projections", "look-ahead-bias"),
         "nav.assets": ("survivorship-bias", "currency-errors", "dividends", "annualisation"),
         "nav.lab": (
             "look-ahead-bias",

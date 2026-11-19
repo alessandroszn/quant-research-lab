@@ -79,10 +79,19 @@ class GuidedView(FormView):
         pick_file: Callable[[str], Path | None],
         on_change: Callable[[], None],
         workspace: Callable[[], Path | None],
+        *,
+        skip: frozenset[str] = frozenset(),
+        show_data: bool = True,
     ) -> None:
-        """Build an empty guided form; ``workspace`` gives the open workspace's folder."""
+        """Build an empty guided form; ``workspace`` gives the open workspace's folder.
+
+        ``skip`` names keys of ``[parameters]`` not to ask (the Lab's project supplies them,
+        design note 14.6b, R7); without ``show_data`` the form says nothing of the stored data.
+        """
         super().__init__(language, pick_file, on_change)
         self.workspace = workspace
+        self.skip = skip
+        self.show_data = show_data
         self.example: FormModel | None = None
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # fit width
         self.sums: dict[FieldPath, QLabel] = {}
@@ -121,6 +130,7 @@ class GuidedView(FormView):
         form = QFormLayout(inner)
         model = self.model
         asked = [] if model is None else question_fields(model)
+        asked = [item for item in asked if item[2][1] not in self.skip]
         if model is None:
             self.kind_label.setText("")
         elif not asked:
@@ -317,7 +327,7 @@ class GuidedView(FormView):
     def _show_data(self) -> None:
         model = self.model
         self.use_data.setVisible(False)
-        if model is None or model.kind.name not in BLOCK_KINDS:
+        if model is None or model.kind.name not in BLOCK_KINDS or not self.show_data:
             self.data.setText("")
             return
         root = self.workspace()

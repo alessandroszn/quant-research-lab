@@ -37,9 +37,11 @@ from qrlab.experiments.schema import Field, FieldKind, KindSchema
 __all__ = [
     "BLOCK_KINDS",
     "GUIDED",
+    "BlockFact",
     "Control",
     "Question",
     "StoredInputs",
+    "block_facts",
     "block_names",
     "field_at",
     "questions",
@@ -313,6 +315,30 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
     ),
 }
 """Kind -> its questions; the four studies have none and open in the full form."""
+
+
+@dataclass(frozen=True)
+class BlockFact:
+    """A catalogue block as a picker shows it (design note 14.6b, R7)."""
+
+    id: str
+    name_en: str
+    name_it: str
+    asset_class: str
+    currency: str
+    first_month: str
+
+    def name(self, language: str) -> str:
+        """Return the block's name in ``language``."""
+        return self.name_it if language == "it" else self.name_en
+
+
+def block_facts() -> list[BlockFact]:
+    """Return every catalogue block with its name, class, currency and first month, in order."""
+    return [
+        BlockFact(k, v.name_en, v.name_it, v.asset_class, v.currency, v.first_month)
+        for k, v in CATALOGUE.items()
+    ]
 
 
 def block_names(language: str) -> list[tuple[str, str]]:
