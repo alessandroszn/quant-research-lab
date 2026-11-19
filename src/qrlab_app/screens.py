@@ -12,12 +12,15 @@ from PySide6.QtCore import Qt, qVersion
 from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTableWidget,
     QTabWidget,
@@ -26,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from qrlab.experiments.guided import questions
+from qrlab.experiments.workspace import RunEntry
 from qrlab_app.display import date_text, timestamp_text
 from qrlab_app.form import FormModel
 from qrlab_app.form_widgets import FormView
@@ -37,6 +41,7 @@ from qrlab_app.viewmodels import (
     DataViewModel,
     ExperimentViewModel,
     HistoryViewModel,
+    HomeViewModel,
     ResultView,
     SettingsViewModel,
     WorkspaceViewModel,
@@ -71,8 +76,31 @@ def _section(text: str) -> QLabel:
     return label
 
 
+def empty_note(text: str) -> QLabel:
+    """Return what an empty list says to do next; hidden until the list is empty (R5)."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setProperty("role", "caption")
+    label.setVisible(False)
+    return label
+
+
 class HomeScreen(QWidget):
-    """Open or create a workspace; reopen a recent one."""
+    """What do you want to understand today? (design note 14.6b, R5).
+
+    Without a workspace: open the examples (made from the files shipped with the program),
+    open or create a workspace, or reopen a recent one. With one: four questions leading to
+    their screens, the latest results, and the state of the building blocks' data. Every
+    empty list says what to do next, next to the button that does it.
+    """
+
+    QUESTIONS = (
+        ("nav.future", "home.q.future"),
+        ("nav.lab", "home.q.past"),
+        ("nav.risk", "home.q.risk"),
+        ("nav.shocks", "home.q.shocks"),
+    )
+    LATEST = 5  # results shown
 
     def __init__(
         self,
@@ -83,6 +111,10 @@ class HomeScreen(QWidget):
         *,
         can_leave: Callable[[], bool],
         on_change: Callable[[], None],
+        home: HomeViewModel,
+        go_to_key: Callable[[str], None],
+        open_run: Callable[[RunEntry], None],
+        run_examples: Callable[[], int],
     ) -> None:
         """Build the screen; ``can_leave`` guards a change, ``on_change`` runs after one."""
         super().__init__()
@@ -92,32 +124,161 @@ class HomeScreen(QWidget):
         self.language = language
         self.can_leave = can_leave
         self.on_change = on_change
+        self.model = home
+        self.go_to_key = go_to_key
+        self.open_run = open_run
+        self.run_examples = run_examples
         self.path_label = QLabel(tr("home.none", language))
         self.message = QLabel("")
         self.message.setWordWrap(True)
+        self.examples_button = QPushButton(tr("home.examples", language))
+        self.examples_button.setProperty("role", "primary")
         self.open_button = QPushButton(tr("home.open", language))
-        self.open_button.setProperty("role", "primary")
         self.create_button = QPushButton(tr("home.create", language))
+        self.examples_button.clicked.connect(self._examples)
         self.open_button.clicked.connect(lambda: self._choose(create=False))
         self.create_button.clicked.connect(lambda: self._choose(create=True))
-        self.recent = QListWidget()
-        self.recent.itemClicked.connect(self._recent_clicked)
         disclaimer = QLabel(tr("app.disclaimer", language))
         disclaimer.setWordWrap(True)
-        layout = QVBoxLayout(self)
+        disclaimer.setProperty("role", "caption")
+
+        # The questions, each a card leading to its screen.
+        self.question_buttons: list[QPushButton] = []
+        questions = QGridLayout()
+        for position, (key, question) in enumerate(self.QUESTIONS):
+            card = QFrame()
+            card.setProperty("role", "card")
+            inner = QVBoxLayout(card)
+            title = QLabel(tr(f"{question}.title", language))
+            title.setProperty("role", "value")
+            title.setWordWrap(True)
+            text = QLabel(tr(f"{question}.text", language))
+            text.setWordWrap(True)
+            text.setProperty("role", "caption")
+            go = QPushButton(tr("home.go", language, screen=tr(key, language)))
+            go.clicked.connect(lambda _=False, k=key: self.go_to_key(k))
+            self.question_buttons.append(go)
+            for widget in (title, text, go):
+                inner.addWidget(widget)
+            questions.addWidget(card, position // 2, position % 2)
+        self.need_workspace = QLabel(tr("home.need_workspace", language))
+        self.need_workspace.setProperty("role", "caption")
+
+        # The latest results, or what to do when there are none.
+        self.latest = QListWidget()
+        self.latest.setMaximumHeight(150)
+        self.latest.itemClicked.connect(self._run_clicked)
+        self.no_runs = QLabel(tr("home.no_runs", language))
+        self.no_runs.setProperty("role", "caption")
+        self.run_examples_button = QPushButton(tr("home.run_examples", language))
+        self.run_examples_button.clicked.connect(self._run_examples)
+
+        # The building blocks' data.
+        self.data_label = QLabel("")
+        self.data_label.setWordWrap(True)
+        self.data_button = QPushButton(tr("home.go_data", language))
+        self.data_button.clicked.connect(lambda: self.go_to_key("nav.data"))
+
+        # Recent workspaces.
+        self.recent = QListWidget()
+        self.recent.setMaximumHeight(120)
+        self.recent.itemClicked.connect(self._recent_clicked)
+        self.no_recent = QLabel(tr("home.no_recent", language))
+        self.no_recent.setProperty("role", "caption")
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.addWidget(disclaimer)
         layout.addWidget(self.path_label)
-        layout.addWidget(self.open_button)
-        layout.addWidget(self.create_button)
+        buttons = QHBoxLayout()
+        for button in (self.examples_button, self.open_button, self.create_button):
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+        layout.addWidget(self.message)
+        layout.addWidget(self.need_workspace)
+        layout.addLayout(questions)
+        # What a workspace has: shown once one is open.
+        self.opened_part = QWidget()
+        opened = QVBoxLayout(self.opened_part)
+        opened.setContentsMargins(0, 0, 0, 0)
+        opened.addWidget(_section(tr("home.latest", language)))
+        opened.addWidget(self.latest)
+        row = QHBoxLayout()
+        row.addWidget(self.no_runs, 1)
+        row.addWidget(self.run_examples_button)
+        opened.addLayout(row)
+        opened.addWidget(_section(tr("home.data", language)))
+        data_row = QHBoxLayout()
+        data_row.addWidget(self.data_label, 1)
+        data_row.addWidget(self.data_button)
+        opened.addLayout(data_row)
+        layout.addWidget(self.opened_part)
         layout.addWidget(_section(tr("home.recent", language)))
         layout.addWidget(self.recent)
-        layout.addWidget(self.message)
+        layout.addWidget(self.no_recent)
+        layout.addStretch()
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setWidget(content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(area)
+        self.refresh()
+
+    # ------------------------------------------------------------------------ showing
+    def refresh(self) -> None:
+        """Show the workspace, the questions, the latest results, the data and the recents."""
         self.refresh_recent()
+        opened = self.workspace.root is not None
+        for button in self.question_buttons:
+            button.setEnabled(opened)
+        self.need_workspace.setVisible(not opened)
+        self.opened_part.setVisible(opened)
+        self.latest.clear()
+        runs = self.model.latest(self.LATEST) if opened else []
+        for run in runs:
+            item = QListWidgetItem(self._run_text(run))
+            item.setData(_PATH_ROLE, str(run.output_dir))
+            self.latest.addItem(item)
+        self.latest.setVisible(bool(runs))
+        self.no_runs.setVisible(not runs)
+        examples = opened and self.model.examples_to_run() > 0
+        self.run_examples_button.setVisible(examples)
+        self.data_label.setText(self._data_text() if opened else "")
+        self.data_button.setVisible(opened)
+
+    def _run_text(self, run: RunEntry) -> str:
+        return tr(
+            "home.run_line",
+            self.language,
+            name=run.name,
+            screen=self.model.screen_name(run.kind, self.language),
+            when=timestamp_text(run.finished, self.language),
+            status=tr_value("status", run.status, self.language),
+        )
+
+    def _data_text(self) -> str:
+        state = self.model.data()
+        lang = self.language
+        if not state.stored:
+            lines = [tr("home.data_none", lang)]
+        else:
+            ages = [age for _, age in state.stored]
+            lines = [tr("home.data_state", lang, count=len(state.stored), newest=min(ages),
+                        oldest=max(ages))]  # fmt: skip
+        if state.missing:
+            shown = ", ".join(state.missing[:3])
+            lines.append(tr("home.data_missing", lang, count=len(state.missing), examples=shown))
+        if state.other:
+            lines.append(tr("home.data_other", lang, count=state.other))
+        return "\n".join(lines)
 
     def refresh_recent(self) -> None:
         """List the recent workspaces; missing folders are greyed out and cannot be opened."""
         self.recent.clear()
-        for entry in self.settings.recent():
+        entries = self.settings.recent()
+        for entry in entries:
             text = str(entry.path)
             item = QListWidgetItem(
                 text if entry.exists else tr("home.missing", self.language, path=text)
@@ -126,11 +287,15 @@ class HomeScreen(QWidget):
             if not entry.exists:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self.recent.addItem(item)
+        self.recent.setVisible(bool(entries))
+        self.no_recent.setVisible(not entries)
 
     def show_workspace(self) -> None:
-        """Show the open workspace's path."""
+        """Show the open workspace's path, and everything that depends on it."""
         self.path_label.setText(tr("home.current", self.language, path=self.workspace.require()))
+        self.refresh()
 
+    # ------------------------------------------------------------------------ actions
     def open_folder(self, folder: Path, *, create: bool = False) -> None:
         """Open (or create) ``folder`` after the other screens agree to leave."""
         if not self.can_leave():
@@ -144,7 +309,6 @@ class HomeScreen(QWidget):
         self.settings.remember(self.workspace.root)
         self.message.setText("")
         self.show_workspace()
-        self.refresh_recent()
         self.on_change()
 
     def _choose(self, *, create: bool) -> None:
@@ -153,9 +317,34 @@ class HomeScreen(QWidget):
         if folder is not None:
             self.open_folder(folder, create=create)
 
+    def _examples(self) -> None:
+        """Make the example workspace in a chosen folder (or reopen it there) and open it."""
+        parent = self.dialogs.pick_folder(tr("home.examples_where", self.language))
+        if parent is None:
+            return
+        try:
+            folder = self.model.make_examples(parent, tr("home.examples_folder", self.language))
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+            return
+        self.open_folder(folder)
+        if self.workspace.root == folder:
+            self.message.setText(tr("home.examples_made", self.language, path=folder))
+
+    def _run_examples(self) -> None:
+        count = self.run_examples()
+        self.message.setText(tr("home.queued", self.language, count=count))
+        self.refresh()
+
     def _recent_clicked(self, item: QListWidgetItem) -> None:
         if item.flags() & Qt.ItemFlag.ItemIsEnabled:
             self.open_folder(Path(str(item.data(_PATH_ROLE))))
+
+    def _run_clicked(self, item: QListWidgetItem) -> None:
+        folder = Path(str(item.data(_PATH_ROLE)))
+        run = next((r for r in self.model.runs if r.output_dir == folder), None)
+        if run is not None:
+            self.open_run(run)
 
 
 class ExperimentScreen(QWidget):
@@ -232,10 +421,12 @@ class ExperimentScreen(QWidget):
         self.message.setWordWrap(True)
         self.results = ResultsPanel(language, dialogs.open_path, dialogs.pick_save_file)
 
+        self.empty = empty_note(tr("screen.empty", language))
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(_section(tr("screen.configs", language)))
         left_layout.addWidget(self.configs)
+        left_layout.addWidget(self.empty)
         for button in (self.new_button, self.duplicate_button, self.refresh_button):
             left_layout.addWidget(button)
         centre = QWidget()
@@ -281,6 +472,7 @@ class ExperimentScreen(QWidget):
             self.configs.addItem(item)
             if entry.path == self.model.selected:
                 self.configs.setCurrentItem(item)
+        self.empty.setVisible(not entries)
         self._enable()
 
     def open_config(self, path: Path) -> None:
@@ -641,7 +833,9 @@ class HistoryScreen(QWidget):
         self.message = QLabel("")
         self.open_button = QPushButton(tr("history.open", language))
         self.open_button.clicked.connect(self._open)
+        self.empty = empty_note(tr("history.empty", language))
         layout = QVBoxLayout(self)
+        layout.addWidget(self.empty)
         layout.addWidget(self.table)
         layout.addWidget(self.open_button)
         layout.addWidget(self.message)
@@ -668,6 +862,7 @@ class HistoryScreen(QWidget):
             for r in runs
         ]
         fill_table(self.table, tr("history.columns", lang).split("|"), rows, lang)
+        self.empty.setVisible(not rows)
 
     def _open(self) -> None:
         row = self.table.currentRow()
@@ -690,6 +885,8 @@ class DataScreen(QWidget):
         self.import_button = QPushButton(tr("data.import", language))
         self.import_button.clicked.connect(self._import)
         layout = QVBoxLayout(self)
+        self.empty = empty_note(tr("data.empty", language))
+        layout.addWidget(self.empty)
         layout.addWidget(self.table)
         layout.addWidget(self.import_button)
         layout.addWidget(self.message)
@@ -731,6 +928,7 @@ class DataScreen(QWidget):
             for f in files
         ]
         fill_table(self.table, tr("data.columns", lang).split("|"), rows, lang)
+        self.empty.setVisible(not rows)
 
 
 class SettingsScreen(QWidget):

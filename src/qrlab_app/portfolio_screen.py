@@ -84,10 +84,15 @@ class PortfolioScreen(QWidget):
         self.message = QLabel("")
         self.message.setWordWrap(True)
 
+        self.empty = QLabel(tr("portfolio.empty", language))  # an empty list says what to do
+        self.empty.setWordWrap(True)
+        self.empty.setProperty("role", "caption")
+        self.empty.setVisible(False)
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(QLabel(tr("portfolio.list", language)))
         left_layout.addWidget(self.portfolios)
+        left_layout.addWidget(self.empty)
         left_layout.addWidget(self.new_button)
         left_layout.addWidget(self.refresh_button)
         centre = QWidget()
@@ -129,6 +134,7 @@ class PortfolioScreen(QWidget):
             self.portfolios.addItem(item)
             if name == self.model.selected:
                 self.portfolios.setCurrentItem(item)
+        self.empty.setVisible(not names)
         self._enable()
 
     def reset(self) -> None:

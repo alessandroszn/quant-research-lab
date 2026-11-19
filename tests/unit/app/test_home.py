@@ -1,0 +1,250 @@
+"""Home, the examples and the empty states (design note 14.6b, step R5)."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from qrlab.experiments import run_experiment
+from qrlab.experiments.examples import WorkspaceData
+from qrlab.experiments.kinds import KINDS
+from qrlab_app.examples import examples_source
+from qrlab_app.main_window import MainWindow
+from qrlab_app.runs import Outcome
+from qrlab_app.viewmodels import (
+    AppError,
+    HomeViewModel,
+    SettingsViewModel,
+    WorkspaceViewModel,
+)
+from qrlab_app.widgets import Dialogs
+
+ROOT = Path(__file__).parents[3]
+NOW = datetime(2026, 11, 18, 12, tzinfo=UTC)
+
+
+class Memory:
+    """Settings kept in a dict."""
+
+    def __init__(self) -> None:
+        self.entries: dict[str, str] = {}
+
+    def get(self, key: str) -> str | None:
+        return self.entries.get(key)
+
+    def set(self, key: str, value: str) -> None:
+        self.entries[key] = value
+
+
+class User:
+    """Answers the dialogs: the folder to pick, and records what was asked."""
+
+    def __init__(self, folder: Path | None) -> None:
+        self.folder = folder
+
+    def dialogs(self) -> Dialogs:
+        def choice(prompt: str, options: Sequence[str]) -> str | None:
+            return None
+
+        return Dialogs(
+            pick_folder=lambda title: self.folder, ask_text=lambda p: None, ask_choice=choice,
+            confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
+            open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
+        )  # fmt: skip
+
+
+class Held:
+    """Runs that never end: the queue only holds them."""
+
+    def __call__(self, config: Path) -> Held:
+        return self
+
+    def poll(self) -> Outcome | None:
+        return None
+
+    def cancel(self) -> None:
+        return None
+
+
+def _window(user: User) -> MainWindow:
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    return MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
+                      now=lambda: NOW, starter=Held())  # fmt: skip
+
+
+# ------------------------------------------------------------------------------ the source
+def test_where_the_examples_are(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    assert examples_source() == ROOT  # a source checkout: the repository
+    bundle = tmp_path / "bundle"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+    assert examples_source() is None  # a program without its examples
+    (bundle / "examples" / "configs" / "experiments").mkdir(parents=True)
+    (bundle / "examples" / "configs" / "experiments" / "example_x.toml").write_text("")
+    (bundle / "examples" / "examples" / "data" / "blocks").mkdir(parents=True)
+    assert examples_source() == bundle / "examples"
+
+
+def test_the_spec_ships_the_examples() -> None:
+    spec = (ROOT / "packaging" / "qrlab.spec").read_text(encoding="utf-8")
+    assert '"examples/configs/experiments"' in spec
+    assert '"examples/examples/data"' in spec
+    assert '"examples/examples/lab"' in spec
+
+
+# ------------------------------------------------------------------------------ the model
+def _model(workspace: WorkspaceViewModel, source: Path | None = ROOT) -> HomeViewModel:
+    return HomeViewModel(workspace, now=lambda: NOW, examples_source=lambda: source,
+                         screens={"future_lab": "nav.future"})  # fmt: skip
+
+
+def test_the_home_model(tmp_path: Path) -> None:
+    workspace = WorkspaceViewModel()
+    model = _model(workspace)
+    with pytest.raises(AppError):
+        _model(workspace, None).make_examples(tmp_path, "ex")  # no examples here
+    folder = model.make_examples(tmp_path, "ex")
+    assert (folder / "configs" / "example_future_lab.toml").is_file()
+    assert model.make_examples(tmp_path, "ex") == folder  # an existing one is reopened
+    (tmp_path / "file").write_text("x")
+    with pytest.raises(AppError) as error:
+        model.make_examples(tmp_path / "file", "ex")  # a file where the folder should go
+    assert "could not be made" in error.value.text("en")
+    workspace.open(folder)
+    examples = len(list((folder / "configs").glob("example_*.toml")))
+    assert model.examples_to_run() == examples
+    run_experiment(folder / "configs" / "example_risk_report.toml", kinds=KINDS, overwrite=False)
+    assert model.examples_to_run() == examples - 1  # its results are there now
+    (folder / "configs" / "example_zz_broken.toml").write_text("not toml", encoding="utf-8")
+    assert model.examples_to_run() == examples - 1  # an unreadable config is not counted
+    latest = model.latest(5)
+    assert [r.name for r in latest] == ["example-risk-report"]
+    assert model.data().stored  # the synthetic block files
+    assert model.screen_name("future_lab", "it") == "Il futuro"
+    assert model.screen_name("nope", "en") == "nope"
+
+
+# ------------------------------------------------------------------------------ the screen
+def test_home_before_and_after_the_examples(qapp: QApplication, tmp_path: Path) -> None:
+    user = User(tmp_path)
+    window = _window(user)
+    home = window.home
+    assert window.page_question.text() == "What do you want to understand today?"
+    assert not any(b.isEnabled() for b in home.question_buttons)  # no workspace yet
+    assert home.need_workspace.isVisibleTo(home)
+    assert home.no_recent.isVisibleTo(home)
+    assert not home.opened_part.isVisibleTo(home)  # nothing to show of a workspace yet
+    # Open the examples: made in the chosen folder, then opened.
+    home.examples_button.click()
+    folder = tmp_path / "Quant Research Lab - examples"
+    assert window.workspace.root == folder
+    assert home.message.text() == (
+        f"The examples are in {folder}. Every number in them is synthetic."
+    )
+    assert all(b.isEnabled() for b in home.question_buttons)
+    assert not home.need_workspace.isVisibleTo(home)
+    assert home.recent.isVisibleTo(home)
+    assert home.opened_part.isVisibleTo(home)
+    assert home.no_runs.text() == "No analysis has been run here yet."
+    assert home.run_examples_button.isVisibleTo(home)
+    assert home.data_label.text().startswith("11 building-block datasets, updated 0 to 0 days")
+    assert "Not in this workspace yet:" in home.data_label.text()
+    # A question goes to its screen; Data goes to Data.
+    home.question_buttons[0].click()
+    assert window.page_title.text() == "The future"
+    home.data_button.click()
+    assert window.page_title.text() == "Data"
+    # Running the examples puts them in line.
+    count = len(list((folder / "configs").glob("example_*.toml")))
+    home.run_examples_button.click()
+    assert home.message.text() == f"{count} examples in line: their results will appear here."
+    assert len(window.queue.active()) == count
+    assert window.run_examples() == 0  # already in line: nothing added twice
+    window.queue.cancel_all()
+    window.tick(window.queue.entries)
+    window.close()
+
+
+def test_latest_results_open_their_screen(qapp: QApplication, tmp_path: Path) -> None:
+    folder = HomeViewModel(
+        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+    ).make_examples(tmp_path, "ws")
+    run_experiment(folder / "configs" / "example_shock_lab.toml", kinds=KINDS, overwrite=False)
+    window = _window(User(folder))
+    window.home.open_button.click()
+    home = window.home
+    assert home.latest.count() == 1
+    assert home.latest.item(0).text().startswith("example-shock-lab  ·  What if  ·  ")
+    home.latest.itemClicked.emit(home.latest.item(0))
+    screen = window.screen_for("shock_lab")
+    assert window.page_title.text() == "What if"
+    assert screen.model.selected == folder / "configs" / "example_shock_lab.toml"
+    # A run whose config is gone still opens its screen.
+    shutil.move(folder / "configs" / "example_shock_lab.toml", tmp_path / "moved.toml")
+    window.go_to(home)
+    home.refresh()
+    window.home.latest.itemClicked.emit(home.latest.item(0))
+    assert window.page_title.text() == "What if"
+    window.close()
+
+
+def test_empty_lists_say_what_to_do(qapp: QApplication, tmp_path: Path) -> None:
+    window = _window(User(tmp_path / "empty"))
+    window.home.create_button.click()
+    screen = window.screen_for("future_lab")
+    screen.refresh()
+    assert screen.empty.isVisibleTo(screen)
+    assert screen.empty.text().startswith("No configs for this analysis yet")
+    window.data.refresh()
+    assert window.data.empty.isVisibleTo(window.data)
+    window.history.refresh()
+    assert window.history.empty.isVisibleTo(window.history)
+    window.portfolios.refresh()
+    assert window.portfolios.empty.isVisibleTo(window.portfolios)
+    window.close()
+
+
+def _root(window: MainWindow) -> Path | None:
+    """Return the open workspace, read afresh."""
+    return window.workspace.root
+
+
+def test_home_edges(qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    user = User(None)
+    window = _window(user)
+    home = window.home
+    home.examples_button.click()  # no folder chosen: nothing happens
+    assert _root(window) is None
+    user.folder = tmp_path
+    monkeypatch.setattr(home.model, "examples_source", lambda: None)
+    home.examples_button.click()
+    assert home.message.text() == "This installation has no examples."
+    monkeypatch.setattr(home.model, "examples_source", lambda: ROOT)
+    home.can_leave = lambda: False  # another screen keeps the window
+    home.examples_button.click()
+    assert _root(window) is None
+    assert home.message.text() == "This installation has no examples."  # unchanged
+    home.can_leave = lambda: True
+    home.examples_button.click()
+    assert _root(window) is not None
+    # Every dataset there, and another file: no "missing" line, an "other" one.
+    monkeypatch.setattr(home.model, "data", lambda: WorkspaceData((("eonia", 2),), (), 1))
+    home.refresh()
+    assert home.data_label.text().splitlines() == [
+        "1 building-block datasets, updated 2 to 2 days ago.",
+        "Other data files: 1.",
+    ]
+    # A result that is no longer among the runs opens nothing.
+    home.latest.addItem("gone")
+    home.latest.item(home.latest.count() - 1).setData(Qt.ItemDataRole.UserRole, str(tmp_path))
+    page = window.page_title.text()
+    home.latest.itemClicked.emit(home.latest.item(home.latest.count() - 1))
+    assert window.page_title.text() == page
+    window.close()

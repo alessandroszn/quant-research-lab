@@ -14,6 +14,7 @@ import pandas as pd
 import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
+from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
@@ -400,6 +401,75 @@ class ExperimentViewModel:
             return load_result(output_dir)
         except Exception:  # no readable config or no finished run yet
             return None
+
+
+class HomeViewModel:
+    """What Home shows of a workspace: its latest runs, examples to run, its data (R5)."""
+
+    def __init__(
+        self,
+        workspace: WorkspaceViewModel,
+        *,
+        now: Callable[[], datetime],
+        examples_source: Callable[[], Path | None],
+        screens: Mapping[str, str],
+    ) -> None:
+        """Bind to the workspace; ``screens`` maps a kind to its screen's navigation key."""
+        self.workspace = workspace
+        self.now = now
+        self.examples_source = examples_source
+        self.screens = screens
+        self.runs: list[RunEntry] = []
+
+    def latest(self, count: int) -> list[RunEntry]:
+        """Return the ``count`` runs that finished last."""
+        self.runs = list_runs(self.workspace.require())
+        return self.runs[:count]
+
+    def examples_to_run(self) -> int:
+        """Return how many of the workspace's example configs have no results yet."""
+        return len(self.example_configs_to_run())
+
+    def example_configs_to_run(self) -> list[Path]:
+        """Return the workspace's example configs whose output folder has no record yet."""
+        folder = self.workspace.require() / "configs"
+        out = []
+        for path in sorted(folder.glob("example_*.toml")):
+            try:
+                output = load_config(path).output_dir
+            except Exception:  # an unreadable config is shown, with its error, on its screen
+                continue
+            if not (output / "record.json").is_file():
+                out.append(path)
+        return out
+
+    def data(self) -> WorkspaceData:
+        """Return what the workspace holds of the building blocks' data, and what is missing."""
+        return workspace_data(self.workspace.require(), now=self.now())
+
+    def screen_name(self, kind: str, language: str) -> str:
+        """Return the name of the screen that shows ``kind`` (the kind itself if none)."""
+        key = self.screens.get(kind)
+        return kind if key is None else tr(key, language)
+
+    def make_examples(self, parent: Path, name: str) -> Path:
+        """Make the example workspace ``parent/name``; an existing one is reopened as it is.
+
+        Raises
+        ------
+        AppError
+            When the program has no examples, or they cannot be written there.
+        """
+        source = self.examples_source()
+        if source is None:
+            raise AppError("home.examples_missing")
+        folder = Path(parent) / name
+        if (folder / "configs").is_dir():
+            return folder
+        try:
+            return create_example_workspace(source, folder, now=self.now())
+        except Exception as exc:  # QrlabError or OSError, said with the folder
+            raise AppError("error.examples", folder=folder, message=str(exc)) from exc
 
 
 class HistoryViewModel:

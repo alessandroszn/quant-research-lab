@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from qrlab.experiments.registry import ExperimentKind
+from qrlab.experiments.workspace import RunEntry
+from qrlab_app.examples import examples_source
 from qrlab_app.portfolio import PortfolioViewModel
 from qrlab_app.portfolio_screen import PortfolioScreen
 from qrlab_app.runs import QueueEntry, RunQueue, RunStarter
@@ -37,9 +39,11 @@ from qrlab_app.screens import (
 from qrlab_app.strings import tr
 from qrlab_app.theme import current_palette, icon
 from qrlab_app.viewmodels import (
+    AppError,
     DataViewModel,
     ExperimentViewModel,
     HistoryViewModel,
+    HomeViewModel,
     SettingsViewModel,
     WorkspaceViewModel,
 )
@@ -162,6 +166,7 @@ class MainWindow(QMainWindow):
         self.workspace = workspace if workspace is not None else WorkspaceViewModel()
         self.queue = RunQueue(starter)
         self._shown_seconds = -1
+        screens = {kind: key for key, kinds in ANALYSIS_SCREENS for kind in kinds}
         self.home = HomeScreen(
             self.workspace,
             settings,
@@ -169,6 +174,12 @@ class MainWindow(QMainWindow):
             language,
             can_leave=lambda: self.confirm_leave(None),
             on_change=self.workspace_opened,
+            home=HomeViewModel(
+                self.workspace, now=now, examples_source=examples_source, screens=screens
+            ),
+            go_to_key=self.go_to_key,
+            open_run=self.open_run,
+            run_examples=self.run_examples,
         )
         self.portfolios = PortfolioScreen(
             PortfolioViewModel(self.workspace, kinds=kinds, now=now),
@@ -200,7 +211,7 @@ class MainWindow(QMainWindow):
         self.activity.addWidget(self.queue_screen)
         self.activity.addWidget(self.history)
         by_key: dict[str, tuple[QWidget, Callable[[], None]]] = {
-            "nav.home": (self.home, self.home.refresh_recent),
+            "nav.home": (self.home, self.home.refresh),
             "nav.portfolios": (self.portfolios, self.portfolios.refresh),
             **{
                 key: (screen, screen.refresh)
@@ -279,6 +290,33 @@ class MainWindow(QMainWindow):
     def go_to(self, page: QWidget) -> None:
         """Show a page, as a click on its entry in the side bar would."""
         self.navigation.setCurrentRow(self.page_row(page))
+
+    def go_to_key(self, key: str) -> None:
+        """Show the page of a navigation key (``nav.future``, ``nav.data``, …)."""
+        page = self.stack.widget(self.page_keys.index(key))
+        assert page is not None  # every key has its page
+        self.go_to(page)
+
+    def open_run(self, run: RunEntry) -> None:
+        """Show a run's screen with the config of the same name selected, when there is one."""
+        screen = self.screen_for(run.kind)
+        self.go_to(screen)
+        screen.refresh()  # the configs as they are now
+        entry = next((e for e in screen.model.entries if e.name == run.name), None)
+        if entry is not None:
+            screen.open_config(entry.path)
+
+    def run_examples(self) -> int:
+        """Put the workspace's examples without results in the queue; return how many."""
+        added = []
+        for config in self.home.model.example_configs_to_run():
+            try:
+                added.append(self.queue.add(config))
+            except AppError:  # already in line, or unreadable: shown on its own screen
+                continue
+        if added:
+            self.tick(added)
+        return len(added)
 
     def screen_for(self, kind: str) -> ExperimentScreen:
         """Return the analysis screen that shows ``kind``."""
