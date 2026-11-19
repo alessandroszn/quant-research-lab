@@ -12,11 +12,21 @@ recoloured to the palette's text colour when drawn.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPalette, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QImage,
+    QPainter,
+    QPalette,
+    QPixmap,
+)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
@@ -83,11 +93,23 @@ def is_dark(app: QApplication) -> bool:
     return app.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
-def stylesheet(p: Palette, points: int = FONT_POINTS) -> str:
+FONT_FAMILIES = ("Helvetica Neue", "Helvetica", "Arial")
+"""The app's typeface: Helvetica where it is installed (macOS), else Arial, drawn to the same
+widths (Windows). Neither is shipped: Helvetica's licence does not allow it."""
+
+
+def ui_font_family(available: Iterable[str]) -> str | None:
+    """Return the first of :data:`FONT_FAMILIES` installed, or ``None`` (the system's font)."""
+    installed = set(available)
+    return next((family for family in FONT_FAMILIES if family in installed), None)
+
+
+def stylesheet(p: Palette, points: int = FONT_POINTS, family: str | None = None) -> str:
     """Return the style sheet of a palette; every colour of the app is set here."""
     size = {k: round(points * v, 1) for k, v in _SCALE.items()}
+    typeface = f' font-family: "{family}";' if family else ""
     return f"""
-* {{ color: {p.text}; font-size: {points}pt; }}
+* {{ color: {p.text}; font-size: {points}pt;{typeface} }}
 QMainWindow, QDialog, QStackedWidget > QWidget {{ background: {p.window}; }}
 QWidget#page {{ background: {p.window}; }}
 QLabel {{ background: transparent; }}
@@ -181,14 +203,24 @@ def apply_theme(app: QApplication, *, dark: bool | None = None) -> Palette:
     The palette is the one the system asks for, unless ``dark`` says which.
     """
     app.setStyle("Fusion")
+    family = ui_font_family(QFontDatabase.families())
     font = QFont(app.font())
     font.setPointSize(FONT_POINTS)
+    if family is not None:
+        font.setFamily(family)
     app.setFont(font)
     palette = DARK if (is_dark(app) if dark is None else dark) else LIGHT
     app.setPalette(qt_palette(palette))
-    app.setStyleSheet(stylesheet(palette))
+    app.setStyleSheet(stylesheet(palette, family=family))
     app.setProperty("qrlab_palette", "dark" if palette is DARK else "light")
+    app.setProperty("qrlab_font", family or "")
     return palette
+
+
+def current_font_family(app: QApplication | None) -> str | None:
+    """Return the typeface the theme gave the app, or ``None`` (none given, or none found)."""
+    family = None if app is None else app.property("qrlab_font")
+    return family if isinstance(family, str) and family else None
 
 
 def current_palette(app: QApplication | None) -> Palette:

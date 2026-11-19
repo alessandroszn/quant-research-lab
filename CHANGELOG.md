@@ -209,6 +209,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **The app's typeface is Helvetica,** or Arial where Helvetica is not installed (Windows),
+  drawn to the same widths; the charts use it too. Neither font is shipped: Helvetica's
+  licence does not allow it. The library's report figures are unchanged (owner's request).
+
 - **The answer first** (phase 14.6b, step R3 of the redesign).
   - A finished run's results open with its headline numbers as cards (each with its tag) and
     its main chart, then the notice in points. Every table, the full notice and the files

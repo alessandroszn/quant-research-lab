@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
 from qrlab_app import theme
@@ -52,7 +52,8 @@ def test_apply_theme_follows_the_system(
     try:
         monkeypatch.setattr(theme, "is_dark", lambda app: True)
         assert apply_theme(qapp) is DARK
-        assert qapp.styleSheet() == stylesheet(DARK)
+        family = theme.ui_font_family(QFontDatabase.families())
+        assert qapp.styleSheet() == stylesheet(DARK, family=family)
         assert current_palette(qapp) is DARK
         assert qapp.palette().color(QPalette.ColorRole.Window).name() == DARK.window
         monkeypatch.setattr(theme, "is_dark", lambda app: False)
@@ -85,3 +86,46 @@ def test_every_page_has_a_shipped_icon(qapp: QApplication) -> None:
     assert licence.startswith("MIT License")
     shipped = {p.stem for p in theme.ICONS.glob("*.svg")}
     assert shipped == set(NAV_ICONS.values())  # no icon shipped unused
+
+
+def test_the_typeface() -> None:
+    # Helvetica where it is installed, else Arial (its widths), else the system's font.
+    assert theme.ui_font_family(["Arial", "Helvetica", "Segoe UI"]) == "Helvetica"
+    assert theme.ui_font_family(["Helvetica Neue", "Helvetica"]) == "Helvetica Neue"
+    assert theme.ui_font_family(["Arial", "Segoe UI"]) == "Arial"
+    assert theme.ui_font_family(["Segoe UI"]) is None
+    assert '* { color: #1f1e1d; font-size: 10pt; font-family: "Arial"; }' in stylesheet(
+        LIGHT, 10, family="Arial"
+    )
+    assert "font-family" not in stylesheet(LIGHT, 10)
+
+
+def test_charts_use_the_typeface(qapp: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pandas as pd
+
+    from qrlab_app.chart_widgets import ChartView
+    from qrlab_app.charts import ChartModel
+
+    # Without a display Qt sees no fonts: say Arial is installed, as on Windows.
+    monkeypatch.setattr(QFontDatabase, "families", staticmethod(lambda: ["Arial"]))
+    apply_theme(qapp, dark=False)
+    family = theme.current_font_family(qapp)
+    assert family == "Arial"
+    assert qapp.font().family() == "Arial"
+    chart = ChartModel.from_frame(
+        pd.DataFrame({"a": [1.0, 2.0]}, index=["2026-01-31", "2026-02-28"])
+    )
+    assert chart is not None
+    view = ChartView(chart, "en")
+    view.draw()
+    legend = view.axes.get_legend()
+    assert legend is not None
+    assert legend.get_texts()[0].get_fontfamily() == [family]
+    assert view.axes.get_yticklabels()[0].get_fontfamily() == [family]
+    qapp.setProperty("qrlab_font", "")
+    assert theme.current_font_family(qapp) is None
+    plain = ChartView(chart, "en")
+    plain.draw()
+    assert plain.family is None
+    monkeypatch.undo()
+    apply_theme(qapp, dark=False)  # the theme as the other tests expect it
