@@ -1,7 +1,9 @@
-"""The Portfolio screen (phase 8.8b): describe a portfolio in two tables, then build a report.
+"""The Portfolio screen (phase 8.8b): describe a portfolio, then build a report.
 
-The widgets only show :class:`qrlab_app.portfolio.PortfolioViewModel` and forward edits to it;
-every check and every file is the library's.
+The transactions and the funds are read-only lists in the user's language; a row is added or
+changed in a form that shows only its fields (design note 14.6b, step R6). The widgets only
+show :class:`qrlab_app.portfolio.PortfolioViewModel` and forward edits to it; every check and
+every file is the library's.
 """
 
 from __future__ import annotations
@@ -9,9 +11,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
+    QAbstractItemView,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -25,16 +27,27 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from qrlab.experiments.portfolios import INSTRUMENT_FIELDS, NATIVE_COLUMNS, TRANSACTION_KINDS
 from qrlab_app.portfolio import PortfolioViewModel, Problem
+from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
+from qrlab_app.portfolio_forms import (
+    INSTRUMENT_SUMMARY,
+    KIND_NAMES,
+    TRANSACTION_SUMMARY,
+    instrument_cells,
+    kind_from_name,
+    kind_name,
+    transaction_cells,
+)
 from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError
 from qrlab_app.widgets import Dialogs
 
-__all__ = ["KIND_COLUMN", "PortfolioScreen"]
+__all__ = ["PortfolioScreen", "run_dialog"]
 
-KINDS = TRANSACTION_KINDS
-KIND_COLUMN = NATIVE_COLUMNS.index("kind")
+
+def run_dialog(dialog: QDialog) -> bool:  # pragma: no cover - waits for the user
+    """Show a form and wait; ``True`` when the user pressed OK."""
+    return dialog.exec() == QDialog.DialogCode.Accepted
 
 
 class PortfolioScreen(QWidget):
@@ -54,17 +67,24 @@ class PortfolioScreen(QWidget):
         self.dialogs = dialogs
         self.language = language
         self.on_report = on_report
-        self._loading = False
         self.portfolios = QListWidget()
         self.portfolios.itemClicked.connect(self._selected)
         self.new_button = QPushButton(tr("portfolio.new", language))
         self.new_button.clicked.connect(self._new)
         self.refresh_button = QPushButton(tr("screen.refresh", language))
         self.refresh_button.clicked.connect(self.refresh)
+        # Forms are opened through this, so that tests can fill them in (design 14.6b, R6).
+        self.open_dialog: Callable[[QDialog], bool] = run_dialog
         self.transactions = QTableWidget()
-        self.transactions.itemChanged.connect(self._transaction_edited)
         self.instruments = QTableWidget()
-        self.instruments.itemChanged.connect(self._instrument_edited)
+        for table, edit in ((self.transactions, self._edit_transaction),
+                            (self.instruments, self._edit_instrument)):  # fmt: skip
+            table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            table.verticalHeader().setVisible(False)
+            table.doubleClicked.connect(lambda index, edit=edit: edit(index.row()))
+        self.hint = QLabel(tr("portfolio.edit_hint", language))
+        self.hint.setProperty("role", "caption")
         self.tabs = QTabWidget()
         self.tabs.addTab(self.transactions, tr("portfolio.transactions", language))
         self.tabs.addTab(self.instruments, tr("portfolio.instruments", language))
@@ -98,6 +118,7 @@ class PortfolioScreen(QWidget):
         centre = QWidget()
         centre_layout = QVBoxLayout(centre)
         centre_layout.addWidget(self.tabs)
+        centre_layout.addWidget(self.hint)
         edit_row = QHBoxLayout()
         for button in (
             self.add_button,
@@ -176,14 +197,53 @@ class PortfolioScreen(QWidget):
             self._guard(lambda: self.model.create(name))
 
     def _add_transaction(self) -> None:
-        kind = self.dialogs.ask_choice(tr("portfolio.kind", self.language), KINDS)
-        if kind is not None:
-            self._guard(lambda: self.model.add_transaction(kind))
-            self.tabs.setCurrentWidget(self.transactions)
+        names = [kind_name(kind, self.language) for kind in KIND_NAMES]
+        chosen = self.dialogs.ask_choice(tr("portfolio.kind", self.language), names)
+        kind = None if chosen is None else kind_from_name(chosen, self.language)
+        if kind is None:
+            return
+        dialog = self._transaction_dialog(kind, self.model.draft_transaction(kind))
+        if self.open_dialog(dialog):
+            row = self.model.add_transaction_with(kind, dialog.values())
+            self._edited("transactions", row)
+
+    def _edit_transaction(self, row: int) -> None:
+        cells = self.model.transactions[row]
+        dialog = self._transaction_dialog(cells["kind"], cells)
+        if self.open_dialog(dialog):
+            self.model.update_transaction(row, dialog.values())
+            self._edited("transactions", row)
+
+    def _transaction_dialog(self, kind: str, cells: dict[str, str]) -> TransactionDialog:
+        funds = [(i["isin"], i["name"]) for i in self.model.instruments]
+        today = self.model.now().date()
+        return TransactionDialog(kind, cells, funds, self.language, today)
 
     def _add_instrument(self) -> None:
-        self._guard(self.model.add_instrument)
-        self.tabs.setCurrentWidget(self.instruments)
+        title = tr("portfolio.new_fund", self.language)
+        dialog = InstrumentDialog(self.model.draft_instrument(), self.language, title)
+        if self.open_dialog(dialog):
+            row = self.model.add_instrument_with(dialog.values())
+            self._edited("instruments", row)
+
+    def _edit_instrument(self, row: int) -> None:
+        fields = self.model.instruments[row]
+        dialog = InstrumentDialog(fields, self.language, fields["name"] or fields["isin"])
+        if self.open_dialog(dialog):
+            self.model.update_instrument(row, dialog.values())
+            self._edited("instruments", row)
+
+    def _edited(self, table: str, row: int) -> None:
+        """Show the row just added or changed; say at once if the library refuses it."""
+        self._render()
+        widget = self.transactions if table == "transactions" else self.instruments
+        self.tabs.setCurrentWidget(widget)
+        widget.selectRow(row)
+        problem = self.model.row_problem(table, row)
+        if problem is None:
+            self.message.setText("")
+        else:
+            self._show_problem(problem)
 
     def _remove(self) -> None:
         on_transactions = self.tabs.currentWidget() is self.transactions
@@ -264,54 +324,26 @@ class PortfolioScreen(QWidget):
         self.message.setText(text)
 
     def _render(self) -> None:
-        self._loading = True
-        rows = self.model.transactions
-        self.transactions.clear()
-        self.transactions.setColumnCount(len(NATIVE_COLUMNS))
-        self.transactions.setHorizontalHeaderLabels(list(NATIVE_COLUMNS))
-        self.transactions.setRowCount(len(rows))
-        for r, row in enumerate(rows):
-            for c, column in enumerate(NATIVE_COLUMNS):
-                if c == KIND_COLUMN:
-                    self.transactions.setCellWidget(r, c, self._kind_box(r, row["kind"]))
-                    continue
-                item = QTableWidgetItem(row[column])
-                if not self.model.editable(r, column):
-                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    item.setBackground(self.palette().window())
-                self.transactions.setItem(r, c, item)
-        instruments = self.model.instruments
-        self.instruments.clear()
-        self.instruments.setColumnCount(len(INSTRUMENT_FIELDS))
-        self.instruments.setHorizontalHeaderLabels(list(INSTRUMENT_FIELDS))
-        self.instruments.setRowCount(len(instruments))
-        for r, fields in enumerate(instruments):
-            for c, name in enumerate(INSTRUMENT_FIELDS):
-                self.instruments.setItem(r, c, QTableWidgetItem(fields[name]))
-        self.transactions.resizeColumnsToContents()
-        self.instruments.resizeColumnsToContents()
-        self._loading = False
+        """Show both tables as read-only lists, in the user's language."""
+        lang = self.language
+        italian = lang == "it"
+        funds = {i["isin"]: i["name"] for i in self.model.instruments if i["name"]}
+        lists = (
+            (self.transactions, TRANSACTION_SUMMARY,
+             [transaction_cells(r, lang, funds) for r in self.model.transactions]),
+            (self.instruments, INSTRUMENT_SUMMARY,
+             [instrument_cells(i, lang) for i in self.model.instruments]),
+        )  # fmt: skip
+        for table, headers, rows in lists:
+            table.clear()
+            table.setColumnCount(len(headers))
+            table.setHorizontalHeaderLabels([names[italian] for names in headers])
+            table.setRowCount(len(rows))
+            for r, cells in enumerate(rows):
+                for c, text in enumerate(cells):
+                    table.setItem(r, c, QTableWidgetItem(text))
+            table.resizeColumnsToContents()
         self._enable()
-
-    def _kind_box(self, row: int, kind: str) -> QComboBox:
-        box = QComboBox()
-        box.addItems(KINDS)
-        box.setCurrentText(kind)
-        box.currentTextChanged.connect(lambda text: self._kind_changed(row, text))
-        return box
-
-    def _kind_changed(self, row: int, kind: str) -> None:
-        # Connected after the box is filled, so it never fires while the table is rendered.
-        self.model.set_transaction(row, "kind", kind)
-        self._render()
-
-    def _transaction_edited(self, item: QTableWidgetItem) -> None:
-        if not self._loading:
-            self.model.set_transaction(item.row(), NATIVE_COLUMNS[item.column()], item.text())
-
-    def _instrument_edited(self, item: QTableWidgetItem) -> None:
-        if not self._loading:
-            self.model.set_instrument(item.row(), INSTRUMENT_FIELDS[item.column()], item.text())
 
     def _enable(self) -> None:
         open_workspace = self.model.workspace.root is not None

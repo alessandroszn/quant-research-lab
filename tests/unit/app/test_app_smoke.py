@@ -13,14 +13,17 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt
+from PySide6.QtCore import QCoreApplication, QDate, QModelIndex, QSettings, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QDateEdit,
+    QDialog,
     QLabel,
     QLineEdit,
     QTableView,
     QTableWidget,
+    QWidget,
 )
 
 from qrlab.data.provenance import Provenance
@@ -30,12 +33,10 @@ from qrlab.experiments.answers import Answer
 from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
-from qrlab.instruments import INSTRUMENT_FIELDS
-from qrlab.portfolio import NATIVE_COLUMNS
 from qrlab_app.app import main as app_main
 from qrlab_app.form import FormModel
 from qrlab_app.main_window import ANALYSIS_SCREENS, ICON, AppShell, MainWindow
-from qrlab_app.portfolio_screen import KIND_COLUMN
+from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.runs import ACTIVE, RUNNING, Outcome, RunStarter
 from qrlab_app.screens import ExperimentScreen
 from qrlab_app.viewmodels import ResultView, SettingsViewModel, TableView, has_comments
@@ -800,21 +801,52 @@ def test_the_full_portfolio_example_runs_in_the_app(qapp: QApplication, tmp_path
 
 
 # --------------------------------------------------------------------------- Portfolio screen
-def _type(table: QTableWidget, row: int, column: int, text: str) -> None:
-    """Type into a cell as a user would (the itemChanged signal reaches the view model)."""
-    item = table.item(row, column)
-    assert item is not None
-    assert item.flags() & Qt.ItemFlag.ItemIsEditable, (row, column)
-    item.setText(text)
+class Forms:
+    """Fills each form the Portfolio screen opens, as a user would, then answers OK or Cancel.
+
+    Each entry is ``(values, ok)``: the text to type into each field (a choice by its value,
+    a date as ``YYYY-MM-DD``), and whether OK is pressed (design note 14.6b, R6).
+    """
+
+    def __init__(self) -> None:
+        self.answers: list[tuple[dict[str, str], bool]] = []
+        self.opened: list[QDialog] = []
+
+    def __call__(self, dialog: QDialog) -> bool:
+        self.opened.append(dialog)
+        values, ok = self.answers.pop(0)
+        widgets: dict[str, QWidget] = {}
+        if isinstance(dialog, TransactionDialog):
+            widgets = {**dialog.fields, **dialog.currencies}
+        elif isinstance(dialog, InstrumentDialog):
+            widgets = dict(dialog.widgets)
+        for name, text in values.items():
+            widget = widgets[name]
+            if isinstance(widget, QDateEdit):
+                widget.setDate(QDate.fromString(text, "yyyy-MM-dd"))
+            elif isinstance(widget, QComboBox) and not widget.isEditable():
+                widget.setCurrentIndex(widget.findData(text))
+            elif isinstance(widget, QComboBox):
+                widget.setCurrentText(text)
+            else:
+                assert isinstance(widget, QLineEdit)
+                widget.setText(text)
+        return ok
+
+
+def _cells(table: QTableWidget, row: int) -> list[str]:
+    return [table.item(row, c).text() for c in range(table.columnCount())]  # type: ignore[union-attr]
 
 
 def test_a_portfolio_built_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
-    """The 8.8a starting position typed into the tables, saved, then a report config made."""
+    """The 8.8a starting position described in forms, saved, then a report config made."""
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
     window.home.open_button.click()
     screen = window.portfolios
+    forms = Forms()
+    screen.open_dialog = forms
     window.go_to(screen)
     assert window.stack.currentWidget() is screen
     assert not screen.save_button.isEnabled()
@@ -823,56 +855,90 @@ def test_a_portfolio_built_on_the_screen(qapp: QApplication, tmp_path: Path) -> 
     assert [screen.portfolios.item(i).text() for i in range(screen.portfolios.count())] == ["mine"]
     assert screen.save_button.isEnabled()
 
+    # A fund, in its form: chosen values by name, the rest typed.
+    forms.answers = [({
+        "isin": "IE0000000012", "name": "Example World Equity UCITS ETF",
+        "instrument_type": "etf", "asset_class": "equity", "currency": "EUR",
+        "as_of": "2026-01-02", "source": "synthetic example", "ter": "0,20",
+    }, True)]  # fmt: skip
     screen.add_instrument_button.click()
-    fields = {
-        "isin": "IE0000000012",
-        "name": "Example World Equity UCITS ETF",
-        "instrument_type": "etf",
-        "asset_class": "equity",
-        "currency": "EUR",
-        "as_of": "2026-01-02",
-        "source": "synthetic example",
-    }
-    for name, text in fields.items():
-        _type(screen.instruments, 0, INSTRUMENT_FIELDS.index(name), text)
+    assert screen.model.instruments[0]["ter"] == "0.002"  # typed in percent, written exactly
+    assert _cells(screen.instruments, 0) == [
+        "Example World Equity UCITS ETF", "IE0000000012", "ETF", "Equity", "EUR", "0.2",
+    ]  # fmt: skip
+    assert screen.message.text() == ""  # the fund is valid as it is
     user.texts = ["2026-01-02"]
     screen.start_button.click()
     assert screen.message.text().startswith("Added a transfer in per instrument")
     assert screen.transactions.rowCount() == 2
-    column = NATIVE_COLUMNS.index
-    amount = screen.transactions.item(1, column("amount"))
-    assert amount is not None
-    assert not amount.flags() & Qt.ItemFlag.ItemIsEditable  # a transfer in has no amount
-    _type(screen.transactions, 0, column("amount"), "1000")
-    _type(screen.transactions, 1, column("quantity"), "100")
-    _type(screen.transactions, 1, column("price"), "50")
+    header = [screen.transactions.horizontalHeaderItem(c).text() for c in range(9)]  # type: ignore[union-attr]
+    assert header == ["Date", "Kind", "Fund", "Units", "Price", "Amount", "Fees", "Taxes", "Note"]
+
+    # Each row is filled in its own form: a deposit has an amount, a transfer in has none.
+    forms.answers = [({"amount": "1000"}, True)]
+    screen.transactions.doubleClicked.emit(screen.transactions.model().index(0, 0))
+    deposit = forms.opened[-1]
+    assert isinstance(deposit, TransactionDialog)
+    assert deposit.windowTitle() == "Deposit"
+    assert "isin" not in deposit.fields
+    forms.answers = [({"quantity": "100", "price": "50"}, True)]
+    screen.transactions.doubleClicked.emit(screen.transactions.model().index(1, 0))
+    transfer = forms.opened[-1]
+    assert isinstance(transfer, TransactionDialog)
+    assert "amount" not in transfer.fields  # a transfer in has no amount
+    assert transfer.fields["isin"].currentData() == "IE0000000012"  # type: ignore[attr-defined]
+    assert _cells(screen.transactions, 1)[:5] == [
+        "2026-01-02", "Transfer in", "Example World Equity UCITS ETF", "100", "50 EUR",
+    ]  # fmt: skip
 
     screen.save_button.click()  # the cost is optional, but the deposit date is set: valid
     assert screen.message.text() == "Valid and saved: 2 transactions, 1 instruments."
-    _type(screen.transactions, 1, column("quantity"), "-5")
+    forms.answers = [({"quantity": "-5"}, True)]
+    screen.transactions.doubleClicked.emit(screen.transactions.model().index(1, 0))
+    assert screen.message.text().startswith("Transactions, row 2: line 3: negative quantity")
+    assert screen.transactions.currentRow() == 1  # said at once, before saving
     screen.save_button.click()
     assert screen.message.text().startswith("Transactions, row 2: line 3: negative quantity")
-    assert screen.transactions.currentRow() == 1
-    _type(screen.transactions, 1, column("quantity"), "100")
-    _type(screen.transactions, 1, column("cost"), "40")
+    forms.answers = [({"quantity": "100", "cost": "40"}, True)]
+    screen.transactions.doubleClicked.emit(screen.transactions.model().index(1, 0))
+    assert screen.model.transactions[1]["cost_currency"] == "EUR"  # the price's currency
     screen.save_button.click()
     assert screen.message.text().startswith("Valid and saved")
 
-    user.choice = "sell"
+    # A new transaction: its kind by name, then its form; Cancel adds nothing.
+    user.choice = "Sell"
+    forms.answers = [({"quantity": "10"}, False)]
     screen.add_button.click()
-    box = screen.transactions.cellWidget(2, KIND_COLUMN)
-    assert isinstance(box, QComboBox)
-    box.setCurrentText("buy")
-    assert screen.model.transactions[2]["kind"] == "buy"
+    assert screen.transactions.rowCount() == 2
+    user.choice = "Buy"
+    forms.answers = [({"trade_date": "2026-02-02", "quantity": "10", "price": "51,5",
+                       "price_currency": "EUR"}, True)]  # fmt: skip
+    screen.add_button.click()
+    assert screen.transactions.rowCount() == 3
+    added = screen.model.transactions[2]
+    assert (added["kind"], added["trade_date"], added["price"]) == ("buy", "2026-02-02", "51.5")
+    assert added["isin"] == "IE0000000012"  # the only fund, offered first
     screen.transactions.setCurrentCell(2, 0)
     screen.remove_button.click()
+    assert screen.transactions.rowCount() == 2
+    user.choice = "Nonsense"  # not a kind's name: nothing is opened
+    screen.add_button.click()
     assert screen.transactions.rowCount() == 2
     screen.tabs.setCurrentWidget(screen.instruments)
     screen.instruments.setCurrentCell(-1, -1)
     screen.remove_button.click()  # nothing selected: nothing removed
     assert screen.instruments.rowCount() == 1
 
+    # A fund reopened and closed with OK changes nothing (its TER keeps its text).
+    forms.answers = [({}, True)]
+    screen.instruments.doubleClicked.emit(screen.instruments.model().index(0, 0))
+    assert not screen.model.dirty
+    forms.answers = [({"ter": ""}, True)]  # blank: not known
+    screen.instruments.doubleClicked.emit(screen.instruments.model().index(0, 0))
+    assert screen.model.instruments[0]["ter"] == "unknown"
+
     user.texts = ["mine-report"]
+    screen.save_button.click()
     screen.report_button.click()
     report = window.screen_for("portfolio_report")
     assert window.stack.currentWidget() is report
@@ -903,6 +969,7 @@ def test_portfolio_screen_guards(qapp: QApplication, tmp_path: Path) -> None:
     user = FakeUser(root)
     window = _window(user)
     screen = window.portfolios
+    screen.open_dialog = lambda dialog: True  # every form accepted as it opens
     screen.refresh()
     assert screen.message.text() == "Open a workspace first (Home)."
     window.home.open_button.click()
