@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 
 from qrlab_app.charts import ChartModel
 from qrlab_app.strings import tr
-from qrlab_app.theme import Palette, current_palette
+from qrlab_app.theme import Palette, current_font_family, current_palette
 
 __all__ = ["ChartView"]
 
@@ -115,6 +115,11 @@ class ChartView(QWidget):
             spine.set_color(palette.border)
         self.axes.tick_params(colors=palette.text_secondary)
         self.colours = palette
+        # The app's typeface on the chart too; Matplotlib's own settings are left alone, so the
+        # library's report figures never change (design note 14.6b, the owner's request).
+        self.family = current_font_family(QApplication.instance())  # type: ignore[arg-type]
+        if self.family is not None:
+            self.axes.tick_params(labelfontfamily=self.family)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         """Draw the chart the first time it is shown."""
@@ -230,7 +235,8 @@ class ChartView(QWidget):
         if legend is not None:
             legend.remove()
         if visible:
-            legend = self.axes.legend(handles=visible, loc="best", fontsize=8)
+            prop = {"size": 8} | ({} if self.family is None else {"family": self.family})
+            legend = self.axes.legend(handles=visible, loc="best", prop=prop)
             frame = legend.get_frame()
             frame.set_facecolor(self.colours.surface)
             frame.set_edgecolor(self.colours.border)

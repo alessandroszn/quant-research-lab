@@ -23,11 +23,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.downloads import Fetcher, web_fetcher
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.examples import examples_source
 from qrlab_app.help import help_markdown, methodology_folder
 from qrlab_app.help_widgets import HelpView
+from qrlab_app.lab import LabViewModel
+from qrlab_app.lab_screen import LabScreen
 from qrlab_app.notify import Notifier
 from qrlab_app.portfolio import PortfolioViewModel
 from qrlab_app.portfolio_screen import PortfolioScreen
@@ -102,7 +105,15 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
     ("nav.group.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
     (
         "nav.group.lab",
-        ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks", "nav.construction"),
+        (
+            "nav.lab_project",
+            "nav.assets",
+            "nav.lab",
+            "nav.future",
+            "nav.check",
+            "nav.shocks",
+            "nav.construction",
+        ),
     ),
     ("nav.group.research", ("nav.optimiser", "nav.backtests")),
     ("nav.group.other", ("nav.data", "nav.activity", "nav.settings")),
@@ -111,6 +122,7 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
 
 NAV_ICONS: dict[str, str] = {
     "nav.home": "home",
+    "nav.lab_project": "flask",
     "nav.portfolios": "briefcase",
     "nav.portfolio": "file-analytics",
     "nav.risk": "alert-triangle",
@@ -154,6 +166,8 @@ class MainWindow(QMainWindow):
     notify
         Shows a notification when a run ends while the window is in the background (design
         note 14.6b, R11); none without it.
+    fetcher
+        Downloads the datasets qrlab fetches by itself (design note 14.6b, R7b); a fake in tests.
     """
 
     def __init__(
@@ -168,6 +182,7 @@ class MainWindow(QMainWindow):
         settings_file: str = "",
         on_language: Callable[[str], None] | None = None,
         notify: Notifier | None = None,
+        fetcher: Callable[[], Fetcher] = web_fetcher,
     ) -> None:
         """Build every screen; nothing is loaded until a workspace is opened."""
         super().__init__()
@@ -211,7 +226,16 @@ class MainWindow(QMainWindow):
             )
             for _, names in ANALYSIS_SCREENS
         ]
-        self.data = DataScreen(DataViewModel(self.workspace, now=now), dialogs, language)
+        self.lab = LabScreen(
+            LabViewModel(self.workspace, examples_source=examples_source, now=now, fetcher=fetcher),
+            dialogs,
+            language,
+            self.queue,
+            self.tick,
+        )
+        self.data = DataScreen(
+            DataViewModel(self.workspace, now=now, fetcher=fetcher), dialogs, language
+        )
         self.queue_screen = QueueScreen(self.queue, dialogs, language, self.tick)
         self.history = HistoryScreen(HistoryViewModel(self.workspace), dialogs, language)
         self.settings_screen = SettingsScreen(
@@ -227,6 +251,7 @@ class MainWindow(QMainWindow):
         by_key: dict[str, tuple[QWidget, Callable[[], None]]] = {
             "nav.home": (self.home, self.home.refresh),
             "nav.portfolios": (self.portfolios, self.portfolios.refresh),
+            "nav.lab_project": (self.lab, self.lab.refresh),
             **{
                 key: (screen, screen.refresh)
                 for (key, _), screen in zip(ANALYSIS_SCREENS, self.analysis, strict=True)
@@ -405,6 +430,7 @@ class MainWindow(QMainWindow):
         changed = [*changed, *self.queue.step()]
         for screen in self.analysis:
             screen.queue_changed(changed)
+        self.lab.queue_changed(changed)
         self._notify_ended(changed)
         running = next((e for e in self.queue.active() if e.started is not None), None)
         seconds = -1 if running is None else self.queue.elapsed(running)
@@ -428,8 +454,10 @@ class MainWindow(QMainWindow):
             return False
         if active and not self.dialogs.confirm(tr("queue.leave", self.language, count=len(active))):
             return False
-        if not self.portfolios.confirm_discard() or not all(
-            screen.confirm_discard() for screen in self.analysis
+        if (
+            not self.portfolios.confirm_discard()
+            or not self.lab.confirm_discard()
+            or not all(screen.confirm_discard() for screen in self.analysis)
         ):
             return False
         if active:
@@ -442,6 +470,7 @@ class MainWindow(QMainWindow):
         for screen in self.analysis:
             screen.reset()
         self.portfolios.reset()
+        self.lab.reset()
         self.home.show_workspace()
         self.data.refresh()
         self.history.refresh()

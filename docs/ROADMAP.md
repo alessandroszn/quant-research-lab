@@ -73,7 +73,7 @@ Level 13 go is still the owner's call. On 2026-11-18, after steps R1 to R3 of 14
 moved Level 16 first: the rest of the redesign (R4 to R7) and Level 15 come after it, then 17.
 After 16.1 and 16.2a, the owner asked for the app at its best: the redesign grew by R8 to R11
 (addendum to `docs/design/14.6b-app-redesign.md`, approved 2026-11-18), and R4 to R11 come
-now, before 16.2b and the rest of Level 16. Built so far: R4 to R6 and R8 to R11.
+now, before 16.2b and the rest of Level 16. Built so far: R4 to R11 (R7 as R7a and R7b).
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After

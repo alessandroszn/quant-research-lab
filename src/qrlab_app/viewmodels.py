@@ -15,6 +15,7 @@ import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
 from qrlab.experiments.answers import Answer, answer
+from qrlab.experiments.downloads import Fetcher, downloadable, web_fetcher
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.guided import BLOCK_KINDS, workspace_inputs
 from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
@@ -31,6 +32,7 @@ from qrlab.experiments.workspace import (
     list_raw_files,
     list_runs,
 )
+from qrlab_app.downloads import DownloadJob
 from qrlab_app.strings import LANGUAGES, tr
 
 __all__ = [
@@ -563,10 +565,17 @@ class HistoryViewModel:
 class DataViewModel:
     """Raw-store files of the workspace with provenance and age."""
 
-    def __init__(self, workspace: WorkspaceViewModel, *, now: Callable[[], datetime]) -> None:
-        """Bind to the workspace; ``now`` is an explicit clock (timezone-aware)."""
+    def __init__(
+        self,
+        workspace: WorkspaceViewModel,
+        *,
+        now: Callable[[], datetime],
+        fetcher: Callable[[], Fetcher] = web_fetcher,
+    ) -> None:
+        """Bind to the workspace; ``now`` is an explicit clock, ``fetcher`` downloads (R7b)."""
         self.workspace = workspace
         self.now = now
+        self.fetcher = fetcher
         self.files: list[RawFileEntry] = []
 
     def refresh(self) -> list[RawFileEntry]:
@@ -599,6 +608,20 @@ class DataViewModel:
             if missing:
                 out.append((name, missing))
         return out
+
+    def missing_downloads(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Return the datasets the analyses miss: those qrlab downloads, those it does not."""
+        return downloadable(d for _, missing in self.needs() for d in missing)
+
+    def stored_downloads(self) -> tuple[str, ...]:
+        """Return the stored datasets qrlab downloads by itself: the ones it can update."""
+        files = list_raw_files(self.workspace.require(), now=self.now())
+        return downloadable(sorted({f.dataset for f in files if f.latest}))[0]
+
+    def download_job(self, datasets: Sequence[str]) -> DownloadJob:
+        """Return a job that downloads ``datasets`` into the workspace (not started yet)."""
+        root = self.workspace.require()
+        return DownloadJob(root, datasets, fetcher=self.fetcher(), now=self.now)
 
     def import_file(self, path: Path, dataset: str) -> Path:
         """Copy a file downloaded by hand into the raw store, unchanged, with its provenance.
