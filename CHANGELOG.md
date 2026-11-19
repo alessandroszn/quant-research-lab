@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Runs as a history** (phase 14.6b, step R10 of the redesign).
+  - **Earlier runs are kept.** When a run replaces an analysis's results, the runner now
+    moves the earlier ones to `results/.history/<folder>/<finished>/` instead of deleting
+    them, and keeps the newest 20 per analysis (`KEEP_EARLIER_RUNS`). If they cannot be moved
+    (a locked file), they are deleted as before; the new run is never put at risk. The same
+    for the command line and the app. New module `qrlab.experiments.history`.
+  - **Analyses by their names:** the list shows each config by its name, with the time and
+    status of its last run; the file name is in the tooltip.
+  - **Earlier runs can be opened** from a picker above the results, under a banner that
+    says they are not the latest. Nothing is run again.
+  - **Compare two runs:** their sentences, their headline numbers side by side with the
+    differences B − A (percentages in points; the only numbers computed, and labelled so),
+    and what changed between them: parameters, input data, seed and code. It says when
+    nothing changed, or when only the seed did (simulation noise).
+  - Nothing a run writes has changed.
+
 - **The answer in a sentence** (phase 14.6b, step R9 of the redesign).
   - Every results page now opens with one sentence that says the result in words, above the
     headline numbers, in the app's language. For example: *growth raggiunge l'obiettivo nel
@@ -142,6 +158,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **The results' old cards no longer linger over the new ones** when the results shown
+  change (from step R3): they are hidden at once instead of when the event loop deletes them.
 - **A tail fit that could stop outside its support** (found in 16.2a, regression test added).
   When the probability-weighted-moment start of the GPD fit had a negative shape and a support
   shorter than the largest exceedance, every point of the first simplex had zero likelihood:

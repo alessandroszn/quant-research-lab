@@ -15,7 +15,14 @@ from datetime import UTC, date, datetime
 
 from qrlab.reporting.formatting import Language, format_date, format_significant, style_for
 
-__all__ = ["MISSING", "SIGNIFICANT_DIGITS", "cell_text", "date_text", "timestamp_text"]
+__all__ = [
+    "MISSING",
+    "SIGNIFICANT_DIGITS",
+    "cell_text",
+    "date_text",
+    "run_time_text",
+    "timestamp_text",
+]
 
 SIGNIFICANT_DIGITS = 6
 MISSING = "—"
@@ -59,3 +66,18 @@ def timestamp_text(value: str, language: str) -> str:
         return value
     utc = moment.astimezone(UTC)
     return f"{date_text(utc.date(), language)} {utc:%H:%M} UTC"
+
+
+def run_time_text(value: str, language: str) -> str:
+    """Return when a run finished, to the second (``HH:MM:SS UTC``): two runs may share a minute.
+
+    Other text is returned unchanged, as by :func:`timestamp_text`.
+    """
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if moment.tzinfo is None:
+        return value
+    utc = moment.astimezone(UTC)
+    return f"{date_text(utc.date(), language)} {utc:%H:%M:%S} UTC"

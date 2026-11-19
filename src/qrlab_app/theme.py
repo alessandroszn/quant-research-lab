@@ -97,6 +97,8 @@ QLabel[role="section"] {{ font-size: {size["section"]}pt; color: {p.text_muted};
 QLabel[role="caption"] {{ font-size: {size["caption"]}pt; color: {p.text_muted}; }}
 QLabel[role="error"] {{ color: {p.danger}; }}
 QLabel[role="value"] {{ font-size: {size["value"]}pt; font-weight: 600; }}
+QLabel[role="banner"] {{ background: {p.warning_bg}; color: {p.warning_text};
+    border-radius: 6px; padding: 6px 10px; }}
 QLabel[role="answer"] {{ font-size: {size["answer"]}pt; background: {p.surface};
     border: 1px solid {p.border}; border-left: 4px solid {p.accent}; border-radius: 6px;
     padding: 10px 14px; }}

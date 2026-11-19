@@ -17,6 +17,7 @@ from qrlab.experiments import RunResult, load_config, validate_experiment
 from qrlab.experiments.answers import Answer, answer
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
+from qrlab.experiments.history import RunComparison, compare_runs, earlier_runs
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import (
@@ -34,11 +35,13 @@ from qrlab_app.strings import LANGUAGES, tr
 __all__ = [
     "MAX_RECENT",
     "AppError",
+    "ConfigSummary",
     "DataViewModel",
     "ExperimentViewModel",
     "HistoryViewModel",
     "RecentWorkspace",
     "ResultView",
+    "RunChoice",
     "SettingsStore",
     "SettingsViewModel",
     "TableView",
@@ -204,6 +207,28 @@ class WorkspaceViewModel:
         return self.root
 
 
+@dataclass(frozen=True)
+class ConfigSummary:
+    """A config as the list shows it (design note 14.6b, R10): its name and its last run."""
+
+    path: Path
+    name: str  # the experiment's name, or the file's name when the config cannot be read
+    valid: bool
+    error: str | None
+    finished: str | None  # when its last run finished; None if it never ran
+    status: str | None
+
+
+@dataclass(frozen=True)
+class RunChoice:
+    """One run of the selected analysis: the latest, or one the runner kept (R10)."""
+
+    folder: Path
+    finished: str
+    status: str
+    latest: bool
+
+
 class ExperimentViewModel:
     """One analysis screen: its configs, the editor text, validation and the run state."""
 
@@ -240,6 +265,51 @@ class ExperimentViewModel:
             if e.kind is None or e.kind in self.kind_names
         ]
         return self.entries
+
+    def summaries(self) -> list[ConfigSummary]:
+        """Return the listed configs by their names, with the time and status of the last run."""
+        out = []
+        for entry in self.entries:
+            finished = status = None
+            try:
+                folder = load_config(entry.path).output_dir
+                record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+                finished, status = str(record["finished"]), str(record["status"])
+            except Exception:  # an unreadable config, or no finished run yet
+                pass
+            name = entry.name or entry.path.name
+            out.append(ConfigSummary(entry.path, name, entry.valid, entry.error, finished, status))
+        return out
+
+    def runs(self) -> list[RunChoice]:
+        """Return the selected config's runs: the latest first, then the kept earlier ones."""
+        try:
+            folder = load_config(self._require_selected()).output_dir
+            record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+            latest = RunChoice(folder, str(record["finished"]), str(record["status"]), latest=True)
+        except Exception:  # no readable config or record, or never run: nothing to choose from
+            return []
+        kept = [
+            RunChoice(e.folder, e.finished, e.status, latest=False) for e in earlier_runs(folder)
+        ]
+        return [latest, *kept]
+
+    def open_run(self, folder: Path) -> ResultView:
+        """Load one run's outputs to show; nothing is run again."""
+        return load_result(folder)
+
+    def compare(self, a: Path, b: Path) -> RunComparison:
+        """Compare two runs of the selected analysis.
+
+        Raises
+        ------
+        AppError
+            When they cannot be compared (a failed run, a missing record).
+        """
+        try:
+            return compare_runs(a, b)
+        except Exception as exc:  # ValidationError or an unreadable record
+            raise AppError("error.compare", message=str(exc)) from exc
 
     def select(self, path: Path) -> str:
         """Load a config into the editor and its last result, if any."""

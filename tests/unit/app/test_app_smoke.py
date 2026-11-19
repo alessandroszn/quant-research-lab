@@ -635,7 +635,9 @@ def test_unsaved_edits_are_never_lost_silently(qapp: QApplication, tmp_path: Pat
     assert user.asked_save == ["projection.toml has unsaved changes. Save them?"]
     assert screen.model.selected == first_path
     assert screen.editor.toPlainText().endswith("# edited")
-    assert screen.configs.currentItem().text() == "projection.toml"
+    # Listed by its name and its last run (design note 14.6b, R10); the file is in the tooltip.
+    assert screen.configs.currentItem().text() == "example-savings-projection\nnever run"
+    assert screen.configs.currentItem().toolTip() == "projection.toml"
     screen.new_button.click()  # cancelled at the question about unsaved edits
     screen.duplicate_button.click()
     assert len(user.asked_save) == 3
