@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.experiments import RunResult
+from qrlab.experiments.answers import Answer
 from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
@@ -523,11 +524,17 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
         Headline("growth: chance of the goal", "growth: probabilità dell'obiettivo", 0.5435,
                  Unit.PERCENT, "in_sample"),
     )  # fmt: skip
+    said = Answer("growth reaches the goal in 54.4% of the simulated futures.",
+                  "growth raggiunge l'obiettivo nel 54,4 % dei futuri simulati.", ())  # fmt: skip
     panel.show_result(
         replace(view, kind="future_lab", headlines=cards,
                 tables=(TableView("fan_real", "in_sample", fan),), scalars=(),
-                chart=chart_plan("future_lab", fan, {}))
+                chart=chart_plan("future_lab", fan, {}), answer=said)
     )  # fmt: skip
+    # The sentence first (design note 14.6b, R9), in the panel's language.
+    assert panel.answer.text() == "growth raggiunge l'obiettivo nel 54,4 % dei futuri simulati."
+    assert not panel.answer.isHidden()
+    assert panel.answer.accessibleName() == "Il risultato in una frase"
     assert panel.cards.count() == 2
     first = panel.cards.itemAt(0)
     card = None if first is None else first.widget()
@@ -543,6 +550,7 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     # A result without an answer to show opens on its details; nothing stays from before.
     panel.show_result(replace(view, kind="study_one_over_n", headlines=(), scalars=()))
     assert panel.cards.count() == 0
+    assert panel.answer.isHidden()
     assert _main_chart(panel) is None
     assert not panel.details.isHidden()
     assert panel.details_button.isHidden()
@@ -550,6 +558,9 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     panel.show_result(replace(view, kind="future_lab", headlines=cards, scalars=()))
     assert _main_chart(panel) is None
     assert panel.cards.count() == 2
+    # A sentence alone is an answer too: the details stay folded.
+    panel.show_result(replace(view, kind="future_lab", headlines=(), scalars=(), answer=said))
+    assert panel.details.isHidden()
 
     # Regression: a plain row count is not shown, so it is never read as a block's weight.
     frontier = pd.DataFrame({"point": [1, 2], "euro_cash": [0.3, 0.1]})

@@ -1,0 +1,498 @@
+"""The answer in a sentence: each kind's result said in words (design note 14.6b, step R9).
+
+A finished run's results page opens with one sentence above the headline numbers, and the
+command line prints it after a run. The sentence is a template per kind, in English and
+Italian, filled only with values the run already wrote: its scalars, its parameters and the
+cells of its tables. Where a template picks a row (the worst shock, the least volatile
+candidate) or orders rows (the best chance of the goal first), the value shown is that row's
+own cell. Nothing is computed, so the sentence always agrees with the cards and the tables.
+
+Every value goes into the sentence through one writer, which formats it in its unit and
+language and keeps it in :attr:`Answer.quotes`; the templates themselves hold no number. The
+tests check both rules on every kind.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from qrlab.experiments.labels import Unit, format_value
+
+__all__ = ["ANSWERS", "Answer", "answer", "italian_article"]
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One run's result in a sentence, in both languages, and the values it quotes."""
+
+    en: str
+    it: str
+    quotes: tuple[tuple[object, Unit], ...]  # every value in the sentence, as the run wrote it
+
+    def text(self, language: str) -> str:
+        """Return the sentence in ``language``."""
+        return self.it if language == "it" else self.en
+
+
+# ------------------------------------------------------------------------- Italian articles
+_ARTICLES = {
+    "": ("il", "lo", "l'"),
+    "a": ("al", "allo", "all'"),
+    "da": ("dal", "dallo", "dall'"),
+    "di": ("del", "dello", "dell'"),
+    "in": ("nel", "nello", "nell'"),
+    "su": ("sul", "sullo", "sull'"),
+}
+
+
+def italian_article(preposition: str, word: str) -> str:
+    """Return ``word``, a number as written in Italian, after its article and ``preposition``.
+
+    The article follows how the number is read: *lo* before zero, *l'* before a number read
+    from a vowel (*uno*, *otto*, *ottanta*, *undici*, *undicimila*), *il* otherwise, and *il*
+    before a negative number (*meno*). ``preposition`` is ``""``, ``"a"``, ``"da"``, ``"di"``,
+    ``"in"`` or ``"su"``, joined with the article as Italian writes it (*nel*, *dell'*).
+
+    Raises
+    ------
+    ValueError
+        For any other preposition.
+    """
+    if preposition not in _ARTICLES:
+        raise ValueError(f"unknown preposition {preposition!r}")
+    plain, before_zero, before_vowel = _ARTICLES[preposition]
+    digits = ""
+    for character in word.replace(".", ""):  # the thousands separator
+        if not character.isdigit():
+            break
+        digits += character
+    if digits and set(digits) == {"0"}:
+        article = before_zero
+    elif digits == "1" or digits.startswith("8") or (digits[:2] == "11" and len(digits) in (2, 5)):
+        article = before_vowel
+    else:
+        article = plain
+    return f"{article}{word}" if article.endswith("'") else f"{article} {word}"
+
+
+def _series(items: Sequence[str], language: str) -> str:
+    """Join ``a``, ``a and b``, ``a, b and c`` (Italian *e*, and *ed* before an *e*)."""
+    if len(items) == 1:
+        return items[0]
+    last = items[-1]
+    word = "and" if language == "en" else ("ed" if last[:1].lower() == "e" else "e")
+    return f"{', '.join(items[:-1])} {word} {last}"
+
+
+# ------------------------------------------------------------------------------ the writer
+_Record = Mapping[str, Any]
+
+
+@dataclass
+class _Writer:
+    """Writes the run's values in one language and keeps every value it wrote."""
+
+    language: str
+    quotes: list[tuple[object, Unit]] = field(default_factory=list)
+
+    def __call__(self, value: object, unit: Unit) -> str:
+        self.quotes.append((value, unit))
+        text = format_value(value, unit, self.language)
+        if unit is Unit.BLOCK and any(mark in text for mark in ",:"):
+            # "German government bonds, 10 years" would run into the sentence around it.
+            return f"“{text}”" if self.en else f"«{text}»"
+        return text
+
+    def article(self, preposition: str, value: object, unit: Unit) -> str:
+        """Write a value after its Italian article (*nel 37,2 %*)."""
+        return italian_article(preposition, self(value, unit))
+
+    @property
+    def en(self) -> bool:
+        return self.language == "en"
+
+
+_Template = Callable[[_Record, Path, _Writer], str | None]
+
+
+def _scalar(record: _Record, name: str) -> object:
+    """Return a scalar's value, or ``None`` when the run has none or it is missing (NaN)."""
+    item = record["scalars"].get(name)
+    if item is None:
+        return None
+    value = item["value"]
+    return None if isinstance(value, float) and math.isnan(value) else value
+
+
+def _parameter(record: _Record, name: str) -> object:
+    return record.get("config", {}).get("content", {}).get("parameters", {}).get(name)
+
+
+def _table(record: _Record, folder: Path, table: str, *columns: str) -> pd.DataFrame | None:
+    """Return a table the run wrote, or ``None`` without it or without one of ``columns``."""
+    if f"{table}.csv" not in record["outputs"]:
+        return None
+    frame = pd.read_csv(folder / f"{table}.csv", keep_default_na=False, na_values=[""])
+    return frame if set(columns) <= set(frame.columns) else None
+
+
+def _plain(value: object) -> object:
+    """Return a cell as a plain Python value (NumPy scalars become floats, ints or text)."""
+    item = getattr(value, "item", None)
+    return item() if callable(item) else value
+
+
+def _period(record: _Record, w: _Writer) -> str:
+    """Write *from 2015-01 to 2021-12, * (or years), or nothing when the run has no period."""
+    for first, last in (("first_month", "last_month"), ("first_year", "last_year")):
+        start, end = _scalar(record, first), _scalar(record, last)
+        if start is not None and end is not None:
+            if w.en:
+                return f"from {w(start, Unit.TEXT)} to {w(end, Unit.TEXT)}, "
+            return f"{w.article('da', start, Unit.TEXT)} {w.article('a', end, Unit.TEXT)}, "
+    return ""
+
+
+# ------------------------------------------------------------------------------ the kinds
+P, M, K, N, R, T, B = (Unit.PERCENT, Unit.MONEY, Unit.COUNT, Unit.NUMBER, Unit.RATIO, Unit.TEXT,
+                       Unit.BLOCK)  # fmt: skip
+
+
+def _future_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+    found = []
+    for name in record["scalars"]:
+        value = _scalar(record, name)
+        if name.endswith("_p_goal") and value is not None:
+            found.append((name.removesuffix("_p_goal"), float(value)))  # type: ignore[arg-type]
+    if not found:
+        return None
+    found.sort(key=lambda item: (-item[1], item[0]))  # the best chance first
+    (first, best), rest = found[0], found[1:]
+    if w.en:
+        lead = f"{w(first, T)} reaches the goal in {w(best, P)} of the simulated futures"
+        return _series([lead, *(f"{w(c, T)} in {w(p, P)}" for c, p in rest)], "en") + "."
+    lead = f"{w(first, T)} raggiunge l'obiettivo {w.article('in', best, P)} dei futuri simulati"
+    return _series([lead, *(f"{w(c, T)} {w.article('in', p, P)}" for c, p in rest)], "it") + "."
+
+
+def _projection(record: _Record, folder: Path, w: _Writer) -> str | None:
+    p_goal, goal = _scalar(record, "p_goal"), _parameter(record, "goal_real")
+    mean, p_depleted = _scalar(record, "terminal_mean_real"), _scalar(record, "p_depleted")
+    paths = _parameter(record, "paths")
+    if paths is not None:
+        lead = (
+            f"Across {w(paths, K)} simulated futures, "
+            if w.en
+            else f"Su {w(paths, K)} futuri simulati, "
+        )
+    else:
+        lead = "In the simulated futures, " if w.en else "Nei futuri simulati, "
+    if p_goal is not None and goal is not None:
+        if w.en:
+            text = f"the goal of {w(goal, M)} in today's money is reached in {w(p_goal, P)}"
+        else:
+            text = (f"l'obiettivo di {w(goal, M)} a prezzi di oggi è raggiunto "
+                    f"{w.article('in', p_goal, P)}")  # fmt: skip
+    elif mean is not None:
+        if w.en:
+            text = f"the mean final wealth is {w(mean, M)} in today's money"
+        else:
+            text = f"il patrimonio finale medio è di {w(mean, M)} a prezzi di oggi"
+    else:
+        return None
+    if p_depleted is not None:
+        if w.en:
+            text += f"; the money runs out in {w(p_depleted, P)}"
+        else:
+            text += f"; il patrimonio si esaurisce {w.article('in', p_depleted, P)}"
+    return f"{lead}{text}."
+
+
+def _history_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+    net, fall = _scalar(record, "net_annualised_return"), _scalar(record, "net_max_drawdown")
+    if net is None or fall is None:
+        return None
+    real, money = (
+        _scalar(record, "net_real_annualised_return"),
+        _scalar(record, "money_weighted_return"),
+    )
+    out = _period(record, w)
+    if w.en:
+        out += f"after costs, the portfolio returned {w(net, P)} a year"
+        out += " time-weighted" if money is not None else ""
+        out += f" ({w(real, P)} after inflation)" if real is not None else ""
+        out += f" and {w(money, P)} money-weighted" if money is not None else ""
+        out += f"; its largest fall was {w(fall, P)}."
+    else:
+        out += f"dopo i costi, il portafoglio ha reso {w.article('', net, P)} l'anno"
+        out += " ponderato per il tempo" if money is not None else ""
+        out += f" ({w(real, P)} al netto dell'inflazione)" if real is not None else ""
+        out += f" e {w.article('', money, P)} ponderato per il denaro" if money is not None else ""
+        out += f"; la caduta massima è stata {w(fall, P)}."
+    depleted = _scalar(record, "depleted_on")
+    if depleted is not None:
+        if w.en:
+            out += f" The money ran out in {w(depleted, T)}."
+        else:
+            out += f" Il patrimonio si è esaurito {w.article('in', depleted, T)}."
+    return out[0].upper() + out[1:]
+
+
+def _asset_history(record: _Record, folder: Path, w: _Writer) -> str | None:
+    frame = _table(record, folder, "summary", "block", "annualised_return")
+    if frame is None:
+        return None
+    rows = [
+        (_plain(b), _plain(r))
+        for b, r in zip(frame["block"], frame["annualised_return"], strict=True)
+    ]
+    out = _period(record, w)
+    if len(rows) == 1:
+        ((block, value),) = rows
+        if w.en:
+            out += f"the annualised return of {w(block, B)} was {w(value, P)}."
+        else:
+            out += (f"il rendimento annualizzato di {w(block, B)} è stato "
+                    f"{w.article('di', value, P)}.")  # fmt: skip
+        return out[0].upper() + out[1:]
+    top = max(rows, key=lambda row: float(row[1]))  # type: ignore[arg-type]
+    bottom = min(rows, key=lambda row: float(row[1]))  # type: ignore[arg-type]
+    real = _parameter(record, "real") is True
+    if w.en:
+        out += "after inflation, " if real else ""
+        out += (f"{w(top[0], B)} had the highest annualised return ({w(top[1], P)}) and "
+                f"{w(bottom[0], B)} the lowest ({w(bottom[1], P)}).")  # fmt: skip
+    else:
+        out += "al netto dell'inflazione, " if real else ""
+        out += (f"il rendimento annualizzato più alto è stato quello di {w(top[0], B)} "
+                f"({w(top[1], P)}), il più basso quello di {w(bottom[0], B)} "
+                f"({w(bottom[1], P)}).")  # fmt: skip
+    return out[0].upper() + out[1:]
+
+
+def _model_check(record: _Record, folder: Path, w: _Writer) -> str | None:
+    frame = _table(record, folder, "coverage", "method", "horizon_years", "band", "observed")
+    if frame is None:
+        return None
+    rows = frame[pd.to_numeric(frame["band"], errors="coerce") == 90]
+    if rows.empty:
+        return None
+    band = _plain(rows["band"].iloc[0])
+    held = []
+    for _, row in rows.iterrows():
+        years = _plain(row["horizon_years"])
+        if w.en:
+            span = f"{w(years, K)} year{'' if float(years) == 1 else 's'}"  # type: ignore[arg-type]
+            held.append(
+                f"{w(_plain(row['observed']), P)} with {w(_plain(row['method']), T)} ({span})"
+            )
+        else:
+            span = f"{w(years, K)} ann{'o' if float(years) == 1 else 'i'}"  # type: ignore[arg-type]
+            held.append(f"{w.article('', _plain(row['observed']), P)} con "
+                        f"{w(_plain(row['method']), T)} ({span})")  # fmt: skip
+    if w.en:
+        return (f"The {w(band, K)}% bands should hold {w(band, K)}% of the outcomes; they held "
+                f"{_series(held, 'en')}.")  # fmt: skip
+    return (
+        f"Le bande {w.article('di', band, K)} % dovrebbero contenere "
+        f"{w.article('', band, K)} % dei risultati; hanno contenuto {_series(held, 'it')}."
+    )
+
+
+def _worst_rows(frame: pd.DataFrame, value: str, by: str | None) -> list[pd.Series]:
+    """Return the row with the lowest ``value``, per ``by`` group in table order when given."""
+    numbers = pd.to_numeric(frame[value], errors="coerce")
+    frame = frame.assign(_value=numbers)[numbers.notna()]
+    groups = [frame] if by is None else [g for _, g in frame.groupby(by, sort=False)]
+    return [g.iloc[int(np.argmin(g["_value"].to_numpy(dtype=float)))] for g in groups if len(g)]
+
+
+def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+    frame = _table(record, folder, "shocks", "candidate", "shock", "nominal_return")
+    if frame is None:
+        return None
+    worst = _worst_rows(frame, "nominal_return", "candidate")
+    if not worst:
+        return None
+    lead = "The worst shock is " if w.en else "Lo shock peggiore è "
+    on = " for " if w.en else " per "
+    shocks = {str(row["shock"]) for row in worst}
+    if len(shocks) == 1:
+        parts = [
+            f"{w(_plain(r['nominal_return']), P)}{on}{w(_plain(r['candidate']), T)}" for r in worst
+        ]
+        return f"{lead}{w(_plain(worst[0]['shock']), T)}: {_series(parts, w.language)}."
+    parts = [f"{w(_plain(r['shock']), T)}{on}{w(_plain(r['candidate']), T)} "
+             f"({w(_plain(r['nominal_return']), P)})" for r in worst]  # fmt: skip
+    return f"{lead}{_series(parts, w.language)}."
+
+
+def _construction_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+    frame = _table(record, folder, "portfolios", "portfolio", "source", "annual_volatility")
+    if frame is None:
+        return None
+    rows = sorted(
+        ((_plain(p), _plain(v)) for p, s, v in
+         zip(frame["portfolio"], frame["source"], frame["annual_volatility"], strict=True)
+         if s == "candidate"),
+        key=lambda row: float(row[1]),  # type: ignore[arg-type]
+    )  # fmt: skip
+    if not rows:
+        return None
+    if len(rows) > 1 and float(rows[0][1]) < float(rows[1][1]):  # type: ignore[arg-type]
+        (name, value), rest = rows[0], rows[1:]
+        if w.en:
+            others = _series([f"{w(v, P)} for {w(p, T)}" for p, v in rest], "en")
+            lead = f"{w(name, T)} is the least volatile candidate: {w(value, P)} a year"
+            return f"{lead}, against {others}."
+        others = _series([f"{w.article('', v, P)} di {w(p, T)}" for p, v in rest], "it")
+        return f"{w(name, T)} è il candidato meno volatile: {w(value, P)} l'anno, contro {others}."
+    if w.en:
+        parts = [f"{w(v, P)} for {w(p, T)}" for p, v in rows]
+        return f"The annual volatility is {_series(parts, 'en')}."
+    parts = [f"{w.article('di', v, P)} per {w(p, T)}" for p, v in rows]
+    return f"La volatilità annua è {_series(parts, 'it')}."
+
+
+def _backtest(record: _Record, folder: Path, w: _Writer) -> str | None:
+    net, gross = (
+        _scalar(record, "net_annualised_return"),
+        _scalar(record, "gross_annualised_return"),
+    )
+    fall = _scalar(record, "net_max_drawdown")
+    if net is None or gross is None or fall is None:
+        return None
+    if w.en:
+        return (f"After costs, the strategy returned {w(net, P)} a year ({w(gross, P)} before "
+                f"costs); its largest fall was {w(fall, P)}.")  # fmt: skip
+    return (f"Dopo i costi, la strategia ha reso {w.article('', net, P)} l'anno ({w(gross, P)} "
+            f"prima dei costi); la caduta massima è stata {w(fall, P)}.")  # fmt: skip
+
+
+def _portfolio_report(record: _Record, folder: Path, w: _Writer) -> str | None:
+    twr, end = _scalar(record, "twr_total"), _scalar(record, "end_value")
+    critical = _scalar(record, "critical_findings")
+    if twr is None or end is None or critical is None:
+        return None
+    currency = _parameter(record, "base_currency")
+    worth = w(end, M) + ("" if currency is None else f" {w(currency, T)}")
+    count = float(critical)  # type: ignore[arg-type]
+    if w.en:
+        found = ("found no critical problems" if count == 0 else
+                 f"found {w(critical, K)} critical problem{'' if count == 1 else 's'}")  # fmt: skip
+        return (f"Over the period, the portfolio's time-weighted return was {w(twr, P)} and at "
+                f"the end it is worth {worth}; the checks {found}.")  # fmt: skip
+    found = (
+        "non hanno trovato problemi critici"
+        if count == 0
+        else f"hanno trovato {w(critical, K)} problem{'a critico' if count == 1 else 'i critici'}"
+    )
+    return (
+        f"Nel periodo, il rendimento ponderato per il tempo del portafoglio è stato "
+        f"{w.article('di', twr, P)} e alla fine vale {worth}; i controlli {found}."
+    )
+
+
+def _risk_report(record: _Record, folder: Path, w: _Writer) -> str | None:
+    volatility = _scalar(record, "volatility_annual")
+    if volatility is None:
+        return None
+    garch = _scalar(record, "garch_next_volatility_annual")
+    hits, expected = _scalar(record, "backtest_exceedances"), _scalar(record, "backtest_expected")
+    if w.en:
+        out = f"The annual volatility is {w(volatility, P)}"
+        out += f", and GARCH puts next period's at {w(garch, P)}" if garch is not None else ""
+        if hits is not None and expected is not None:
+            times = "time" if float(hits) == 1 else "times"  # type: ignore[arg-type]
+            out += (f"; in the backtest, losses went past the VaR {w(hits, K)} {times}, against "
+                    f"{w(expected, N)} expected")  # fmt: skip
+        return out + "."
+    out = f"La volatilità annua è {w.article('di', volatility, P)}"
+    if garch is not None:
+        out += f", e per GARCH quella del prossimo periodo è {w.article('di', garch, P)}"
+    if hits is not None and expected is not None:
+        times = "volta" if float(hits) == 1 else "volte"  # type: ignore[arg-type]
+        due = "attesa" if float(expected) == 1 else "attese"  # type: ignore[arg-type]
+        out += (f"; nel backtest, le perdite hanno superato il VaR {w(hits, K)} {times}, contro "
+                f"{w(expected, N)} {due}")  # fmt: skip
+    return out + "."
+
+
+def _scenario_analysis(record: _Record, folder: Path, w: _Writer) -> str | None:
+    frame = _table(record, folder, "scenarios", "scenario", "portfolio_return")
+    if frame is None:
+        return None
+    worst = _worst_rows(frame, "portfolio_return", None)
+    if not worst:
+        return None
+    name, value = _plain(worst[0]["scenario"]), _plain(worst[0]["portfolio_return"])
+    if w.en:
+        return (
+            f"The worst scenario is {w(name, T)}: the portfolio's value changes by {w(value, P)}."
+        )
+    return (f"Lo scenario peggiore è {w(name, T)}: il valore del portafoglio varia "
+            f"{w.article('di', value, P)}.")  # fmt: skip
+
+
+def _optimisation(record: _Record, folder: Path, w: _Writer) -> str | None:
+    method, mean = _scalar(record, "method"), _scalar(record, "mean_return_annual")
+    volatility, bets = (
+        _scalar(record, "volatility_annual"),
+        _scalar(record, "effective_number_of_bets"),
+    )
+    if method is None or mean is None or volatility is None or bets is None:
+        return None
+    if w.en:
+        return (f"In sample, the optimised portfolio ({w(method, T)}) has a mean return of "
+                f"{w(mean, P)} a year, a volatility of {w(volatility, P)} and {w(bets, R)} "
+                f"effective bets.")  # fmt: skip
+    return (f"Nel campione, il portafoglio ottimizzato ({w(method, T)}) ha un rendimento medio "
+            f"{w.article('di', mean, P)} l'anno, una volatilità {w.article('di', volatility, P)} "
+            f"e {w(bets, R)} scommesse effettive.")  # fmt: skip
+
+
+ANSWERS: Mapping[str, _Template] = {
+    "future_lab": _future_lab,
+    "projection": _projection,
+    "history_lab": _history_lab,
+    "asset_history": _asset_history,
+    "model_check": _model_check,
+    "shock_lab": _shock_lab,
+    "construction_lab": _construction_lab,
+    "backtest": _backtest,
+    "portfolio_report": _portfolio_report,
+    "risk_report": _risk_report,
+    "scenario_analysis": _scenario_analysis,
+    "optimisation": _optimisation,
+}
+"""Kind -> its sentence; the same kinds as the headline numbers (studies have none)."""
+
+
+def answer(output_dir: Path) -> Answer | None:
+    """Return a finished run's result in a sentence, or ``None``.
+
+    ``None`` for a failed run, a kind without a sentence, or a run that lacks a value the
+    sentence needs.
+    """
+    record = json.loads((Path(output_dir) / "record.json").read_text(encoding="utf-8"))
+    template = ANSWERS.get(str(record.get("experiment", {}).get("kind", "")))
+    if record.get("status") != "success" or template is None:
+        return None
+    english, italian = _Writer("en"), _Writer("it")
+    en = template(record, Path(output_dir), english)
+    it = template(record, Path(output_dir), italian)
+    if en is None or it is None:
+        return None
+    quotes: list[tuple[object, Unit]] = []
+    for quote in english.quotes + italian.quotes:
+        if quote not in quotes:
+            quotes.append(quote)
+    return Answer(en, it, tuple(quotes))

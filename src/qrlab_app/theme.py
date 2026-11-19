@@ -73,7 +73,8 @@ DARK = Palette(
 
 FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
-_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 1.8}
+_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 1.8,
+          "answer": 1.25}  # fmt: skip
 
 
 def is_dark(app: QApplication) -> bool:
@@ -96,6 +97,9 @@ QLabel[role="section"] {{ font-size: {size["section"]}pt; color: {p.text_muted};
 QLabel[role="caption"] {{ font-size: {size["caption"]}pt; color: {p.text_muted}; }}
 QLabel[role="error"] {{ color: {p.danger}; }}
 QLabel[role="value"] {{ font-size: {size["value"]}pt; font-weight: 600; }}
+QLabel[role="answer"] {{ font-size: {size["answer"]}pt; background: {p.surface};
+    border: 1px solid {p.border}; border-left: 4px solid {p.accent}; border-radius: 6px;
+    padding: 10px 14px; }}
 QFrame[role="card"] {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: 10px; }}
 QLabel[badge] {{ border-radius: 6px; padding: 2px 8px; font-size: {size["caption"]}pt; }}

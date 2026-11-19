@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The answer in a sentence** (phase 14.6b, step R9 of the redesign).
+  - Every results page now opens with one sentence that says the result in words, above the
+    headline numbers, in the app's language. For example: *growth raggiunge l'obiettivo nel
+    54,4 % dei futuri simulati, balanced nel 50,0 % e cautious nel 16,2 %.*
+  - One sentence per kind, for the twelve kinds with headline numbers, declared in the
+    library (`qrlab.experiments.answers`) as templates in English and Italian. They are
+    filled only with values the run wrote (scalars, parameters, table cells), and the tests
+    check that on every kind: no number is computed for the sentence.
+  - Time- and money-weighted returns are named as such and never mixed; the optimiser's
+    figures are said to be in sample.
+  - `qrlab run` prints the sentence after a successful run.
+  - Nothing a run writes has changed.
+
 - **Home, the first run and empty lists** (phase 14.6b, step R5 of the redesign).
   - **Home asks "Cosa vuoi capire oggi?":**
     - four question cards (my goal, the past, how much I could lose, what if markets fall),

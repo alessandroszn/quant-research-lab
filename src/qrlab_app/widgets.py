@@ -186,6 +186,10 @@ class ResultsPanel(QWidget):
         self._view: ResultView | None = None
         self.charts: list[ChartView] = []
         self.title = QLabel("")
+        self.answer = QLabel("")  # the result in a sentence (design note 14.6b, R9)
+        self.answer.setWordWrap(True)
+        self.answer.setProperty("role", "answer")
+        self.answer.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.notice = QLabel("")
         self.notice.setWordWrap(True)
         self.full_notice = QLabel("")
@@ -227,6 +231,7 @@ class ResultsPanel(QWidget):
         content = QWidget()
         column = QVBoxLayout(content)
         column.addWidget(self.title)
+        column.addWidget(self.answer)
         column.addLayout(self.cards)
         column.addLayout(self.main_chart_box)
         column.addWidget(self.notice)
@@ -298,7 +303,11 @@ class ResultsPanel(QWidget):
             self.tabs.addTab(scroll, tr("results.figures", language))
 
     def _show_answer(self, view: ResultView | None) -> None:
-        """Show the headline cards and the main chart; fold the details when there is one."""
+        """Show the sentence, the headline cards and the main chart; fold the details then."""
+        said = None if view is None else view.answer
+        self.answer.setText("" if said is None else said.text(self._language))
+        self.answer.setAccessibleName(tr("results.answer", self._language))
+        self.answer.setVisible(said is not None)
         while self.cards.count():  # the grid holds only cards
             item = self.cards.takeAt(0)
             card = None if item is None else item.widget()
@@ -316,10 +325,10 @@ class ResultsPanel(QWidget):
             self.main_chart = ChartView(chart, self._language)
             self.main_chart.setMinimumHeight(280)
             self.main_chart_box.addWidget(self.main_chart)
-        answer = bool(headlines) or chart is not None
-        self.details_button.setVisible(view is not None and answer)
-        self.details_button.setChecked(not answer)
-        self.details.setVisible(not answer)
+        shown = said is not None or bool(headlines) or chart is not None
+        self.details_button.setVisible(view is not None and shown)
+        self.details_button.setChecked(not shown)
+        self.details.setVisible(not shown)
 
     def _main_chart_model(self, view: ResultView | None) -> ChartModel | None:
         """Return the kind's main chart as the library plans it, its lines named by labels."""

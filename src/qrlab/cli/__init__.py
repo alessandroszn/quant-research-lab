@@ -19,6 +19,7 @@ from qrlab.data.automated import AUTOMATED, fetch_dataset
 from qrlab.data.fetch import Fetcher, UrlFetcher
 from qrlab.data.store import RawStore
 from qrlab.experiments import ExperimentKind, run_experiment, validate_experiment
+from qrlab.experiments.answers import answer
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.lab_projects import (
     project_workspace,
@@ -110,6 +111,9 @@ def main(
     if not result.succeeded:
         print(f"error: {record['error']}", file=sys.stderr)
         return RUN_FAILED
+    said = answer(result.output_dir)  # the result in a sentence (design note 14.6b, R9)
+    if said is not None:
+        print(f"answer: {said.en}")
     return OK
 
 
