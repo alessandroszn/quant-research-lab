@@ -73,7 +73,8 @@ DARK = Palette(
 
 FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
-_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 1.8,
+_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 2.2,
+          "card_label": 1.0,
           "answer": 1.25}  # fmt: skip
 
 
@@ -95,6 +96,7 @@ QLabel[role="subtitle"] {{ font-size: {size["subtitle"]}pt; color: {p.text_secon
 QLabel[role="section"] {{ font-size: {size["section"]}pt; color: {p.text_muted};
     font-weight: 600; padding-top: 10px; }}
 QLabel[role="caption"] {{ font-size: {size["caption"]}pt; color: {p.text_muted}; }}
+QLabel[role="card_label"] {{ font-size: {size["card_label"]}pt; color: {p.text_secondary}; }}
 QLabel[role="error"] {{ color: {p.danger}; }}
 QLabel[role="value"] {{ font-size: {size["value"]}pt; font-weight: 600; }}
 QLabel[role="banner"] {{ background: {p.warning_bg}; color: {p.warning_text};
@@ -122,6 +124,9 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit, QText
     padding: 4px 6px; selection-background-color: {p.accent};
     selection-color: {p.on_accent}; }}
 QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border: 1px solid {p.accent}; }}
+QPushButton:focus {{ border: 2px solid {p.accent}; }}
+QListWidget:focus, QTableView:focus, QTableWidget:focus {{ border: 1px solid {p.accent}; }}
+QTabBar::tab:focus {{ color: {p.text}; border-bottom: 2px solid {p.accent}; }}
 QListWidget, QTableView, QTableWidget, QTreeView {{ background: {p.surface};
     border: 1px solid {p.border}; border-radius: 8px; alternate-background-color:
     {p.surface_alt}; gridline-color: {p.border}; }}

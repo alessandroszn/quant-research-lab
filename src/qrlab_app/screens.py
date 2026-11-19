@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.dataset_names import dataset_name
+from qrlab.experiments.examples import WorkspaceData
 from qrlab.experiments.guided import questions
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.compare_widgets import CompareView
@@ -263,14 +265,9 @@ class HomeScreen(QWidget):
     def _data_text(self) -> str:
         state = self.model.data()
         lang = self.language
-        if not state.stored:
-            lines = [tr("home.data_none", lang)]
-        else:
-            ages = [age for _, age in state.stored]
-            lines = [tr("home.data_state", lang, count=len(state.stored), newest=min(ages),
-                        oldest=max(ages))]  # fmt: skip
+        lines = [_data_summary(state, lang)]
         if state.missing:
-            shown = ", ".join(state.missing[:3])
+            shown = ", ".join(dataset_name(d, lang) for d in state.missing[:3])
             lines.append(tr("home.data_missing", lang, count=len(state.missing), examples=shown))
         if state.other:
             lines.append(tr("home.data_other", lang, count=state.other))
@@ -388,6 +385,9 @@ class ExperimentScreen(QWidget):
         self._loading = False
         self.configs = QListWidget()
         self.configs.itemClicked.connect(self._selected)
+        # Long names are cut with an ellipsis, not scrolled sideways (at 200 %, R11).
+        self.configs.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.configs.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.new_button = QPushButton(tr("screen.new", language))
         self.duplicate_button = QPushButton(tr("screen.duplicate", language))
         self.refresh_button = QPushButton(tr("screen.refresh", language))
@@ -411,6 +411,7 @@ class ExperimentScreen(QWidget):
         self.validate_button = QPushButton(tr("screen.validate", language))
         self.run_button = QPushButton(tr("screen.run", language))
         self.run_button.setProperty("role", "primary")
+        self.run_button.setToolTip(tr("screen.run_tip", language))
         self.cancel_button = QPushButton(tr("screen.cancel", language))
         self.save_button.clicked.connect(self._save)
         self.validate_button.clicked.connect(self._validate)
@@ -944,7 +945,13 @@ class HistoryScreen(QWidget):
 
 
 class DataScreen(QWidget):
-    """Raw files with provenance, terms and age; files downloaded by hand are imported here."""
+    """The workspace's data in plain words; the files with provenance under *Details*.
+
+    Each dataset is shown by its name, how long ago it was updated, its source and its terms
+    of use; what the workspace's analyses need and miss comes next (design note 14.6b, R11).
+    The technical listing (every file, its size and SHA-256) is folded under *Details*. Files
+    downloaded by hand are imported here.
+    """
 
     def __init__(self, model: DataViewModel, dialogs: Dialogs, language: str) -> None:
         """Build the screen."""
@@ -952,7 +959,17 @@ class DataScreen(QWidget):
         self.model = model
         self.dialogs = dialogs
         self.language = language
-        self.table = QTableWidget()
+        self.summary = QLabel("")
+        self.summary.setWordWrap(True)
+        self.plain = QTableWidget()
+        self.plain.verticalHeader().setVisible(False)
+        self.needs = QLabel("")
+        self.needs.setWordWrap(True)
+        self.table = QTableWidget()  # the technical listing
+        self.details_button = QPushButton(tr("data.details", language))
+        self.details_button.setCheckable(True)
+        self.details_button.toggled.connect(self.table.setVisible)
+        self.table.setVisible(False)
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.import_button = QPushButton(tr("data.import", language))
@@ -960,7 +977,12 @@ class DataScreen(QWidget):
         layout = QVBoxLayout(self)
         self.empty = empty_note(tr("data.empty", language))
         layout.addWidget(self.empty)
-        layout.addWidget(self.table)
+        layout.addWidget(self.summary)
+        layout.addWidget(self.plain, 2)
+        layout.addWidget(_section(tr("data.needs", language)))
+        layout.addWidget(self.needs)
+        layout.addWidget(self.details_button)
+        layout.addWidget(self.table, 2)
         layout.addWidget(self.import_button)
         layout.addWidget(self.message)
 
@@ -1002,6 +1024,48 @@ class DataScreen(QWidget):
         ]
         fill_table(self.table, tr("data.columns", lang).split("|"), rows, lang)
         self.empty.setVisible(not rows)
+        newest = sorted((f for f in files if f.latest), key=lambda f: dataset_name(f.dataset, lang))
+        plain = [
+            (
+                dataset_name(f.dataset, lang),
+                age_text(f.age_days, lang),
+                tr_value("source", f.source, lang),
+                f.terms,
+            )
+            for f in newest
+        ]
+        fill_table(self.plain, tr("data.plain_columns", lang).split("|"), plain, lang)
+        for row, f in enumerate(newest):
+            self.plain.item(row, 3).setToolTip(f.terms)  # type: ignore[union-attr]
+        for part in (self.summary, self.plain, self.needs, self.details_button):
+            part.setVisible(bool(rows))
+        self.table.setVisible(bool(rows) and self.details_button.isChecked())
+        self.summary.setText(_data_summary(self.model.state(), lang))
+        needs = self.model.needs()
+        lines = [
+            tr("data.needs_line", lang, name=name,
+               datasets=", ".join(dataset_name(d, lang) for d in missing))
+            for name, missing in needs
+        ]  # fmt: skip
+        self.needs.setText("\n".join(lines) if lines else tr("data.needs_none", lang))
+
+
+def age_text(days: int, language: str) -> str:
+    """Say how long ago a file was updated: *today*, *yesterday*, *3 days ago*."""
+    if days <= 0:
+        return tr("data.age_today", language)
+    if days == 1:
+        return tr("data.age_yesterday", language)
+    return tr("data.age_days", language, days=days)
+
+
+def _data_summary(state: WorkspaceData, language: str) -> str:
+    """Say how many building-block datasets the workspace holds and how old (Home and Data)."""
+    if not state.stored:
+        return tr("home.data_none", language)
+    ages = [age for _, age in state.stored]
+    return tr("home.data_state", language, count=len(state.stored), newest=min(ages),
+              oldest=max(ages))  # fmt: skip
 
 
 class SettingsScreen(QWidget):

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QStatusBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -25,9 +26,12 @@ from PySide6.QtWidgets import (
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.examples import examples_source
+from qrlab_app.help import help_markdown, methodology_folder
+from qrlab_app.help_widgets import HelpView
+from qrlab_app.notify import Notifier
 from qrlab_app.portfolio import PortfolioViewModel
 from qrlab_app.portfolio_screen import PortfolioScreen
-from qrlab_app.runs import QueueEntry, RunQueue, RunStarter
+from qrlab_app.runs import DONE, FAILED, QueueEntry, RunQueue, RunStarter
 from qrlab_app.screens import (
     DataScreen,
     ExperimentScreen,
@@ -54,6 +58,7 @@ __all__ = [
     "ICON",
     "NAVIGATION",
     "NAV_ICONS",
+    "PAGE_SHORTCUTS",
     "QUEUE_TICK_MS",
     "AppShell",
     "MainWindow",
@@ -64,6 +69,9 @@ ICON = Path(__file__).parent / "resources" / "qrlab.png"
 
 QUEUE_TICK_MS = 200
 """How often the window checks the running run and starts the next one."""
+
+PAGE_SHORTCUTS = 9
+"""The first screens in the side bar reached with Ctrl+1 to Ctrl+9."""
 
 ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.portfolio", ("portfolio_report",)),
@@ -143,6 +151,9 @@ class MainWindow(QMainWindow):
         Where the settings are saved, shown on the Settings screen.
     on_language
         Called with a new language after the window agreed to leave; it rebuilds the window.
+    notify
+        Shows a notification when a run ends while the window is in the background (design
+        note 14.6b, R11); none without it.
     """
 
     def __init__(
@@ -156,12 +167,15 @@ class MainWindow(QMainWindow):
         workspace: WorkspaceViewModel | None = None,
         settings_file: str = "",
         on_language: Callable[[str], None] | None = None,
+        notify: Notifier | None = None,
     ) -> None:
         """Build every screen; nothing is loaded until a workspace is opened."""
         super().__init__()
         self.language = language = settings.language
         self.dialogs = dialogs
         self.settings = settings
+        self.notify = notify
+        self.last_screen = settings.last_screen  # read before Home is shown and remembered
         self.on_language = on_language
         self.workspace = workspace if workspace is not None else WorkspaceViewModel()
         self.queue = RunQueue(starter)
@@ -237,6 +251,9 @@ class MainWindow(QMainWindow):
                 page, refresh = by_key.pop(key)
                 item = QListWidgetItem(icon(NAV_ICONS[key], colour), tr(key, language))
                 item.setData(Qt.ItemDataRole.UserRole, self.stack.addWidget(page))
+                if len(self.page_keys) < PAGE_SHORTCUTS:
+                    number = len(self.page_keys) + 1
+                    item.setToolTip(tr("nav.shortcut", language, number=number))
                 self.navigation.addItem(item)
                 self.page_keys.append(key)
                 self._refreshers.append(refresh)
@@ -245,11 +262,28 @@ class MainWindow(QMainWindow):
         self.navigation.setFixedWidth(230)
         self.page_title = QLabel()
         self.page_title.setProperty("role", "title")
+        # Help on every screen: "?" next to the title, or F1 (design note 14.6b, R11).
+        self.help_view: HelpView | None = None
+        self.help_button = QToolButton()
+        self.help_button.setText("?")
+        self.help_button.setAccessibleName(tr("help.button", language))
+        self.help_button.setToolTip(tr("help.button", language))
+        self.help_button.clicked.connect(self.show_help)
+        self.help_shortcut = QShortcut(QKeySequence("F1"), self)
+        self.help_shortcut.activated.connect(self.show_help)
         self.page_question = QLabel()
         self.page_question.setProperty("role", "subtitle")
         self.page_question.setWordWrap(True)
         self.refresh_shortcut = QShortcut(QKeySequence.StandardKey.Refresh, self)
         self.refresh_shortcut.activated.connect(self.refresh_current)
+        # Ctrl+1 to Ctrl+9 for the first nine screens, Ctrl+R to run (design note 14.6b, R11).
+        self.page_shortcuts = []
+        for number, key in enumerate(self.page_keys[:PAGE_SHORTCUTS], start=1):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{number}"), self)
+            shortcut.activated.connect(lambda key=key: self.go_to_key(key))
+            self.page_shortcuts.append(shortcut)
+        self.run_shortcut = QShortcut(QKeySequence("Ctrl+R"), self)
+        self.run_shortcut.activated.connect(self.run_current)
         central = QWidget()
         layout = QHBoxLayout(central)
         layout.setContentsMargins(12, 12, 12, 0)
@@ -257,7 +291,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.navigation)
         right = QVBoxLayout()
         right.setSpacing(4)
-        right.addWidget(self.page_title)
+        title_row = QHBoxLayout()
+        title_row.addWidget(self.page_title, 1)
+        title_row.addWidget(self.help_button)
+        right.addLayout(title_row)
         right.addWidget(self.page_question)
         right.addSpacing(8)
         right.addWidget(self.stack, 1)
@@ -306,6 +343,35 @@ class MainWindow(QMainWindow):
         if entry is not None:
             screen.open_config(entry.path)
 
+    def show_help(self) -> None:
+        """Open the help of the screen shown (F1)."""
+        key = self.page_keys[self.stack.currentIndex()]
+        kinds = dict(ANALYSIS_SCREENS).get(key, ())
+        folder = methodology_folder()
+        title = tr("help.title", self.language, screen=tr(key, self.language))
+        markdown = help_markdown(key, kinds, self.language, folder)
+        self.help_view = HelpView(markdown, folder, title, self.language)
+        self.help_view.show()
+
+    def run_current(self) -> None:
+        """Run the config selected on the analysis screen shown (Ctrl+R), when it can run."""
+        page = self.stack.currentWidget()
+        if isinstance(page, ExperimentScreen) and page.run_button.isEnabled():
+            page.run_button.click()
+
+    def restore_session(self) -> None:
+        """Reopen the last workspace on the screen shown last, if its folder is still there."""
+        recent = self.settings.recent()
+        if not recent or not recent[0].exists:
+            return
+        try:
+            self.workspace.open(recent[0].path)
+        except Exception:  # AppError or OSError: Home stays, with the recent list
+            return
+        self.workspace_opened()
+        if self.last_screen in self.page_keys:
+            self.go_to_key(self.last_screen)
+
     def run_examples(self) -> int:
         """Put the workspace's examples without results in the queue; return how many."""
         added = []
@@ -339,6 +405,7 @@ class MainWindow(QMainWindow):
         changed = [*changed, *self.queue.step()]
         for screen in self.analysis:
             screen.queue_changed(changed)
+        self._notify_ended(changed)
         running = next((e for e in self.queue.active() if e.started is not None), None)
         seconds = -1 if running is None else self.queue.elapsed(running)
         if changed or seconds != self._shown_seconds:
@@ -421,6 +488,7 @@ class MainWindow(QMainWindow):
             return
         self.stack.setCurrentIndex(index)
         key = self.page_keys[index]
+        self.settings.set_last_screen(key)
         self.page_title.setText(tr(key, self.language))
         self.page_question.setText(tr(f"{key}.question", self.language))
         page = self.stack.currentWidget()
@@ -428,6 +496,17 @@ class MainWindow(QMainWindow):
             page.refresh()
         if page is self.activity:
             self._refresh_activity()
+
+    def _notify_ended(self, changed: Sequence[QueueEntry]) -> None:
+        """Say that a run ended when the window is behind others; a cancelled run is not news."""
+        if self.notify is None or self.isActiveWindow():
+            return
+        ended = {id(e): e for e in changed if e.state in (DONE, FAILED)}
+        for entry in ended.values():
+            succeeded = entry.result is not None and entry.result.succeeded
+            key = "notify.done" if succeeded else "notify.failed"
+            text = tr(key, self.language, name=entry.config.stem)
+            self.notify(tr("app.title", self.language), text)
 
     def _refresh_activity(self) -> None:
         self.queue_screen.refresh()
@@ -465,14 +544,16 @@ class AppShell:
         now: Callable[[], datetime],
         starter: RunStarter,
         settings_file: str,
+        notify: Notifier | None = None,
     ) -> None:
-        """Build the first window (not shown yet)."""
+        """Build the first window (not shown yet); ``notify`` is passed to every window."""
         self._kinds = kinds
         self._dialogs = dialogs
         self._settings = settings
         self._now = now
         self._starter = starter
         self._settings_file = settings_file
+        self._notify = notify
         self.workspace = WorkspaceViewModel()
         self.window = self._build()
 
@@ -486,6 +567,7 @@ class AppShell:
             workspace=self.workspace,
             settings_file=self._settings_file,
             on_language=self.rebuild,
+            notify=self._notify,
         )
 
     def rebuild(self, language: str) -> None:

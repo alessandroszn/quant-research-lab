@@ -33,6 +33,10 @@ for folder in ("checks", "csv_mappings", "scenarios"):
     datas.append((str(ROOT / "configs" / folder), f"examples/configs/{folder}"))
 datas.append((str(ROOT / "examples" / "data"), "examples/examples/data"))
 datas.append((str(ROOT / "examples" / "lab"), "examples/examples/lab"))
+# The methodology pages, opened from the help on every screen (design note 14.6b, step R11).
+for page in sorted((ROOT / "docs" / "methodology").glob("*.md")):
+    if page.name != "index.md":
+        datas.append((str(page), "methodology"))
 ICON = str(ROOT / "packaging" / "qrlab.ico")
 
 # Never needed at run time; leaving them out keeps the bundle smaller.

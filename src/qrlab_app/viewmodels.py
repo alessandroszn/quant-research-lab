@@ -16,6 +16,7 @@ import tomli_w
 from qrlab.experiments import RunResult, load_config, validate_experiment
 from qrlab.experiments.answers import Answer, answer
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
+from qrlab.experiments.guided import BLOCK_KINDS, workspace_inputs
 from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
 from qrlab.experiments.history import RunComparison, compare_runs, earlier_runs
 from qrlab.experiments.portfolios import import_downloaded_file
@@ -573,6 +574,32 @@ class DataViewModel:
         self.files = list_raw_files(self.workspace.require(), now=self.now())
         return self.files
 
+    def state(self) -> WorkspaceData:
+        """Return how many building-block datasets the workspace holds, and how old."""
+        return workspace_data(self.workspace.require(), now=self.now())
+
+    def needs(self) -> list[tuple[str, tuple[str, ...]]]:
+        """Return each analysis on building blocks that misses data: its name and the datasets.
+
+        The needs follow the kinds' own rules (``qrlab.experiments.guided.stored_inputs``); a
+        config that cannot be read is left out here and shown, with its error, on its screen.
+        """
+        root = self.workspace.require()
+        out = []
+        for path in sorted((root / "configs").rglob("*.toml")):
+            try:
+                content = tomllib.loads(path.read_text(encoding="utf-8"))
+                kind = str(content["experiment"]["kind"])
+                name = str(content["experiment"].get("name", path.stem))
+                if kind not in BLOCK_KINDS:
+                    continue
+                missing = workspace_inputs(kind, content.get("parameters", {}), root).missing
+            except Exception:  # unreadable TOML, or parameters of the wrong shape
+                continue
+            if missing:
+                out.append((name, missing))
+        return out
+
     def import_file(self, path: Path, dataset: str) -> Path:
         """Copy a file downloaded by hand into the raw store, unchanged, with its provenance.
 
@@ -664,6 +691,15 @@ class SettingsViewModel:
     def set_geometry(self, value: str) -> None:
         """Save the window geometry (hex)."""
         self.store.set("window_geometry", value)
+
+    @property
+    def last_screen(self) -> str | None:
+        """The navigation key of the screen shown last (design note 14.6b, R11), if any."""
+        return self.store.get("last_screen")
+
+    def set_last_screen(self, key: str) -> None:
+        """Remember the screen shown last."""
+        self.store.set("last_screen", key)
 
     def _paths(self) -> list[Path]:
         raw = self.store.get("recent_workspaces")
