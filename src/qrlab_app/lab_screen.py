@@ -36,12 +36,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.guided import block_facts
 from qrlab.experiments.lab_cards import LabCard, LabQuestion
 from qrlab.experiments.lab_projects import ANALYSES
 from qrlab.experiments.labels import format_value
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.download_widgets import DownloadRunner
+from qrlab_app.downloads import DownloadResult
 from qrlab_app.guided import percent_text
 from qrlab_app.guided_widgets import GuidedView
 from qrlab_app.lab import MAX_CANDIDATES, SHARED, LabViewModel
@@ -186,6 +189,13 @@ class LabScreen(QWidget):
         self.run_button.clicked.connect(self._run_all)
         self.message = QLabel("")
         self.message.setWordWrap(True)
+        # The data a project misses, downloaded in one go (design note 14.6b, R7b).
+        self.download_button = QPushButton("")
+        self.download_button.setProperty("role", "primary")
+        self.download_button.setVisible(False)
+        self.download_button.clicked.connect(self._download)
+        self.runner = DownloadRunner(self._downloaded, self._downloads_done)
+        self._missing: tuple[str, ...] = ()
         project = QWidget()
         project_layout = QVBoxLayout(project)
         project_layout.addWidget(self.tabs, 1)
@@ -194,6 +204,7 @@ class LabScreen(QWidget):
             actions.addWidget(button)
         project_layout.addLayout(actions)
         project_layout.addWidget(self.message)
+        project_layout.addWidget(self.download_button)
         # ---- the comparison
         self.compare_note = QLabel("")
         self.compare_note.setWordWrap(True)
@@ -452,12 +463,49 @@ class LabScreen(QWidget):
         self._guard(self.model.save)
 
     def _check(self) -> None:
+        self.download_button.setVisible(False)
         try:
             names = self.model.check()
         except AppError as exc:
             self.message.setText(exc.text(self.language))
+            self._offer_downloads()
             return
         self.message.setText(tr("lab.checked", self.language, count=len(names)))
+
+    # ------------------------------------------------------------------------ downloads
+    def _offer_downloads(self) -> None:
+        """Offer to download every dataset the project misses that qrlab downloads itself."""
+        self._missing, by_hand = self.model.missing()
+        lang = self.language
+        if by_hand:
+            names = ", ".join(dataset_name(d, lang) for d in by_hand)
+            self.message.setText(
+                f"{self.message.text()}\n{tr('data.by_hand', lang, datasets=names)}"
+            )
+        if self._missing and not self.runner.running:
+            self.download_button.setText(tr("lab.download_missing", lang,
+                                             count=len(self._missing)))  # fmt: skip
+            self.download_button.setVisible(True)
+
+    def _download(self) -> None:
+        self.download_button.setEnabled(False)
+        self.message.setText(tr("download.started", self.language, count=len(self._missing)))
+        self.runner.start(self.model.download_job(self._missing))
+
+    def _downloaded(self, result: DownloadResult) -> None:
+        name = dataset_name(result.dataset, self.language)
+        key = "download.one_ok" if result.ok else "download.one_failed"
+        line = tr(key, self.language, name=name, error=result.error or "")
+        self.message.setText(f"{self.message.text()}\n{line}")
+
+    def _downloads_done(self, results: list[DownloadResult]) -> None:
+        self.download_button.setEnabled(True)
+        if all(r.ok for r in results):
+            self._check()  # everything arrived: check again at once
+            return
+        ok = sum(r.ok for r in results)
+        line = tr("download.done", self.language, ok=ok, count=len(results))
+        self.message.setText(f"{self.message.text()}\n{line}")
 
     def _run_all(self) -> None:
         try:

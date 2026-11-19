@@ -271,6 +271,7 @@ qrlab.experiments.lab_projects.LabProject  class(path: 'Path', id: 'str', name: 
 qrlab.experiments.lab_projects.candidate_totals  function(candidates: 'Mapping[str, Mapping[str, object]]', blocks: 'Sequence[str]') -> 'dict[str, tuple[float | None, str]]'
 qrlab.experiments.lab_projects.lab_comparison  function(project: 'LabProject', workspace: 'Path') -> 'tuple[pd.DataFrame, pd.DataFrame]'
 qrlab.experiments.lab_projects.project_configs  function(project: 'LabProject', workspace: 'Path') -> 'dict[str, str]'
+qrlab.experiments.lab_projects.project_missing  function(project: 'LabProject', workspace: 'Path') -> 'tuple[str, ...]'
 qrlab.experiments.lab_projects.project_workspace  function(project: 'LabProject') -> 'Path'
 qrlab.experiments.lab_projects.read_project  function(path: 'Path') -> 'LabProject'
 qrlab.experiments.lab_projects.write_comparison  function(project: 'LabProject', workspace: 'Path') -> 'list[Path]'

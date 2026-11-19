@@ -46,6 +46,7 @@ __all__ = [
     "candidate_totals",
     "lab_comparison",
     "project_configs",
+    "project_missing",
     "project_workspace",
     "read_project",
     "write_comparison",
@@ -240,6 +241,24 @@ def _inputs(
         )
         raise ValidationError(f"the workspace has no stored {dataset}, needed by {analysis}: {how}")
     return dict(stored.found)
+
+
+def project_missing(project: LabProject, workspace: Path) -> tuple[str, ...]:
+    """Return every dataset the project's runs need and the workspace has not stored, sorted.
+
+    The needs are the ones :func:`project_configs` checks, run by run; it stops at the first
+    missing dataset, this lists them all, so they can be fetched in one go.
+    """
+    store = RawStore(Path(workspace).resolve() / "data")
+    missing: set[str] = set()
+    for analysis, candidate, _ in _runs(project):
+        blocks = [
+            x for x in project.blocks if candidate is None or x in project.candidates[candidate]
+        ]
+        table = project.analyses[analysis]
+        parameters = {"blocks": blocks, "currency": project.currency, "real": project.real, **table}
+        missing |= set(stored_inputs(ANALYSES[analysis], parameters, store).missing)
+    return tuple(sorted(missing))
 
 
 def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:

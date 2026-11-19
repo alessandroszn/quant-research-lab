@@ -10,13 +10,15 @@ the candidates' sums, the comparison and its cards. Nothing here computes a numb
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import tomli_w
 
+from qrlab.experiments.downloads import Fetcher, downloadable, web_fetcher
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.lab_cards import LabQuestion, lab_questions
 from qrlab.experiments.lab_projects import (
@@ -24,10 +26,12 @@ from qrlab.experiments.lab_projects import (
     LAB_FOLDER,
     candidate_totals,
     project_configs,
+    project_missing,
     read_project,
     write_comparison,
     write_project_configs,
 )
+from qrlab_app.downloads import DownloadJob
 from qrlab_app.form import FormModel
 from qrlab_app.guided import parse_percent
 from qrlab_app.viewmodels import AppError, WorkspaceViewModel, check_file_name
@@ -75,10 +79,17 @@ class LabViewModel:
         workspace: WorkspaceViewModel,
         *,
         examples_source: Callable[[], Path | None],
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        fetcher: Callable[[], Fetcher] = web_fetcher,
     ) -> None:
-        """Bind to the workspace; ``examples_source`` finds the shipped example project."""
+        """Bind to the workspace; ``examples_source`` finds the shipped example project.
+
+        ``now`` and ``fetcher`` serve the downloads of missing data (design note 14.6b, R7b).
+        """
         self.workspace = workspace
         self.examples_source = examples_source
+        self.now = now
+        self.fetcher = fetcher
         self.names: list[str] = []
         self.selected: str | None = None
         self.text = ""
@@ -303,6 +314,22 @@ class LabViewModel:
             return write_project_configs(read_project(self.path()), self.workspace.require())
         except Exception as exc:  # the library's refusal, said as it is
             raise AppError("lab.problem", message=str(exc)) from exc
+
+    def missing(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Return the saved project's missing data: what qrlab downloads, what it does not.
+
+        Nothing when the project cannot be read: *Check* says why.
+        """
+        try:
+            project = read_project(self.path())
+        except Exception:  # not valid yet: there is nothing to say about its data
+            return (), ()
+        return downloadable(project_missing(project, self.workspace.require()))
+
+    def download_job(self, datasets: Sequence[str]) -> DownloadJob:
+        """Return a job that downloads ``datasets`` into the workspace (not started yet)."""
+        root = self.workspace.require()
+        return DownloadJob(root, datasets, fetcher=self.fetcher(), now=self.now)
 
     def comparison(self) -> tuple[list[LabQuestion], pd.DataFrame, pd.DataFrame] | None:
         """Write and return the comparison: its cards, its table and the history paths.

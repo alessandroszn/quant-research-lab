@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.downloads import Fetcher, web_fetcher
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.examples import examples_source
@@ -165,6 +166,8 @@ class MainWindow(QMainWindow):
     notify
         Shows a notification when a run ends while the window is in the background (design
         note 14.6b, R11); none without it.
+    fetcher
+        Downloads the datasets qrlab fetches by itself (design note 14.6b, R7b); a fake in tests.
     """
 
     def __init__(
@@ -179,6 +182,7 @@ class MainWindow(QMainWindow):
         settings_file: str = "",
         on_language: Callable[[str], None] | None = None,
         notify: Notifier | None = None,
+        fetcher: Callable[[], Fetcher] = web_fetcher,
     ) -> None:
         """Build every screen; nothing is loaded until a workspace is opened."""
         super().__init__()
@@ -223,13 +227,15 @@ class MainWindow(QMainWindow):
             for _, names in ANALYSIS_SCREENS
         ]
         self.lab = LabScreen(
-            LabViewModel(self.workspace, examples_source=examples_source),
+            LabViewModel(self.workspace, examples_source=examples_source, now=now, fetcher=fetcher),
             dialogs,
             language,
             self.queue,
             self.tick,
         )
-        self.data = DataScreen(DataViewModel(self.workspace, now=now), dialogs, language)
+        self.data = DataScreen(
+            DataViewModel(self.workspace, now=now, fetcher=fetcher), dialogs, language
+        )
         self.queue_screen = QueueScreen(self.queue, dialogs, language, self.tick)
         self.history = HistoryScreen(HistoryViewModel(self.workspace), dialogs, language)
         self.settings_screen = SettingsScreen(

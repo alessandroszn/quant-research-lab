@@ -34,6 +34,8 @@ from qrlab.experiments.guided import questions
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.compare_widgets import CompareView
 from qrlab_app.display import date_text, run_time_text, timestamp_text
+from qrlab_app.download_widgets import DownloadRunner
+from qrlab_app.downloads import DownloadResult
 from qrlab_app.form import FormModel
 from qrlab_app.form_widgets import FormView
 from qrlab_app.guided_widgets import GuidedView
@@ -974,6 +976,22 @@ class DataScreen(QWidget):
         self.message.setWordWrap(True)
         self.import_button = QPushButton(tr("data.import", language))
         self.import_button.clicked.connect(self._import)
+        # Downloads from the official sites, in the background (design note 14.6b, R7b).
+        self.download_hint = QLabel(tr("data.download_hint", language))
+        self.download_hint.setWordWrap(True)
+        self.download_hint.setProperty("role", "caption")
+        self.missing_button = QPushButton("")
+        self.missing_button.setProperty("role", "primary")
+        self.missing_button.clicked.connect(self._download_missing)
+        self.refresh_data_button = QPushButton("")
+        self.refresh_data_button.clicked.connect(self._download_stored)
+        self.by_hand = QLabel("")
+        self.by_hand.setWordWrap(True)
+        self.progress = QLabel("")
+        self.progress.setWordWrap(True)
+        self.runner = DownloadRunner(self._downloaded, self._downloads_done)
+        self._missing: tuple[str, ...] = ()
+        self._stored: tuple[str, ...] = ()
         layout = QVBoxLayout(self)
         self.empty = empty_note(tr("data.empty", language))
         layout.addWidget(self.empty)
@@ -983,6 +1001,14 @@ class DataScreen(QWidget):
         layout.addWidget(self.needs)
         layout.addWidget(self.details_button)
         layout.addWidget(self.table, 2)
+        layout.addWidget(_section(tr("data.download_section", language)))
+        layout.addWidget(self.download_hint)
+        downloads = QHBoxLayout()
+        downloads.addWidget(self.missing_button)
+        downloads.addWidget(self.refresh_data_button)
+        layout.addLayout(downloads)
+        layout.addWidget(self.by_hand)
+        layout.addWidget(self.progress)
         layout.addWidget(self.import_button)
         layout.addWidget(self.message)
 
@@ -1048,6 +1074,47 @@ class DataScreen(QWidget):
             for name, missing in needs
         ]  # fmt: skip
         self.needs.setText("\n".join(lines) if lines else tr("data.needs_none", lang))
+        self._show_downloads()
+
+    # ------------------------------------------------------------------------ downloads
+    def _show_downloads(self) -> None:
+        """Offer what the analyses miss and the datasets that can be updated."""
+        lang = self.language
+        self._missing, by_hand = self.model.missing_downloads()
+        self._stored = self.model.stored_downloads()
+        self.missing_button.setText(tr("data.download_missing", lang, count=len(self._missing)))
+        self.refresh_data_button.setText(tr("data.download_refresh", lang,
+                                            count=len(self._stored)))  # fmt: skip
+        running = self.runner.running
+        self.missing_button.setEnabled(bool(self._missing) and not running)
+        self.refresh_data_button.setEnabled(bool(self._stored) and not running)
+        names = ", ".join(dataset_name(d, lang) for d in by_hand)
+        self.by_hand.setText(tr("data.by_hand", lang, datasets=names) if by_hand else "")
+        self.by_hand.setVisible(bool(by_hand))
+
+    def _download_missing(self) -> None:
+        self._start_download(self._missing)
+
+    def _download_stored(self) -> None:
+        self._start_download(self._stored)
+
+    def _start_download(self, datasets: tuple[str, ...]) -> None:
+        self.runner.start(self.model.download_job(datasets))
+        self.missing_button.setEnabled(False)
+        self.refresh_data_button.setEnabled(False)
+        self.progress.setText(tr("download.started", self.language, count=len(datasets)))
+
+    def _downloaded(self, result: DownloadResult) -> None:
+        name = dataset_name(result.dataset, self.language)
+        key = "download.one_ok" if result.ok else "download.one_failed"
+        line = tr(key, self.language, name=name, error=result.error or "")
+        self.progress.setText(f"{self.progress.text()}\n{line}")
+
+    def _downloads_done(self, results: list[DownloadResult]) -> None:
+        ok = sum(r.ok for r in results)
+        line = tr("download.done", self.language, ok=ok, count=len(results))
+        self.progress.setText(f"{self.progress.text()}\n{line}")
+        self.refresh()
 
 
 def age_text(days: int, language: str) -> str:

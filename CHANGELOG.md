@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Data downloaded from inside the app** (phase 14.6b, step R7b; owner's request).
+  - On the Data screen, *Download what the analyses miss* and *Update the downloaded data*
+    fetch the datasets from the official sites (Kenneth R. French, the ECB, the Bundesbank),
+    each stored with its provenance as `qrlab fetch` stores it.
+  - On the Lab screen, *Download the missing data* fetches everything a project lacks in one
+    go, then checks the project again.
+  - Downloads run in the background, one dataset at a time; a failure is said with its reason
+    and the others still arrive. Nothing is downloaded without a click, and no source is added.
+  - New in the library: `qrlab.experiments.downloads` and `project_missing`.
+
 - **The Lab screen** (phase 14.6b, step R7a of the redesign; design note 14.6).
   - A new screen, *Confronta i candidati*, to compare up to six candidate portfolios across
     the five Portfolio Lab analyses: the building blocks from the catalogue, the candidates'
