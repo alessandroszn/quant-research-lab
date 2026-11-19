@@ -30,7 +30,8 @@ from PySide6.QtWidgets import (
 
 from qrlab.experiments.guided import questions
 from qrlab.experiments.workspace import RunEntry
-from qrlab_app.display import date_text, timestamp_text
+from qrlab_app.compare_widgets import CompareView
+from qrlab_app.display import date_text, run_time_text, timestamp_text
 from qrlab_app.form import FormModel
 from qrlab_app.form_widgets import FormView
 from qrlab_app.guided_widgets import GuidedView
@@ -43,6 +44,7 @@ from qrlab_app.viewmodels import (
     HistoryViewModel,
     HomeViewModel,
     ResultView,
+    RunChoice,
     SettingsViewModel,
     WorkspaceViewModel,
 )
@@ -420,6 +422,29 @@ class ExperimentScreen(QWidget):
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.results = ResultsPanel(language, dialogs.open_path, dialogs.pick_save_file)
+        # The analysis's runs, the latest first, and two of them compared (design 14.6b, R10).
+        self.choices: list[RunChoice] = []
+        self.compare_view: CompareView | None = None
+        self.run_picker = QComboBox()
+        self.run_picker.currentIndexChanged.connect(self._run_picked)
+        self.compare_button = QPushButton(tr("runs.compare", language))
+        self.compare_button.clicked.connect(self._compare)
+        self.earlier_note = QLabel("")
+        self.earlier_note.setProperty("role", "banner")
+        self.earlier_note.setWordWrap(True)
+        self.earlier_note.setVisible(False)
+        self.runs_row = QWidget()
+        runs_layout = QHBoxLayout(self.runs_row)
+        runs_layout.setContentsMargins(0, 0, 0, 0)
+        runs_layout.addWidget(QLabel(tr("runs.label", language)))
+        runs_layout.addWidget(self.run_picker, 1)
+        runs_layout.addWidget(self.compare_button)
+        results_page = QWidget()
+        results_layout = QVBoxLayout(results_page)
+        results_layout.setContentsMargins(0, 0, 0, 0)
+        results_layout.addWidget(self.runs_row)
+        results_layout.addWidget(self.earlier_note)
+        results_layout.addWidget(self.results, 1)
 
         self.empty = empty_note(tr("screen.empty", language))
         left = QWidget()
@@ -440,7 +465,7 @@ class ExperimentScreen(QWidget):
         centre_layout.addWidget(self.message)
         # The results take the whole width; the settings have their own tab (14.6b, R3).
         self.views = QTabWidget()
-        self.views.addTab(self.results, tr("screen.results_tab", language))
+        self.views.addTab(results_page, tr("screen.results_tab", language))
         self.views.addTab(centre, tr("screen.settings_tab", language))
         splitter = QSplitter()
         for part in (left, self.views):
@@ -455,6 +480,48 @@ class ExperimentScreen(QWidget):
         """Show a result in the Results tab, or the settings when there is none."""
         self.results.show_result(view)
         self.views.setCurrentIndex(self.RESULTS_VIEW if view is not None else self.SETTINGS_VIEW)
+        self._fill_runs()
+
+    def _fill_runs(self) -> None:
+        """List the selected analysis's runs, the latest first and shown."""
+        language = self.language
+        self.choices = self.model.runs()
+        self.run_picker.blockSignals(True)
+        self.run_picker.clear()
+        for choice in self.choices:
+            key = "runs.latest" if choice.latest else "runs.earlier"
+            time = run_time_text(choice.finished, language)
+            status = tr_value("status", choice.status, language)
+            self.run_picker.addItem(tr(key, language, time=time, status=status))
+        self.run_picker.blockSignals(False)
+        self.runs_row.setVisible(bool(self.choices))
+        successful = sum(choice.status == "success" for choice in self.choices)
+        self.compare_button.setEnabled(successful >= 2)
+        self.compare_button.setToolTip("" if successful >= 2 else tr("runs.need_two", language))
+        self.earlier_note.setVisible(False)
+
+    def _run_picked(self, index: int) -> None:
+        """Show the run picked: the latest as it is, an earlier one under a banner."""
+        choice = self.choices[index]
+        if choice.latest:
+            self.results.show_result(self.model.result)
+            self.earlier_note.setVisible(False)
+            return
+        try:
+            view = self.model.open_run(choice.folder)
+        except AppError as exc:  # deleted since the list was made
+            self.message.setText(exc.text(self.language))
+            return
+        self.results.show_result(view)
+        time = run_time_text(choice.finished, self.language)
+        self.earlier_note.setText(tr("runs.viewing_earlier", self.language, time=time))
+        self.earlier_note.setVisible(True)
+
+    def _compare(self) -> None:
+        """Open two successful runs side by side: the latest and the one before it."""
+        successful = [choice for choice in self.choices if choice.status == "success"]
+        self.compare_view = CompareView(self.model.compare, successful, self.language)
+        self.compare_view.show()
 
     def refresh(self) -> None:
         """Reload the list of configs."""
@@ -464,13 +531,19 @@ class ExperimentScreen(QWidget):
             self.message.setText(exc.text(self.language))
             return
         self.configs.clear()
-        for entry in entries:
-            mark = "" if entry.valid else "  ⚠"
-            item = QListWidgetItem(f"{entry.path.name}{mark}")
-            item.setData(_PATH_ROLE, str(entry.path))
-            item.setToolTip(entry.error or str(entry.kind))
+        language = self.language
+        for summary in self.model.summaries():  # by name, with the last run (14.6b, R10)
+            mark = "" if summary.valid else "  ⚠"
+            if summary.finished is None or summary.status is None:
+                last = tr("screen.never_run", language)
+            else:
+                status = tr_value("status", summary.status, language)
+                last = f"{run_time_text(summary.finished, language)} \N{MIDDLE DOT} {status}"
+            item = QListWidgetItem(f"{summary.name}{mark}\n{last}")
+            item.setData(_PATH_ROLE, str(summary.path))
+            item.setToolTip(summary.error or summary.path.name)
             self.configs.addItem(item)
-            if entry.path == self.model.selected:
+            if summary.path == self.model.selected:
                 self.configs.setCurrentItem(item)
         self.empty.setVisible(not entries)
         self._enable()

@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from qrlab.experiments.headlines import Headline
+from qrlab.experiments.history import HISTORY
 from qrlab.experiments.labels import (
     column_label,
     format_value,
@@ -267,7 +268,10 @@ class ResultsPanel(QWidget):
             self.title.setText("")
             return
         language = self._language
-        self.title.setText(f"{view.output_dir.name}: {tr_value('status', view.status, language)}")
+        name = view.output_dir.name
+        if view.output_dir.parent.parent.name == HISTORY:  # an earlier run (design 14.6b, R10)
+            name = view.output_dir.parent.name
+        self.title.setText(f"{name}: {tr_value('status', view.status, language)}")
         for table in view.tables:
             grid = QTableView()
             grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
@@ -312,9 +316,11 @@ class ResultsPanel(QWidget):
             item = self.cards.takeAt(0)
             card = None if item is None else item.widget()
             assert card is not None
+            card.hide()  # out of sight now: it is deleted only when the event loop resumes
             card.deleteLater()
         if self.main_chart is not None:
             self.main_chart_box.removeWidget(self.main_chart)
+            self.main_chart.hide()
             self.main_chart.deleteLater()
             self.main_chart = None
         headlines = view.headlines if view is not None else ()

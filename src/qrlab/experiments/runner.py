@@ -12,6 +12,7 @@ its record is written. A run that is interrupted (Ctrl+C, its process ended) lea
 outputs as they were and is not counted as a configuration tried; on ``KeyboardInterrupt`` or
 ``SystemExit`` the staging folder is deleted, and a staging folder left by an ended process is
 deleted by the next run. A run that fails is still recorded and replaces the earlier outputs.
+The outputs a run replaces are kept in ``results/.history`` (:mod:`qrlab.experiments.history`).
 
 The record's ``code`` block says which code ran. From a source checkout the commit comes from
 ``git``; in a frozen (PyInstaller) program it comes from the ``build-info.json`` shipped next to
@@ -39,6 +40,7 @@ import pandas as pd
 import qrlab
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import ExperimentConfig, file_sha256, load_config
+from qrlab.experiments.history import KEEP_EARLIER_RUNS, keep_earlier_run
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext
 from qrlab.experiments.schema import check_parameters
 
@@ -201,7 +203,11 @@ def _run_into(
 
 
 def _replace(out: Path, staging: Path) -> None:
-    """Put the staging folder in place of ``out``; the earlier ``out`` goes only after."""
+    """Put the staging folder in place of ``out``; the earlier ``out`` goes only after.
+
+    The earlier outputs are kept in the history when they are a run (design note 14.6b,
+    R10); if that fails, they are deleted as before.
+    """
     old = out.parent / f".{out.name}.old"
     if old.exists():
         shutil.rmtree(old)
@@ -217,6 +223,8 @@ def _replace(out: Path, staging: Path) -> None:
         raise ValidationError(
             f"cannot replace {out}: {exc}; this run's outputs are in {staging}"
         ) from exc
+    if moved:
+        keep_earlier_run(old, out, keep=KEEP_EARLIER_RUNS)
     shutil.rmtree(old, ignore_errors=True)  # a locked file only leaves a hidden folder behind
 
 

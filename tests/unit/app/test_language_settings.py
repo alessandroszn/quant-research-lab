@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from qrlab.experiments.kinds import KINDS
-from qrlab_app.display import MISSING, cell_text, date_text, timestamp_text
+from qrlab_app.display import MISSING, cell_text, date_text, run_time_text, timestamp_text
 from qrlab_app.runs import RunQueue
 from qrlab_app.strings import LANGUAGES, STRINGS, tr, tr_value
 from qrlab_app.viewmodels import (
@@ -162,6 +162,11 @@ def test_dates_and_timestamps() -> None:
     assert timestamp_text("2026-11-12T15:03:00+01:00", "en") == "2026-11-12 14:03 UTC"
     assert timestamp_text("2026-11-12T14:03:00", "en") == "2026-11-12T14:03:00"  # no zone
     assert timestamp_text("not a date", "it") == "not a date"
+    # A run's time keeps its seconds: two runs may finish in the same minute (R10).
+    assert run_time_text("2026-11-12T14:03:59.5+00:00", "it") == "12/11/2026 14:03:59 UTC"
+    assert run_time_text("2026-11-12T15:03:07+01:00", "en") == "2026-11-12 14:03:07 UTC"
+    assert run_time_text("2026-11-12T14:03:00", "en") == "2026-11-12T14:03:00"
+    assert run_time_text("not a date", "it") == "not a date"
 
 
 # ------------------------------------------------------------------------------ settings
