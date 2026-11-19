@@ -129,6 +129,60 @@ _EN = {
     "results.full_notice": "Full text of the notice (as recorded)",
     "results.details": "Details: every table, the full notice and the files",
     "results.answer": "The result in a sentence",
+    "help.button": "Help (F1)",
+    "help.title": "Help: {screen}",
+    "help.limits": "What to keep in mind",
+    "help.more": "Read more (in English)",
+    "help.no_pages": "The method pages are not in this installation.",
+    "help.back": "Back",
+    "help.nav.home": "Start here: open a workspace or the examples, and see your latest results "
+    "and the state of your data.",
+    "help.nav.portfolios": "Your portfolios: positions and transactions imported from your "
+    "broker's files, kept only in this workspace's data folder.",
+    "help.nav.portfolio": "A report on one portfolio: time-weighted and money-weighted returns, "
+    "kept apart, its value, the funds' look-through and the health checks.",
+    "help.nav.risk": "How much a portfolio could lose: volatility, value at risk and expected "
+    "shortfall with their backtest, and stated scenarios.",
+    "help.nav.projections": "Where savings could go: simulated futures from stated assumptions, "
+    "as a range of outcomes, never a single number.",
+    "help.nav.assets": "How asset classes did in the past, built from public data: growth, "
+    "returns and falls.",
+    "help.nav.lab": "How an allocation would have done in the past, after costs and taxes, "
+    "crises included.",
+    "help.nav.future": "Whether candidate allocations reach a goal, on the same simulated futures.",
+    "help.nav.check": "How far to trust the models: their bands checked, out of sample, against "
+    "what happened next.",
+    "help.nav.shocks": "What a stated shock would do to each candidate: what-ifs, not "
+    "probabilities.",
+    "help.nav.construction": "How candidates spread their risk, and portfolios built under "
+    "constraints.",
+    "help.nav.optimiser": "Portfolio optimisation on your returns: its figures are in sample, "
+    "so they flatter what comes next.",
+    "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
+    "their timing and costs stated.",
+    "help.nav.data": "The data in this workspace, where it came from and its terms of use; what "
+    "your analyses still need.",
+    "help.nav.activity": "The runs of this session, and every recorded run of the workspace.",
+    "help.nav.settings": "Language, recent workspaces and information about the program.",
+    "data.plain_columns": "Dataset|Updated|Source|Terms of use",
+    "data.age_today": "today",
+    "data.age_yesterday": "yesterday",
+    "data.age_days": "{days} days ago",
+    "data.needs": "What your analyses need",
+    "data.needs_line": "{name}: not in this workspace yet: {datasets}.",
+    "data.needs_none": "Every analysis here has the data it needs.",
+    "data.details": "Technical details: every file, its size and SHA-256",
+    "source.bundesbank": "Deutsche Bundesbank",
+    "source.ecb": "ECB",
+    "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
+    "source.ken_french": "Kenneth R. French",
+    "source.osap": "Open Source Asset Pricing",
+    "source.user": "imported by hand",
+    "chart.accessible": "Chart: {lines}",
+    "screen.run_tip": "Run the selected analysis (Ctrl+R)",
+    "nav.shortcut": "Ctrl+{number}",
+    "notify.done": "{name} has finished.",
+    "notify.failed": "{name} did not succeed: open it to see why.",
     "screen.never_run": "never run",
     "runs.label": "Run:",
     "runs.latest": "Latest · {time} · {status}",
@@ -438,6 +492,62 @@ _IT = {
     "results.full_notice": "Testo completo dell'avviso (in inglese, come registrato)",
     "results.details": "Dettagli: tutte le tabelle, l'avviso completo e i file",
     "results.answer": "Il risultato in una frase",
+    "help.button": "Aiuto (F1)",
+    "help.title": "Aiuto: {screen}",
+    "help.limits": "Cosa tenere a mente",
+    "help.more": "Per approfondire (in inglese)",
+    "help.no_pages": "Le pagine sui metodi non sono in questa installazione.",
+    "help.back": "Indietro",
+    "help.nav.home": "Si parte da qui: apri un workspace o gli esempi, e vedi gli ultimi "
+    "risultati e lo stato dei dati.",
+    "help.nav.portfolios": "I tuoi portafogli: posizioni e movimenti importati dai file del tuo "
+    "intermediario, conservati solo nella cartella dei dati di questo workspace.",
+    "help.nav.portfolio": "Il report di un portafoglio: rendimento ponderato per il tempo e per "
+    "il denaro, tenuti separati, il valore, la scomposizione dei fondi e i controlli di salute.",
+    "help.nav.risk": "Quanto potrebbe perdere un portafoglio: volatilità, value at risk ed "
+    "expected shortfall con il loro backtest, e scenari dichiarati.",
+    "help.nav.projections": "Dove potrebbero arrivare i risparmi: futuri simulati da ipotesi "
+    "dichiarate, come un ventaglio di esiti, mai un numero solo.",
+    "help.nav.assets": "Come sono andate le classi di attivo nel passato, costruite da dati "
+    "pubblici: crescita, rendimenti e cadute.",
+    "help.nav.lab": "Come sarebbe andata un'allocazione nel passato, dopo costi e tasse, crisi "
+    "comprese.",
+    "help.nav.future": "Se le allocazioni candidate raggiungono un obiettivo, sugli stessi futuri "
+    "simulati.",
+    "help.nav.check": "Quanto fidarsi dei modelli: le loro bande confrontate, fuori campione, con "
+    "quello che è successo dopo.",
+    "help.nav.shocks": "Cosa farebbe uno shock dichiarato a ogni candidato: ipotesi, non "
+    "probabilità.",
+    "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
+    "con vincoli.",
+    "help.nav.optimiser": "Ottimizzazione di portafoglio sui tuoi rendimenti: le cifre sono nel "
+    "campione, quindi abbelliscono quello che verrà.",
+    "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "
+    "tempi e costi dichiarati.",
+    "help.nav.data": "I dati di questo workspace, da dove vengono e i loro termini d'uso; cosa "
+    "serve ancora alle tue analisi.",
+    "help.nav.activity": "Le esecuzioni di questa sessione e ogni esecuzione registrata del "
+    "workspace.",
+    "help.nav.settings": "Lingua, workspace recenti e informazioni sul programma.",
+    "data.plain_columns": "Dataset|Aggiornato|Fonte|Termini d'uso",
+    "data.age_today": "oggi",
+    "data.age_yesterday": "ieri",
+    "data.age_days": "{days} giorni fa",
+    "data.needs": "Cosa serve alle tue analisi",
+    "data.needs_line": "{name}: non ancora in questo workspace: {datasets}.",
+    "data.needs_none": "Ogni analisi qui ha i dati che le servono.",
+    "data.details": "Dettagli tecnici: ogni file, la sua dimensione e lo SHA-256",
+    "source.bundesbank": "Deutsche Bundesbank",
+    "source.ecb": "BCE",
+    "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
+    "source.ken_french": "Kenneth R. French",
+    "source.osap": "Open Source Asset Pricing",
+    "source.user": "importato a mano",
+    "chart.accessible": "Grafico: {lines}",
+    "screen.run_tip": "Esegui l'analisi selezionata (Ctrl+R)",
+    "nav.shortcut": "Ctrl+{number}",
+    "notify.done": "{name} è terminata.",
+    "notify.failed": "{name} non è riuscita: aprila per vedere perché.",
     "screen.never_run": "mai eseguita",
     "runs.label": "Esecuzione:",
     "runs.latest": "Ultima · {time} · {status}",

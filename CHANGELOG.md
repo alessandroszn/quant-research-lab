@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Finish and accessibility** (phase 14.6b, step R11 of the redesign).
+  - **Easier to read:** larger headline numbers; card labels in a darker grey, at body size.
+  - **Keyboard:** `Ctrl+1`…`Ctrl+9` for the first nine screens, `Ctrl+R` to run, `F1` for help,
+    and a visible focus.
+  - **Screen readers:** cards, charts, the sentence and the help button have accessible names.
+  - **A Windows notification** when a run ends while the window is in the background (Qt's
+    tray icon, no new dependency).
+  - **The last session comes back:** the app reopens the last workspace, if its folder is still
+    there, on the screen shown last.
+  - **The Data screen in plain words:** each dataset by its name, how long ago it was updated,
+    its source and terms of use, and what each analysis still misses; the files, sizes and
+    SHA-256 are under *Details*. New module `qrlab.experiments.dataset_names`.
+  - **Help on every screen** (*?* or `F1`): what the screen answers, what to keep in mind, and
+    the related methodology pages, which now ship with the Windows program.
+  - Checked at 100, 150 and 200 % screen scaling. Nothing a run writes has changed.
+
 - **Runs as a history** (phase 14.6b, step R10 of the redesign).
   - **Earlier runs are kept.** When a run replaces an analysis's results, the runner now
     moves the earlier ones to `results/.history/<folder>/<finished>/` instead of deleting

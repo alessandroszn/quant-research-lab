@@ -150,12 +150,14 @@ def _card(headline: Headline, language: str) -> QFrame:
     card.setProperty("role", "card")
     layout = QVBoxLayout(card)
     words = QLabel(headline.text(language))
-    words.setProperty("role", "caption")
+    words.setProperty("role", "card_label")
     words.setWordWrap(True)
     value = QLabel(format_value(headline.value, headline.unit, language))
     value.setProperty("role", "value")
     tag = QLabel(tr_value("tag", headline.tag, language))
     tag.setProperty("badge", headline.tag)
+    # Read out as one sentence by a screen reader (design note 14.6b, R11).
+    card.setAccessibleName(f"{words.text()}: {value.text()} ({tag.text()})")
     for widget in (words, value):
         layout.addWidget(widget)
     layout.addWidget(tag, alignment=Qt.AlignmentFlag.AlignLeft)

@@ -58,6 +58,7 @@ class ChartView(QWidget):
         self.chart = chart
         self.language = language
         self.drawn = False
+        self.setAccessibleName(tr("chart.accessible", language, lines=", ".join(chart.columns)))
         self.lines: dict[str, Line2D] = {}
         self.fills: dict[str, list[PolyCollection]] = {}
         self.extras: list[Line2D] = []  # reference lines and markers, kept in the legend

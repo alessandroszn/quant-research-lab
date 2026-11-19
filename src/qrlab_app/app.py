@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.main_window import ICON, AppShell
+from qrlab_app.notify import tray_notifier
 from qrlab_app.runs import ProcessStarter
 from qrlab_app.selftest import self_test
 from qrlab_app.theme import apply_theme
@@ -50,6 +51,8 @@ def _open_window() -> int:  # pragma: no cover - starts the event loop; the smok
         now=lambda: datetime.now(UTC),
         starter=ProcessStarter(),
         settings_file=store.file_name,
+        notify=tray_notifier(QIcon(str(ICON)), app),
     )
+    shell.window.restore_session()  # the last workspace, on the last screen (14.6b, R11)
     shell.window.show()
     return int(app.exec())
