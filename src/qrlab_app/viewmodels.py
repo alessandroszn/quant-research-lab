@@ -14,6 +14,7 @@ import pandas as pd
 import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
+from qrlab.experiments.answers import Answer, answer
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
 from qrlab.experiments.portfolios import import_downloaded_file
@@ -131,6 +132,7 @@ class ResultView:
     kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
     headlines: tuple[Headline, ...] = ()  # the answer first (design note 14.6b, R3)
     chart: ChartPlan | None = None  # the kind's main chart on this run (design 14.6b, R8)
+    answer: Answer | None = None  # the result in a sentence (design note 14.6b, R9)
 
 
 def load_result(output_dir: Path) -> ResultView:
@@ -168,6 +170,7 @@ def load_result(output_dir: Path) -> ResultView:
         kind=kind,
         headlines=tuple(headlines(Path(output_dir))) if "experiment" in record else (),
         chart=plan,
+        answer=answer(Path(output_dir)) if "experiment" in record else None,
     )
 
 

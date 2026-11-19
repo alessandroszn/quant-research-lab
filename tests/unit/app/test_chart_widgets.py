@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTabWidget
 
 from qrlab.experiments import run_experiment
+from qrlab.experiments.answers import ANSWERS
 from qrlab.experiments.headlines import chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.chart_widgets import COLOURS, ChartView
@@ -74,6 +75,9 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
     view = load_result(result.output_dir)
     charts = sorted(t.name for t in view.tables if ChartModel.from_frame(t.frame) is not None)
     assert charts == expected
+    # Every example of a kind with a sentence gets one (design note 14.6b, R9).
+    assert view.kind in ANSWERS
+    assert view.answer is not None
 
 
 def _chart(columns: int = 2) -> ChartModel:
