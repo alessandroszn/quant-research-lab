@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The Portfolios screen made usable** (phase 14.6b, step R6 of the redesign).
+  - Transactions and funds are read-only lists in the user's language; a row is added or
+    changed in a form.
+  - **A form per transaction kind** (*Acquisto*, *Vendita*, *Dividendo*, *Cambio valuta*, …)
+    with only the fields that kind uses, each amount next to its currency, a calendar for the
+    date and the fund chosen by name.
+  - **A form per fund,** grouped (identity, the fund, where the facts come from), with the
+    library's values as choices and the TER typed in percent.
+  - A problem with the row just entered is said at once; saving checks everything, as before.
+  - Nothing a run writes has changed.
+
 - **Finish and accessibility** (phase 14.6b, step R11 of the redesign).
   - **Easier to read:** larger headline numbers; card labels in a darker grey, at body size.
   - **Keyboard:** `Ctrl+1`…`Ctrl+9` for the first nine screens, `Ctrl+R` to run, `F1` for help,

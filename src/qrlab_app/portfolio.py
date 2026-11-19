@@ -136,15 +136,30 @@ class PortfolioViewModel:
         self.instruments = [dict(r) for r in self._saved[1]]
 
     # -------------------------------------------------------------------------- editing
-    def add_transaction(self, kind: str) -> int:
-        """Append a transaction of ``kind`` with a new id; return its row."""
+    def draft_transaction(self, kind: str) -> Row:
+        """Return the row a new transaction of ``kind`` starts from (not added yet)."""
         self._require()
         currency = self.instruments[0]["currency"] if self.instruments else ""
         row = dict.fromkeys(NATIVE_COLUMNS, "")
         row |= {"id": self._next_id(), "kind": kind, "account": "main"}
         row |= {"fees": "0", "fees_currency": currency, "taxes": "0", "taxes_currency": currency}
-        self.transactions.append(row)
+        return row
+
+    def add_transaction(self, kind: str) -> int:
+        """Append a transaction of ``kind`` with a new id; return its row."""
+        self.transactions.append(self.draft_transaction(kind))
         return len(self.transactions) - 1
+
+    def add_transaction_with(self, kind: str, values: Mapping[str, str]) -> int:
+        """Append a transaction of ``kind`` with the values of its form; return its row."""
+        row = self.add_transaction(kind)
+        self.update_transaction(row, values)
+        return row
+
+    def update_transaction(self, row: int, values: Mapping[str, str]) -> None:
+        """Set a transaction's cells from its form, as if typed one by one."""
+        for column, text in values.items():
+            self.set_transaction(row, column, text)
 
     def editable(self, row: int, column: str) -> bool:
         """Whether a cell can be edited: only the columns its kind uses."""
@@ -169,11 +184,26 @@ class PortfolioViewModel:
         """Delete a transaction row."""
         del self.transactions[row]
 
+    def draft_instrument(self) -> Row:
+        """Return the row a new instrument starts from: "unknown" where the file allows it."""
+        self._require()
+        return dict.fromkeys(INSTRUMENT_FIELDS, "") | _UNKNOWN_DEFAULTS
+
     def add_instrument(self) -> int:
         """Append an instrument row ("unknown" where the file allows it); return its row."""
-        self._require()
-        self.instruments.append(dict.fromkeys(INSTRUMENT_FIELDS, "") | _UNKNOWN_DEFAULTS)
+        self.instruments.append(self.draft_instrument())
         return len(self.instruments) - 1
+
+    def add_instrument_with(self, values: Mapping[str, str]) -> int:
+        """Append an instrument with the values of its form; return its row."""
+        row = self.add_instrument()
+        self.update_instrument(row, values)
+        return row
+
+    def update_instrument(self, row: int, values: Mapping[str, str]) -> None:
+        """Set an instrument's fields from its form."""
+        for name, text in values.items():
+            self.set_instrument(row, name, text)
 
     def set_instrument(self, row: int, name: str, text: str) -> None:
         """Set an instrument field."""
@@ -217,6 +247,13 @@ class PortfolioViewModel:
         """Check both tables with the library; ``None`` when the portfolio can be saved."""
         problem = check_portfolio(self.transactions, self.instruments, now=self.now)
         return None if problem is None else Problem.of(problem)
+
+    def row_problem(self, table: str, row: int) -> Problem | None:
+        """Return the library's problem with one row, if the first problem found is there."""
+        problem = self.check()
+        if problem is None or problem.table != table or problem.row != row:
+            return None
+        return problem
 
     def save(self) -> Problem | None:
         """Check, then write both files through the library and reload them (rows sorted).
