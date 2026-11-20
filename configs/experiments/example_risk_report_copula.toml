@@ -1,0 +1,32 @@
+# Example experiment: copulas, how the assets fall together, on synthetic daily returns (design 16.3).
+# Run with: uv run qrlab run configs/experiments/example_risk_report_copula.toml
+# The returns are made up (scripts/make_example_daily_returns.py): the three assets share one
+# GARCH(1,1) shock with Student-t(4) innovations; emerging equities add their own Student-t
+# noise, bonds move against the shock with normal noise. The copula is fitted to the ranks of
+# each asset's GARCH residuals, so the shared volatility is removed first. What to expect: the
+# two equities fall together more often than a Gaussian copula allows, so the t copula fits
+# better and its joint crashes come closer to the counted ones; Clayton is not fitted, because
+# bonds and equities move in opposite directions.
+
+[experiment]
+name = "example-risk-report-copula"
+kind = "risk_report"
+hypothesis = "descriptive"
+
+[inputs]
+returns = "../../examples/data/daily_returns.csv"
+
+[parameters]
+confidence = 0.99
+periods_per_year = 252
+returns_format = { date_column = "date", date_format = "%Y-%m-%d", delimiter = ",", decimal_separator = "." }
+returns_price_type = "total_return"
+weights = { equity_world = 0.5, equity_em = 0.2, bonds = 0.3 }
+covariance = { estimator = "ledoit_wolf" }
+filtered = { decay = 0.94, warmup = 250 }
+backtest = { window = 1000, model = "garch_filtered_historical" }
+garch = { model = "gjr", distribution = "t", mean = "constant", diagnostic_lags = 10, refit_every = 20, dcc = false }
+copula = { families = ["gaussian", "t", "clayton"], margins = "garch", tail_quantile = 0.05 }
+
+[output]
+directory = "../../results/example-risk-report-copula"

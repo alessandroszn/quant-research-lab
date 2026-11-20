@@ -571,8 +571,10 @@ note, approved before any code.
   16.2a, univariate GARCH in the library and the risk report (built 2026-11-18); 16.2b, DCC
   (built 2026-11-20).
 
-### 16.3 Copulas (8–12 h)
+### 16.3 Copulas (8–12 h) — 16.3a built
 - Gaussian, Student-t and Clayton copulas; tail dependence; a copula method in the future lab.
+- Two steps (design note `docs/design/16.3-copulas.md`): 16.3a, the library and the risk report
+  (built 2026-11-20); 16.3b, the future lab's copula method and its model check.
 
 ### 16.4 Regimes (8–12 h)
 - Markov-switching returns and a regime engine, checked by 14.4's calibration test.

@@ -82,6 +82,9 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | ES backtests | 16.1 EVT | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report backtests VaR alone. |
 | Threshold choice by a stated rule | 16.1 EVT | The threshold quantile is the owner's choice, shown against the stability and mean-excess tables; an automatic rule (e.g. a goodness-of-fit sequence) could suggest one. |
 | GARCH and DCC in the future lab | 16.2 GARCH | A simulation method with clustered volatility and moving correlations; monthly block returns show little clustering, so 14.4's calibration check must show it helps first. |
+| Rank-aware standard errors for copulas | 16.3 copulas | The copula fits' standard errors treat the ranks as known; for Clayton they are about half the true spread. A bootstrap over the rows (re-ranking each time), or Genest, Ghoudi and Rivest's (1995) variance, would give the right one. |
+| Vine, Gumbel and skewed-t copulas | 16.3 copulas | A different copula per pair (vines), upper-tail dependence (Gumbel), asymmetric tails (skewed t). |
+| A time-varying t copula | 16.3 copulas | A DCC-like recursion for the t copula's matrix; after 16.4. |
 | Multi-step volatility forecasts | 16.2 GARCH | The term structure of GARCH volatility (the forecast `h` periods ahead reverts to the long-run level at the rate of the persistence), for VaR over horizons longer than one period. |
 | Percent weights for file columns | 14.6b R4 | The risk report's and the optimiser's weights are per column of a returns file, not per catalogue block, so the guided form still asks them as fractions; a percent table over the file's columns needs the file read in the form. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |

@@ -190,6 +190,10 @@ Seed: not used.
 | `garch.diagnostic_lags` | integer | yes | periods; ≥ 1 | Lags of the Ljung-Box and ARCH-LM tests. |
 | `garch.refit_every` | integer | yes | periods; ≥ 1 | In the backtest, re-estimate the parameters every this many forecasts. |
 | `garch.dcc` | boolean | yes |  | Also fit DCC correlations between the assets (at least two). |
+| `copula` | table | no |  | Copulas: how the assets fall together, fitted to their ranks (optional). |
+| `copula.families` | list of choice | yes |  | The families to fit: gaussian; t (joint tails fatter than the normal's); clayton (lower tail only, for positively dependent assets only). |
+| `copula.margins` | choice | yes | `garch`, `returns` | What is ranked: garch, each asset's GARCH residuals (recommended for daily data; needs the garch table), or returns, the raw returns, whose clustered volatility imitates tail dependence. |
+| `copula.tail_quantile` | number | yes | fraction; > 0 and ≤ 0.25 | The level q of the joint-crash check: the chance that both are in their worst q, e.g. 0.05 (at most 0.25). |
 
 Seed: not used.
 

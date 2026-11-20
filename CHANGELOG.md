@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Copulas in the risk report** (phase 16.3, step 16.3a, design note
+  `docs/design/16.3-copulas.md`).
+  - **New module `qrlab.risk.copula`:**
+    - Gaussian, Student-t and Clayton copulas, fitted to ranks;
+    - their standard errors, said to understate the uncertainty (in simulations about 1.3
+      times for the Gaussian and the t, twice for Clayton), log-likelihoods and AIC;
+    - Kendall's tau, tail dependence, and the joint crash at a stated level, counted and
+      implied.
+  - **In the risk report,** the optional `[parameters.copula]` (`families`,
+    `margins = "garch"` or `"returns"`, `tail_quantile`) adds `copula_fit`,
+    `copula_correlation`, `copula_tail` and two headline numbers.
+  - **A new example,** `example_risk_report_copula.toml`; the other examples are unchanged.
+  - **Checked** by hand, against statsmodels, on simulated copulas over several seeds, and
+    against the true joint crashes of the example's data.
+
 - **DCC correlations** (phase 16.2, step 16.2b, design note `docs/design/16.2-garch-and-dcc.md`).
   - New module `qrlab.risk.dcc`: Engle's two-step dynamic conditional correlations on top of
     each asset's GARCH fit, with the second step's standard errors (said to understate the

@@ -311,6 +311,10 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         # Only with [parameters.garch] (design note 16.2): next period's volatility and VaR.
         _scalar("garch_next_volatility_annual"),
         _rows("var_es", "var", (), {"method": "garch"}, "GARCH: {label}", "GARCH: {label}"),
+        # Only with [parameters.copula] (design note 16.3): the closest pair's joint crash,
+        # counted and as a Gaussian copula has it.
+        _scalar("copula_joint_crash_counted"),
+        _scalar("copula_joint_crash_gaussian"),
         # Only with [parameters.evt] (design note 16.1): the tail fits' VaR and ES.
         _rows("var_es", "var", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),
         _rows("var_es", "es", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),
