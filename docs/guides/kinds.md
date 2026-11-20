@@ -189,6 +189,7 @@ Seed: not used.
 | `garch.mean` | choice | yes | `constant`, `zero` | An estimated constant mean, or zero. |
 | `garch.diagnostic_lags` | integer | yes | periods; ≥ 1 | Lags of the Ljung-Box and ARCH-LM tests. |
 | `garch.refit_every` | integer | yes | periods; ≥ 1 | In the backtest, re-estimate the parameters every this many forecasts. |
+| `garch.dcc` | boolean | yes |  | Also fit DCC correlations between the assets (at least two). |
 
 Seed: not used.
 

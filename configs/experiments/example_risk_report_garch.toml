@@ -22,7 +22,7 @@ covariance = { estimator = "ledoit_wolf" }
 filtered = { decay = 0.94, warmup = 250 }
 backtest = { window = 1000, model = "evt_garch" }
 evt = { threshold_quantile = 0.90, min_exceedances = 50 }
-garch = { model = "gjr", distribution = "t", mean = "constant", diagnostic_lags = 10, refit_every = 20 }
+garch = { model = "gjr", distribution = "t", mean = "constant", diagnostic_lags = 10, refit_every = 20, dcc = true }
 
 [output]
 directory = "../../results/example-risk-report-garch"

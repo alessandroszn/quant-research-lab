@@ -23,6 +23,7 @@ from qrlab.risk import (
     garch_filtered_historical,
     garch_var_es,
 )
+from qrlab.risk.dcc import fit_dcc
 
 ROOT = Path(__file__).parents[3]
 FORMAT = (
@@ -267,7 +268,7 @@ def test_risk_evt_filtered_window_counts_after_the_warmup(tmp_path: Path) -> Non
 # ----------------------------------------------------------------------- risk_report: GARCH
 GARCH = (
     'garch = { model = "garch", distribution = "normal", mean = "constant", '
-    "diagnostic_lags = 5, refit_every = 50 }"
+    "diagnostic_lags = 5, refit_every = 50, dcc = false }"
 )
 
 
@@ -403,6 +404,8 @@ def test_risk_garch_refusals_are_reported(tmp_path: Path, rng: np.random.Generat
         ('"garch", distribution', '"egarch", distribution', "model"),
         ("diagnostic_lags = 5, ", "", "missing"),
         ("refit_every = 50", "refit_every = 0", "refit_every"),
+        (", dcc = false", "", "missing \\['dcc'\\]"),
+        ("dcc = false", "dcc = 1", "dcc"),
     ],
 )
 def test_risk_garch_parameters_are_validated(
@@ -673,3 +676,63 @@ def test_examples_run(tmp_path: Path, name: str) -> None:
     result = run_experiment(path, kinds=KINDS, overwrite=False)
     assert result.succeeded, result.record["error"]
     assert _record(result.output_dir)["status"] == "success"
+
+
+# ----------------------------------------------------------------------- risk_report: DCC
+def test_risk_dcc_tables(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng)
+    params = RISK.replace('window = 20, model = "normal"', 'window = 300, model = "garch"')
+    garch = GARCH.replace("dcc = false", "dcc = true")
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{garch}", "dcc"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    fit = fit_dcc(returns, GarchSpec("garch", "normal", "constant"))
+    table = pd.read_csv(out / "dcc_fit.csv", index_col="model")
+    assert table.loc["dcc", "a"] == pytest.approx(fit.a)
+    assert table.loc["dcc", "se_b"] == pytest.approx(fit.std_errors["b"])
+    assert table.loc["dcc", "gain"] == pytest.approx(fit.gain)
+    assert table.loc["dcc", "observations"] == 600
+    pairs = pd.read_csv(out / "dcc_correlations.csv", index_col="date")
+    assert list(pairs.columns) == ["a / b"]
+    assert pairs["a / b"].to_numpy() == pytest.approx(fit.pair_correlations()["a / b"].to_numpy())
+    forecast = pd.read_csv(out / "dcc_forecast.csv", index_col="asset")
+    assert forecast.loc["a", "b"] == pytest.approx(fit.next_correlation.loc["a", "b"])
+    garch_fit = pd.read_csv(out / "garch_fit.csv", index_col="series")
+    assert list(garch_fit.index) == ["portfolio", "a", "b"]  # each asset's first step too
+    assert garch_fit.loc["b", "beta"] == pytest.approx(fit.fits["b"].params["beta"])
+    scalars = result.record["scalars"]
+    expected = fit.portfolio_volatility({"a": 0.5, "b": 0.5}) * math.sqrt(12)
+    assert scalars["dcc_next_volatility_annual"]["value"] == pytest.approx(expected)
+    assert "standard errors of a and b ignore the first step" in str(result.record["notice"])
+
+
+def test_risk_dcc_refusals_are_reported(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng, n=100)  # fewer than a fit needs
+    garch = GARCH.replace("dcc = false", "dcc = true")
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{garch}", "short"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(result.output_dir / "dcc_fit.csv", index_col="model")
+    assert "100 returns; a GARCH fit needs at least 250" in str(table.loc["dcc", "note"])
+    assert pd.read_csv(result.output_dir / "dcc_correlations.csv").empty
+    assert "dcc_next_volatility_annual" not in result.record["scalars"]
+    garch_fit = pd.read_csv(result.output_dir / "garch_fit.csv")
+    assert garch_fit.empty  # neither the portfolio nor the assets could be fitted
+
+
+def test_risk_dcc_needs_two_assets(tmp_path: Path) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    params = RISK.replace("weights = { a = 0.5, b = 0.5 }", "weights = { a = 1.0 }")
+    params = params.replace('window = 20, model = "normal"', 'window = 300, model = "garch"')
+    garch = GARCH.replace("dcc = false", "dcc = true")
+    config = _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{garch}", "one")
+    with pytest.raises(ValidationError, match=r"garch.dcc needs at least two assets"):
+        validate_experiment(config, kinds=KINDS)

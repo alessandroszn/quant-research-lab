@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **DCC correlations** (phase 16.2, step 16.2b, design note `docs/design/16.2-garch-and-dcc.md`).
+  - New module `qrlab.risk.dcc`: Engle's two-step dynamic conditional correlations on top of
+    each asset's GARCH fit, with the second step's standard errors (said to understate the
+    uncertainty), the gain over constant correlations (no p-value on the boundary), every
+    pair's correlation through time and the next period's correlation and covariance.
+  - In the risk report, `[parameters.garch]` gains the required key `dcc`; with it the report
+    adds each asset's GARCH row, `dcc_fit`, `dcc_correlations`, `dcc_forecast` and the
+    portfolio volatility DCC implies. The GARCH example turns it on.
+  - Checked by hand, on simulations over several seeds, and against the true correlations of
+    the example's synthetic data.
+
 - **Data downloaded from inside the app** (phase 14.6b, step R7b; owner's request).
   - On the Data screen, *Download what the analyses miss* and *Update the downloaded data*
     fetch the datasets from the official sites (Kenneth R. French, the ECB, the Bundesbank),

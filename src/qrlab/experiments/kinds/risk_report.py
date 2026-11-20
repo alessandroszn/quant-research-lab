@@ -57,11 +57,12 @@ from qrlab.experiments.kinds._frames import (
     returns_notice,
     weights,
 )
-from qrlab.experiments.kinds._params import choice, number, table, whole
+from qrlab.experiments.kinds._params import boolean, choice, number, table, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.risk import historical_es, historical_var, parametric_es, parametric_var
+from qrlab.risk.dcc import fit_dcc
 from qrlab.risk.decomposition import (
     effective_number_of_bets,
     historical_es_contributions,
@@ -108,6 +109,12 @@ GARCH_CAVEAT = (
     "approximate."
 )
 
+DCC_CAVEAT = (
+    "DCC correlations are estimated in two steps; the standard errors of a and b ignore the "
+    "first step and so understate the uncertainty, and the gain over constant correlations has "
+    "no p-value."
+)
+
 __all__ = ["BACKTEST_MODELS", "EVT_MODELS", "EVT_QUANTILES", "GARCH_MODELS", "KIND", "SCHEMA"]
 
 BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
@@ -129,7 +136,7 @@ _PARAMETERS = (
     "backtest",
 )
 _OPTIONAL = ("evt", "garch")
-_GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every"}
+_GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every", "dcc"}
 
 
 @dataclass(frozen=True)
@@ -143,6 +150,7 @@ class _Garch:
     spec: GarchSpec
     diagnostic_lags: int
     refit_every: int
+    dcc: bool
 
 
 @dataclass(frozen=True)
@@ -171,7 +179,7 @@ def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
         choice(garch, "mean", set(MEANS)),
     )
     return _Garch(spec, whole(garch, "diagnostic_lags", minimum=1),
-                  whole(garch, "refit_every", minimum=1))  # fmt: skip
+                  whole(garch, "refit_every", minimum=1), boolean(garch, "dcc"))  # fmt: skip
 
 
 def _check_garch(garch: _Garch | None, evt: _Evt | None, model: str, window: int) -> None:
@@ -242,6 +250,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         raise ValidationError("weights must be a non-empty table of asset = weight")
     evt = _parse_evt(parameters)
     garch = _parse_garch(parameters)
+    if garch is not None and garch.dcc and len(weights_value) < 2:
+        raise ValidationError("garch.dcc needs at least two assets: correlations need a pair")
     model = choice(backtest, "model", set(BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS))
     window = whole(backtest, "window", minimum=2)
     warmup = whole(filtered, "warmup", minimum=1)
@@ -366,6 +376,65 @@ def _garch_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFram
     }
 
 
+def _dcc_tables(
+    p: _Parameters, returns: pd.DataFrame, w: pd.Series
+) -> tuple[dict[str, pd.DataFrame], float | None]:
+    """Return the DCC tables (each asset's GARCH row too) and the portfolio volatility it implies.
+
+    A fit that cannot be made leaves the tables empty, its reason in ``dcc_fit`` (as for EVT).
+    """
+    assert p.garch is not None
+    try:
+        fit = fit_dcc(returns, p.garch.spec)
+    except (ValidationError, UndefinedMetricError) as exc:
+        reason = pd.DataFrame([{"note": str(exc)}], index=pd.Index(["dcc"], name="model"))
+        empty = pd.DataFrame(index=pd.DatetimeIndex([], name="date"))
+        none = pd.DataFrame(index=pd.Index([], name="asset"))
+        return {"dcc_fit": reason, "dcc_correlations": empty, "dcc_forecast": none,
+                "assets": pd.DataFrame()}, None  # fmt: skip
+    annual = math.sqrt(p.periods_per_year)
+    assets = {}
+    for name, garch in fit.fits.items():
+        row: dict[str, object] = {}
+        for key in garch.spec.names:
+            row[key] = garch.params[key]
+            row[f"se_{key}"] = garch.std_errors[key]
+        row |= {
+            "persistence": garch.persistence,
+            "half_life": garch.half_life,
+            "long_run_volatility_annual": garch.long_run_volatility * annual,
+            "next_volatility": garch.next_volatility,
+            "loglik": garch.loglik,
+            "observations": garch.n,
+            "note": "; ".join(garch.notes),
+        }
+        assets[name] = row
+    summary = {
+        "a": fit.a,
+        "se_a": fit.std_errors["a"],
+        "b": fit.b,
+        "se_b": fit.std_errors["b"],
+        "persistence": fit.persistence,
+        "loglik": fit.loglik,
+        "loglik_constant": fit.loglik_constant,
+        "gain": fit.gain,
+        "observations": len(fit.index),
+        "note": "; ".join(fit.notes),
+    }
+    correlations = fit.pair_correlations()
+    correlations.index.name = "date"
+    forecast = fit.next_correlation
+    forecast.index.name = "asset"
+    weights_map = {str(k): float(v) for k, v in w.items()}
+    volatility = fit.portfolio_volatility(weights_map) * annual
+    return {
+        "dcc_fit": pd.DataFrame([summary], index=pd.Index(["dcc"], name="model")),
+        "dcc_correlations": correlations,
+        "dcc_forecast": forecast,
+        "assets": pd.DataFrame.from_dict(assets, orient="index"),
+    }, volatility
+
+
 def _garch_forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
     assert p.garch is not None
     model = _garch_model(p, p.model)
@@ -472,6 +541,17 @@ def _run(context: RunContext) -> ExperimentOutput:
             found = build(p, portfolio)
             rows.append(found.pop("rows"))
             extra |= {name: Tagged(frame, "descriptive") for name, frame in found.items()}
+    dcc_volatility = None
+    if p.garch is not None and p.garch.dcc:
+        dcc, dcc_volatility = _dcc_tables(p, returns, w)
+        per_asset = dcc.pop("assets")
+        portfolio_fit = extra["garch_fit"].value
+        assert isinstance(portfolio_fit, pd.DataFrame)
+        if not per_asset.empty:  # each asset's GARCH row under the portfolio's
+            joined = pd.concat([portfolio_fit, per_asset])
+            joined.index.name = "series"
+            extra["garch_fit"] = Tagged(joined, "descriptive")
+        extra |= {name: Tagged(frame, "descriptive") for name, frame in dcc.items()}
     if rows:
         var_es = pd.concat([var_es, *rows])[["var", "es", "se_var", "se_es", "note"]]
         var_es.index.name = "method"
@@ -503,12 +583,15 @@ def _run(context: RunContext) -> ExperimentOutput:
         scalars["garch_next_volatility_annual"] = Tagged(
             next_vol * math.sqrt(p.periods_per_year), "descriptive"
         )
+    if dcc_volatility is not None:
+        scalars["dcc_next_volatility_annual"] = Tagged(dcc_volatility, "descriptive")
     caveats = " ".join(
         text
         for text, used in (
             (CAVEATS, True),
             (EVT_CAVEAT, p.evt is not None),
             (GARCH_CAVEAT, p.garch is not None),
+            (DCC_CAVEAT, p.garch is not None and p.garch.dcc),
         )
         if used
     )
@@ -656,6 +739,11 @@ SCHEMA = KindSchema(
                     "Nel backtest, stima di nuovo i parametri ogni questo numero di previsioni.",
                     minimum=1,
                     unit="periods",
+                ),
+                f.boolean(
+                    "dcc",
+                    "Also fit DCC correlations between the assets (at least two).",
+                    "Stima anche le correlazioni DCC tra gli attivi (almeno due).",
                 ),
             ),
             required=False,
