@@ -23,6 +23,12 @@ from qrlab.risk import (
     garch_filtered_historical,
     garch_var_es,
 )
+from qrlab.risk.copula import (
+    empirical_joint_crash,
+    fit_copula,
+    kendall_tau,
+    pseudo_observations,
+)
 from qrlab.risk.dcc import fit_dcc
 
 ROOT = Path(__file__).parents[3]
@@ -659,6 +665,7 @@ def test_unknown_and_optional_inputs(tmp_path: Path) -> None:
         "example_risk_report.toml",
         "example_risk_report_evt.toml",
         "example_risk_report_garch.toml",
+        "example_risk_report_copula.toml",
         "example_optimisation.toml",
         "example_scenarios.toml",
     ],
@@ -736,3 +743,265 @@ def test_risk_dcc_needs_two_assets(tmp_path: Path) -> None:
     config = _config(tmp_path, "risk_report", {"returns": path}, f"{params}\n{garch}", "one")
     with pytest.raises(ValidationError, match=r"garch.dcc needs at least two assets"):
         validate_experiment(config, kinds=KINDS)
+
+
+# ----------------------------------------------------------------------- risk_report: copulas
+def _cell(frame: pd.DataFrame, row: str, column: str) -> float:
+    """One number of a table read back from its CSV."""
+    return float(frame[column].astype(float).to_dict()[row])
+
+
+COPULA = (
+    'copula = { families = ["gaussian", "t", "clayton"], margins = "garch", tail_quantile = 0.05 }'
+)
+
+
+def test_risk_copula_tables(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng)
+    params = f"{RISK}\n{GARCH}\n{COPULA}"
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, params, "copula"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    # The same steps by hand: each asset's GARCH residuals, their ranks, the three fits.
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    spec = GarchSpec("garch", "normal", "constant")
+    residuals = pd.DataFrame({n: fit_garch(returns[n], spec).standardised for n in ("a", "b")})
+    u = pseudo_observations(residuals)
+    fits = {family: fit_copula(u, family) for family in ("gaussian", "t", "clayton")}
+    table = pd.read_csv(out / "copula_fit.csv", index_col="family")
+    assert list(table.index) == ["gaussian", "t", "clayton"]
+    assert list(table.columns) == [
+        "nu", "se_nu", "theta", "se_theta", "loglik", "aic", "parameters", "observations", "note"
+    ]  # fmt: skip
+    for family, fit in fits.items():
+        assert table.loc[family, "loglik"] == pytest.approx(fit.loglik)
+        assert table.loc[family, "aic"] == pytest.approx(fit.aic)
+        assert table.loc[family, "observations"] == 600
+    assert table.loc["t", "nu"] == pytest.approx(fits["t"].nu)
+    assert table.loc["t", "se_nu"] == pytest.approx(fits["t"].std_errors["nu"])
+    assert table.loc["clayton", "theta"] == pytest.approx(fits["clayton"].theta)
+    assert table.loc["clayton", "parameters"] == 1
+    assert math.isnan(_cell(table, "gaussian", "nu"))
+    correlation = pd.read_csv(out / "copula_correlation.csv", index_col="pair")
+    assert list(correlation.columns) == ["gaussian", "se_gaussian", "t"]
+    assert correlation.loc["a / b", "gaussian"] == pytest.approx(fits["gaussian"].rho("a", "b"))
+    assert correlation.loc["a / b", "se_gaussian"] == pytest.approx(
+        fits["gaussian"].std_errors["a / b"]
+    )
+    assert correlation.loc["a / b", "t"] == pytest.approx(fits["t"].rho("a", "b"))
+    tail = pd.read_csv(out / "copula_tail.csv", index_col="pair")
+    count = empirical_joint_crash(u["a"].to_numpy(), u["b"].to_numpy(), 0.05)
+    assert tail.loc["a / b", "kendall_tau"] == pytest.approx(kendall_tau(u).loc["a", "b"])
+    assert tail.loc["a / b", "first_below"] == count.below == 30  # 5 % of 600
+    assert tail.loc["a / b", "joint_events"] == count.events
+    assert tail.loc["a / b", "joint_crash_counted"] == pytest.approx(count.probability)
+    for family, fit in fits.items():
+        assert tail.loc["a / b", f"joint_crash_{family}"] == pytest.approx(
+            fit.joint_crash("a", "b", 0.05)
+        )
+        assert tail.loc["a / b", f"tail_dependence_{family}"] == pytest.approx(
+            fit.tail_dependence("a", "b")
+        )
+    scalars = result.record["scalars"]
+    assert scalars["copula_joint_crash_counted"]["value"] == pytest.approx(count.probability)
+    assert scalars["copula_joint_crash_gaussian"]["value"] == pytest.approx(
+        fits["gaussian"].joint_crash("a", "b", 0.05)
+    )
+    notice = str(result.record["notice"])
+    assert "Copulas are fitted to ranks" in notice
+    assert "fitted to raw returns" not in notice  # the GARCH residuals were ranked
+
+
+def test_risk_copula_on_returns_without_garch(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng)
+    copula = COPULA.replace('["gaussian", "t", "clayton"]', '["clayton"]').replace(
+        '"garch"', '"returns"'
+    )
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{copula}", "returns"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    fit = fit_copula(pseudo_observations(returns), "clayton")
+    table = pd.read_csv(out / "copula_fit.csv", index_col="family")
+    assert list(table.index) == ["clayton"]
+    assert table.loc["clayton", "theta"] == pytest.approx(fit.theta)
+    assert not (out / "copula_correlation.csv").exists()  # no elliptical family asked
+    tail = pd.read_csv(out / "copula_tail.csv", index_col="pair")
+    assert list(tail.columns) == [
+        "kendall_tau", "first_below", "joint_events", "joint_crash_counted",
+        "joint_crash_clayton", "tail_dependence_clayton",
+    ]  # fmt: skip
+    scalars = result.record["scalars"]
+    assert "copula_joint_crash_counted" in scalars
+    assert "copula_joint_crash_gaussian" not in scalars  # no Gaussian asked
+    assert "fitted to raw returns" in str(result.record["notice"])
+
+
+def test_risk_copula_refusals_are_reported(tmp_path: Path, rng: np.random.Generator) -> None:
+    # Too few returns for a GARCH margin: every family says why, and nothing else is written.
+    path, _ = _clustered(tmp_path, rng, n=100)
+    params = f"{RISK}\n{GARCH}\n{COPULA}"
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, params, "short"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    table = pd.read_csv(out / "copula_fit.csv", index_col="family")
+    assert table["note"].str.contains("100 returns; a GARCH fit needs at least 250").all()
+    assert table["loglik"].isna().all()
+    assert pd.read_csv(out / "copula_tail.csv").empty
+    assert pd.read_csv(out / "copula_correlation.csv").empty
+    assert "copula_joint_crash_counted" not in result.record["scalars"]
+    # Too few returns for a copula: each family says so; the counted crashes are still there.
+    path, _ = _clustered(tmp_path, rng, n=50)
+    copula = COPULA.replace('"garch"', '"returns"')
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{copula}", "few"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(result.output_dir / "copula_fit.csv", index_col="family")
+    assert table["note"].str.contains("50 observations; a copula fit needs at least 60").all()
+    tail = pd.read_csv(result.output_dir / "copula_tail.csv", index_col="pair")
+    assert tail.loc["a / b", "first_below"] == 2  # 5 % of 50, rounded down
+    assert tail[["joint_crash_gaussian", "joint_crash_t", "joint_crash_clayton"]].isna().all().all()
+    assert "copula_joint_crash_gaussian" not in result.record["scalars"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('["gaussian", "t", "clayton"]', "[]", "families"),
+        ('["gaussian", "t", "clayton"]', '"t"', "families"),
+        ('["gaussian", "t", "clayton"]', '["t", "gumbel"]', "gumbel"),
+        ('["gaussian", "t", "clayton"]', '["t", "t"]', "a family twice"),
+        ('margins = "garch"', 'margins = "prices"', "margins"),
+        ("tail_quantile = 0.05", "tail_quantile = 0.0", "tail_quantile"),
+        ("tail_quantile = 0.05", "tail_quantile = 0.3", "tail_quantile"),
+        (", tail_quantile = 0.05", "", "missing"),
+    ],
+)
+def test_risk_copula_parameters_are_validated(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    params = f"{RISK}\n{GARCH}\n{COPULA}".replace(old, new)
+    config = _config(tmp_path, "risk_report", {"returns": path}, params, "bad")
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_risk_copula_needs_garch_for_garch_margins_and_two_assets(tmp_path: Path) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    config = _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{COPULA}", "nogarch")
+    with pytest.raises(ValidationError, match=r'margins = "garch" needs \[parameters.garch\]'):
+        validate_experiment(config, kinds=KINDS)
+    one = RISK.replace("weights = { a = 0.5, b = 0.5 }", "weights = { a = 1.0 }")
+    copula = COPULA.replace('"garch"', '"returns"')
+    config = _config(tmp_path, "risk_report", {"returns": path}, f"{one}\n{copula}", "one")
+    with pytest.raises(ValidationError, match="a copula needs at least two assets"):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_the_copula_example_against_the_truth(tmp_path: Path) -> None:
+    # The example's generator gives the true residuals: equity_world's is the shared Student-t
+    # shock z; equity_em's is (1.1 sigma z + 0.008 e) over its true volatility, with its own
+    # Student-t noise e. Simulated over 300 000 days, the two equities are both in their worst
+    # 5 % on about 51 % of the days one is (0.512 over 500 000 days by hand). The counted share
+    # in the example's 3000 days is close; the t copula closes most of the Gaussian's gap.
+    rng = np.random.default_rng(7)
+    n, scale = 300_000, math.sqrt(2 / 4)
+    z, e = rng.standard_t(4, n) * scale, rng.standard_t(4, n) * scale
+    sigma2, v = np.empty(n), 2e-6 / (1 - 0.08 - 0.90)
+    for t in range(n):
+        sigma2[t] = v
+        v = 2e-6 + 0.08 * v * z[t] ** 2 + 0.90 * v
+    em = (1.1 * np.sqrt(sigma2) * z + 0.008 * e) / np.sqrt(1.21 * sigma2 + 0.008**2)
+    truth_u = pseudo_observations(pd.DataFrame({"world": z, "em": em}))
+    truth = empirical_joint_crash(truth_u["world"].to_numpy(), truth_u["em"].to_numpy(), 0.05)
+    assert truth.probability == pytest.approx(0.512, abs=0.01)
+    text = (ROOT / "configs" / "experiments" / "example_risk_report_copula.toml").read_text(
+        encoding="utf-8"
+    )
+    text = text.replace('"../../', f'"{ROOT.as_posix()}/')
+    start = text.index('directory = "')
+    end = text.index('"', start + len('directory = "'))
+    text = text[:start] + f'directory = "{(tmp_path / "out").as_posix()}"' + text[end + 1 :]
+    config = tmp_path / "example.toml"
+    config.write_text(text, encoding="utf-8")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    tail = pd.read_csv(result.output_dir / "copula_tail.csv", index_col="pair")
+    pair = "equity_world / equity_em"
+    counted = _cell(tail, pair, "joint_crash_counted")
+    gaussian = _cell(tail, pair, "joint_crash_gaussian")
+    assert counted == pytest.approx(truth.probability, abs=0.03)
+    assert gaussian < truth.probability - 0.06  # the correlation misses it
+    gap_t = truth.probability - _cell(tail, pair, "joint_crash_t")
+    gap_gaussian = truth.probability - gaussian
+    assert 0 < gap_t < 0.6 * gap_gaussian  # the t closes most of the gap, not all of it
+    fit = pd.read_csv(result.output_dir / "copula_fit.csv", index_col="family")
+    assert _cell(fit, "t", "aic") < _cell(fit, "gaussian", "aic") - 100
+    note = str(fit.loc["clayton", "note"])
+    assert "equity_world / bonds has a negative Kendall's tau" in note
+    scalars = result.record["scalars"]
+    assert scalars["copula_joint_crash_counted"]["value"] == pytest.approx(counted)
+
+
+def test_risk_copula_with_an_asset_that_never_moves(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    # Regression: the t fit raised a LinAlgError and stopped the whole report.
+    path = _returns(tmp_path, {"a": list(rng.normal(0.0, 0.01, 80)), "b": [0.0] * 80})
+    copula = COPULA.replace('"garch"', '"returns"')
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{copula}", "still"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(result.output_dir / "copula_fit.csv", index_col="family")
+    assert table["note"].str.contains("b does not move: all its ranks are tied").all()
+    tail = pd.read_csv(result.output_dir / "copula_tail.csv", index_col="pair")
+    assert math.isnan(_cell(tail, "a / b", "kendall_tau"))
+    assert "copula_joint_crash_counted" not in result.record["scalars"]
+
+
+def test_risk_copula_edges_of_the_report(tmp_path: Path, rng: np.random.Generator) -> None:
+    # A GARCH margin that cannot be fitted, with Clayton alone: no correlation table at all.
+    path, _ = _clustered(tmp_path, rng, n=100)
+    only = COPULA.replace('["gaussian", "t", "clayton"]', '["clayton"]')
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{GARCH}\n{only}", "short"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    assert not (result.output_dir / "copula_correlation.csv").exists()
+    assert pd.read_csv(result.output_dir / "copula_tail.csv").empty
+    # A level so low that no period falls below it: nothing is counted, the model still speaks.
+    path, _ = _clustered(tmp_path, rng)
+    low = COPULA.replace('"garch"', '"returns"').replace("0.05", "0.001")
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{low}", "low"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    tail = pd.read_csv(result.output_dir / "copula_tail.csv", index_col="pair")
+    assert _cell(tail, "a / b", "first_below") == 0  # 0.1 % of 600 is below one period
+    assert math.isnan(_cell(tail, "a / b", "joint_crash_counted"))
+    scalars = result.record["scalars"]
+    assert "copula_joint_crash_counted" not in scalars
+    assert "copula_joint_crash_gaussian" in scalars

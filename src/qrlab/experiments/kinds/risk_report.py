@@ -28,6 +28,14 @@ says that return levels are understated by about the dividend yield.
   and, with ``[parameters.evt]``, ``evt_garch`` (McNeil and Frey); ``garch_fit``,
   ``garch_diagnostics`` and ``garch_volatility`` are added; the backtest ``model`` may be any of
   the three, re-estimated every ``refit_every`` forecasts.
+- **Copulas**, only with the optional ``[parameters.copula]`` (design note 16.3): the stated
+  families fitted to the ranks of the returns or of each asset's GARCH residuals
+  (``margins``). ``copula_fit`` gives each family's parameters, standard errors, likelihood and
+  AIC (or why it was not fitted); ``copula_correlation`` the elliptical families' matrices;
+  ``copula_tail`` each pair's Kendall's tau, its joint crash at ``tail_quantile`` (both in
+  their worst ``q``) counted in the data and implied by each family, and each family's tail
+  dependence. The headline numbers are the counted and the Gaussian joint crash of the pair
+  with the highest Kendall's tau.
 
 Risk measured on the whole history is descriptive; the VaR backtest uses only past data for
 each forecast and is tagged ``out_of_sample``.
@@ -35,6 +43,7 @@ each forecast and is tagged ``out_of_sample``.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -62,6 +71,14 @@ from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunCont
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.risk import historical_es, historical_var, parametric_es, parametric_var
+from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
+from qrlab.risk.copula import (
+    CopulaFit,
+    empirical_joint_crash,
+    fit_copula,
+    kendall_tau,
+    pseudo_observations,
+)
 from qrlab.risk.dcc import fit_dcc
 from qrlab.risk.decomposition import (
     effective_number_of_bets,
@@ -115,7 +132,27 @@ DCC_CAVEAT = (
     "no p-value."
 )
 
-__all__ = ["BACKTEST_MODELS", "EVT_MODELS", "EVT_QUANTILES", "GARCH_MODELS", "KIND", "SCHEMA"]
+COPULA_CAVEAT = (
+    "Copulas are fitted to ranks; their standard errors treat the ranks as known and so "
+    "understate the uncertainty (in simulations about 1.3 times for the Gaussian and the t, "
+    "twice for Clayton). A joint crash is counted from few events: their number is given."
+)
+
+COPULA_RETURNS_CAVEAT = (
+    "The copula is fitted to raw returns: volatility that clusters makes assets look more "
+    'dependent in the tails than they are; margins = "garch" removes it first.'
+)
+
+__all__ = [
+    "BACKTEST_MODELS",
+    "COPULA_MARGINS",
+    "COPULA_MAX_QUANTILE",
+    "EVT_MODELS",
+    "EVT_QUANTILES",
+    "GARCH_MODELS",
+    "KIND",
+    "SCHEMA",
+]
 
 BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
 EVT_MODELS = ("evt", "evt_filtered")
@@ -124,6 +161,10 @@ EVT_QUANTILES = tuple(round(0.80 + 0.01 * i, 2) for i in range(19))
 """Threshold quantiles of the stability and mean-excess tables: 0.80 to 0.98."""
 GARCH_MODELS = ("garch", "garch_filtered_historical", "evt_garch")
 """Backtest models that need ``[parameters.garch]`` (``evt_garch`` also ``[parameters.evt]``)."""
+COPULA_MARGINS = ("garch", "returns")
+"""What the copula is fitted to: the ranks of each asset's GARCH residuals or of its returns."""
+COPULA_MAX_QUANTILE = 0.25
+"""The highest level of the joint-crash check: beyond it, it is no longer a tail."""
 
 _PARAMETERS = (
     "returns_format",
@@ -135,7 +176,7 @@ _PARAMETERS = (
     "filtered",
     "backtest",
 )
-_OPTIONAL = ("evt", "garch")
+_OPTIONAL = ("evt", "garch", "copula")
 _GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every", "dcc"}
 
 
@@ -154,6 +195,13 @@ class _Garch:
 
 
 @dataclass(frozen=True)
+class _Copula:
+    families: tuple[str, ...]  # in the order of qrlab.risk.copula.FAMILIES
+    margins: str
+    tail_quantile: float
+
+
+@dataclass(frozen=True)
 class _Parameters:
     returns_format: Mapping[str, str]
     returns_price_type: PriceType
@@ -167,6 +215,7 @@ class _Parameters:
     model: str
     evt: _Evt | None = None
     garch: _Garch | None = None
+    copula: _Copula | None = None
 
 
 def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
@@ -180,6 +229,40 @@ def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
     )
     return _Garch(spec, whole(garch, "diagnostic_lags", minimum=1),
                   whole(garch, "refit_every", minimum=1), boolean(garch, "dcc"))  # fmt: skip
+
+
+def _parse_copula(
+    parameters: Mapping[str, object], garch: _Garch | None, assets: int
+) -> _Copula | None:
+    if "copula" not in parameters:
+        return None
+    copula = table(parameters, "copula", required={"families", "margins", "tail_quantile"},
+                   optional=set())  # fmt: skip
+    raw = copula["families"]
+    if not isinstance(raw, list) or not raw or not all(isinstance(x, str) for x in raw):
+        raise ValidationError(
+            f"copula.families must be a non-empty list of names from {list(COPULA_FAMILIES)}"
+        )
+    unknown = sorted(set(raw) - set(COPULA_FAMILIES))
+    if unknown:
+        raise ValidationError(
+            f"copula.families: unknown {unknown}; the families are {list(COPULA_FAMILIES)}"
+        )
+    if len(set(raw)) != len(raw):
+        raise ValidationError("copula.families names a family twice")
+    margins = choice(copula, "margins", set(COPULA_MARGINS))
+    if margins == "garch" and garch is None:
+        raise ValidationError(
+            'copula.margins = "garch" needs [parameters.garch]: the residuals come from its fits'
+        )
+    quantile = number(copula, "tail_quantile")
+    if not 0.0 < quantile <= COPULA_MAX_QUANTILE:
+        raise ValidationError(
+            f"copula.tail_quantile must be above 0 and at most {COPULA_MAX_QUANTILE}, e.g. 0.05"
+        )
+    if assets < 2:
+        raise ValidationError("a copula needs at least two assets: dependence needs a pair")
+    return _Copula(tuple(f for f in COPULA_FAMILIES if f in raw), margins, quantile)
 
 
 def _check_garch(garch: _Garch | None, evt: _Evt | None, model: str, window: int) -> None:
@@ -257,6 +340,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     warmup = whole(filtered, "warmup", minimum=1)
     _check_evt(evt, confidence, model, window, warmup)
     _check_garch(garch, evt, model, window)
+    copula = _parse_copula(parameters, garch, len(weights_value))
     return _Parameters(
         returns_format=returns_format(parameters),
         returns_price_type=price_type(parameters, "returns_price_type"),
@@ -270,6 +354,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         model=model,
         evt=evt,
         garch=garch,
+        copula=copula,
     )
 
 
@@ -435,6 +520,131 @@ def _dcc_tables(
     }, volatility
 
 
+_COPULA_FIT_COLUMNS = (
+    "nu",
+    "se_nu",
+    "theta",
+    "se_theta",
+    "loglik",
+    "aic",
+    "parameters",
+    "observations",
+    "note",
+)
+
+
+def _copula_row(fit: CopulaFit) -> dict[str, object]:
+    return {
+        "nu": math.nan if fit.nu is None else fit.nu,
+        "se_nu": fit.std_errors.get("nu", math.nan),
+        "theta": math.nan if fit.theta is None else fit.theta,
+        "se_theta": fit.std_errors.get("theta", math.nan),
+        "loglik": fit.loglik,
+        "aic": fit.aic,
+        "parameters": fit.parameters,
+        "observations": fit.n,
+        "note": "; ".join(fit.notes),
+    }
+
+
+def _copula_tables(
+    p: _Parameters, returns: pd.DataFrame
+) -> tuple[dict[str, pd.DataFrame], dict[str, float]]:
+    """Return the copula tables and the headline numbers of the most dependent pair.
+
+    A family that cannot be fitted leaves its reason in ``copula_fit`` (as for DCC); if the
+    ranks themselves cannot be made (a GARCH margin that does not fit), every family does.
+    """
+    c = p.copula
+    assert c is not None
+    names = [str(column) for column in returns.columns]
+    pairs = list(itertools.combinations(names, 2))
+    index = pd.Index([f"{a} / {b}" for a, b in pairs], name="pair")
+    u: pd.DataFrame | None = None
+    try:
+        data = returns
+        if c.margins == "garch":
+            assert p.garch is not None  # checked by _parse
+            spec = p.garch.spec
+            data = pd.DataFrame({n: fit_garch(returns[n], spec).standardised for n in names})
+        u = pseudo_observations(data)
+    except (ValidationError, UndefinedMetricError) as exc:
+        reason = str(exc)
+    rows: dict[str, dict[str, object]] = {}
+    fits: dict[str, CopulaFit] = {}
+    for family in c.families:
+        if u is None:
+            rows[family] = {"note": reason}
+            continue
+        try:
+            fits[family] = fit_copula(u, family)
+        except ValidationError as exc:
+            rows[family] = {"note": str(exc)}
+            continue
+        rows[family] = _copula_row(fits[family])
+    fit_frame = pd.DataFrame.from_dict(rows, orient="index").reindex(columns=_COPULA_FIT_COLUMNS)
+    fit_frame.index.name = "family"
+    fit_frame["note"] = fit_frame["note"].fillna("")
+    for column in ("parameters", "observations"):
+        fit_frame[column] = fit_frame[column].astype("Int64")
+    tables = {"copula_fit": fit_frame}
+    elliptical = [f for f in c.families if f in ("gaussian", "t")]
+    if u is None:
+        tables["copula_tail"] = pd.DataFrame(index=pd.Index([], name="pair"))
+        if elliptical:
+            tables["copula_correlation"] = pd.DataFrame(index=pd.Index([], name="pair"))
+        return tables, {}
+    tau = kendall_tau(u)
+    q = c.tail_quantile
+    tail: dict[str, dict[str, float]] = {}
+    matrix: dict[str, dict[str, float]] = {}
+    for (a, b), label in zip(pairs, index, strict=True):
+        count = empirical_joint_crash(u[a].to_numpy(), u[b].to_numpy(), q)
+        row = {
+            "kendall_tau": float(tau.loc[a, b]),  # type: ignore[arg-type]
+            "first_below": float(count.below),
+            "joint_events": float(count.events),
+            "joint_crash_counted": count.probability,
+        }
+        for family in c.families:
+            fit = fits.get(family)
+            row[f"joint_crash_{family}"] = math.nan if fit is None else fit.joint_crash(a, b, q)
+        for family in c.families:
+            fit = fits.get(family)
+            row[f"tail_dependence_{family}"] = (
+                math.nan if fit is None else fit.tail_dependence(a, b)
+            )
+        tail[label] = row
+        entries: dict[str, float] = {}
+        for family in elliptical:
+            fit = fits.get(family)
+            entries[family] = math.nan if fit is None else fit.rho(a, b)
+            if family == "gaussian":
+                entries["se_gaussian"] = math.nan if fit is None else fit.std_errors[label]
+        matrix[label] = entries
+    tail_frame = pd.DataFrame.from_dict(tail, orient="index")
+    tail_frame.index.name = "pair"
+    for column in ("first_below", "joint_events"):
+        tail_frame[column] = tail_frame[column].astype(int)
+    tables["copula_tail"] = tail_frame
+    if elliptical:
+        correlation = pd.DataFrame.from_dict(matrix, orient="index")
+        correlation.index.name = "pair"
+        tables["copula_correlation"] = correlation
+    headline: dict[str, float] = {}
+    taus = tail_frame["kendall_tau"].dropna()
+    if taus.empty:  # an asset that never moves has no Kendall's tau
+        return tables, headline
+    closest = str(taus.idxmax())
+    counted = float(tail_frame.loc[closest, "joint_crash_counted"])  # type: ignore[arg-type]
+    if math.isfinite(counted):
+        headline["copula_joint_crash_counted"] = counted
+    if "gaussian" in fits:
+        gaussian = float(tail_frame.loc[closest, "joint_crash_gaussian"])  # type: ignore[arg-type]
+        headline["copula_joint_crash_gaussian"] = gaussian
+    return tables, headline
+
+
 def _garch_forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
     assert p.garch is not None
     model = _garch_model(p, p.model)
@@ -552,6 +762,10 @@ def _run(context: RunContext) -> ExperimentOutput:
             joined.index.name = "series"
             extra["garch_fit"] = Tagged(joined, "descriptive")
         extra |= {name: Tagged(frame, "descriptive") for name, frame in dcc.items()}
+    copula_headline: dict[str, float] = {}
+    if p.copula is not None:
+        copula, copula_headline = _copula_tables(p, returns)
+        extra |= {name: Tagged(frame, "descriptive") for name, frame in copula.items()}
     if rows:
         var_es = pd.concat([var_es, *rows])[["var", "es", "se_var", "se_es", "note"]]
         var_es.index.name = "method"
@@ -585,6 +799,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
     if dcc_volatility is not None:
         scalars["dcc_next_volatility_annual"] = Tagged(dcc_volatility, "descriptive")
+    scalars |= {name: Tagged(value, "descriptive") for name, value in copula_headline.items()}
     caveats = " ".join(
         text
         for text, used in (
@@ -592,6 +807,8 @@ def _run(context: RunContext) -> ExperimentOutput:
             (EVT_CAVEAT, p.evt is not None),
             (GARCH_CAVEAT, p.garch is not None),
             (DCC_CAVEAT, p.garch is not None and p.garch.dcc),
+            (COPULA_CAVEAT, p.copula is not None),
+            (COPULA_RETURNS_CAVEAT, p.copula is not None and p.copula.margins == "returns"),
         )
         if used
     )
@@ -744,6 +961,46 @@ SCHEMA = KindSchema(
                     "dcc",
                     "Also fit DCC correlations between the assets (at least two).",
                     "Stima anche le correlazioni DCC tra gli attivi (almeno due).",
+                ),
+            ),
+            required=False,
+        ),
+        f.table(
+            "copula",
+            "Copulas: how the assets fall together, fitted to their ranks (optional).",
+            "Copule: come gli attivi cadono insieme, stimate sui loro ranghi (facoltativa).",
+            (
+                f.listing(
+                    "families",
+                    "The families to fit: gaussian; t (joint tails fatter than the normal's); "
+                    "clayton (lower tail only, for positively dependent assets only).",
+                    "Le famiglie da stimare: gaussian; t (code congiunte più grasse della "
+                    "normale); clayton (solo la coda bassa, solo per attivi che si muovono "
+                    "insieme).",
+                    f.choice(
+                        "family", "A copula family.", "Una famiglia di copule.", COPULA_FAMILIES
+                    ),
+                ),
+                f.choice(
+                    "margins",
+                    "What is ranked: garch, each asset's GARCH residuals (recommended for daily "
+                    "data; needs the garch table), or returns, the raw returns, whose "
+                    "clustered volatility imitates tail dependence.",
+                    "Che cosa si ordina: garch, i residui GARCH di ogni attivo (consigliato per "
+                    "dati giornalieri; richiede la tabella garch), oppure returns, i rendimenti "
+                    "grezzi, la cui volatilità a grappoli imita la dipendenza nelle code.",
+                    COPULA_MARGINS,
+                ),
+                f.number(
+                    "tail_quantile",
+                    "The level q of the joint-crash check: the chance that both are in their "
+                    "worst q, e.g. 0.05 (at most 0.25).",
+                    "Il livello q del controllo dei crolli congiunti: la probabilità che "
+                    "entrambi siano nel loro peggior q, ad esempio 0,05 (al massimo 0,25).",
+                    minimum=0.0,
+                    maximum=COPULA_MAX_QUANTILE,
+                    open_minimum=True,
+                    unit="fraction",
                 ),
             ),
             required=False,

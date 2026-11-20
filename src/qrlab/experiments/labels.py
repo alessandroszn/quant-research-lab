@@ -924,6 +924,160 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Correlazioni DCC del prossimo periodo",
         others=C,
     ),
+    ("risk_report", "copula_fit"): TableLabels(
+        "The copula fits",
+        "Le stime delle copule",
+        {
+            "family": _l("Family", "Famiglia", T),
+            "nu": _l(
+                "Degrees of freedom \N{GREEK SMALL LETTER NU} (t copula)",
+                "Gradi di libertà \N{GREEK SMALL LETTER NU} (copula t)",
+                N,
+                "Lower: the assets fall together more often than a normal allows; above 100 the "
+                "t copula is effectively Gaussian.",
+                "Più bassi: gli attivi cadono insieme più spesso di quanto la normale ammetta; "
+                "sopra 100 la copula t è di fatto gaussiana.",
+            ),
+            "se_nu": _l(
+                "Standard error of \N{GREEK SMALL LETTER NU} (understated)",
+                "Errore standard di \N{GREEK SMALL LETTER NU} (sottostimato)",
+                N,
+                "Treats the ranks as known: the true uncertainty is larger.",
+                "Tratta i ranghi come noti: l'incertezza vera è più grande.",
+            ),
+            "theta": _l(
+                "\N{GREEK SMALL LETTER THETA} (Clayton copula)",
+                "\N{GREEK SMALL LETTER THETA} (copula di Clayton)",
+                N,
+                "One dependence for every pair, in the lower tail only; higher, stronger.",
+                "Una sola dipendenza per tutte le coppie, solo nella coda bassa; più alto, più "
+                "forte.",
+            ),
+            "se_theta": _l(
+                "Standard error of \N{GREEK SMALL LETTER THETA} (understated)",
+                "Errore standard di \N{GREEK SMALL LETTER THETA} (sottostimato)",
+                N,
+                "Treats the ranks as known: in simulations the true uncertainty is about twice "
+                "as large.",
+                "Tratta i ranghi come noti: nelle simulazioni l'incertezza vera è circa doppia.",
+            ),
+            "loglik": _l(
+                "Log-likelihood",
+                "Log-verosimiglianza",
+                N,
+                "On the same ranks for every family, so they can be compared.",
+                "Sugli stessi ranghi per ogni famiglia, così si possono confrontare.",
+            ),
+            "aic": _l(
+                "AIC",
+                "AIC",
+                N,
+                "Lower is better: twice the parameters less twice the log-likelihood.",
+                "Più basso è meglio: due volte i parametri meno due volte la log-verosimiglianza.",
+            ),
+            "parameters": _l("Parameters", "Parametri", K),
+            "observations": _l("Periods used", "Periodi usati", K),
+        },
+    ),
+    ("risk_report", "copula_correlation"): TableLabels(
+        "The copulas' correlations",
+        "Le correlazioni delle copule",
+        {
+            "pair": _l("Pair", "Coppia", T),
+            "gaussian": _l(
+                "Gaussian copula",
+                "Copula gaussiana",
+                C,
+                "By maximum likelihood on the normal scores of the ranks.",
+                "Di massima verosimiglianza sui punteggi normali dei ranghi.",
+            ),
+            "se_gaussian": _l(
+                "Standard error, Gaussian (understated)",
+                "Errore standard, gaussiana (sottostimato)",
+                N,
+                "Treats the ranks as known: the true uncertainty is larger.",
+                "Tratta i ranghi come noti: l'incertezza vera è più grande.",
+            ),
+            "t": _l(
+                "t copula",
+                "Copula t",
+                C,
+                "From Kendall's tau, as sin(pi tau / 2).",
+                "Dal tau di Kendall, come sin(pi tau / 2).",
+            ),
+        },
+    ),
+    ("risk_report", "copula_tail"): TableLabels(
+        "Falling together: each pair's tails",
+        "Cadere insieme: le code di ogni coppia",
+        {
+            "pair": _l("Pair", "Coppia", T),
+            "kendall_tau": _l(
+                "Kendall's tau",
+                "Tau di Kendall",
+                C,
+                "A correlation of ranks: how much more often the pair moves the same way than "
+                "the opposite way.",
+                "Una correlazione dei ranghi: quanto più spesso la coppia si muove nello stesso "
+                "verso che in versi opposti.",
+            ),
+            "first_below": _l(
+                "Periods with the first in its worst q",
+                "Periodi con il primo nel suo peggior q",
+                K,
+            ),
+            "joint_events": _l(
+                "Periods with both in their worst q",
+                "Periodi con entrambi nel loro peggior q",
+                K,
+                "The events behind the counted joint crash: few events, an uncertain share.",
+                "Gli eventi dietro il crollo congiunto contato: pochi eventi, una quota incerta.",
+            ),
+            "joint_crash_counted": _l(
+                "Joint crash, counted",
+                "Crollo congiunto, contato",
+                P,
+                "Of the periods when the first was in its worst q, the share when the second "
+                "was too.",
+                "Dei periodi in cui il primo era nel suo peggior q, la quota in cui lo era anche "
+                "il secondo.",
+            ),
+            "joint_crash_gaussian": _l(
+                "Joint crash, Gaussian copula",
+                "Crollo congiunto, copula gaussiana",
+                P,
+                "What the correlation alone implies; below the counted one, the gap is the tail "
+                "risk it misses.",
+                "Ciò che implica la sola correlazione; sotto quello contato, lo scarto è il "
+                "rischio di coda che le sfugge.",
+            ),
+            "joint_crash_t": _l("Joint crash, t copula", "Crollo congiunto, copula t", P),
+            "joint_crash_clayton": _l(
+                "Joint crash, Clayton copula", "Crollo congiunto, copula di Clayton", P
+            ),
+            "tail_dependence_gaussian": _l(
+                "Tail dependence \N{GREEK SMALL LETTER LAMDA}, Gaussian",
+                "Dipendenza nelle code \N{GREEK SMALL LETTER LAMDA}, gaussiana",
+                P,
+                "Zero at any correlation below 1: in the extreme, the assets crash apart.",
+                "Zero a ogni correlazione sotto 1: all'estremo, gli attivi crollano separati.",
+            ),
+            "tail_dependence_t": _l(
+                "Tail dependence \N{GREEK SMALL LETTER LAMDA}, t",
+                "Dipendenza nelle code \N{GREEK SMALL LETTER LAMDA}, t",
+                P,
+                "The limit of the joint crash as q goes to 0, in both tails.",
+                "Il limite del crollo congiunto quando q va a 0, in entrambe le code.",
+            ),
+            "tail_dependence_clayton": _l(
+                "Tail dependence \N{GREEK SMALL LETTER LAMDA}, Clayton (lower tail)",
+                "Dipendenza nelle code \N{GREEK SMALL LETTER LAMDA}, Clayton (coda bassa)",
+                P,
+                "The limit of the joint crash as q goes to 0; none in the upper tail.",
+                "Il limite del crollo congiunto quando q va a 0; nessuna nella coda alta.",
+            ),
+        },
+    ),
     ("risk_report", "garch_volatility"): TableLabels(
         "GARCH volatility through time",
         "Volatilità GARCH nel tempo",
@@ -1125,6 +1279,24 @@ SCALARS: Mapping[str, Label] = {
         P,
         "From each asset's GARCH volatility and the DCC correlations.",
         "Dalla volatilità GARCH di ogni attivo e dalle correlazioni DCC.",
+    ),
+    "copula_joint_crash_counted": _l(
+        "Joint crash of the closest pair, counted",
+        "Crollo congiunto della coppia più legata, contato",
+        P,
+        "The pair with the highest Kendall's tau: of the periods when one was in its worst q, "
+        "the share when the other was too.",
+        "La coppia con il tau di Kendall più alto: dei periodi in cui uno era nel suo peggior "
+        "q, la quota in cui lo era anche l'altro.",
+    ),
+    "copula_joint_crash_gaussian": _l(
+        "The same, by a Gaussian copula",
+        "Lo stesso, secondo una copula gaussiana",
+        P,
+        "What the correlation alone implies: the gap from the counted one is the tail risk it "
+        "misses.",
+        "Ciò che implica la sola correlazione: lo scarto da quello contato è il rischio di coda "
+        "che le sfugge.",
     ),
     "backtest_exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
     "backtest_expected": _l("Expected number of them", "Numero atteso", N),
