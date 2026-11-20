@@ -226,3 +226,52 @@ def test_tables_given_as_values(tmp_path: Path) -> None:
     )  # fmt: skip
     with pytest.raises(ValidationError, match="one currency"):
         validate_experiment(mixed, kinds=KINDS)
+
+
+# ------------------------------------------------------------------------------ copula (16.3b)
+COPULA = {
+    "window_years = 3": "window_years = 5",
+    '[parameters.methods.typed]\nmethod = "typed"': (
+        '[parameters.methods.copula]\nmethod = "copula"\nfamily = "t"\n\n'
+        '[parameters.methods.typed]\nmethod = "typed"'
+    ),
+}
+
+
+def test_the_copula_method_is_checked_beside_the_others(tmp_path: Path) -> None:
+    result = run_experiment(_localise(M, tmp_path, **COPULA), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "out"
+    origins = pd.read_csv(out / "origins.csv")
+    assert set(origins["method"]) == {"estimated", "copula", "typed"}
+    # Every method sees the same origins and the same realised outcomes.
+    pivot = origins.pivot_table(index="origin", columns="method", values="realised")
+    # The real history runs from 2015-01 to 2021-11 (83 months): with a 60-month window and a
+    # 12-month horizon, the origins are 2020-01 to 2020-12.
+    assert len(pivot) == 83 - 60 - 12 + 1
+    assert (pivot.index[0], pivot.index[-1]) == ("2020-01", "2020-12")
+    assert np.allclose(pivot["estimated"], pivot["copula"])
+    copula = origins[origins["method"] == "copula"]
+    assert copula["pit"].between(0, 1).all()
+    assert (copula["window_last"] < copula["origin"]).all()  # calibrated on the past only
+    scores = pd.read_csv(out / "scores.csv")
+    assert "copula" in set(scores["method"])
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('family = "t"', 'family = "gumbel"', "family"),
+        ('family = "t"', 'family = "t"\nengine = "normal"', "unknown keys"),
+        ("window_years = 5", "window_years = 3", "at least 60 periods; window_years = 3 gives 36"),
+    ],
+)
+def test_copula_parameters_are_validated_in_the_check(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    config = _localise(M, tmp_path / "base", **COPULA)
+    text = config.read_text(encoding="utf-8")
+    assert old in text, old
+    config.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)

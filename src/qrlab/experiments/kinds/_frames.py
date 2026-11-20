@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Mapping
 
 import pandas as pd
@@ -13,6 +14,7 @@ from qrlab.core.series import NanPolicy
 from qrlab.data.user_csv import PriceType
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds._params import boolean, choice, number, table, text
+from qrlab.risk.copula import CopulaFit
 from qrlab.risk.covariance import (
     CovarianceEstimate,
     ewma_covariance,
@@ -22,8 +24,10 @@ from qrlab.risk.covariance import (
 
 __all__ = [
     "ADVICE",
+    "COPULA_FIT_COLUMNS",
     "COVARIANCE_ESTIMATORS",
     "PRICE_RETURNS",
+    "copula_row",
     "covariance_spec",
     "estimate_covariance",
     "price_type",
@@ -34,6 +38,35 @@ __all__ = [
 ]
 
 COVARIANCE_ESTIMATORS = ("sample", "ewma", "ledoit_wolf")
+
+COPULA_FIT_COLUMNS = (
+    "nu",
+    "se_nu",
+    "theta",
+    "se_theta",
+    "loglik",
+    "aic",
+    "parameters",
+    "observations",
+    "note",
+)
+"""The columns of a copula fit's row, in the risk report and the future lab (16.3)."""
+
+
+def copula_row(fit: CopulaFit) -> dict[str, object]:
+    """Return a copula fit as one row of :data:`COPULA_FIT_COLUMNS`."""
+    return {
+        "nu": math.nan if fit.nu is None else fit.nu,
+        "se_nu": fit.std_errors.get("nu", math.nan),
+        "theta": math.nan if fit.theta is None else fit.theta,
+        "se_theta": fit.std_errors.get("theta", math.nan),
+        "loglik": fit.loglik,
+        "aic": fit.aic,
+        "parameters": fit.parameters,
+        "observations": fit.n,
+        "note": "; ".join(fit.notes),
+    }
+
 
 ADVICE = "Research analytics, not investment advice."
 PRICE_RETURNS = (

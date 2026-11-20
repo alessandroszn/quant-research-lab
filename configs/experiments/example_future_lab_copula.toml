@@ -1,0 +1,68 @@
+# Example experiment: three candidates on the same simulated paths, with each block's own history
+# tied by a copula (design note 16.3, step 16.3b).
+# Run with: uv run qrlab run configs/experiments/example_future_lab_copula.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. Beside example_future_lab.toml, which draws Student-t log returns from the window's
+# moments: here every month of every block, and of inflation, is one of the window's own
+# months, and a t copula fitted to their ranks says how they move together. Nothing beyond the
+# window's months can happen, and each month is drawn independently of the last.
+# On these synthetic blocks the t copula's degrees of freedom go to their bound (200): the
+# months fall together no more often than a Gaussian copula says, and copula_fit notes it.
+
+[experiment]
+name = "example-future-lab-copula"
+kind = "future_lab"
+hypothesis = "descriptive"
+seed = 20261118
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+hicp = "../../examples/data/blocks/hicp_euro_area.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y", "euro_cash"]
+currency = "EUR"
+paths = 2000
+start = 2026-12-31
+goal_real = 200000
+percentiles = [5, 25, 50, 75, 95]
+early_periods = 60
+flows = [
+  { kind = "contribution", amount = 500, first = 0, last = 239, indexed = true },
+]
+
+[parameters.candidates.balanced]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[parameters.candidates.growth]
+developed_equity = 0.8
+euro_gov_10y = 0.2
+
+[parameters.candidates.cautious]
+developed_equity = 0.3
+euro_gov_10y = 0.4
+euro_cash = 0.3
+
+[parameters.assumptions]
+method = "copula"
+window_start = 2015-01-01
+window_end = 2021-12-31
+family = "t"
+
+[parameters.plan]
+initial_wealth = 50000
+flow_timing = "start"
+rebalance_every = 12
+annual_cost = 0.002
+capital_gains_tax = 0.26
+wealth_tax = 0.002
+horizon_years = 20
+
+[output]
+directory = "../../results/example-future-lab-copula"

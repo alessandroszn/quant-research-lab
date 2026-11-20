@@ -2,7 +2,7 @@ r"""The future lab: candidates projected on the same simulated paths (design not
 
 One **scenario** is simulated once and shared by every candidate (common random numbers), so a
 difference between two candidates comes from their weights, not from different draws. A
-scenario comes from exactly one of three methods, never mixed:
+scenario comes from exactly one of four methods, never mixed:
 
 - ``estimated``: the mean and covariance of the log returns of the blocks (and of inflation)
   over a stated window (:func:`qrlab.simulation.log_moments`), then normal or Student-t
@@ -11,10 +11,15 @@ scenario comes from exactly one of three methods, never mixed:
   length (:func:`qrlab.simulation.bootstrap_returns`);
 - ``typed``: the owner's annual mean log return, volatility and correlations, converted to a
   period of :math:`1/P` year as :math:`\mu/P` and :math:`\sigma/\sqrt{P}`, with a constant
-  inflation.
+  inflation;
+- ``copula`` (16.3b): each block's and inflation's own values in the window, drawn by the
+  inverse of their empirical distribution (each value with probability :math:`1/n`, so
+  nothing beyond the window can happen), tied together by a Gaussian, Student-t or Clayton
+  copula fitted to the window's ranks (:mod:`qrlab.risk.copula`). Each period is drawn
+  independently of the last: there is no volatility clustering.
 
-With ``estimated`` and ``bootstrap``, inflation is one more column of the window, simulated
-jointly with the blocks: each path then has its own inflation (``project(...,
+With ``estimated``, ``bootstrap`` and ``copula``, inflation is one more column of the window,
+simulated jointly with the blocks: each path then has its own inflation (``project(...,
 inflation_paths=)``).
 
 The assumptions table states, per block, the annual mean log return and volatility and the
@@ -27,8 +32,10 @@ multiplies each period's gross return by :math:`e^{-s/P}`; raising volatility by
 stretches each period's log return around its mean, :math:`\mu + 1.25(\ell - \mu)`; raising
 inflation by one point multiplies each gross inflation by :math:`e^{0.01/P}` (or adds one
 point to a constant inflation). For normal and Student-t draws this is exactly what drawing
-again with the changed moments and the same seed gives. The bootstrap has no mean to stretch
-around: its volatility change is listed as not applicable.
+again with the changed moments and the same seed gives. For the copula, the stretch keeps
+every value's rank, so it is exactly a new draw, with the same seed, from the window stretched
+the same way. The bootstrap has no mean to stretch around: its volatility change is listed as
+not applicable.
 """
 
 from __future__ import annotations
@@ -44,6 +51,8 @@ import pandas as pd
 from qrlab.core.errors import ValidationError
 from qrlab.core.returns import ReturnKind
 from qrlab.core.series import NanPolicy
+from qrlab.risk.copula import MIN_OBSERVATIONS, CopulaFit, copula_uniforms, fit_copula
+from qrlab.risk.copula import pseudo_observations as ranks
 from qrlab.simulation import (
     LogMoments,
     Plan,
@@ -64,19 +73,21 @@ __all__ = [
     "SENSITIVITY",
     "Scenario",
     "candidate_table",
+    "empirical_quantiles",
     "fan_table",
     "paired_table",
     "project_candidates",
     "sensitivity_table",
     "shifted_scenario",
     "simulate_bootstrap",
+    "simulate_copula",
     "simulate_estimated",
     "simulate_typed",
     "summaries",
     "typed_moments",
 ]
 
-METHODS = ("estimated", "bootstrap", "typed")
+METHODS = ("estimated", "bootstrap", "typed", "copula")
 SENSITIVITY = (
     ("base", "as assumed"),
     ("mean_down", "every block's mean 1 point a year lower"),
@@ -104,6 +115,7 @@ class Scenario:
     assumptions: pd.DataFrame
     correlation: pd.DataFrame
     period_means: pd.Series | None = None  # per-period mean log returns of the blocks
+    copula: CopulaFit | None = None  # the copula method's fit to the window's ranks
 
 
 def _assumptions(moments: LogMoments, ppy: int, source: str) -> pd.DataFrame:
@@ -218,6 +230,69 @@ def simulate_bootstrap(
     return Scenario(
         returns, inflation, "bootstrap", _assumptions(moments, periods_per_year, source),
         _correlation(moments),
+    )  # fmt: skip
+
+
+def empirical_quantiles(values: np.ndarray, u: np.ndarray) -> np.ndarray:
+    """Return the inverse empirical distribution of ``values`` at ``u``.
+
+    The ``k``-th smallest value for ``u`` in ``[k/n, (k + 1)/n)``: every value is drawn with
+    probability ``1/n`` and nothing outside them can be. A ``u`` of exactly 1 gives the largest.
+    """
+    ordered = np.sort(np.asarray(values, dtype=np.float64))
+    n = len(ordered)
+    index = np.minimum(np.floor(np.asarray(u, dtype=np.float64) * n), n - 1).astype(np.int64)
+    return np.asarray(ordered[index], dtype=np.float64)
+
+
+def simulate_copula(
+    window: pd.DataFrame,
+    *,
+    family: str,
+    paths: int,
+    periods: int,
+    rng: np.random.Generator,
+    periods_per_year: int,
+    max_cells: int,
+) -> Scenario:
+    """Draw each column's own window values, tied by a copula fitted to the window's ranks.
+
+    Raises
+    ------
+    ValidationError
+        Fewer than :data:`~qrlab.risk.copula.MIN_OBSERVATIONS` periods, a gap, too many cells,
+        or anything the copula fit refuses (for Clayton, a pair moving in opposite directions).
+    """
+    frame = _window(window)
+    if len(frame) < MIN_OBSERVATIONS:
+        raise ValidationError(
+            f"{len(frame)} periods; the copula method needs at least {MIN_OBSERVATIONS}"
+        )
+    for name, value in (("paths", paths), ("periods", periods), ("max_cells", max_cells)):
+        if type(value) is not int or value < 1:
+            raise ValidationError(f"{name} must be a positive int, got {value!r}")
+    cells = paths * periods * frame.shape[1]
+    if cells > max_cells:
+        raise ValidationError(f"{cells} cells exceed max_cells={max_cells}")
+    fit = fit_copula(ranks(frame), family)
+    u = copula_uniforms(fit, shape=(paths, periods), rng=rng)
+    values = frame.to_numpy(dtype=np.float64)
+    drawn = np.empty_like(u)
+    for j in range(values.shape[1]):
+        drawn[..., j] = empirical_quantiles(values[:, j], u[..., j])
+    params = {"nu": fit.nu} if fit.nu is not None else {}
+    if fit.theta is not None:
+        params = {"theta": fit.theta}
+    sim = SimulatedReturns(drawn, tuple(str(c) for c in frame.columns), "copula", params)
+    returns, inflation = _split(sim, "copula", {})
+    moments = log_moments(frame, kind=ReturnKind.SIMPLE, missing=NanPolicy.RAISE)
+    source = (
+        f"the window's own values from {_label(frame.index[0])} to {_label(frame.index[-1])}, "
+        f"tied by a {family} copula"
+    )
+    return Scenario(
+        returns, inflation, "copula", _assumptions(moments, periods_per_year, source),
+        _correlation(moments), moments.mean.drop(INFLATION, errors="ignore"), fit,
     )  # fmt: skip
 
 
