@@ -868,6 +868,62 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
+    ("risk_report", "dcc_fit"): TableLabels(
+        "The DCC fit",
+        "La stima DCC",
+        {
+            "model": _l("Model", "Modello", T),
+            "a": _l(
+                "a (reaction to the last shocks)",
+                "a (reazione agli ultimi shock)",
+                N,
+                "How much the last period's joint surprise moves the next correlations.",
+                "Quanto la sorpresa congiunta dell'ultimo periodo sposta le correlazioni.",
+            ),
+            "se_a": _l(
+                "Standard error of a (understated)",
+                "Errore standard di a (sottostimato)",
+                N,
+                "Ignores the first step's estimation error: the true uncertainty is larger.",
+                "Ignora l'errore della prima stima: l'incertezza vera è più grande.",
+            ),
+            "b": _l("b (memory of the correlations)", "b (memoria delle correlazioni)", N),
+            "se_b": _l(
+                "Standard error of b (understated)", "Errore standard di b (sottostimato)", N
+            ),
+            "persistence": _l(
+                "Persistence (a + b)",
+                "Persistenza (a + b)",
+                N,
+                "Near 1, a change in correlations lasts long.",
+                "Vicino a 1, un cambio delle correlazioni dura a lungo.",
+            ),
+            "loglik": _l("Log-likelihood (correlations)", "Log-verosimiglianza (correlazioni)", N),
+            "loglik_constant": _l(
+                "Log-likelihood with constant correlations",
+                "Log-verosimiglianza a correlazioni costanti",
+                N,
+            ),
+            "gain": _l(
+                "Gain over constant correlations",
+                "Guadagno sulle correlazioni costanti",
+                N,
+                "No p-value: the usual chi-squared does not hold at a = b = 0.",
+                "Nessun p-value: il chi quadrato abituale non vale in a = b = 0.",
+            ),
+            "observations": _l("Periods used", "Periodi usati", K),
+        },
+    ),
+    ("risk_report", "dcc_correlations"): TableLabels(
+        "DCC correlations through time",
+        "Correlazioni DCC nel tempo",
+        others=C,
+    ),
+    ("risk_report", "dcc_forecast"): TableLabels(
+        "Next period's DCC correlations",
+        "Correlazioni DCC del prossimo periodo",
+        others=C,
+    ),
     ("risk_report", "garch_volatility"): TableLabels(
         "GARCH volatility through time",
         "Volatilità GARCH nel tempo",
@@ -1062,6 +1118,13 @@ SCALARS: Mapping[str, Label] = {
         "GARCH volatility, next period, a year",
         "Volatilità GARCH del prossimo periodo, annua",
         P,
+    ),
+    "dcc_next_volatility_annual": _l(
+        "DCC portfolio volatility, next period, a year",
+        "Volatilità DCC del portafoglio, prossimo periodo, annua",
+        P,
+        "From each asset's GARCH volatility and the DCC correlations.",
+        "Dalla volatilità GARCH di ogni attivo e dalle correlazioni DCC.",
     ),
     "backtest_exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
     "backtest_expected": _l("Expected number of them", "Numero atteso", N),
