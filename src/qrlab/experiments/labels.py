@@ -433,6 +433,63 @@ _ZOO_TEST = {
 }
 
 
+_COPULA_FIT = TableLabels(
+    "The copula fits",
+    "Le stime delle copule",
+    {
+        "family": _l("Family", "Famiglia", T),
+        "nu": _l(
+            "Degrees of freedom \N{GREEK SMALL LETTER NU} (t copula)",
+            "Gradi di libertà \N{GREEK SMALL LETTER NU} (copula t)",
+            N,
+            "Lower: the assets fall together more often than a normal allows; above 100 the "
+            "t copula is effectively Gaussian.",
+            "Più bassi: gli attivi cadono insieme più spesso di quanto la normale ammetta; "
+            "sopra 100 la copula t è di fatto gaussiana.",
+        ),
+        "se_nu": _l(
+            "Standard error of \N{GREEK SMALL LETTER NU} (understated)",
+            "Errore standard di \N{GREEK SMALL LETTER NU} (sottostimato)",
+            N,
+            "Treats the ranks as known: the true uncertainty is larger.",
+            "Tratta i ranghi come noti: l'incertezza vera è più grande.",
+        ),
+        "theta": _l(
+            "\N{GREEK SMALL LETTER THETA} (Clayton copula)",
+            "\N{GREEK SMALL LETTER THETA} (copula di Clayton)",
+            N,
+            "One dependence for every pair, in the lower tail only; higher, stronger.",
+            "Una sola dipendenza per tutte le coppie, solo nella coda bassa; più alto, più forte.",
+        ),
+        "se_theta": _l(
+            "Standard error of \N{GREEK SMALL LETTER THETA} (understated)",
+            "Errore standard di \N{GREEK SMALL LETTER THETA} (sottostimato)",
+            N,
+            "Treats the ranks as known: in simulations the true uncertainty is about twice "
+            "as large.",
+            "Tratta i ranghi come noti: nelle simulazioni l'incertezza vera è circa doppia.",
+        ),
+        "loglik": _l(
+            "Log-likelihood",
+            "Log-verosimiglianza",
+            N,
+            "On the same ranks for every family, so they can be compared.",
+            "Sugli stessi ranghi per ogni famiglia, così si possono confrontare.",
+        ),
+        "aic": _l(
+            "AIC",
+            "AIC",
+            N,
+            "Lower is better: twice the parameters less twice the log-likelihood.",
+            "Più basso è meglio: due volte i parametri meno due volte la log-verosimiglianza.",
+        ),
+        "parameters": _l("Parameters", "Parametri", K),
+        "observations": _l("Periods used", "Periodi usati", K),
+    },
+)
+"""A copula fit's row, the same in the risk report and the future lab (16.3)."""
+
+
 TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("study_one_over_n", "performance"): TableLabels(
         "Performance",
@@ -654,6 +711,33 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("future_lab", "assumptions"): TableLabels("Assumptions", "Ipotesi"),
     ("future_lab", "candidates"): TableLabels("Candidates' outcomes", "Esiti dei candidati"),
     ("future_lab", "correlation"): TableLabels("Correlations", "Correlazioni", others=C),
+    ("future_lab", "copula_fit"): _COPULA_FIT,
+    ("future_lab", "copula_tail"): TableLabels(
+        "How the blocks fall together (the copula)",
+        "Come i blocchi cadono insieme (la copula)",
+        {
+            "pair": _l("Pair", "Coppia", T),
+            "kendall_tau": _l(
+                "Kendall's tau of the fitted copula",
+                "Tau di Kendall della copula stimata",
+                C,
+                "A correlation of ranks: how much more often the pair moves the same way than "
+                "the opposite way.",
+                "Una correlazione dei ranghi: quanto più spesso la coppia si muove nello stesso "
+                "verso che in versi opposti.",
+            ),
+            "rho": _l("Copula correlation", "Correlazione della copula", C),
+            "tail_dependence": _l(
+                "Tail dependence \N{GREEK SMALL LETTER LAMDA}",
+                "Dipendenza nelle code \N{GREEK SMALL LETTER LAMDA}",
+                P,
+                "The chance that one is in its most extreme fall given that the other is; zero "
+                "for a Gaussian copula.",
+                "La probabilità che uno sia nella sua caduta più estrema dato che lo è l'altro; "
+                "zero per una copula gaussiana.",
+            ),
+        },
+    ),
     ("future_lab", "fan_real"): TableLabels(
         "Wealth over time, real", "Patrimonio nel tempo, reale"
     ),
@@ -924,61 +1008,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Correlazioni DCC del prossimo periodo",
         others=C,
     ),
-    ("risk_report", "copula_fit"): TableLabels(
-        "The copula fits",
-        "Le stime delle copule",
-        {
-            "family": _l("Family", "Famiglia", T),
-            "nu": _l(
-                "Degrees of freedom \N{GREEK SMALL LETTER NU} (t copula)",
-                "Gradi di libertà \N{GREEK SMALL LETTER NU} (copula t)",
-                N,
-                "Lower: the assets fall together more often than a normal allows; above 100 the "
-                "t copula is effectively Gaussian.",
-                "Più bassi: gli attivi cadono insieme più spesso di quanto la normale ammetta; "
-                "sopra 100 la copula t è di fatto gaussiana.",
-            ),
-            "se_nu": _l(
-                "Standard error of \N{GREEK SMALL LETTER NU} (understated)",
-                "Errore standard di \N{GREEK SMALL LETTER NU} (sottostimato)",
-                N,
-                "Treats the ranks as known: the true uncertainty is larger.",
-                "Tratta i ranghi come noti: l'incertezza vera è più grande.",
-            ),
-            "theta": _l(
-                "\N{GREEK SMALL LETTER THETA} (Clayton copula)",
-                "\N{GREEK SMALL LETTER THETA} (copula di Clayton)",
-                N,
-                "One dependence for every pair, in the lower tail only; higher, stronger.",
-                "Una sola dipendenza per tutte le coppie, solo nella coda bassa; più alto, più "
-                "forte.",
-            ),
-            "se_theta": _l(
-                "Standard error of \N{GREEK SMALL LETTER THETA} (understated)",
-                "Errore standard di \N{GREEK SMALL LETTER THETA} (sottostimato)",
-                N,
-                "Treats the ranks as known: in simulations the true uncertainty is about twice "
-                "as large.",
-                "Tratta i ranghi come noti: nelle simulazioni l'incertezza vera è circa doppia.",
-            ),
-            "loglik": _l(
-                "Log-likelihood",
-                "Log-verosimiglianza",
-                N,
-                "On the same ranks for every family, so they can be compared.",
-                "Sugli stessi ranghi per ogni famiglia, così si possono confrontare.",
-            ),
-            "aic": _l(
-                "AIC",
-                "AIC",
-                N,
-                "Lower is better: twice the parameters less twice the log-likelihood.",
-                "Più basso è meglio: due volte i parametri meno due volte la log-verosimiglianza.",
-            ),
-            "parameters": _l("Parameters", "Parametri", K),
-            "observations": _l("Periods used", "Periodi usati", K),
-        },
-    ),
+    ("risk_report", "copula_fit"): _COPULA_FIT,
     ("risk_report", "copula_correlation"): TableLabels(
         "The copulas' correlations",
         "Le correlazioni delle copule",

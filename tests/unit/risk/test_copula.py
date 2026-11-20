@@ -22,10 +22,12 @@ from qrlab.risk.copula import (
     FAMILIES,
     MIN_OBSERVATIONS,
     NU_BOUNDS,
+    CopulaFit,
     clayton_joint_crash,
     clayton_logpdf,
     clayton_tail_dependence,
     clayton_tau,
+    copula_uniforms,
     elliptical_tau,
     empirical_joint_crash,
     fit_copula,
@@ -490,3 +492,54 @@ def test_edges_of_the_formulas(monkeypatch: pytest.MonkeyPatch, rng: np.random.G
     fit = fit_copula(_ranks(_gaussian(rng, 100, P)), "gaussian")
     assert math.isnan(fit.std_errors["a / b"])
     assert "the information matrix is not invertible" in fit.notes[0]
+
+
+# ------------------------------------------------------------------------------ sampling
+def _known(family: str, **values: object) -> CopulaFit:
+    return CopulaFit(
+        family=family,
+        assets=("a", "b"),
+        correlation=values.get("correlation"),  # type: ignore[arg-type]
+        nu=values.get("nu"),  # type: ignore[arg-type]
+        theta=values.get("theta"),  # type: ignore[arg-type]
+        std_errors={},
+        loglik=0.0,
+        parameters=1,
+        n=100,
+    )
+
+
+@pytest.mark.parametrize(
+    ("fit", "tau", "crash"),
+    [
+        (_known("gaussian", correlation=P), 1 / 3, 0.243789),
+        (_known("t", correlation=P, nu=4.0), 1 / 3, 0.338739),
+        (_known("clayton", theta=2.0), 0.5, 0.707549),
+    ],
+    ids=["gaussian", "t", "clayton"],
+)
+def test_draws_reproduce_the_copula(
+    rng: np.random.Generator, fit: CopulaFit, tau: float, crash: float
+) -> None:
+    # 40 000 draws: uniform margins, the family's Kendall's tau and its joint crash at 5 %
+    # (about 2000 periods below 5 %, so the share has a standard error near 0.01).
+    u = copula_uniforms(fit, shape=(200, 200), rng=rng)
+    assert u.shape == (200, 200, 2)
+    flat = u.reshape(-1, 2)
+    assert np.all((flat >= 0.0) & (flat <= 1.0))
+    for column in range(2):
+        assert stats.kstest(flat[:, column], "uniform").pvalue > 0.001
+    assert stats.kendalltau(flat[:10000, 0], flat[:10000, 1]).statistic == pytest.approx(
+        tau, abs=0.02
+    )
+    count = empirical_joint_crash(flat[:, 0], flat[:, 1], 0.05)
+    assert count.probability == pytest.approx(crash, abs=0.035)
+
+
+def test_draws_are_reproducible_and_checked() -> None:
+    fit = _known("t", correlation=P, nu=4.0)
+    first = copula_uniforms(fit, shape=(3, 4), rng=np.random.default_rng(1))
+    again = copula_uniforms(fit, shape=(3, 4), rng=np.random.default_rng(1))
+    np.testing.assert_array_equal(first, again)
+    with pytest.raises(ValidationError, match="shape"):
+        copula_uniforms(fit, shape=(0, 4), rng=np.random.default_rng(1))

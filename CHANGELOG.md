@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The copula method in the future lab** (phase 16.3, step 16.3b, design note
+  `docs/design/16.3-copulas.md`).
+  - **`assumptions = { method = "copula", family = ... }`:** each block's and inflation's own
+    values in the window, drawn by their empirical distribution (nothing beyond them can
+    happen), tied by a Gaussian, Student-t or Clayton copula fitted to the window's ranks.
+    Each period is drawn independently, and the notice says so.
+  - **New outputs:** `copula_fit` and `copula_tail`.
+  - **The model check** accepts the same method, so it is checked beside the others.
+  - **New functions:** `qrlab.lab.simulate_copula`, `qrlab.lab.empirical_quantiles` and
+    `qrlab.risk.copula.copula_uniforms`.
+  - **A new example,** `example_future_lab_copula.toml`; the other examples are unchanged.
+
 - **Copulas in the risk report** (phase 16.3, step 16.3a, design note
   `docs/design/16.3-copulas.md`).
   - **New module `qrlab.risk.copula`:**

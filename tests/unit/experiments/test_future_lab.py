@@ -323,3 +323,99 @@ def _by(table: pd.DataFrame, column: str) -> dict[tuple[str, str], float]:
         (str(c), str(k)): float(v)
         for c, k, v in zip(table["candidate"], table["change"], values, strict=True)
     }
+
+
+# ------------------------------------------------------------------------------ copula (16.3b)
+C = "example_future_lab_copula.toml"
+
+
+def test_the_copula_method(tmp_path: Path) -> None:
+    result = run_experiment(_localise(C, tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = _out(tmp_path, C)
+    record = _record(out)
+    for table in ("assumptions", "correlation", "copula_fit", "copula_tail", "candidates"):
+        assert record["outputs"][f"{table}.csv"]["tag"] == "in_sample"  # type: ignore[index]
+    # The same window as the estimated example: the same stated moments, another source.
+    estimated = run_experiment(_localise("example_future_lab.toml", tmp_path), kinds=KINDS,
+                               overwrite=False)  # fmt: skip
+    assert estimated.succeeded, estimated.record["error"]
+    mine = pd.read_csv(out / "assumptions.csv", index_col=0)
+    theirs = pd.read_csv(_out(tmp_path, "example_future_lab.toml") / "assumptions.csv", index_col=0)
+    numbers = ["annual_mean_log_return", "annual_volatility", "standard_error_of_mean", "periods"]
+    pd.testing.assert_frame_equal(mine[numbers], theirs[numbers])
+    assert mine["source"].iloc[0] == (
+        "the window's own values from 2015-01 to 2021-12, tied by a t copula"
+    )
+    fit = pd.read_csv(out / "copula_fit.csv", index_col="family")
+    assert list(fit.index) == ["t"]
+    assert fit.loc["t", "observations"] == 84
+    assert fit.loc["t", "parameters"] == 7  # six correlations among four series, and nu
+    assert "hard to pin down below about 250" in str(fit.loc["t", "note"])
+    tail = pd.read_csv(out / "copula_tail.csv", index_col="pair")
+    assert len(tail) == 6
+    assert "developed_equity / inflation" in tail.index
+    assert list(tail.columns) == ["kendall_tau", "rho", "tail_dependence"]
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "tied together by a t copula fitted to their ranks" in notice
+    assert "no volatility clustering" in notice
+    assert record["scalars"]["method"]["value"] == "copula"  # type: ignore[index]
+
+
+def test_the_copula_method_s_sensitivity_and_gaussian_family(tmp_path: Path) -> None:
+    config = _localise(
+        C, tmp_path, **{'family = "t"': 'family = "gaussian"', "paths = 2000": "paths = 300",
+                        'goal_real = 200000': 'goal_real = 200000\nsensitivity = true'},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = _out(tmp_path, C)
+    table = pd.read_csv(out / "sensitivity.csv")
+    assert table["applicable"].all()  # the copula has a mean to stretch around
+    fit = pd.read_csv(out / "copula_fit.csv", index_col="family")
+    assert fit.loc["gaussian", "parameters"] == 6
+    tail = pd.read_csv(out / "copula_tail.csv", index_col="pair")
+    assert (tail["tail_dependence"] == 0).all()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('family = "t"', 'family = "gumbel"', "family"),
+        ('family = "t"', 'family = "t"\ndof = 5', "unknown keys"),
+        ('family = "t"\n', "", "missing"),
+        ("window_start = 2015-01-01", "window_start = 2022-01-01", "must not be after"),
+    ],
+)
+def test_copula_parameters_are_validated(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_localise(C, tmp_path, **{old: new}), kinds=KINDS)
+
+
+def test_copula_run_time_refusals(tmp_path: Path) -> None:
+    short = _localise(
+        C, tmp_path / "short", **{"window_start = 2015-01-01": "window_start = 2020-01-01"}
+    )
+    result = run_experiment(short, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "24 periods; the copula method needs at least 60" in str(result.record["error"])
+    clayton = _localise(C, tmp_path / "clayton", **{'family = "t"': 'family = "clayton"'})
+    result = run_experiment(clayton, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "negative Kendall's tau" in str(result.record["error"])
+
+
+def test_the_copula_pairs_of_a_clayton_fit() -> None:
+    # Clayton has one theta and no correlation matrix: the table has no rho column.
+    from qrlab.experiments.kinds.future_lab import _copula_pairs
+    from qrlab.risk.copula import CopulaFit, clayton_tail_dependence, clayton_tau
+
+    fit = CopulaFit(
+        family="clayton", assets=("a", "b", "c"), correlation=None, nu=None, theta=2.0,
+        std_errors={"theta": 0.1}, loglik=0.0, parameters=1, n=100,
+    )  # fmt: skip
+    table = _copula_pairs(fit)
+    assert list(table.index) == ["a / b", "a / c", "b / c"]
+    assert list(table.columns) == ["kendall_tau", "tail_dependence"]
+    assert (table["kendall_tau"] == clayton_tau(2.0)).all()
+    assert (table["tail_dependence"] == clayton_tail_dependence(2.0)).all()

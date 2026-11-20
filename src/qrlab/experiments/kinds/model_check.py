@@ -2,9 +2,9 @@
 
 The fourth piece of the Portfolio Lab (``docs/design/14.4-model-check.md``). For one portfolio
 of building blocks (a constant mix), each chosen method (``estimated``, ``bootstrap``,
-``typed``, as in ``future_lab``) is calibrated at every origin on a window that ends before it
-and projects the portfolio's cumulative log return over each horizon; the realised outcome is
-then compared with the projection (:mod:`qrlab.lab.check`).
+``typed`` and, since 16.3b, ``copula``, as in ``future_lab``) is calibrated at every origin
+on a window that ends before it and projects the portfolio's cumulative log return over each
+horizon; the realised outcome is then compared with the projection (:mod:`qrlab.lab.check`).
 
 Outputs:
 
@@ -58,10 +58,13 @@ from qrlab.lab import (
     pit_test,
     portfolio_log_outcome,
     simulate_bootstrap,
+    simulate_copula,
     simulate_estimated,
     simulate_typed,
     typed_moments,
 )
+from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
+from qrlab.risk.copula import MIN_OBSERVATIONS as COPULA_MIN_OBSERVATIONS
 from qrlab.simulation import MAX_CELLS, LogMoments
 from qrlab.stats import Correction, adjust_pvalues
 
@@ -96,6 +99,7 @@ class _Method:
     block_length: float | None = None
     typed: LogMoments | None = None
     inflation: float = 0.0
+    family: str | None = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,14 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     check_weights(weights, names)
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
     methods = _methods(parameters["methods"], names, ppy)
+    window_years = whole(parameters, "window_years", minimum=1)
+    for method in methods:
+        if method.kind == "copula" and window_years * ppy < COPULA_MIN_OBSERVATIONS:
+            raise ValidationError(
+                f"methods.{method.name}: the copula method needs windows of at least "
+                f"{COPULA_MIN_OBSERVATIONS} periods; window_years = {window_years} gives "
+                f"{window_years * ppy}"
+            )
     horizons = parameters["horizons_years"]
     if (
         not isinstance(horizons, list)
@@ -159,7 +171,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         real=real,
         weights=weights,
         methods=methods,
-        window_years=whole(parameters, "window_years", minimum=1),
+        window_years=window_years,
         expanding=boolean(parameters, "expanding") if "expanding" in parameters else False,
         horizons=tuple(sorted(horizons)),
         every=whole(parameters, "origin_every", minimum=1),
@@ -176,7 +188,12 @@ def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
         where = f"methods.{name}"
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
-        kind = choice(spec, "method", {"estimated", "bootstrap", "typed"})
+        kind = choice(spec, "method", {"estimated", "bootstrap", "typed", "copula"})
+        if kind == "copula":
+            require_keys(spec, required={"method", "family"}, optional=set(), where=where)
+            family = choice(spec, "family", set(COPULA_FAMILIES))
+            out.append(_Method(str(name), kind, family=family))
+            continue
         if kind == "bootstrap":
             require_keys(spec, required={"method", "mean_block_length"}, optional=set(),
                          where=where)  # fmt: skip
@@ -248,7 +265,13 @@ def _simulate(
         return portfolio_log_outcome(
             scenario.returns.returns, weights, per_period if real else None
         )
-    if method.kind == "estimated":
+    if method.kind == "copula":
+        assert method.family is not None
+        scenario = simulate_copula(
+            window, family=method.family, paths=paths, periods=periods, rng=rng,
+            periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
+    elif method.kind == "estimated":
         assert method.engine is not None
         scenario = simulate_estimated(
             window, engine=method.engine, dof=method.dof, paths=paths, periods=periods, rng=rng,
@@ -489,6 +512,16 @@ SCHEMA = KindSchema(
                             "Lunghezza media dei blocchi ricampionati.",
                             minimum=1.0,
                             unit="periods",
+                        ),
+                    ),
+                    "copula": (
+                        s.choice(
+                            "family",
+                            "The copula that ties the blocks together: gaussian, t or clayton "
+                            "(windows of at least 60 periods).",
+                            "La copula che lega i blocchi: gaussian, t o clayton (finestre di "
+                            "almeno 60 periodi).",
+                            COPULA_FAMILIES,
                         ),
                     ),
                     "typed": (

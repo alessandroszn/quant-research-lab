@@ -58,6 +58,8 @@ from qrlab.data.user_csv import PriceType
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as f
 from qrlab.experiments.kinds._frames import (
+    COPULA_FIT_COLUMNS,
+    copula_row,
     covariance_spec,
     estimate_covariance,
     price_type,
@@ -520,33 +522,6 @@ def _dcc_tables(
     }, volatility
 
 
-_COPULA_FIT_COLUMNS = (
-    "nu",
-    "se_nu",
-    "theta",
-    "se_theta",
-    "loglik",
-    "aic",
-    "parameters",
-    "observations",
-    "note",
-)
-
-
-def _copula_row(fit: CopulaFit) -> dict[str, object]:
-    return {
-        "nu": math.nan if fit.nu is None else fit.nu,
-        "se_nu": fit.std_errors.get("nu", math.nan),
-        "theta": math.nan if fit.theta is None else fit.theta,
-        "se_theta": fit.std_errors.get("theta", math.nan),
-        "loglik": fit.loglik,
-        "aic": fit.aic,
-        "parameters": fit.parameters,
-        "observations": fit.n,
-        "note": "; ".join(fit.notes),
-    }
-
-
 def _copula_tables(
     p: _Parameters, returns: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], dict[str, float]]:
@@ -581,8 +556,8 @@ def _copula_tables(
         except ValidationError as exc:
             rows[family] = {"note": str(exc)}
             continue
-        rows[family] = _copula_row(fits[family])
-    fit_frame = pd.DataFrame.from_dict(rows, orient="index").reindex(columns=_COPULA_FIT_COLUMNS)
+        rows[family] = copula_row(fits[family])
+    fit_frame = pd.DataFrame.from_dict(rows, orient="index").reindex(columns=COPULA_FIT_COLUMNS)
     fit_frame.index.name = "family"
     fit_frame["note"] = fit_frame["note"].fillna("")
     for column in ("parameters", "observations"):

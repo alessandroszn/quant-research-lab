@@ -8,13 +8,16 @@ weights. The paths come from exactly one method (:mod:`qrlab.lab.future`):
 - ``estimated``: the log moments of the blocks and of inflation over a stated window, normal
   or Student-t draws;
 - ``bootstrap``: the window's rows resampled in stationary-bootstrap blocks;
-- ``typed``: the owner's annual moments and a constant inflation (no input files needed).
+- ``typed``: the owner's annual moments and a constant inflation (no input files needed);
+- ``copula`` (16.3b): each block's and inflation's own values in the window, tied by a
+  Gaussian, Student-t or Clayton copula (``family``) fitted to the window's ranks; it adds
+  ``copula_fit`` and ``copula_tail`` (each pair's Kendall's tau and tail dependence).
 
 Outputs: ``assumptions`` and ``correlation`` (with the standard error of each mean),
 ``fan_real`` (real wealth percentiles of every candidate by date), ``candidates`` (terminal
 percentiles, goal and depletion probabilities with their Monte Carlo errors, sequence risk)
 and ``paired`` (every candidate against the first, path by path). ``estimated`` and
-``bootstrap`` results are tagged ``in_sample``, ``typed`` ones ``descriptive``.
+``bootstrap`` and ``copula`` results are tagged ``in_sample``, ``typed`` ones ``descriptive``.
 
 14.3b: the plan may rebalance on a band (``rebalance_band``, ``band_to``) instead of a
 calendar, and ``sensitivity = true`` adds the table ``sensitivity``: per candidate, the goal
@@ -24,6 +27,7 @@ probability and median real wealth with one assumption changed at a time, on the
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -38,7 +42,7 @@ from qrlab.core.money import Currency
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
-from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._frames import ADVICE, COPULA_FIT_COLUMNS, copula_row
 from qrlab.experiments.kinds._params import (
     boolean,
     choice,
@@ -62,11 +66,14 @@ from qrlab.lab import (
     project_candidates,
     sensitivity_table,
     simulate_bootstrap,
+    simulate_copula,
     simulate_estimated,
     simulate_typed,
     summaries,
     typed_moments,
 )
+from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
+from qrlab.risk.copula import CopulaFit
 from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, TaxModel
 
 __all__ = ["KIND", "SCHEMA"]
@@ -84,6 +91,11 @@ _NOTICES = {
     ),
     "typed": "Assumptions typed by the owner, drawn as {engine} log returns, with a constant "
     "inflation.",
+    "copula": (
+        "Each block's and inflation's own values in the stated window, tied together by a "
+        "{family} copula fitted to their ranks: nothing beyond the window's values can happen, "
+        "and each period is drawn independently, with no volatility clustering."
+    ),
 }
 _COMMON = (
     "Every candidate is projected on the same simulated paths, so their differences come from "
@@ -116,6 +128,7 @@ class _Parameters:
     percentiles: tuple[float, ...]
     early: int
     sensitivity: bool = False
+    family: str | None = None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -130,7 +143,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     assumptions = parameters["assumptions"]
     if not isinstance(assumptions, dict):
         raise ValidationError("assumptions must be a table")
-    method = choice(assumptions, "method", {"estimated", "bootstrap", "typed"})
+    method = choice(assumptions, "method", {"estimated", "bootstrap", "typed", "copula"})
     chosen = b.check_terms(parameters["blocks"], currency, method != "typed", ())
     countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
     if len(countries) > 1:
@@ -140,8 +153,16 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     names = [c.id for c in chosen]
     candidates = b.parse_candidates(parameters["candidates"], names)
     window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
+    family = None
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
-    if method in ("estimated", "bootstrap"):
+    if method == "copula":
+        require_keys(assumptions, required={"method", "family", "window_start", "window_end"},
+                     optional=set(), where="assumptions")  # fmt: skip
+        window = (day(assumptions, "window_start"), day(assumptions, "window_end"))
+        if window[0] > window[1]:
+            raise ValidationError("window_start must not be after window_end")
+        family = choice(assumptions, "family", set(COPULA_FAMILIES))
+    elif method in ("estimated", "bootstrap"):
         keys = {"method", "window_start", "window_end"}
         keys |= {"engine"} if method == "estimated" else {"mean_block_length"}
         require_keys(assumptions, required=keys, optional={"dof"}, where="assumptions")
@@ -234,6 +255,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         percentiles=tuple(float(x) for x in levels),
         early=whole(parameters, "early_periods", minimum=1),
         sensitivity=boolean(parameters, "sensitivity") if "sensitivity" in parameters else False,
+        family=family,
     )
 
 
@@ -294,6 +316,12 @@ def _scenario(p: _Parameters, context: RunContext, periods: int) -> Scenario:
     )
     window = history.returns.copy()
     window[INFLATION] = request_inflation(history.blocks, datasets).reindex(window.index)
+    if p.method == "copula":
+        assert p.family is not None
+        return simulate_copula(
+            window, family=p.family, paths=p.paths, periods=periods, rng=rng,
+            periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
     if p.method == "estimated":
         assert p.engine is not None
         return simulate_estimated(
@@ -339,6 +367,11 @@ def _run(context: RunContext) -> ExperimentOutput:
     }
     if len(projections) > 1:
         tables["paired"] = Tagged(paired_table(projections, p.percentiles), tag)
+    if scenario.copula is not None:
+        fit = scenario.copula
+        fitted = pd.DataFrame([copula_row(fit)], index=pd.Index([fit.family], name="family"))
+        tables["copula_fit"] = Tagged(fitted.reindex(columns=COPULA_FIT_COLUMNS), tag)
+        tables["copula_tail"] = Tagged(_copula_pairs(fit), tag)
     if p.sensitivity:
         tables["sensitivity"] = Tagged(
             sensitivity_table(scenario, weights, p.plan, goal_real=p.goal), tag
@@ -352,11 +385,25 @@ def _run(context: RunContext) -> ExperimentOutput:
         scalars[f"{name}_p_goal"] = Tagged(float(row["p_goal"]), tag)
         scalars[f"{name}_p_depleted"] = Tagged(float(row["p_depleted"]), tag)
     engine = "bootstrap" if p.engine is None else p.engine.replace("_", "-")
-    notice = [_NOTICES[p.method].format(engine=engine), _COMMON]
+    notice = [_NOTICES[p.method].format(engine=engine, family=p.family), _COMMON]
     if p.method != "typed":
         notice.append(_ESTIMATION)
     notice.extend((_NOT_A_FORECAST, ADVICE))
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+def _copula_pairs(fit: CopulaFit) -> pd.DataFrame:
+    """Return each pair's Kendall's tau, correlation (elliptical families) and tail dependence."""
+    rows = {}
+    for a, b2 in itertools.combinations(fit.assets, 2):
+        row = {"kendall_tau": fit.tau(a, b2)}
+        if fit.correlation is not None:
+            row["rho"] = fit.rho(a, b2)
+        row["tail_dependence"] = fit.tail_dependence(a, b2)
+        rows[f"{a} / {b2}"] = row
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "pair"
+    return frame
 
 
 _ENGINE_FIELD = s.choice(
@@ -372,6 +419,14 @@ _DOF_FIELD = s.number(
     minimum=2.0,
     open_minimum=True,
     required=False,
+)
+_FAMILY_FIELD = s.choice(
+    "family",
+    "The copula that ties the blocks together: gaussian; t (they fall together more often); "
+    "clayton (lower tail only, for blocks that all move together).",
+    "La copula che lega i blocchi: gaussian; t (cadono insieme più spesso); clayton (solo la "
+    "coda bassa, per blocchi che si muovono tutti insieme).",
+    COPULA_FAMILIES,
 )
 _WINDOW = (
     s.day("window_start", "First day of the window.", "Primo giorno della finestra."),
@@ -406,6 +461,7 @@ SCHEMA = KindSchema(
                         unit="periods",
                     ),
                 ),
+                "copula": (*_WINDOW, _FAMILY_FIELD),
                 "typed": (
                     s.mapping(
                         "means",
@@ -557,7 +613,7 @@ KIND = ExperimentKind(
     name=_NAME,
     description=(
         "Candidate allocations of building blocks projected on the same simulated paths, under "
-        "assumptions estimated, bootstrapped or typed"
+        "assumptions estimated, bootstrapped, typed or tied by a copula"
     ),
     inputs=(),
     needs_seed=True,

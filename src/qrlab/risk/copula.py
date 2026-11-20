@@ -63,6 +63,7 @@ __all__ = [
     "clayton_logpdf",
     "clayton_tail_dependence",
     "clayton_tau",
+    "copula_uniforms",
     "elliptical_tau",
     "empirical_joint_crash",
     "fit_copula",
@@ -365,6 +366,36 @@ class CopulaFit:
         if self.nu is None:
             return gaussian_joint_crash(rho, q)
         return t_joint_crash(rho, self.nu, q)
+
+
+def copula_uniforms(
+    fit: CopulaFit, *, shape: tuple[int, int], rng: np.random.Generator
+) -> np.ndarray:
+    """Draw uniforms from a fitted copula, of shape ``shape + (assets,)``.
+
+    - Gaussian: ``Phi(L z)``, with ``L`` the Cholesky factor of ``P``;
+    - t: ``t_nu(L z / sqrt(W / nu))``, one ``W ~ chi2(nu)`` shared by the assets of a draw;
+    - Clayton (Marshall and Olkin): ``(1 + E_i / V)^(-1/theta)``, ``V ~ Gamma(1/theta)`` shared,
+      ``E_i ~ Exp(1)``.
+
+    Raises
+    ------
+    ValidationError
+        A ``shape`` that is not two positive whole numbers.
+    """
+    if any(type(n) is not int or n < 1 for n in shape):
+        raise ValidationError(f"shape must be two positive whole numbers, got {shape}")
+    d = len(fit.assets)
+    if fit.theta is not None:
+        v = rng.gamma(1.0 / fit.theta, 1.0, size=(*shape, 1))
+        e = rng.exponential(1.0, size=(*shape, d))
+        return np.asarray((1.0 + e / v) ** (-1.0 / fit.theta), dtype=np.float64)
+    assert fit.correlation is not None  # Gaussian and t
+    z = rng.standard_normal((*shape, d)) @ np.linalg.cholesky(fit.correlation).T
+    if fit.nu is None:
+        return np.asarray(special.ndtr(z), dtype=np.float64)
+    w = np.sqrt(rng.chisquare(fit.nu, size=(*shape, 1)) / fit.nu)
+    return np.asarray(special.stdtr(fit.nu, z / w), dtype=np.float64)
 
 
 def _pairs(assets: tuple[str, ...]) -> list[tuple[int, int, str]]:
