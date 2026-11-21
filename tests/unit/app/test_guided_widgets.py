@@ -203,9 +203,21 @@ def test_missing_data_and_problems_are_said(qapp: QApplication, tmp_path: Path) 
     assert view.data.text() == "This analysis reads no data files."
     shocks = _model("example_shock_lab.toml")
     view.show_model(shocks, tmp_path / "configs" / "s.toml")
-    assert view.data.text() == ""  # not an analysis on stored block data
+    # Without a history window the shock lab reads no data (16.5), like typed assumptions ...
+    assert view.data.text() == "This analysis reads no data files."
     _type(view, ("parameters", "currency"), "USD")  # sets no data files
     assert shocks.value(("inputs",)) in (None, {})
+    # ... and with one it reads the blocks' files, here all in the store (no HICP: nominal).
+    stress = _model("example_shock_lab_stress.toml")
+    view.show_model(stress, tmp_path / "configs" / "x.toml")
+    assert "Missing" not in view.data.text()
+    assert view.data.text() not in ("", "This analysis reads no data files.")
+    # An analysis not on block data keeps its inputs, even when asked to use the stored data.
+    backtest = _model("example_backtest.toml")
+    view.show_model(backtest, tmp_path / "configs" / "b.toml")
+    before = backtest.value(("inputs",))
+    view.use_data.click()
+    assert backtest.value(("inputs",)) == before
     # A currency left blank: the data cannot be told, and the inputs are left alone.
     future = _model("example_future_lab.toml")
     view.show_model(future, tmp_path / "configs" / "f.toml")

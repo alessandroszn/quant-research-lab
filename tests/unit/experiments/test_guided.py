@@ -179,6 +179,11 @@ def test_what_is_missing_and_what_cannot_be_told(tmp_path: Path) -> None:
     assert result.missing == ("eurofxref-hist",)
     assert "ecb_fx" not in result.found
     assert stored_inputs("shock_lab", BLOCKS, store) == StoredInputs()  # reads no files
+    # ... unless it has a history window (16.5): then the blocks' files, in nominal terms.
+    history = {"history": {"window_start": "2015-01-01", "window_end": "2021-12-31"}}
+    window = stored_inputs("shock_lab", {**BLOCKS, **history}, store)
+    assert sorted(window.found) == ["kf_developed", "yc_10y", "yc_9y"]
+    assert window.missing == ("eurofxref-hist",)
     assert stored_inputs("risk_report", {}, store) == StoredInputs()
     unknown = stored_inputs("asset_history", {"blocks": ["nope"], "currency": "EUR"}, store)
     assert "nope" in unknown.problem

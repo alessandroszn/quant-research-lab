@@ -1,0 +1,50 @@
+# Example experiment: shocks that spread through estimated betas, and stress tests run backwards
+# (design note 16.5).
+# Run with: uv run qrlab run configs/experiments/example_shock_lab_stress.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats, 2015 to 2021. Beside the stated shocks of example_shock_lab.toml: the equity and
+# rate shocks here spread to the blocks they do not touch through betas estimated on the
+# window, each with its standard error; and for each candidate, the most likely move of the
+# blocks that would lose 10 % or 25 % in a year, with how far that move is under a normal model
+# and how often the window itself lost that much. In these synthetic data the blocks are
+# almost unrelated (R² of about 4 %), so a propagated move can be large and still mean little:
+# the rate shock gives equities about +13 % with a standard error near 7.5 %. Read each
+# propagated move with its error and R²; the spread a shock carries is the data's, not a rule.
+
+[experiment]
+name = "example-shock-lab-stress"
+kind = "shock_lab"
+hypothesis = "descriptive"
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y", "euro_cash"]
+currency = "EUR"
+value = 100000
+
+[parameters.candidates]
+balanced = { developed_equity = 0.6, euro_gov_10y = 0.4 }
+cautious = { developed_equity = 0.3, euro_gov_10y = 0.4, euro_cash = 0.3 }
+
+[parameters.shocks]
+equities_down = { equity = -0.30 }
+equities_down_spread = { equity = -0.30, propagate = true }
+rates_up_spread = { rates_bp = 200, propagate = true }
+
+[parameters.history]
+window_start = 2015-01-01
+window_end = 2021-12-31
+
+[parameters.reverse]
+losses = [0.10, 0.25]
+horizon_periods = 12
+
+[output]
+directory = "../../results/example-shock-lab-stress"

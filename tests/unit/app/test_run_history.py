@@ -98,8 +98,9 @@ def _model(folder: Path) -> ExperimentViewModel:
 # ------------------------------------------------------------------------------ the model
 def test_names_runs_and_a_comparison(workspace: Path) -> None:
     model = _model(workspace)
-    (summary,) = model.summaries()
-    assert summary.name == "example-shock-lab"
+    names = {s.name: s for s in model.summaries()}
+    assert sorted(names) == ["example-shock-lab", "example-shock-lab-stress"]
+    summary = names["example-shock-lab"]
     assert summary.status == "success"
     assert summary.finished is not None
     assert model.runs() == []  # nothing selected

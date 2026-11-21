@@ -583,8 +583,10 @@ note, approved before any code.
   (built 2026-11-21); 16.4b, the future lab's regime method, its model check and example data
   with known regimes (built 2026-11-21).
 
-### 16.5 Reverse stress tests and factor stresses (7–9 h)
+### 16.5 Reverse stress tests and factor stresses (7–9 h) — built
 - The most likely factor move behind a stated loss; factor shocks through estimated betas.
+- In the shock lab, on building blocks (design note `docs/design/16.5-reverse-and-factor-stress.md`,
+  built 2026-11-21); factor stresses on funds wait for Level 15.
 
 **M16 — tails, clustering, joint crashes and regimes, each backtested.**
 

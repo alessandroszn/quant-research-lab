@@ -691,11 +691,35 @@ Seed: required.
 
 ### `shock_lab`
 
-*What-if shocks on candidate allocations of building blocks, block by block.*
+*What-if shocks on candidate allocations of building blocks, block by block, and what it would take to lose a stated amount.*
 
 **Inputs**
 
-- none
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 
 **Parameters**
 
@@ -710,7 +734,14 @@ Seed: required.
 | `shocks.<key>.currencies` | map of number | no | keys: currency | A move of a currency against the portfolio's. |
 | `shocks.<key>.inflation` | number | no | fraction; > -1 | One year's inflation, for the real result. |
 | `shocks.<key>.blocks` | map of number | no | keys: text | A return for named blocks, overriding every rule. |
+| `shocks.<key>.propagate` | boolean | no |  | Spread the shock to the blocks it does not touch, through betas estimated on the history window. |
 | `value` | number | yes | currency units; > 0 | The amount whose change each shock reports. |
+| `history` | table | no |  | The window of the blocks' history the estimates come from (optional; needs the blocks' data files). |
+| `history.window_start` | date | yes |  | First day of the window. |
+| `history.window_end` | date | yes |  | Last day of the window. |
+| `reverse` | table | no |  | Reverse stress tests: the most likely move behind each stated loss (optional). |
+| `reverse.losses` | list of number | yes |  | The losses, each strictly between 0 and 1, e.g. 0.10 and 0.25. |
+| `reverse.horizon_periods` | integer | yes | periods; ≥ 1 | Over how many periods of the blocks (months, or years for JST). |
 
 Seed: not used.
 

@@ -42,6 +42,7 @@ CHARTABLE = {
     "example_model_check_jst.toml": [],
     "example_model_check_regimes.toml": [],
     "example_shock_lab.toml": [],
+    "example_shock_lab_stress.toml": [],
     "example_construction_lab.toml": [],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
