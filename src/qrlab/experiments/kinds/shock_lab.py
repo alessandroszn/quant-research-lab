@@ -12,6 +12,20 @@ Outputs, all ``descriptive`` (stated what-ifs, not probabilities):
 - ``contributions``: per candidate, shock and block, the weight, the shocked return and the
   contribution, which add up to the candidate's return;
 - ``coverage``: per shock and block, the rules applied, and every block left unshocked.
+
+16.5 (design note ``docs/design/16.5-reverse-and-factor-stress.md``), only when asked, on one
+window of the blocks' history (``[parameters.history]``, which needs their data files):
+
+- a shock with ``propagate = true`` spreads to the blocks it does not touch through betas
+  estimated on the window (:func:`qrlab.lab.propagate`); ``propagated`` gives each such move
+  with its standard error, residual volatility and R², and the shock's tables use it;
+- ``[parameters.reverse]`` asks, per candidate and stated loss, for the most likely move of the
+  blocks over ``horizon_periods`` that produces it (:func:`qrlab.lab.reverse_stress`):
+  ``reverse`` gives its distance, its probability under the normal model and the count in the
+  window; ``reverse_moves`` the move block by block.
+
+These come from the window's estimates and are tagged ``in_sample``, as are the shocks' tables
+once a shock is propagated.
 """
 
 from __future__ import annotations
@@ -19,24 +33,46 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 
 import pandas as pd
 
-from qrlab.blocks import NATIVE, BuildingBlock, block
+from qrlab.blocks import NATIVE, BuildingBlock, block, block_returns, needed_datasets
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
-from qrlab.experiments.kinds._params import number, text
+from qrlab.experiments.kinds._params import boolean, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
-from qrlab.lab import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
+from qrlab.lab import (
+    BlockFacts,
+    Shock,
+    block_facts,
+    propagate,
+    reverse_stress,
+    shock_candidate,
+    shocked_returns,
+)
 
 __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "shock_lab"
 _RULES = {"equity", "rates_bp", "currencies", "inflation", "blocks"}
+_SPREAD_COLUMNS = ("move", "std_error", "log_move", "log_std_error", "residual_volatility",
+                   "r_squared", "beta_from", "note")  # fmt: skip
+_PROPAGATE_NOTICE = (
+    "Shocks marked to propagate spread to the blocks they do not touch through betas estimated "
+    "on the window {window}: monthly links applied at once, and in a crisis correlations rise, "
+    "so calm-year betas understate the spread."
+)
+_REVERSE_NOTICE = (
+    "The reverse stress tests give the most likely move behind each stated loss under a normal "
+    "model of the window {window}, with independent periods and the weights held: the "
+    "distance and its probability say how surprising the move is under that model, not how "
+    "likely it truly is; the count in the window sits beside them."
+)
 _NOTICE = (
     "Shocks are stated what-ifs, applied at once with the weights held: not probabilities and "
     "not forecasts. No knock-on effects between blocks unless a shock sets them. The rate "
@@ -52,16 +88,22 @@ class _Parameters:
     candidates: Mapping[str, Mapping[str, float]]
     shocks: tuple[Shock, ...]
     value: float
+    data_currency: str = NATIVE
+    history: tuple[date, date] | None = None
+    propagated: frozenset[str] = frozenset()
+    losses: tuple[float, ...] = ()
+    horizon: int | None = None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "candidates", "shocks", "value"},
-        optional=set(),
+        optional={"history", "reverse"},
         where="[parameters]",
     )
     currency = text(parameters, "currency")
+    data_currency = currency
     chosen = _chosen(parameters["blocks"], currency)
     if currency == NATIVE:
         currencies = {c.currency for c in chosen}
@@ -79,7 +121,42 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     value = number(parameters, "value")
     if value <= 0:
         raise ValidationError("value must be positive")
-    return _Parameters(facts, currency, candidates, shocks, value)
+    propagated = _propagated(parameters["shocks"])
+    history = None
+    if "history" in parameters:
+        spec = table(parameters, "history", required={"window_start", "window_end"},
+                     optional=set())  # fmt: skip
+        history = (day(spec, "window_start"), day(spec, "window_end"))
+        if history[0] > history[1]:
+            raise ValidationError("history.window_start must not be after history.window_end")
+    losses: tuple[float, ...] = ()
+    horizon = None
+    if "reverse" in parameters:
+        spec = table(parameters, "reverse", required={"losses", "horizon_periods"},
+                     optional=set())  # fmt: skip
+        raw = spec["losses"]
+        if not isinstance(raw, list) or not raw or not all(type(x) in (int, float) for x in raw):
+            raise ValidationError("reverse.losses must be a non-empty list of numbers")
+        if not all(0 < x < 1 for x in raw) or len(set(raw)) != len(raw):
+            raise ValidationError("reverse.losses must be distinct and strictly between 0 and 1")
+        losses = tuple(sorted(float(x) for x in raw))
+        horizon = whole(spec, "horizon_periods", minimum=1)
+    if (propagated or losses) and history is None:
+        raise ValidationError(
+            "propagate and [parameters.reverse] need [parameters.history]: the window their "
+            "estimates come from"
+        )
+    return _Parameters(facts, currency, candidates, shocks, value, data_currency, history,
+                       propagated, losses, horizon)  # fmt: skip
+
+
+def _propagated(value: object) -> frozenset[str]:
+    assert isinstance(value, dict)  # checked by _shocks
+    return frozenset(
+        str(name)
+        for name, spec in value.items()
+        if "propagate" in spec and boolean(spec, "propagate")
+    )
 
 
 def _chosen(raw: object, currency: str) -> list[BuildingBlock]:
@@ -101,7 +178,7 @@ def _shocks(value: object) -> tuple[Shock, ...]:
         where = f"shocks.{name}"
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
-        require_keys(spec, required=set(), optional=_RULES, where=where)
+        require_keys(spec, required=set(), optional=_RULES | {"propagate"}, where=where)
         out.append(
             Shock(
                 str(name),
@@ -124,12 +201,98 @@ def _numbers(spec: Mapping[str, object], key: str, where: str) -> dict[str, floa
     return {str(k): number(table, k) for k in table}
 
 
+def _check_inputs(parameters: object, given: frozenset[str]) -> None:
+    assert isinstance(parameters, _Parameters)
+    if parameters.history is None:
+        return
+    blocks = [f.id for f in parameters.facts]
+    needed = needed_datasets(blocks, currency=parameters.data_currency, real=False)
+    b.check_inputs(needed, given, (), _NAME)
+
+
+def _window(p: _Parameters, context: RunContext) -> pd.DataFrame:
+    assert p.history is not None
+    blocks = [f.id for f in p.facts]
+    needed = needed_datasets(blocks, currency=p.data_currency, real=False)
+    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    history = block_returns(blocks, datasets, currency=p.data_currency, real=False,
+                            start=p.history[0], end=p.history[1])  # fmt: skip
+    return history.returns
+
+
+def _label(window: pd.DataFrame) -> str:
+    first, last = pd.Timestamp(window.index[0]), pd.Timestamp(window.index[-1])
+    return f"{first:%Y-%m} to {last:%Y-%m}"
+
+
+def _spread(
+    shock: Shock, returns: pd.DataFrame, window: pd.DataFrame, label: str
+) -> tuple[pd.DataFrame, list[dict[str, object]]]:
+    """Return the shock's returns with the untouched blocks propagated, and their rows."""
+    touched = [str(k) for k, v in returns["shocked"].items() if bool(v)]
+    others = [str(k) for k, v in returns["shocked"].items() if not bool(v)]
+    table: dict[str, dict[str, object]] = {
+        str(k): {str(c): v for c, v in r.items()} for k, r in returns.to_dict("index").items()
+    }
+    rows: list[dict[str, object]] = []
+    if not touched or not others:
+        reason = ("it touches no block: nothing to propagate from" if not touched
+                  else "it touches every block: nothing to propagate to")  # fmt: skip
+        for name in others or touched:
+            table[name]["note"] = f"not propagated: {reason}"
+    else:
+        stated = returns["return"].astype(float).to_dict()
+        moves = propagate(window, {k: float(stated[k]) for k in touched}, others)
+        for k, record in moves.to_dict("index").items():
+            row = {str(c): v for c, v in record.items()}
+            name = str(k)
+            table[name] |= {"return": row["move"], "rules": "propagated", "shocked": True,
+                            "note": f"propagated from {row['beta_from']} over {label}"}  # fmt: skip
+            spread = {key: row[key] for key in _SPREAD_COLUMNS}
+            rows.append({"shock": shock.name, "block": name, **spread, "window": label})
+    out = pd.DataFrame.from_dict(table, orient="index")[list(returns.columns)]
+    out.index.name = returns.index.name
+    return out, rows
+
+
+def _reverse(
+    p: _Parameters, window: pd.DataFrame, label: str
+) -> tuple[list[dict[str, object]], list[dict[str, object]], dict[str, float]]:
+    assert p.horizon is not None
+    summary, moves, distances = [], [], {}
+    for name, weights in p.candidates.items():
+        for loss in p.losses:
+            result = reverse_stress(window, pd.Series(weights, dtype=float), loss=loss,
+                                    horizon=p.horizon)  # fmt: skip
+            summary.append({
+                "candidate": name, "loss": loss, "horizon_periods": p.horizon,
+                "distance": result.distance, "probability": result.probability,
+                "worst_return": result.worst, "stretches_lost": result.stretches_lost,
+                "stretches": result.stretches, "window": label,
+            })  # fmt: skip
+            contributions = result.contributions.astype(float).to_dict()
+            for block_id, move in result.moves.astype(float).to_dict().items():
+                moves.append({
+                    "candidate": name, "loss": loss, "block": str(block_id), "move": move,
+                    "contribution": contributions[block_id],
+                })  # fmt: skip
+            distances[name] = result.distance  # the largest loss is last
+    return summary, moves, distances
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
+    window = _window(p, context) if p.history is not None else None
+    label = "" if window is None else _label(window)
     results, parts, coverage = [], [], []
+    spread_rows: list[dict[str, object]] = []
     for shock in p.shocks:
         returns = shocked_returns(shock, p.facts, p.currency)
+        if shock.name in p.propagated:
+            assert window is not None  # checked by _parse
+            returns, rows = _spread(shock, returns, window, label)
+            spread_rows.extend(rows)
         shocked = {str(k): float(v) for k, v in returns["return"].astype(float).items()}
         for block_id, row in returns.iterrows():
             coverage.append({
@@ -152,23 +315,36 @@ def _run(context: RunContext) -> ExperimentOutput:
                     "weight": weight, "shocked_return": shocked[str(block_id)],
                     "contribution": float(contribution),
                 })  # fmt: skip
-    tag = "descriptive"
+    tag = "in_sample" if p.propagated else "descriptive"
     tables = {
         "shocks": Tagged(pd.DataFrame(results), tag),
         "contributions": Tagged(pd.DataFrame(parts), tag),
         "coverage": Tagged(pd.DataFrame(coverage), tag),
     }
+    if p.propagated:
+        tables["propagated"] = Tagged(pd.DataFrame(spread_rows), "in_sample")
     unshocked = sum(1 for row in coverage if not row["shocked"])
     scalars = {
         "shocks": Tagged(float(len(p.shocks)), tag),
         "unshocked_block_cases": Tagged(float(unshocked), tag),
     }
-    notice = f"{_NOTICE} Values in {p.currency}. {ADVICE}"
-    return ExperimentOutput(tables=tables, scalars=scalars, notice=notice)
+    notice = [_NOTICE]
+    if p.propagated:
+        notice.append(_PROPAGATE_NOTICE.format(window=label))
+    if p.losses:
+        assert window is not None  # checked by _parse
+        summary, moves, distances = _reverse(p, window, label)
+        tables["reverse"] = Tagged(pd.DataFrame(summary), "in_sample")
+        tables["reverse_moves"] = Tagged(pd.DataFrame(moves), "in_sample")
+        for name, distance in distances.items():
+            scalars[f"{name}_reverse_distance"] = Tagged(distance, "in_sample")
+        notice.append(_REVERSE_NOTICE.format(window=label))
+    notice.append(f"Values in {p.currency}. {ADVICE}")
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 
 
 SCHEMA = KindSchema(
-    inputs=(),
+    inputs=b.input_specs()[:-2],  # the source files, optional; no own series
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
@@ -224,6 +400,14 @@ SCHEMA = KindSchema(
                         s.number("return", "The return.", "Il rendimento.", unit="fraction"),
                         required=False,
                     ),
+                    s.boolean(
+                        "propagate",
+                        "Spread the shock to the blocks it does not touch, through betas "
+                        "estimated on the history window.",
+                        "Propaga lo shock ai mattoni che non tocca, con i beta stimati sulla "
+                        "finestra storica.",
+                        required=False,
+                    ),
                 ),
             ),
         ),
@@ -235,16 +419,56 @@ SCHEMA = KindSchema(
             open_minimum=True,
             unit="currency units",
         ),
+        s.table(
+            "history",
+            "The window of the blocks' history the estimates come from (optional; needs the "
+            "blocks' data files).",
+            "La finestra della storia dei mattoni da cui vengono le stime (facoltativa; "
+            "richiede i file dei dati dei mattoni).",
+            (
+                s.day("window_start", "First day of the window.", "Primo giorno della finestra."),
+                s.day("window_end", "Last day of the window.", "Ultimo giorno della finestra."),
+            ),
+            required=False,
+        ),
+        s.table(
+            "reverse",
+            "Reverse stress tests: the most likely move behind each stated loss (optional).",
+            "Stress test inversi: la mossa più probabile dietro ogni perdita dichiarata "
+            "(facoltativa).",
+            (
+                s.listing(
+                    "losses",
+                    "The losses, each strictly between 0 and 1, e.g. 0.10 and 0.25.",
+                    "Le perdite, ognuna strettamente tra 0 e 1, ad esempio 0,10 e 0,25.",
+                    s.number("loss", "A loss.", "Una perdita.", unit="fraction"),
+                ),
+                s.integer(
+                    "horizon_periods",
+                    "Over how many periods of the blocks (months, or years for JST).",
+                    "Su quanti periodi dei mattoni (mesi, o anni per JST).",
+                    minimum=1,
+                    unit="periods",
+                ),
+            ),
+            required=False,
+        ),
     ),
 )
 
 KIND = ExperimentKind(
     name=_NAME,
-    description="What-if shocks on candidate allocations of building blocks, block by block",
+    description=(
+        "What-if shocks on candidate allocations of building blocks, block by block, and what "
+        "it would take to lose a stated amount"
+    ),
     inputs=(),
     needs_seed=False,
     parameters=("blocks", "currency", "candidates", "shocks", "value"),
     parse=_parse,
     run=_run,
+    optional_inputs=tuple(b.INPUTS),
+    optional_parameters=("history", "reverse"),
+    check_inputs=_check_inputs,
     schema=SCHEMA,
 )

@@ -84,6 +84,13 @@ from qrlab.lab.plans import (
     plan_records,
 )
 from qrlab.lab.shocks import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
+from qrlab.lab.stress import (
+    MIN_PERIODS,
+    PROBABILITY_FLOOR,
+    ReverseStress,
+    propagate,
+    reverse_stress,
+)
 
 __all__ = [
     "CONSTRAINED",
@@ -92,12 +99,15 @@ __all__ = [
     "ESTIMATORS",
     "INFLATION",
     "METHODS",
+    "MIN_PERIODS",
     "PERIODS_PER_YEAR",
+    "PROBABILITY_FLOOR",
     "SENSITIVITY",
     "BlockFacts",
     "Episode",
     "Origin",
     "Plan",
+    "ReverseStress",
     "Scenario",
     "Shock",
     "band_hits",
@@ -134,6 +144,8 @@ __all__ = [
     "portfolio_log_outcome",
     "price_index",
     "project_candidates",
+    "propagate",
+    "reverse_stress",
     "risk_table",
     "rolling_table",
     "sensitivity_table",

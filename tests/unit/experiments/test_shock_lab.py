@@ -172,3 +172,150 @@ def test_shocks_must_be_a_table(tmp_path: Path) -> None:
     )
     with pytest.raises(ValidationError, match="shocks must be a table"):
         validate_experiment(path, kinds=KINDS)
+
+
+# ------------------------------------------------------------------------------ 16.5
+STRESS = "example_shock_lab_stress.toml"
+
+
+def _stress(tmp: Path, **replace: str) -> Path:
+    """Copy the stress example with absolute inputs, a temporary output and the changes."""
+    text = (CONFIGS / STRESS).read_text(encoding="utf-8").replace('"../../', f'"{ROOT.as_posix()}/')
+    raw = tomllib.loads(text)
+    text = text.replace(
+        f'directory = "{raw["output"]["directory"]}"', f'directory = "{(tmp / "out").as_posix()}"'
+    )
+    for old, new in replace.items():
+        assert old in text, old
+        text = text.replace(old, new)
+    tmp.mkdir(parents=True, exist_ok=True)
+    path = tmp / STRESS
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _window() -> pd.DataFrame:
+    """Return the example's window of block returns, read as the kind reads it."""
+    from datetime import date
+
+    from qrlab.blocks import block_returns, needed_datasets
+    from qrlab.experiments.kinds import _blocks as b
+
+    blocks = ["developed_equity", "euro_gov_10y", "euro_cash"]
+    files = {
+        "Developed_3_Factors": "Developed_3_Factors_CSV.zip",
+        "eurofxref-hist": "eurofxref-hist.zip",
+        "eonia": "eonia.csv",
+        "estr": "estr.csv",
+        "yc_aaa_spot_9y": "yc_aaa_spot_9y.csv",
+        "yc_aaa_spot_10y": "yc_aaa_spot_10y.csv",
+    }
+    folder = ROOT / "examples" / "data" / "blocks"
+    needed = needed_datasets(blocks, currency="EUR", real=False)
+    data = {d: b.load(folder / files[d], d) for d in needed}
+    history = block_returns(blocks, data, currency="EUR", real=False,
+                            start=date(2015, 1, 1), end=date(2021, 12, 31))  # fmt: skip
+    return history.returns
+
+
+def test_shocks_that_spread_and_the_reverse_tests(tmp_path: Path) -> None:
+    from qrlab.lab import propagate, reverse_stress
+
+    result = run_experiment(_stress(tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "out"
+    record = json.loads((out / "record.json").read_text(encoding="utf-8"))
+    for table in ("shocks", "contributions", "coverage", "propagated", "reverse",
+                  "reverse_moves"):  # fmt: skip
+        assert record["outputs"][f"{table}.csv"]["tag"] == "in_sample"
+    window = _window()
+    # The propagated moves are the library's on the same window.
+    spread = pd.read_csv(out / "propagated.csv")
+    bonds = spread[
+        (spread["shock"] == "equities_down_spread") & (spread["block"] == "euro_gov_10y")
+    ]
+    expected = propagate(window, {"developed_equity": -0.30}, ["euro_gov_10y", "euro_cash"])
+    assert float(bonds["move"].iloc[0]) == pytest.approx(float(expected["move"]["euro_gov_10y"]))
+    assert float(bonds["std_error"].iloc[0]) == pytest.approx(
+        float(expected["std_error"]["euro_gov_10y"])
+    )
+    assert set(spread["window"]) == {"2015-01 to 2021-12"}
+    # The candidate's return uses them, and the plain shock is unchanged.
+    shocks = pd.read_csv(out / "shocks.csv")
+    plain = shocks[(shocks["candidate"] == "balanced") & (shocks["shock"] == "equities_down")]
+    assert float(plain["nominal_return"].iloc[0]) == pytest.approx(0.6 * -0.30)
+    spread_row = shocks[(shocks["candidate"] == "balanced")
+                        & (shocks["shock"] == "equities_down_spread")]  # fmt: skip
+    move = float(expected["move"]["euro_gov_10y"])
+    assert float(spread_row["nominal_return"].iloc[0]) == pytest.approx(0.6 * -0.30 + 0.4 * move)
+    coverage = pd.read_csv(out / "coverage.csv")
+    spread_cover = coverage[coverage["shock"] == "equities_down_spread"].set_index("block")
+    assert spread_cover.loc["euro_gov_10y", "rules"] == "propagated"
+    assert bool(spread_cover.loc["euro_gov_10y", "shocked"])
+    plain_cover = coverage[coverage["shock"] == "equities_down"].set_index("block")
+    assert not bool(plain_cover.loc["euro_gov_10y", "shocked"])  # not asked to spread
+    # The reverse tests are the library's, and their contributions add up to the loss.
+    reverse = pd.read_csv(out / "reverse.csv")
+    assert len(reverse) == 4  # two candidates, two losses
+    weights = pd.Series({"developed_equity": 0.6, "euro_gov_10y": 0.4})
+    direct = reverse_stress(window, weights, loss=0.25, horizon=12)
+    row = reverse[(reverse["candidate"] == "balanced") & (reverse["loss"] == 0.25)]
+    assert float(row["distance"].iloc[0]) == pytest.approx(direct.distance)
+    assert int(row["stretches"].iloc[0]) == 84 - 12 + 1
+    moves = pd.read_csv(out / "reverse_moves.csv")
+    part = moves[(moves["candidate"] == "cautious") & (moves["loss"] == 0.10)]
+    assert float(part["contribution"].sum()) == pytest.approx(-0.10, abs=1e-9)
+    scalars = record["scalars"]
+    assert scalars["balanced_reverse_distance"]["value"] == pytest.approx(direct.distance)
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "spread to the blocks they do not touch through betas estimated" in notice
+    assert "most likely move behind each stated loss under a normal model" in notice
+
+
+def test_a_shock_with_nothing_to_spread(tmp_path: Path) -> None:
+    config = _stress(
+        tmp_path,
+        **{'rates_up_spread = { rates_bp = 200, propagate = true }':
+           'rates_up_spread = { rates_bp = 200, propagate = true }\n'
+           'everything = { blocks = { developed_equity = -0.3, euro_gov_10y = 0.01, '
+           'euro_cash = 0.0 }, propagate = true }\n'
+           'nothing = { inflation = 0.05, propagate = true }'},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    coverage = pd.read_csv(tmp_path / "out" / "coverage.csv")
+    every = coverage[coverage["shock"] == "everything"]
+    assert every["note"].str.contains("touches every block: nothing to propagate to").all()
+    none = coverage[coverage["shock"] == "nothing"]
+    assert none["note"].str.contains("touches no block: nothing to propagate from").all()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("losses = [0.10, 0.25]", "losses = [0.10, 1.25]", "strictly between 0 and 1"),
+        ("losses = [0.10, 0.25]", "losses = []", "non-empty list"),
+        ("horizon_periods = 12", "horizon_periods = 0", "horizon_periods"),
+        ("window_end = 2021-12-31", "window_end = 2014-12-31", "must not be after"),
+        ("propagate = true }\nrates", "propagate = 1 }\nrates", "propagate"),
+    ],
+)
+def test_stress_parameters_are_validated(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_stress(tmp_path, **{old: new}), kinds=KINDS)
+
+
+def test_the_estimates_need_a_window(tmp_path: Path) -> None:
+    text = _stress(tmp_path).read_text(encoding="utf-8")
+    start = text.index("[parameters.history]")
+    end = text.index("[parameters.reverse]")
+    config = tmp_path / "no_history.toml"
+    config.write_text(text[:start] + text[end:], encoding="utf-8")
+    with pytest.raises(ValidationError, match=r"need \[parameters.history\]"):
+        validate_experiment(config, kinds=KINDS)
+    short = _stress(
+        tmp_path / "short", **{"window_start = 2015-01-01": "window_start = 2020-01-01"}
+    )
+    result = run_experiment(short, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "24 periods; at least 36" in str(result.record["error"])

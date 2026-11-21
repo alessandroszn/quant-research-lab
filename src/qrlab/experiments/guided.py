@@ -373,9 +373,10 @@ def field_at(schema: KindSchema, path: tuple[str, ...]) -> Field:
 
 # ---------------------------------------------------------------------------- the data
 BLOCK_KINDS = frozenset(
-    {"asset_history", "history_lab", "future_lab", "model_check", "construction_lab"}
+    {"asset_history", "history_lab", "future_lab", "model_check", "construction_lab", "shock_lab"}
 )
-"""Kinds that read their building blocks' datasets from input files."""
+"""Kinds that read their building blocks' datasets from input files (the shock lab only with
+``[parameters.history]``, since 16.5)."""
 
 
 @dataclass(frozen=True)
@@ -392,9 +393,12 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
 
     The needs follow the kind's own rules: the blocks' datasets, the FX rates when a block is
     in another currency, the HICP for real results (always, for the future lab). A future lab
-    with typed assumptions reads no data; kinds not on building blocks read none here.
+    with typed assumptions reads no data, nor does a shock lab without a history window (it
+    reads them in nominal terms); kinds not on building blocks read none here.
     """
     if kind not in BLOCK_KINDS:
+        return StoredInputs()
+    if kind == "shock_lab" and "history" not in parameters:
         return StoredInputs()
     real = parameters.get("real", False)
     if kind == "future_lab":

@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Reverse stress tests and shocks that spread** (phase 16.5, design note
+  `docs/design/16.5-reverse-and-factor-stress.md`).
+  - **In the shock lab, a shock with `propagate = true`** spreads to the blocks it does not
+    touch, through betas estimated on a stated window (`[parameters.history]`), each move with
+    its standard error, residual volatility and R².
+  - **`[parameters.reverse]`:** for each candidate and stated loss, the most likely move of
+    the blocks that produces it under a normal model of the window. It comes with its
+    distance, its probability by FORM, and the count of such losses in the window.
+  - **New functions:** `qrlab.lab.propagate` and `qrlab.lab.reverse_stress`.
+  - **A new example,** `example_shock_lab_stress.toml`; the other examples are unchanged.
+  - **Checked** by hand, against statsmodels' OLS, against a second optimiser and against a
+    Monte Carlo of the same model.
+
 - **The regime method in the future lab** (phase 16.4, step 16.4b, design note
   `docs/design/16.4-regimes.md`).
   - **`assumptions = { method = "regimes", regimes = ..., starts = ... }`:** a Markov-switching

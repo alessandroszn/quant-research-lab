@@ -171,6 +171,11 @@ COMMON: Mapping[str, Label] = {
     "p_goal": _l("Chance of the goal", "Probabilità dell'obiettivo", P),
     "p_goal_se": _l("Standard error (goal)", "Errore standard (obiettivo)", P),
     "p_depleted": _l("Chance of running out", "Probabilità di esaurire", P),
+    "reverse_distance": _l(
+        "Reverse stress: distance of the largest loss (standard deviations)",
+        "Stress inverso: distanza della perdita più grande (deviazioni standard)",
+        N,
+    ),
     "p_depleted_se": _l("Standard error (running out)", "Errore standard (esaurimento)", P),
     "median_depletion_period": _l(
         "Median period of running out", "Periodo mediano di esaurimento", PER
@@ -932,6 +937,104 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("shock_lab", "shocks"): TableLabels("Shocks", "Shock"),
     ("shock_lab", "contributions"): TableLabels("Block by block", "Mattone per mattone"),
     ("shock_lab", "coverage"): TableLabels("What each shock touched", "Cosa ha toccato ogni shock"),
+    ("shock_lab", "propagated"): TableLabels(
+        "Shocks spread through estimated betas",
+        "Shock propagati con i beta stimati",
+        {
+            "move": _l(
+                "Propagated return",
+                "Rendimento propagato",
+                P,
+                "What the window's regression gives a block the shock does not touch.",
+                "Ciò che la regressione sulla finestra dà a un mattone che lo shock non tocca.",
+            ),
+            "std_error": _l(
+                "Standard error of the propagated return",
+                "Errore standard del rendimento propagato",
+                P,
+                "From the betas' estimation error only.",
+                "Solo dall'errore di stima dei beta.",
+            ),
+            "log_move": _l("Propagated log return", "Rendimento logaritmico propagato", P),
+            "log_std_error": _l(
+                "Standard error of the log return", "Errore standard del rendimento logaritmico", P
+            ),
+            "residual_volatility": _l(
+                "Residual volatility, per period",
+                "Volatilità residua, per periodo",
+                P,
+                "How far the block strays from its beta in a typical period.",
+                "Quanto il mattone si scosta dal suo beta in un periodo tipico.",
+            ),
+            "r_squared": _l(
+                "R²",
+                "R²",
+                R,
+                "How much of the block's moves the shocked blocks explain; low: a weak link.",
+                "Quanto dei movimenti del mattone spiegano i mattoni colpiti; basso: un legame "
+                "debole.",
+            ),
+            "beta_from": _l("Propagated from", "Propagato da", T),
+            "window": _l("Window", "Finestra", T),
+        },
+    ),
+    ("shock_lab", "reverse"): TableLabels(
+        "What it would take: reverse stress tests",
+        "Cosa servirebbe: stress test inversi",
+        {
+            "loss": _l("Loss", "Perdita", P),
+            "horizon_periods": _l("Horizon (periods)", "Orizzonte (periodi)", PER),
+            "distance": _l(
+                "Distance (standard deviations)",
+                "Distanza (deviazioni standard)",
+                N,
+                "How far the most likely move behind the loss is, under a normal model of the "
+                "window.",
+                "Quanto è lontana la mossa più probabile dietro la perdita, sotto un modello "
+                "normale della finestra.",
+            ),
+            "probability": _l(
+                "Probability under the normal model",
+                "Probabilità sotto il modello normale",
+                P,
+                "Phi(-distance), by FORM; fat tails make the true chance larger.",
+                "Phi(-distanza), con FORM; le code grasse rendono la vera probabilità più grande.",
+            ),
+            "worst_return": _l(
+                "Worst return over the horizon, in the window",
+                "Peggior rendimento sull'orizzonte, nella finestra",
+                P,
+            ),
+            "stretches_lost": _l(
+                "Stretches that lost at least the loss",
+                "Tratti che hanno perso almeno la perdita",
+                K,
+                "Overlapping stretches of the horizon's length in the window, weights held.",
+                "Tratti sovrapposti della durata dell'orizzonte nella finestra, pesi fermi.",
+            ),
+            "stretches": _l("Stretches in the window", "Tratti nella finestra", K),
+            "window": _l("Window", "Finestra", T),
+        },
+    ),
+    ("shock_lab", "reverse_moves"): TableLabels(
+        "The most likely move, block by block",
+        "La mossa più probabile, mattone per mattone",
+        {
+            "loss": _l("Loss", "Perdita", P),
+            "move": _l(
+                "Move over the horizon",
+                "Movimento sull'orizzonte",
+                P,
+            ),
+            "contribution": _l(
+                "Contribution to the loss",
+                "Contributo alla perdita",
+                P,
+                "Weight times move: they add up to the loss.",
+                "Peso per movimento: sommati danno la perdita.",
+            ),
+        },
+    ),
     ("construction_lab", "inputs"): TableLabels("Inputs from the window", "Dati della finestra"),
     ("construction_lab", "portfolios"): TableLabels("Portfolios", "Portafogli"),
     ("construction_lab", "risk"): TableLabels(
@@ -1504,9 +1607,10 @@ SCALARS: Mapping[str, Label] = {
     "unexplained_weight": _l("Weight not explained", "Peso non spiegato", P),
     "lookthrough_funds": _l("Funds looked through", "Fondi analizzati in trasparenza", K),
 }
-"""Scalar name -> label; a candidate's ``<name>_p_goal`` and ``<name>_p_depleted`` by rule."""
+"""Scalar name -> label; a candidate's ``<name>_p_goal``, ``<name>_p_depleted`` and
+``<name>_reverse_distance`` by rule."""
 
-_CANDIDATE_SCALAR = re.compile(r"^(?P<name>.+)_(?P<what>p_goal|p_depleted)$")
+_CANDIDATE_SCALAR = re.compile(r"^(?P<name>.+)_(?P<what>p_goal|p_depleted|reverse_distance)$")
 _HYPOTHESIS_SCALAR = re.compile(r"^(?P<h>H\d+)_(?P<scenario>[a-z]+)_supported$")
 
 

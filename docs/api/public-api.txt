@@ -367,9 +367,12 @@ qrlab.lab.Episode  class(name: 'str', description: 'str', first: 'str', last: 's
 qrlab.lab.Episode.window  method(frequency: 'Frequency') -> 'tuple[pd.Timestamp, pd.Timestamp]'
 qrlab.lab.INFLATION  constant str = 'inflation'
 qrlab.lab.METHODS  constant tuple = ['estimated', 'bootstrap', 'typed', 'copula', 'regimes']
+qrlab.lab.MIN_PERIODS  constant int = 36
 qrlab.lab.Origin  class(window_first: 'int', window_last: 'int', origin: 'int', first: 'int', horizon: 'int') -> None
 qrlab.lab.PERIODS_PER_YEAR  constant dict
+qrlab.lab.PROBABILITY_FLOOR  constant float = 1e-12
 qrlab.lab.Plan  class(flow: 'float', indexed: 'bool') -> None
+qrlab.lab.ReverseStress  class(loss: 'float', horizon: 'int', distance: 'float', probability: 'float', moves: 'pd.Series', contributions: 'pd.Series', worst: 'float', stretches_lost: 'int', stretches: 'int') -> None
 qrlab.lab.SENSITIVITY  constant tuple
 qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame', period_means: 'pd.Series | None' = None, copula: 'CopulaFit | None' = None, regimes: 'RegimeFit | None' = None) -> None
 qrlab.lab.Shock  class(name: 'str', equity: 'float | None' = None, rates_bp: 'float | None' = None, currencies: 'Mapping[str, float]' = <factory>, inflation: 'float | None' = None, blocks: 'Mapping[str, float]' = <factory>) -> None
@@ -407,6 +410,8 @@ qrlab.lab.plan_records  function(result: 'BacktestResult', frequency: 'Frequency
 qrlab.lab.portfolio_log_outcome  function(returns: 'np.ndarray', weights: 'np.ndarray', inflation: 'np.ndarray | float | None') -> 'np.ndarray'
 qrlab.lab.price_index  function(inflation: 'pd.Series', periods: 'pd.DatetimeIndex') -> 'pd.Series'
 qrlab.lab.project_candidates  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan') -> 'dict[str, Projection]'
+qrlab.lab.propagate  function(window: 'pd.DataFrame', shocked: 'Mapping[str, float]', targets: 'Sequence[str]') -> 'pd.DataFrame'
+qrlab.lab.reverse_stress  function(window: 'pd.DataFrame', weights: 'pd.Series', *, loss: 'float', horizon: 'int') -> 'ReverseStress'
 qrlab.lab.risk_table  function(weights: 'pd.Series', covariance: 'CovarianceEstimate', window: 'pd.DataFrame', *, confidence: 'float', periods_per_year: 'int') -> 'tuple[pd.DataFrame, dict[str, float]]'
 qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[int]', frequency: 'Frequency') -> 'pd.DataFrame'
 qrlab.lab.sensitivity_table  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan', *, goal_real: 'float') -> 'pd.DataFrame'
