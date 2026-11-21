@@ -82,6 +82,10 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | ES backtests | 16.1 EVT | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report backtests VaR alone. |
 | Threshold choice by a stated rule | 16.1 EVT | The threshold quantile is the owner's choice, shown against the stability and mean-excess tables; an automatic rule (e.g. a goodness-of-fit sequence) could suggest one. |
 | GARCH and DCC in the future lab | 16.2 GARCH | A simulation method with clustered volatility and moving correlations; monthly block returns show little clustering, so 14.4's calibration check must show it helps first. |
+| Student-t within each regime | 16.4 regimes | The regimes are normal inside, so fat tails come only from the mixing; with fat-tailed days a normal mixture takes outliers for a short regime (seen on the example's assets). A Student-t inside each regime would keep the regimes for lasting stretches. |
+| Time-varying transition probabilities | 16.4 regimes | Transitions driven by a variable such as the yield curve's slope (Diebold, Lee and Weinberg 1994). |
+| Switching autoregressions | 16.4 regimes | A regime-dependent persistence of returns. |
+| Regimes in the history lab | 16.4 regimes | Past episodes labelled by their regime; the risk report's probabilities already show them. |
 | Rank-aware standard errors for copulas | 16.3 copulas | The copula fits' standard errors treat the ranks as known; for Clayton they are about half the true spread. A bootstrap over the rows (re-ranking each time), or Genest, Ghoudi and Rivest's (1995) variance, would give the right one. |
 | Vine, Gumbel and skewed-t copulas | 16.3 copulas | A different copula per pair (vines), upper-tail dependence (Gumbel), asymmetric tails (skewed t). |
 | A time-varying t copula | 16.3 copulas | A DCC-like recursion for the t copula's matrix; after 16.4. |

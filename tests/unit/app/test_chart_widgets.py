@@ -50,6 +50,7 @@ CHARTABLE = {
     "example_risk_report_evt.toml": ["var_backtest"],
     "example_risk_report_garch.toml": ["dcc_correlations", "garch_volatility", "var_backtest"],
     "example_risk_report_copula.toml": ["garch_volatility", "var_backtest"],
+    "example_risk_report_regimes.toml": ["regime_probabilities", "var_backtest"],
     "example_scenarios.toml": [],
 }
 

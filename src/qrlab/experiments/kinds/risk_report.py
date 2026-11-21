@@ -36,6 +36,15 @@ says that return levels are understated by about the dividend yield.
   their worst ``q``) counted in the data and implied by each family, and each family's tail
   dependence. The headline numbers are the counted and the Gaussian joint crash of the pair
   with the highest Kendall's tau.
+- **Regimes**, only with the optional ``[parameters.regimes]`` (design note 16.4): a two- or
+  three-state Markov-switching normal model of the log returns of the portfolio or of every
+  asset jointly (``series``), from the deterministic starts and ``starts`` random ones seeded
+  by ``seed``. ``regime_fit`` gives the portfolio's mean and volatility in each regime, its
+  expected duration and long-run share; ``regime_moments`` (and, for several assets,
+  ``regime_correlations``) each series'; ``regime_transition`` the transition probabilities;
+  ``regime_probabilities`` the smoothed and filtered probability of each regime per period;
+  ``regime_comparison`` the likelihood, AIC and BIC against one regime. The headline numbers
+  are the latest filtered probability of the most turbulent regime and the BIC gain.
 
 Risk measured on the whole history is descriptive; the VaR backtest uses only past data for
 each forecast and is tagged ``out_of_sample``.
@@ -48,6 +57,7 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from qrlab.core.calendar import require_periods_per_year
@@ -111,6 +121,8 @@ from qrlab.risk.garch import (
     garch_forecasts,
     garch_var_es,
 )
+from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
+from qrlab.risk.regimes import RegimeFit, fit_regimes
 from qrlab.risk.var_backtest import var_backtest, var_forecasts
 from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 
@@ -145,6 +157,12 @@ COPULA_RETURNS_CAVEAT = (
     'dependent in the tails than they are; margins = "garch" removes it first.'
 )
 
+REGIMES_CAVEAT = (
+    "Regimes are fitted in sample and are easy to overfit: the BIC weighs their extra "
+    "parameters, and no p-value is given for the number of regimes, since the usual one does not "
+    "hold; their standard errors come from the observed information."
+)
+
 __all__ = [
     "BACKTEST_MODELS",
     "COPULA_MARGINS",
@@ -153,6 +171,7 @@ __all__ = [
     "EVT_QUANTILES",
     "GARCH_MODELS",
     "KIND",
+    "REGIME_SERIES",
     "SCHEMA",
 ]
 
@@ -166,6 +185,8 @@ GARCH_MODELS = ("garch", "garch_filtered_historical", "evt_garch")
 COPULA_MARGINS = ("garch", "returns")
 """What the copula is fitted to: the ranks of each asset's GARCH residuals or of its returns."""
 COPULA_MAX_QUANTILE = 0.25
+REGIME_SERIES = ("portfolio", "assets")
+"""What the regimes are fitted to: the portfolio's log return, or every asset's jointly."""
 """The highest level of the joint-crash check: beyond it, it is no longer a tail."""
 
 _PARAMETERS = (
@@ -178,7 +199,7 @@ _PARAMETERS = (
     "filtered",
     "backtest",
 )
-_OPTIONAL = ("evt", "garch", "copula")
+_OPTIONAL = ("evt", "garch", "copula", "regimes")
 _GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every", "dcc"}
 
 
@@ -204,6 +225,14 @@ class _Copula:
 
 
 @dataclass(frozen=True)
+class _Regimes:
+    regimes: int
+    starts: int
+    series: str
+    seed: int
+
+
+@dataclass(frozen=True)
 class _Parameters:
     returns_format: Mapping[str, str]
     returns_price_type: PriceType
@@ -218,6 +247,7 @@ class _Parameters:
     evt: _Evt | None = None
     garch: _Garch | None = None
     copula: _Copula | None = None
+    regimes: _Regimes | None = None
 
 
 def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
@@ -265,6 +295,18 @@ def _parse_copula(
     if assets < 2:
         raise ValidationError("a copula needs at least two assets: dependence needs a pair")
     return _Copula(tuple(f for f in COPULA_FAMILIES if f in raw), margins, quantile)
+
+
+def _parse_regimes(parameters: Mapping[str, object]) -> _Regimes | None:
+    if "regimes" not in parameters:
+        return None
+    spec = table(parameters, "regimes", required={"regimes", "starts", "series", "seed"},
+                 optional=set())  # fmt: skip
+    count = whole(spec, "regimes", minimum=2)
+    if count not in REGIME_COUNTS:
+        raise ValidationError(f"regimes.regimes must be 2 or 3, got {count}")
+    series = choice(spec, "series", set(REGIME_SERIES))
+    return _Regimes(count, whole(spec, "starts", minimum=0), series, whole(spec, "seed", minimum=0))
 
 
 def _check_garch(garch: _Garch | None, evt: _Evt | None, model: str, window: int) -> None:
@@ -343,6 +385,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     _check_evt(evt, confidence, model, window, warmup)
     _check_garch(garch, evt, model, window)
     copula = _parse_copula(parameters, garch, len(weights_value))
+    regimes = _parse_regimes(parameters)
     return _Parameters(
         returns_format=returns_format(parameters),
         returns_price_type=price_type(parameters, "returns_price_type"),
@@ -357,6 +400,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         evt=evt,
         garch=garch,
         copula=copula,
+        regimes=regimes,
     )
 
 
@@ -620,6 +664,112 @@ def _copula_tables(
     return tables, headline
 
 
+def _regime_frames(fit: RegimeFit, weights: np.ndarray, ppy: int) -> dict[str, pd.DataFrame]:
+    """Return the regime tables of a fit, annualised with ``ppy`` periods a year."""
+    labels = [f"regime {r + 1}" for r in range(fit.regimes)]
+    root = math.sqrt(ppy)
+    rows = {}
+    for r, label in enumerate(labels):
+
+        def mean(t: np.ndarray, m: np.ndarray, c: np.ndarray, r: int = r) -> float:
+            return float(weights @ m[r]) * ppy
+
+        def vol(t: np.ndarray, m: np.ndarray, c: np.ndarray, r: int = r) -> float:
+            return math.sqrt(float(weights @ c[r] @ weights) * ppy)
+
+        rows[label] = {
+            "mean_annual": mean(fit.transition, fit.means, fit.covariances),
+            "se_mean_annual": fit.std_error(mean),
+            "volatility_annual": vol(fit.transition, fit.means, fit.covariances),
+            "se_volatility_annual": fit.std_error(vol),
+            "duration_periods": float(fit.durations[r]),
+            "se_duration_periods": fit.std_errors[f"duration[{r + 1}]"],
+            "share": float(fit.shares[r]),
+            "se_share": fit.std_errors[f"share[{r + 1}]"],
+            "note": "; ".join(fit.notes) if r == 0 else "",
+        }
+    regime_fit = pd.DataFrame.from_dict(rows, orient="index")
+    regime_fit.index.name = "regime"
+    moments = []
+    for r, label in enumerate(labels):
+        for name in fit.series:
+            moments.append({
+                "regime": label,
+                "series": name,
+                "mean_annual": float(fit.means[r, fit.series.index(name)]) * ppy,
+                "se_mean_annual": fit.std_errors[f"mean[{r + 1}] {name}"] * ppy,
+                "volatility_annual": math.sqrt(
+                    fit.covariances[r, fit.series.index(name), fit.series.index(name)]
+                ) * root,
+                "se_volatility_annual": fit.std_errors[f"vol[{r + 1}] {name}"] * root,
+            })  # fmt: skip
+    tables = {"regime_fit": regime_fit,
+              "regime_moments": pd.DataFrame(moments).set_index("regime")}  # fmt: skip
+    if len(fit.series) > 1:
+        correlations = []
+        for r, label in enumerate(labels):
+            for a, b in itertools.combinations(fit.series, 2):
+                i, j = fit.series.index(a), fit.series.index(b)
+                c = fit.covariances[r]
+                correlations.append({
+                    "regime": label,
+                    "pair": f"{a} / {b}",
+                    "correlation": c[i, j] / math.sqrt(c[i, i] * c[j, j]),
+                    "se_correlation": fit.std_errors[f"corr[{r + 1}] {a} / {b}"],
+                })  # fmt: skip
+        tables["regime_correlations"] = pd.DataFrame(correlations).set_index("regime")
+    transitions = [
+        {"from": labels[i], "to": labels[j], "probability": float(fit.transition[i, j]),
+         "se_probability": fit.std_errors[f"p[{i + 1}->{j + 1}]"]}
+        for i in range(fit.regimes) for j in range(fit.regimes)
+    ]  # fmt: skip
+    tables["regime_transition"] = pd.DataFrame(transitions).set_index("from")
+    probabilities = pd.concat(
+        [fit.smoothed.add_prefix("smoothed "), fit.filtered.add_prefix("filtered ")], axis=1
+    )
+    probabilities.index.name = "date"
+    tables["regime_probabilities"] = probabilities
+    comparison = pd.DataFrame(
+        {
+            "loglik": [fit.loglik_one, fit.loglik],
+            "parameters": [fit.parameters_one, fit.parameters],
+            "aic": [fit.aic_one, fit.aic],
+            "bic": [fit.bic_one, fit.bic],
+            "observations": [fit.n, fit.n],
+            "starts": [1, fit.starts],
+            "starts_at_best": [1, fit.reached],
+        },
+        index=pd.Index(["one regime", f"{fit.regimes} regimes"], name="model"),
+    )
+    tables["regime_comparison"] = comparison
+    return tables
+
+
+def _regime_tables(
+    p: _Parameters, returns: pd.DataFrame, w: pd.Series, portfolio: pd.Series
+) -> tuple[dict[str, pd.DataFrame], dict[str, float]]:
+    """Return the regime tables and the headline numbers; a fit not made leaves its reason."""
+    r = p.regimes
+    assert r is not None
+    if r.series == "portfolio":
+        data = pd.DataFrame({"portfolio": np.log1p(portfolio.to_numpy())}, index=portfolio.index)
+        weights = np.array([1.0])
+    else:
+        data = pd.DataFrame(np.log1p(returns.to_numpy()), index=returns.index,
+                            columns=returns.columns)  # fmt: skip
+        weights = w.reindex(data.columns).to_numpy(dtype=np.float64)
+    try:
+        fit = fit_regimes(data, regimes=r.regimes, starts=r.starts,
+                          rng=np.random.default_rng(r.seed))  # fmt: skip
+    except ValidationError as exc:
+        reason = pd.DataFrame([{"note": str(exc)}], index=pd.Index(["regimes"], name="regime"))
+        return {"regime_fit": reason}, {}
+    tables = _regime_frames(fit, weights, p.periods_per_year)
+    latest = float(fit.filtered.to_numpy()[-1, -1])  # the most turbulent regime, the last day
+    gain = fit.bic_one - fit.bic
+    return tables, {"regime_turbulent_probability": latest, "regime_bic_gain": gain}
+
+
 def _garch_forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
     assert p.garch is not None
     model = _garch_model(p, p.model)
@@ -741,6 +891,10 @@ def _run(context: RunContext) -> ExperimentOutput:
     if p.copula is not None:
         copula, copula_headline = _copula_tables(p, returns)
         extra |= {name: Tagged(frame, "descriptive") for name, frame in copula.items()}
+    if p.regimes is not None:
+        regime, regime_headline = _regime_tables(p, returns, w, portfolio)
+        extra |= {name: Tagged(frame, "descriptive") for name, frame in regime.items()}
+        copula_headline |= regime_headline
     if rows:
         var_es = pd.concat([var_es, *rows])[["var", "es", "se_var", "se_es", "note"]]
         var_es.index.name = "method"
@@ -784,6 +938,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             (DCC_CAVEAT, p.garch is not None and p.garch.dcc),
             (COPULA_CAVEAT, p.copula is not None),
             (COPULA_RETURNS_CAVEAT, p.copula is not None and p.copula.margins == "returns"),
+            (REGIMES_CAVEAT, p.regimes is not None),
         )
         if used
     )
@@ -976,6 +1131,43 @@ SCHEMA = KindSchema(
                     maximum=COPULA_MAX_QUANTILE,
                     open_minimum=True,
                     unit="fraction",
+                ),
+            ),
+            required=False,
+        ),
+        f.table(
+            "regimes",
+            "Regimes: calm and turbulent stretches, a Markov-switching model (optional).",
+            "Regimi: tratti calmi e turbolenti, un modello a cambio di regime di Markov "
+            "(facoltativa).",
+            (
+                f.integer(
+                    "regimes",
+                    "The number of regimes: 2 or 3.",
+                    "Il numero di regimi: 2 o 3.",
+                    minimum=2,
+                    maximum=3,
+                ),
+                f.integer(
+                    "starts",
+                    "Random starts of the fit, on top of its two fixed ones (e.g. 10).",
+                    "Partenze casuali della stima, oltre alle sue due fisse (ad esempio 10).",
+                    minimum=0,
+                ),
+                f.choice(
+                    "series",
+                    "What switches: portfolio, its return alone; or assets, every asset's "
+                    "jointly (more parameters, and fat-tailed days can pass for a regime).",
+                    "Che cosa cambia regime: portfolio, il solo rendimento del portafoglio; "
+                    "oppure assets, quelli di tutti gli attivi insieme (più parametri, e i "
+                    "giorni dalle code grasse possono sembrare un regime).",
+                    REGIME_SERIES,
+                ),
+                f.integer(
+                    "seed",
+                    "The seed of the random starts: the same seed gives the same fit.",
+                    "Il seme delle partenze casuali: lo stesso seme dà la stessa stima.",
+                    minimum=0,
                 ),
             ),
             required=False,
