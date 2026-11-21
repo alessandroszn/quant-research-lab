@@ -194,6 +194,11 @@ Seed: not used.
 | `copula.families` | list of choice | yes |  | The families to fit: gaussian; t (joint tails fatter than the normal's); clayton (lower tail only, for positively dependent assets only). |
 | `copula.margins` | choice | yes | `garch`, `returns` | What is ranked: garch, each asset's GARCH residuals (recommended for daily data; needs the garch table), or returns, the raw returns, whose clustered volatility imitates tail dependence. |
 | `copula.tail_quantile` | number | yes | fraction; > 0 and ≤ 0.25 | The level q of the joint-crash check: the chance that both are in their worst q, e.g. 0.05 (at most 0.25). |
+| `regimes` | table | no |  | Regimes: calm and turbulent stretches, a Markov-switching model (optional). |
+| `regimes.regimes` | integer | yes | ≥ 2 and ≤ 3 | The number of regimes: 2 or 3. |
+| `regimes.starts` | integer | yes | ≥ 0 | Random starts of the fit, on top of its two fixed ones (e.g. 10). |
+| `regimes.series` | choice | yes | `portfolio`, `assets` | What switches: portfolio, its return alone; or assets, every asset's jointly (more parameters, and fat-tailed days can pass for a regime). |
+| `regimes.seed` | integer | yes | ≥ 0 | The seed of the random starts: the same seed gives the same fit. |
 
 Seed: not used.
 

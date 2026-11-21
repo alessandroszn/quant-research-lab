@@ -315,6 +315,8 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         # counted and as a Gaussian copula has it.
         _scalar("copula_joint_crash_counted"),
         _scalar("copula_joint_crash_gaussian"),
+        # Only with [parameters.regimes] (design note 16.4): today's turbulent probability.
+        _scalar("regime_turbulent_probability"),
         # Only with [parameters.evt] (design note 16.1): the tail fits' VaR and ES.
         _rows("var_es", "var", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),
         _rows("var_es", "es", (), {"method": "evt"}, "EVT: {label}", "EVT: {label}"),

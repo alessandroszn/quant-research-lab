@@ -30,6 +30,7 @@ from qrlab.risk.copula import (
     pseudo_observations,
 )
 from qrlab.risk.dcc import fit_dcc
+from qrlab.risk.regimes import fit_regimes
 
 ROOT = Path(__file__).parents[3]
 FORMAT = (
@@ -666,6 +667,7 @@ def test_unknown_and_optional_inputs(tmp_path: Path) -> None:
         "example_risk_report_evt.toml",
         "example_risk_report_garch.toml",
         "example_risk_report_copula.toml",
+        "example_risk_report_regimes.toml",
         "example_optimisation.toml",
         "example_scenarios.toml",
     ],
@@ -1005,3 +1007,139 @@ def test_risk_copula_edges_of_the_report(tmp_path: Path, rng: np.random.Generato
     scalars = result.record["scalars"]
     assert "copula_joint_crash_counted" not in scalars
     assert "copula_joint_crash_gaussian" in scalars
+
+
+# ----------------------------------------------------------------------- risk_report: regimes
+REGIMES = 'regimes = { regimes = 2, starts = 2, series = "portfolio", seed = 7 }'
+
+
+def test_risk_regime_tables(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, portfolio = _clustered(tmp_path, rng)
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{REGIMES}", "regimes"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    # The same fit by hand: the portfolio's log returns, the same seed.
+    logs = pd.DataFrame({"portfolio": np.log1p(portfolio.to_numpy())}, index=portfolio.index)
+    fit = fit_regimes(logs, regimes=2, starts=2, rng=np.random.default_rng(7))
+    table = pd.read_csv(out / "regime_fit.csv", index_col="regime")
+    assert list(table.index) == ["regime 1", "regime 2"]
+    assert _cell(table, "regime 1", "volatility_annual") == pytest.approx(
+        math.sqrt(fit.covariances[0, 0, 0] * 12)
+    )
+    assert _cell(table, "regime 2", "mean_annual") == pytest.approx(fit.means[1, 0] * 12)
+    assert _cell(table, "regime 1", "duration_periods") == pytest.approx(fit.durations[0])
+    assert _cell(table, "regime 2", "se_share") == pytest.approx(fit.std_errors["share[2]"])
+    transition = pd.read_csv(out / "regime_transition.csv")
+    assert len(transition) == 4
+    first = transition[(transition["from"] == "regime 1") & (transition["to"] == "regime 1")]
+    assert float(first["probability"].iloc[0]) == pytest.approx(fit.transition[0, 0])
+    probabilities = pd.read_csv(out / "regime_probabilities.csv", index_col="date")
+    assert list(probabilities.columns) == [
+        "smoothed regime 1", "smoothed regime 2", "filtered regime 1", "filtered regime 2"
+    ]  # fmt: skip
+    assert len(probabilities) == 600
+    comparison = pd.read_csv(out / "regime_comparison.csv", index_col="model")
+    assert _cell(comparison, "2 regimes", "loglik") == pytest.approx(fit.loglik)
+    assert _cell(comparison, "one regime", "bic") == pytest.approx(fit.bic_one)
+    assert not (out / "regime_correlations.csv").exists()  # one series
+    scalars = result.record["scalars"]
+    assert scalars["regime_turbulent_probability"]["value"] == pytest.approx(
+        float(fit.filtered.to_numpy()[-1, -1])
+    )
+    assert scalars["regime_bic_gain"]["value"] == pytest.approx(fit.bic_one - fit.bic)
+    assert "Regimes are fitted in sample and are easy to overfit" in str(result.record["notice"])
+
+
+def test_risk_regimes_on_every_asset(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng)
+    regimes = REGIMES.replace('"portfolio"', '"assets"')
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{regimes}", "assets"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    out = result.output_dir
+    returns = pd.read_csv(path, index_col="date", parse_dates=True)
+    fit = fit_regimes(returns.apply(np.log1p), regimes=2, starts=2, rng=np.random.default_rng(7))
+    moments = pd.read_csv(out / "regime_moments.csv")
+    assert len(moments) == 4  # two regimes, two assets
+    correlations = pd.read_csv(out / "regime_correlations.csv")
+    assert list(correlations["pair"]) == ["a / b", "a / b"]
+    table = pd.read_csv(out / "regime_fit.csv", index_col="regime")
+    w = np.array([0.5, 0.5])
+    assert _cell(table, "regime 1", "mean_annual") == pytest.approx(float(w @ fit.means[0]) * 12)
+
+
+def test_risk_regime_refusals_are_reported(tmp_path: Path, rng: np.random.Generator) -> None:
+    path, _ = _clustered(tmp_path, rng, n=50)  # two regimes on one series need 60 periods
+    result = run_experiment(
+        _config(tmp_path, "risk_report", {"returns": path}, f"{RISK}\n{REGIMES}", "short"),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(result.output_dir / "regime_fit.csv", index_col="regime")
+    note = str(table.loc["regimes", "note"])
+    assert "50 periods; 2 regimes on 1 series have 6 parameters" in note
+    assert "regime_turbulent_probability" not in result.record["scalars"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("regimes = 2,", "regimes = 4,", "2 or 3"),
+        ("starts = 2", "starts = -1", "starts"),
+        ('"portfolio"', '"prices"', "series"),
+        (", seed = 7", "", "missing"),
+    ],
+)
+def test_risk_regime_parameters_are_validated(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = _returns(tmp_path, {"a": [0.01, -0.01] * 20, "b": [0.02, -0.02] * 20})
+    params = f"{RISK}\n{REGIMES}".replace(old, new)
+    config = _config(tmp_path, "risk_report", {"returns": path}, params, "bad")
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_the_regime_example_against_the_truth(tmp_path: Path) -> None:
+    # The generator's portfolio is 0.675 times the shared GARCH shock plus small noise of
+    # constant variance, so its true volatility is known day by day, rebuilt from the shocks as
+    # for DCC. Measured: the turbulent regime's smoothed probability has a correlation of 0.74
+    # with it (0.72 filtered); it averages 0.61 on the 20 % most volatile true days, 0.06 on the
+    # rest.
+    text = (ROOT / "configs" / "experiments" / "example_risk_report_regimes.toml").read_text(
+        encoding="utf-8"
+    )
+    text = text.replace('"../../', f'"{ROOT.as_posix()}/')
+    start = text.index('directory = "')
+    end = text.index('"', start + len('directory = "'))
+    text = text[:start] + f'directory = "{(tmp_path / "out").as_posix()}"' + text[end + 1 :]
+    config = tmp_path / "example.toml"
+    config.write_text(text, encoding="utf-8")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    returns = pd.read_csv(ROOT / "examples" / "data" / "daily_returns.csv", index_col="date")
+    variance, sigma = 2e-6 / (1 - 0.08 - 0.90), []
+    for value in (returns["equity_world"] - 0.0003).to_numpy():
+        sigma.append(math.sqrt(variance))
+        variance = 2e-6 + 0.08 * value * value + 0.90 * variance
+    truth = np.sqrt(0.675**2 * np.array(sigma) ** 2 + 0.0016**2 + 0.0009**2)
+    probabilities = pd.read_csv(result.output_dir / "regime_probabilities.csv", index_col="date")
+    smoothed = probabilities["smoothed regime 2"].to_numpy()
+    filtered = probabilities["filtered regime 2"].to_numpy()
+    assert np.corrcoef(smoothed, truth)[0, 1] > 0.65
+    assert np.corrcoef(filtered, truth)[0, 1] > 0.65
+    high = truth > np.quantile(truth, 0.8)
+    assert smoothed[high].mean() > 0.5
+    assert smoothed[~high].mean() < 0.1
+    fit = pd.read_csv(result.output_dir / "regime_fit.csv", index_col="regime")
+    calm = _cell(fit, "regime 1", "volatility_annual")
+    assert _cell(fit, "regime 2", "volatility_annual") > 2 * calm
+    assert result.record["scalars"]["regime_bic_gain"]["value"] > 100

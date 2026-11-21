@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Regimes in the risk report** (phase 16.4, step 16.4a, design note
+  `docs/design/16.4-regimes.md`).
+  - **New module `qrlab.risk.regimes`:**
+    - a two- or three-state Markov-switching normal model of one or several series;
+    - fitted by EM from several starts and BFGS on the exact likelihood;
+    - standard errors from the observed information, and the AIC and BIC against one regime
+      (no p-value for the number of regimes);
+    - the filtered and smoothed probability of each regime.
+  - **In the risk report,** the optional `[parameters.regimes]` (`regimes`, `starts`,
+    `series`, `seed`) adds six tables and two headline numbers.
+  - **A new example,** `example_risk_report_regimes.toml`; the other examples are unchanged.
+  - **Checked** by hand, against statsmodels' `MarkovRegression`, on simulated regime models
+    over several seeds, and against the true volatility of the example's data.
+
 - **The copula method in the future lab** (phase 16.3, step 16.3b, design note
   `docs/design/16.3-copulas.md`).
   - **`assumptions = { method = "copula", family = ... }`:** each block's and inflation's own

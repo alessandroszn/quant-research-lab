@@ -1,0 +1,30 @@
+# Example experiment: regimes, calm and turbulent stretches, on synthetic daily returns (design 16.4).
+# Run with: uv run qrlab run configs/experiments/example_risk_report_regimes.toml
+# The returns are made up (scripts/make_example_daily_returns.py): the three assets share one
+# GARCH(1,1) shock with Student-t(4) innovations, so their volatility moves smoothly rather than
+# in discrete regimes. What to expect: two regimes that split calm days from turbulent ones,
+# lasting weeks rather than days, with the turbulent regime's probability rising and falling
+# with the generator's true volatility. A two-regime model is an approximation of that, and the
+# BIC beside one regime says how much it helps in sample.
+
+[experiment]
+name = "example-risk-report-regimes"
+kind = "risk_report"
+hypothesis = "descriptive"
+
+[inputs]
+returns = "../../examples/data/daily_returns.csv"
+
+[parameters]
+confidence = 0.99
+periods_per_year = 252
+returns_format = { date_column = "date", date_format = "%Y-%m-%d", delimiter = ",", decimal_separator = "." }
+returns_price_type = "total_return"
+weights = { equity_world = 0.5, equity_em = 0.2, bonds = 0.3 }
+covariance = { estimator = "ledoit_wolf" }
+filtered = { decay = 0.94, warmup = 250 }
+backtest = { window = 1000, model = "historical" }
+regimes = { regimes = 2, starts = 10, series = "portfolio", seed = 20261121 }
+
+[output]
+directory = "../../results/example-risk-report-regimes"
