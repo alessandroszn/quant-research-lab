@@ -419,3 +419,74 @@ def test_the_copula_pairs_of_a_clayton_fit() -> None:
     assert list(table.columns) == ["kendall_tau", "tail_dependence"]
     assert (table["kendall_tau"] == clayton_tau(2.0)).all()
     assert (table["tail_dependence"] == clayton_tail_dependence(2.0)).all()
+
+
+# ------------------------------------------------------------------------------ regimes (16.4b)
+R = "example_future_lab_regimes.toml"
+
+
+def test_the_regime_method(tmp_path: Path) -> None:
+    import make_example_regime_blocks as regime_data
+
+    result = run_experiment(_localise(R, tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = _out(tmp_path, R)
+    record = _record(out)
+    for table in ("regime_fit", "regime_transition", "regime_probabilities", "candidates"):
+        assert record["outputs"][f"{table}.csv"]["tag"] == "in_sample"  # type: ignore[index]
+    fit = pd.read_csv(out / "regime_fit.csv", index_col="regime")
+    assert list(fit.index) == ["regime 1", "regime 2"]
+    assert "mean_annual" not in fit.columns  # no single portfolio in the future lab
+    assert "duration_periods" in fit.columns
+    moments = pd.read_csv(out / "regime_moments.csv")
+    assert set(moments["series"]) == {"developed_equity", "german_gov_10y", "inflation"}
+    # Against the truth: the window's smoothed probabilities follow the regimes the data were
+    # drawn from (measured: 91.6 % of months right).
+    probabilities = pd.read_csv(out / "regime_probabilities.csv", index_col="date",
+                                parse_dates=True)  # fmt: skip
+    assert len(probabilities) == 275
+    truth = regime_data.states().reindex(probabilities.index).to_numpy()
+    guessed = (probabilities["smoothed regime 2"] > 0.5).to_numpy().astype(int)
+    assert (guessed == truth).mean() > 0.85
+    transition = pd.read_csv(out / "regime_transition.csv")
+    stay = transition[transition["from"] == transition["to"]]["probability"].to_numpy()
+    assert stay == pytest.approx([0.97, 0.90], abs=0.04)  # the true chain
+    notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "A 2-regime Markov-switching model fitted to the stated window" in notice
+    assert "bad months come in runs" in notice
+    assert record["scalars"]["method"]["value"] == "regimes"  # type: ignore[index]
+
+
+def test_the_regime_method_s_sensitivity(tmp_path: Path) -> None:
+    config = _localise(
+        R, tmp_path, **{"paths = 2000": "paths = 200",
+                        "goal_real = 200000": "goal_real = 200000\nsensitivity = true"},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    table = pd.read_csv(_out(tmp_path, R) / "sensitivity.csv")
+    vol = table[table["change"] == "vol_up"]
+    assert not vol["applicable"].any()  # no single mean to stretch around
+    assert table[table["change"] == "mean_down"]["applicable"].all()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("regimes = 2", "regimes = 4", "2 or 3"),
+        ("starts = 5", "starts = -1", "starts"),
+        ("starts = 5\n", "", "missing"),
+        ("starts = 5", 'starts = 5\nengine = "normal"', "unknown keys"),
+        ("window_start = 1999-02-01", "window_start = 2022-02-01", "must not be after"),
+    ],
+)
+def test_regime_parameters_are_validated(tmp_path: Path, old: str, new: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_localise(R, tmp_path, **{old: new}), kinds=KINDS)
+
+
+def test_a_short_window_for_the_regimes_is_refused(tmp_path: Path) -> None:
+    short = _localise(R, tmp_path, **{"window_start = 1999-02-01": "window_start = 2015-01-01"})
+    result = run_experiment(short, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "84 periods; 2 regimes on 3 series have 20 parameters" in str(result.record["error"])

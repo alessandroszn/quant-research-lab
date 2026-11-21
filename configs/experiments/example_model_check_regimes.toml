@@ -1,0 +1,49 @@
+# Example experiment: the regime method against estimated moments, checked out of sample on
+# data that really switch between regimes (design note 16.4, step 16.4b).
+# Run with: uv run qrlab run configs/experiments/example_model_check_regimes.toml
+# The source files are synthetic and drawn from a known two-regime model
+# (scripts/make_example_regime_blocks.py), 1999 to 2021. Each method is calibrated on the ten
+# years before every third month and projects the next year; the tests use the non-overlapping
+# origins, about a dozen. Nominal returns, so the two blocks alone are fitted: two regimes on
+# two series have 12 parameters, which ten years of months can carry. What to expect: on data
+# that switch, the regime method's bands should hold the outcomes closer to their claims; if
+# they do not, the check says so.
+
+[experiment]
+name = "example-model-check-regimes"
+kind = "model_check"
+hypothesis = "The regime method is better calibrated than estimated moments on switching data"
+seed = 20261121
+
+[inputs]
+kf_developed = "../../examples/data/blocks_regimes/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks_regimes/eurofxref-hist.zip"
+hicp = "../../examples/data/blocks_regimes/hicp_euro_area.csv"
+bund_9y = "../../examples/data/blocks_regimes/bund_spot_9y.csv"
+bund_10y = "../../examples/data/blocks_regimes/bund_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "german_gov_10y"]
+currency = "EUR"
+real = false
+window_years = 10
+horizons_years = [1]
+origin_every = 3
+bands = [50, 80, 90]
+paths = 1000
+
+[parameters.weights]
+developed_equity = 0.6
+german_gov_10y = 0.4
+
+[parameters.methods.estimated]
+method = "estimated"
+engine = "normal"
+
+[parameters.methods.regimes]
+method = "regimes"
+regimes = 2
+starts = 2
+
+[output]
+directory = "../../results/example-model-check-regimes"

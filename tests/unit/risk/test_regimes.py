@@ -332,3 +332,26 @@ def test_more_edges(rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch) -
     almost[50], almost[51] = 0.1, -0.1
     still = fit_regimes(pd.DataFrame({"almost": almost}), regimes=2, starts=1, rng=rng)
     assert any("floor" in note for note in still.notes)
+
+
+def test_a_chain_on_its_boundary_is_packed() -> None:
+    # Regression: EM can end on a regime the chain never stays in (p_kk = 0) or a transition of
+    # zero; the unconstrained parameters took the log of zero and the model check failed
+    # ("math domain error"). Probabilities are now bounded at 1e-8 before the logarithm.
+    transition = np.array([[0.0, 1.0], [0.4, 0.6]])
+    theta = regimes_module._pack(transition, MEANS, COVS, 1e-6)
+    assert np.all(np.isfinite(theta))
+    back, _, _ = regimes_module._unpack(theta[None], 2, 1, 1e-6)
+    np.testing.assert_allclose(back[0], transition, atol=1e-7)
+
+
+def test_noise_drives_no_division_by_zero() -> None:
+    # Regression: on data with no regimes, EM can push a regime to zero probability; the
+    # smoother then divided 0 by 0 (a RuntimeWarning and NaNs) in four fits out of five.
+    rng = np.random.default_rng(0)
+    x = pd.DataFrame(rng.normal(0, 0.04, (120, 2)), columns=["a", "b"])
+    for _ in range(5):
+        fit = fit_regimes(x, regimes=2, starts=2, rng=rng)
+        assert np.all(np.isfinite(fit.transition))
+        assert np.all(np.isfinite(fit.smoothed.to_numpy()))
+        assert math.isfinite(fit.loglik)

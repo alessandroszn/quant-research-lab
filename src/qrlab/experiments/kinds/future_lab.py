@@ -11,13 +11,19 @@ weights. The paths come from exactly one method (:mod:`qrlab.lab.future`):
 - ``typed``: the owner's annual moments and a constant inflation (no input files needed);
 - ``copula`` (16.3b): each block's and inflation's own values in the window, tied by a
   Gaussian, Student-t or Clayton copula (``family``) fitted to the window's ranks; it adds
-  ``copula_fit`` and ``copula_tail`` (each pair's Kendall's tau and tail dependence).
+  ``copula_fit`` and ``copula_tail`` (each pair's Kendall's tau and tail dependence);
+- ``regimes`` (16.4b): a two- or three-state Markov-switching model fitted to the window, blocks
+  and inflation jointly; the paths start from the window's last regimes and switch between
+  them. It adds the regime tables of the risk report (``regime_fit``, ``regime_moments``,
+  ``regime_correlations``, ``regime_transition``, ``regime_probabilities`` over the window,
+  ``regime_comparison``).
 
 Outputs: ``assumptions`` and ``correlation`` (with the standard error of each mean),
 ``fan_real`` (real wealth percentiles of every candidate by date), ``candidates`` (terminal
 percentiles, goal and depletion probabilities with their Monte Carlo errors, sequence risk)
-and ``paired`` (every candidate against the first, path by path). ``estimated`` and
-``bootstrap`` and ``copula`` results are tagged ``in_sample``, ``typed`` ones ``descriptive``.
+and ``paired`` (every candidate against the first, path by path). ``estimated``,
+``bootstrap``, ``copula`` and ``regimes`` results are tagged ``in_sample``, ``typed`` ones
+``descriptive``.
 
 14.3b: the plan may rebalance on a band (``rebalance_band``, ``band_to``) instead of a
 calendar, and ``sensitivity = true`` adds the table ``sensitivity``: per candidate, the goal
@@ -42,7 +48,7 @@ from qrlab.core.money import Currency
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
-from qrlab.experiments.kinds._frames import ADVICE, COPULA_FIT_COLUMNS, copula_row
+from qrlab.experiments.kinds._frames import ADVICE, COPULA_FIT_COLUMNS, copula_row, regime_frames
 from qrlab.experiments.kinds._params import (
     boolean,
     choice,
@@ -68,12 +74,14 @@ from qrlab.lab import (
     simulate_bootstrap,
     simulate_copula,
     simulate_estimated,
+    simulate_regimes,
     simulate_typed,
     summaries,
     typed_moments,
 )
 from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
 from qrlab.risk.copula import CopulaFit
+from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
 from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, TaxModel
 
 __all__ = ["KIND", "SCHEMA"]
@@ -95,6 +103,12 @@ _NOTICES = {
         "Each block's and inflation's own values in the stated window, tied together by a "
         "{family} copula fitted to their ranks: nothing beyond the window's values can happen, "
         "and each period is drawn independently, with no volatility clustering."
+    ),
+    "regimes": (
+        "A {regimes}-regime Markov-switching model fitted to the stated window: each path starts "
+        "from the window's last regimes and switches between them, each month drawn as normal "
+        "log returns of its regime, so bad months come in runs. The model is fitted in sample "
+        "and easy to overfit; the model check judges it out of sample."
     ),
 }
 _COMMON = (
@@ -129,6 +143,8 @@ class _Parameters:
     early: int
     sensitivity: bool = False
     family: str | None = None
+    regimes: int | None = None
+    starts: int | None = None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -143,7 +159,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     assumptions = parameters["assumptions"]
     if not isinstance(assumptions, dict):
         raise ValidationError("assumptions must be a table")
-    method = choice(assumptions, "method", {"estimated", "bootstrap", "typed", "copula"})
+    method = choice(assumptions, "method", {"estimated", "bootstrap", "typed", "copula", "regimes"})
     chosen = b.check_terms(parameters["blocks"], currency, method != "typed", ())
     countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
     if len(countries) > 1:
@@ -153,9 +169,20 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     names = [c.id for c in chosen]
     candidates = b.parse_candidates(parameters["candidates"], names)
     window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
-    family = None
+    family, regimes, starts = None, None, None
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
-    if method == "copula":
+    if method == "regimes":
+        require_keys(assumptions,
+                     required={"method", "regimes", "starts", "window_start", "window_end"},
+                     optional=set(), where="assumptions")  # fmt: skip
+        window = (day(assumptions, "window_start"), day(assumptions, "window_end"))
+        if window[0] > window[1]:
+            raise ValidationError("window_start must not be after window_end")
+        regimes = whole(assumptions, "regimes", minimum=2)
+        if regimes not in REGIME_COUNTS:
+            raise ValidationError(f"assumptions.regimes must be 2 or 3, got {regimes}")
+        starts = whole(assumptions, "starts", minimum=0)
+    elif method == "copula":
         require_keys(assumptions, required={"method", "family", "window_start", "window_end"},
                      optional=set(), where="assumptions")  # fmt: skip
         window = (day(assumptions, "window_start"), day(assumptions, "window_end"))
@@ -256,6 +283,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         early=whole(parameters, "early_periods", minimum=1),
         sensitivity=boolean(parameters, "sensitivity") if "sensitivity" in parameters else False,
         family=family,
+        regimes=regimes,
+        starts=starts,
     )
 
 
@@ -316,6 +345,13 @@ def _scenario(p: _Parameters, context: RunContext, periods: int) -> Scenario:
     )
     window = history.returns.copy()
     window[INFLATION] = request_inflation(history.blocks, datasets).reindex(window.index)
+    if p.method == "regimes":
+        assert p.regimes is not None
+        assert p.starts is not None
+        return simulate_regimes(
+            window, regimes=p.regimes, starts=p.starts, paths=p.paths, periods=periods, rng=rng,
+            periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
     if p.method == "copula":
         assert p.family is not None
         return simulate_copula(
@@ -372,6 +408,9 @@ def _run(context: RunContext) -> ExperimentOutput:
         fitted = pd.DataFrame([copula_row(fit)], index=pd.Index([fit.family], name="family"))
         tables["copula_fit"] = Tagged(fitted.reindex(columns=COPULA_FIT_COLUMNS), tag)
         tables["copula_tail"] = Tagged(_copula_pairs(fit), tag)
+    if scenario.regimes is not None:
+        frames = regime_frames(scenario.regimes, None, ppy)
+        tables |= {name: Tagged(frame, tag) for name, frame in frames.items()}
     if p.sensitivity:
         tables["sensitivity"] = Tagged(
             sensitivity_table(scenario, weights, p.plan, goal_real=p.goal), tag
@@ -385,7 +424,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         scalars[f"{name}_p_goal"] = Tagged(float(row["p_goal"]), tag)
         scalars[f"{name}_p_depleted"] = Tagged(float(row["p_depleted"]), tag)
     engine = "bootstrap" if p.engine is None else p.engine.replace("_", "-")
-    notice = [_NOTICES[p.method].format(engine=engine, family=p.family), _COMMON]
+    notice = [_NOTICES[p.method].format(engine=engine, family=p.family, regimes=p.regimes), _COMMON]
     if p.method != "typed":
         notice.append(_ESTIMATION)
     notice.extend((_NOT_A_FORECAST, ADVICE))
@@ -428,6 +467,21 @@ _FAMILY_FIELD = s.choice(
     "coda bassa, per blocchi che si muovono tutti insieme).",
     COPULA_FAMILIES,
 )
+_REGIME_FIELDS = (
+    s.integer(
+        "regimes",
+        "The number of regimes: 2 or 3 (at least 10 window periods per parameter).",
+        "Il numero di regimi: 2 o 3 (almeno 10 periodi della finestra per parametro).",
+        minimum=2,
+        maximum=3,
+    ),
+    s.integer(
+        "starts",
+        "Random starts of the fit, on top of its two fixed ones; seeded by the run's seed.",
+        "Partenze casuali della stima, oltre alle sue due fisse; dal seme della run.",
+        minimum=0,
+    ),
+)
 _WINDOW = (
     s.day("window_start", "First day of the window.", "Primo giorno della finestra."),
     s.day("window_end", "Last day of the window.", "Ultimo giorno della finestra."),
@@ -462,6 +516,7 @@ SCHEMA = KindSchema(
                     ),
                 ),
                 "copula": (*_WINDOW, _FAMILY_FIELD),
+                "regimes": (*_WINDOW, *_REGIME_FIELDS),
                 "typed": (
                     s.mapping(
                         "means",
@@ -613,7 +668,7 @@ KIND = ExperimentKind(
     name=_NAME,
     description=(
         "Candidate allocations of building blocks projected on the same simulated paths, under "
-        "assumptions estimated, bootstrapped, typed or tied by a copula"
+        "assumptions estimated, bootstrapped, typed, tied by a copula or switching regimes"
     ),
     inputs=(),
     needs_seed=True,

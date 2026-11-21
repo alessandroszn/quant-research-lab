@@ -34,6 +34,9 @@ reported quantities by the delta method. No p-value is given for ``K`` regimes a
 the extra regimes' parameters are not identified under the null (Hansen 1992), so the usual
 chi-squared does not hold. The AIC and BIC are given instead.
 
+**Simulation** (16.4b). :func:`simulate_states` draws regime paths from a chain;
+:func:`draw_regime_returns` adds each period's normal draw from the current regime.
+
 **The probabilities.** The filtered probability of a regime uses the periods up to each one;
 the smoothed probability uses the whole sample. Both use the parameters estimated on the
 whole sample: in sample.
@@ -60,11 +63,13 @@ __all__ = [
     "TOLERANCE",
     "Filtered",
     "RegimeFit",
+    "draw_regime_returns",
     "expected_durations",
     "fit_regimes",
     "hamilton_filter",
     "kim_smoother",
     "parameter_count",
+    "simulate_states",
     "stationary_distribution",
 ]
 
@@ -86,6 +91,8 @@ _DETERMINISTIC = 2  # the starts that need no random numbers
 _REACHED = 1e-3  # a start within this of the best log-likelihood reached it
 _FEW_VISITS = 10.0
 _CHUNK = 128  # parameter sets per batched pass of the Hessian
+_EDGE = 1e-8  # transition probabilities are kept at least this far from 0
+_TINY = 1e-300
 _LOG_2PI = math.log(2.0 * math.pi)
 
 
@@ -160,7 +167,7 @@ def _filter(
     for t in range(t_len):
         predicted[:, t] = prior
         w = prior * f[:, t]
-        c = w.sum(axis=1)
+        c = np.maximum(w.sum(axis=1), _TINY)  # every regime ruled out: a vanishing likelihood
         scale[:, t] = c
         filtered[:, t] = w / c[:, None]
         prior = np.matmul(filtered[:, t, None, :], transition)[:, 0]
@@ -176,12 +183,15 @@ def _smooth(
     t_len = filtered.shape[1]
     smoothed = np.empty_like(filtered)
     ratio = np.empty_like(filtered)
+    # Where a regime had no chance its smoothed probability is 0 too: dividing by 1 there keeps
+    # the ratio at 0 instead of 0 / 0.
+    safe = np.where(predicted > 0, predicted, 1.0)
     smoothed[:, -1] = filtered[:, -1]
-    ratio[:, -1] = smoothed[:, -1] / predicted[:, -1]
+    ratio[:, -1] = smoothed[:, -1] / safe[:, -1]
     for t in range(t_len - 2, -1, -1):
         step = np.matmul(transition, ratio[:, t + 1, :, None])[..., 0]
         smoothed[:, t] = filtered[:, t] * step
-        ratio[:, t] = smoothed[:, t] / predicted[:, t]
+        ratio[:, t] = smoothed[:, t] / safe[:, t]
     counts = transition * np.einsum("sti,stj->sij", filtered[:, :-1], ratio[:, 1:])
     return smoothed, counts
 
@@ -209,9 +219,10 @@ def _pack(transition: np.ndarray, means: np.ndarray, covs: np.ndarray, floor: fl
     """Return the unconstrained vector of one parameter set (see the module note)."""
     k, d = means.shape
     parts = []
+    bounded = np.clip(transition, _EDGE, 1.0)  # a chain on its boundary has no finite logit
     for i in range(k):
         others = [j for j in range(k) if j != i]
-        parts.append(np.log(transition[i, others]) - math.log(transition[i, i]))
+        parts.append(np.log(bounded[i, others]) - math.log(bounded[i, i]))
     parts.append(means.ravel())
     rows, cols = np.tril_indices(d)
     for j in range(k):
@@ -487,9 +498,13 @@ def _em(
         previous = np.where(done, previous, loglik)
         smoothed, counts = _smooth(filtered, predicted, transition)
         weight = smoothed.sum(axis=1)  # (S, K)
-        new_means = np.einsum("stk,td->skd", smoothed, x) / weight[..., None]
+        empty = weight < _TINY  # a regime no period is left in keeps its parameters
+        safe = np.where(empty, 1.0, weight)
+        new_means = np.einsum("stk,td->skd", smoothed, x) / safe[..., None]
+        new_means = np.where(empty[..., None], means, new_means)
         diff = x[None, None] - new_means[:, :, None, :]
-        new_covs = np.einsum("stk,sktd,skte->skde", smoothed, diff, diff) / weight[..., None, None]
+        new_covs = np.einsum("stk,sktd,skte->skde", smoothed, diff, diff) / safe[..., None, None]
+        new_covs = np.where(empty[..., None, None], covs, new_covs)
         new_covs, _ = _floored(new_covs, floor)
         rows = counts.sum(axis=2, keepdims=True)
         new_transition = np.where(rows > 0, counts / np.where(rows > 0, rows, 1.0), transition)
@@ -679,3 +694,41 @@ def _notes(
             notes.append(f"regime {r + 1} lasts about {duration:.1f} periods on average: it "
                          "switches almost every period, more noise than a regime")  # fmt: skip
     return notes
+
+
+# ------------------------------------------------------------------------------ simulation
+def simulate_states(
+    transition: np.ndarray, start: np.ndarray, *, shape: tuple[int, int], rng: np.random.Generator
+) -> np.ndarray:
+    """Draw regime paths, ``shape`` = (paths, periods): the first from ``start``, then the chain.
+
+    Raises
+    ------
+    ValidationError
+        A ``shape`` that is not two positive whole numbers.
+    """
+    if any(type(n) is not int or n < 1 for n in shape):
+        raise ValidationError(f"shape must be two positive whole numbers, got {shape}")
+    p = np.asarray(transition, dtype=np.float64)
+    paths, periods = shape
+    u = rng.random((paths, periods))
+    cumulative = np.cumsum(p, axis=1)
+    states = np.empty((paths, periods), dtype=np.int64)
+    states[:, 0] = (u[:, 0, None] > np.cumsum(np.asarray(start, dtype=np.float64))).sum(axis=1)
+    for t in range(1, periods):
+        states[:, t] = (u[:, t, None] > cumulative[states[:, t - 1]]).sum(axis=1)
+    return np.minimum(states, len(p) - 1)  # a rounding of the last cumulative sum
+
+
+def draw_regime_returns(
+    fit: RegimeFit, *, start: np.ndarray, shape: tuple[int, int], rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    """Draw regime paths and each period's normal values from its regime: (states, values).
+
+    ``values`` has shape ``shape + (series,)``, in the fit's units (log returns).
+    """
+    states = simulate_states(fit.transition, start, shape=shape, rng=rng)
+    z = rng.standard_normal((*shape, len(fit.series)))
+    factors = np.linalg.cholesky(fit.covariances)  # (K, d, d)
+    values = np.einsum("ptij,ptj->pti", factors[states], z) + fit.means[states]
+    return states, np.asarray(values, dtype=np.float64)

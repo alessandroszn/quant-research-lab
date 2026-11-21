@@ -530,7 +530,7 @@ Seed: not used.
 
 ### `future_lab`
 
-*Candidate allocations of building blocks projected on the same simulated paths, under assumptions estimated, bootstrapped, typed or tied by a copula.*
+*Candidate allocations of building blocks projected on the same simulated paths, under assumptions estimated, bootstrapped, typed, tied by a copula or switching regimes.*
 
 **Inputs**
 
@@ -568,7 +568,7 @@ Seed: not used.
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
 | `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
 | `assumptions` | variant | yes |  | How the future paths are made, by method; never mixed. |
-| `assumptions.method` | choice | yes | `estimated`, `bootstrap`, `copula`, `typed` | Selects the fields below. |
+| `assumptions.method` | choice | yes | `estimated`, `bootstrap`, `copula`, `regimes`, `typed` | Selects the fields below. |
 | `assumptions(method = estimated).window_start` | date | yes |  | First day of the window. |
 | `assumptions(method = estimated).window_end` | date | yes |  | Last day of the window. |
 | `assumptions(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
@@ -579,6 +579,10 @@ Seed: not used.
 | `assumptions(method = copula).window_start` | date | yes |  | First day of the window. |
 | `assumptions(method = copula).window_end` | date | yes |  | Last day of the window. |
 | `assumptions(method = copula).family` | choice | yes | `gaussian`, `t`, `clayton` | The copula that ties the blocks together: gaussian; t (they fall together more often); clayton (lower tail only, for blocks that all move together). |
+| `assumptions(method = regimes).window_start` | date | yes |  | First day of the window. |
+| `assumptions(method = regimes).window_end` | date | yes |  | Last day of the window. |
+| `assumptions(method = regimes).regimes` | integer | yes | ≥ 2 and ≤ 3 | The number of regimes: 2 or 3 (at least 10 window periods per parameter). |
+| `assumptions(method = regimes).starts` | integer | yes | ≥ 0 | Random starts of the fit, on top of its two fixed ones; seeded by the run's seed. |
 | `assumptions(method = typed).means` | map of number | yes | keys: text | Per block: the annual mean log return. |
 | `assumptions(method = typed).volatilities` | map of number | yes | keys: text | Per block: the annual volatility of the log return. |
 | `assumptions(method = typed).correlation` | matrix | yes |  | Correlations of the log returns, one row per block in the order of blocks. |
@@ -657,10 +661,12 @@ Seed: required.
 | `real` | boolean | yes |  | Check real outcomes (the HICP, or a JST country's CPI) rather than nominal ones. |
 | `weights` | map of number | yes | keys: text | The weight of each block in the portfolio checked, adding up to 1; long only. |
 | `methods` | map of variant | yes | keys: text | The methods to check, by name, each as in future_lab's assumptions. |
-| `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `copula`, `typed` | Selects the fields below. |
+| `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `regimes`, `copula`, `typed` | Selects the fields below. |
 | `methods.<key>(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
 | `methods.<key>(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
 | `methods.<key>(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `methods.<key>(method = regimes).regimes` | integer | yes | ≥ 2 and ≤ 3 | The number of regimes: 2 or 3 (at least 10 window periods per parameter). |
+| `methods.<key>(method = regimes).starts` | integer | yes | ≥ 0 | Random starts of each fit, on top of its two fixed ones. |
 | `methods.<key>(method = copula).family` | choice | yes | `gaussian`, `t`, `clayton` | The copula that ties the blocks together: gaussian, t or clayton (windows of at least 60 periods). |
 | `methods.<key>(method = typed).means` | map of number | yes | keys: text | Per block: the annual mean log return. |
 | `methods.<key>(method = typed).volatilities` | map of number | yes | keys: text | Per block: the annual volatility. |

@@ -2,7 +2,7 @@ r"""The future lab: candidates projected on the same simulated paths (design not
 
 One **scenario** is simulated once and shared by every candidate (common random numbers), so a
 difference between two candidates comes from their weights, not from different draws. A
-scenario comes from exactly one of four methods, never mixed:
+scenario comes from exactly one of five methods, never mixed:
 
 - ``estimated``: the mean and covariance of the log returns of the blocks (and of inflation)
   over a stated window (:func:`qrlab.simulation.log_moments`), then normal or Student-t
@@ -16,11 +16,16 @@ scenario comes from exactly one of four methods, never mixed:
   inverse of their empirical distribution (each value with probability :math:`1/n`, so
   nothing beyond the window can happen), tied together by a Gaussian, Student-t or Clayton
   copula fitted to the window's ranks (:mod:`qrlab.risk.copula`). Each period is drawn
-  independently of the last: there is no volatility clustering.
+  independently of the last: there is no volatility clustering;
+- ``regimes`` (16.4b): a two- or three-state Markov-switching normal model of the window's log
+  returns, blocks and inflation jointly (:mod:`qrlab.risk.regimes`). A path starts from the
+  window's last regime probabilities moved one step by the chain, then follows the chain, each
+  period drawn from its regime: bad periods come in runs. Its volatility change does not apply
+  (there is no single mean to stretch around without changing the draws).
 
-With ``estimated``, ``bootstrap`` and ``copula``, inflation is one more column of the window,
-simulated jointly with the blocks: each path then has its own inflation (``project(...,
-inflation_paths=)``).
+With ``estimated``, ``bootstrap``, ``copula`` and ``regimes``, inflation is one more column
+of the window, simulated jointly with the blocks: each path then has its own inflation
+(``project(..., inflation_paths=)``).
 
 The assumptions table states, per block, the annual mean log return and volatility and the
 **standard error of the mean**, :math:`\sigma_{annual}/\sqrt{\text{years}}`: how little a
@@ -53,6 +58,7 @@ from qrlab.core.returns import ReturnKind
 from qrlab.core.series import NanPolicy
 from qrlab.risk.copula import MIN_OBSERVATIONS, CopulaFit, copula_uniforms, fit_copula
 from qrlab.risk.copula import pseudo_observations as ranks
+from qrlab.risk.regimes import RegimeFit, draw_regime_returns, fit_regimes
 from qrlab.simulation import (
     LogMoments,
     Plan,
@@ -82,12 +88,13 @@ __all__ = [
     "simulate_bootstrap",
     "simulate_copula",
     "simulate_estimated",
+    "simulate_regimes",
     "simulate_typed",
     "summaries",
     "typed_moments",
 ]
 
-METHODS = ("estimated", "bootstrap", "typed", "copula")
+METHODS = ("estimated", "bootstrap", "typed", "copula", "regimes")
 SENSITIVITY = (
     ("base", "as assumed"),
     ("mean_down", "every block's mean 1 point a year lower"),
@@ -116,6 +123,7 @@ class Scenario:
     correlation: pd.DataFrame
     period_means: pd.Series | None = None  # per-period mean log returns of the blocks
     copula: CopulaFit | None = None  # the copula method's fit to the window's ranks
+    regimes: RegimeFit | None = None  # the regime method's fit to the window
 
 
 def _assumptions(moments: LogMoments, ppy: int, source: str) -> pd.DataFrame:
@@ -268,12 +276,7 @@ def simulate_copula(
         raise ValidationError(
             f"{len(frame)} periods; the copula method needs at least {MIN_OBSERVATIONS}"
         )
-    for name, value in (("paths", paths), ("periods", periods), ("max_cells", max_cells)):
-        if type(value) is not int or value < 1:
-            raise ValidationError(f"{name} must be a positive int, got {value!r}")
-    cells = paths * periods * frame.shape[1]
-    if cells > max_cells:
-        raise ValidationError(f"{cells} cells exceed max_cells={max_cells}")
+    _check_cells(paths, periods, frame.shape[1], max_cells)
     fit = fit_copula(ranks(frame), family)
     u = copula_uniforms(fit, shape=(paths, periods), rng=rng)
     values = frame.to_numpy(dtype=np.float64)
@@ -293,6 +296,60 @@ def simulate_copula(
     return Scenario(
         returns, inflation, "copula", _assumptions(moments, periods_per_year, source),
         _correlation(moments), moments.mean.drop(INFLATION, errors="ignore"), fit,
+    )  # fmt: skip
+
+
+def _check_cells(paths: int, periods: int, columns: int, max_cells: int) -> None:
+    for name, value in (("paths", paths), ("periods", periods), ("max_cells", max_cells)):
+        if type(value) is not int or value < 1:
+            raise ValidationError(f"{name} must be a positive int, got {value!r}")
+    cells = paths * periods * columns
+    if cells > max_cells:
+        raise ValidationError(f"{cells} cells exceed max_cells={max_cells}")
+
+
+def simulate_regimes(
+    window: pd.DataFrame,
+    *,
+    regimes: int,
+    starts: int,
+    paths: int,
+    periods: int,
+    rng: np.random.Generator,
+    periods_per_year: int,
+    max_cells: int,
+) -> Scenario:
+    """Fit a regime model to the window and draw paths that switch between its regimes.
+
+    ``rng`` seeds the fit's random starts first, then the paths.
+
+    Raises
+    ------
+    ValidationError
+        A gap, too many cells, or anything the fit refuses (too few periods for its
+        parameters).
+    """
+    frame = _window(window)
+    _check_cells(paths, periods, frame.shape[1], max_cells)
+    logs = pd.DataFrame(np.log1p(frame.to_numpy(dtype=np.float64)), index=frame.index,
+                        columns=frame.columns)  # fmt: skip
+    fit = fit_regimes(logs, regimes=regimes, starts=starts, rng=rng)
+    _, values = draw_regime_returns(
+        fit, start=fit.next_probabilities, shape=(paths, periods), rng=rng
+    )
+    sim = SimulatedReturns(
+        np.expm1(values), tuple(str(c) for c in frame.columns), "regimes",
+        {"regimes": float(regimes)},
+    )  # fmt: skip
+    returns, inflation = _split(sim, "regimes", {})
+    moments = log_moments(frame, kind=ReturnKind.SIMPLE, missing=NanPolicy.RAISE)
+    source = (
+        f"fitted with {regimes} regimes from {_label(frame.index[0])} to "
+        f"{_label(frame.index[-1])}; the paths start from its last month's regimes"
+    )
+    return Scenario(
+        returns, inflation, "regimes", _assumptions(moments, periods_per_year, source),
+        _correlation(moments), None, None, fit,
     )  # fmt: skip
 
 
