@@ -366,12 +366,12 @@ qrlab.lab.ESTIMATORS  constant tuple = ['sample', 'ledoit_wolf']
 qrlab.lab.Episode  class(name: 'str', description: 'str', first: 'str', last: 'str', dating: 'str') -> None
 qrlab.lab.Episode.window  method(frequency: 'Frequency') -> 'tuple[pd.Timestamp, pd.Timestamp]'
 qrlab.lab.INFLATION  constant str = 'inflation'
-qrlab.lab.METHODS  constant tuple = ['estimated', 'bootstrap', 'typed', 'copula']
+qrlab.lab.METHODS  constant tuple = ['estimated', 'bootstrap', 'typed', 'copula', 'regimes']
 qrlab.lab.Origin  class(window_first: 'int', window_last: 'int', origin: 'int', first: 'int', horizon: 'int') -> None
 qrlab.lab.PERIODS_PER_YEAR  constant dict
 qrlab.lab.Plan  class(flow: 'float', indexed: 'bool') -> None
 qrlab.lab.SENSITIVITY  constant tuple
-qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame', period_means: 'pd.Series | None' = None, copula: 'CopulaFit | None' = None) -> None
+qrlab.lab.Scenario  class(returns: 'SimulatedReturns', inflation: 'np.ndarray | None', method: 'str', assumptions: 'pd.DataFrame', correlation: 'pd.DataFrame', period_means: 'pd.Series | None' = None, copula: 'CopulaFit | None' = None, regimes: 'RegimeFit | None' = None) -> None
 qrlab.lab.Shock  class(name: 'str', equity: 'float | None' = None, rates_bp: 'float | None' = None, currencies: 'Mapping[str, float]' = <factory>, inflation: 'float | None' = None, blocks: 'Mapping[str, float]' = <factory>) -> None
 qrlab.lab.band_hits  function(simulated: 'np.ndarray', realised: 'float', bands: 'Sequence[float]') -> 'dict[float, bool]'
 qrlab.lab.block_facts  function(item: 'BuildingBlock') -> 'BlockFacts'
@@ -416,6 +416,7 @@ qrlab.lab.shocked_returns  function(shock: 'Shock', blocks: 'Sequence[BlockFacts
 qrlab.lab.simulate_bootstrap  function(window: 'pd.DataFrame', *, mean_block_length: 'float', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_copula  function(window: 'pd.DataFrame', *, family: 'str', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_estimated  function(window: 'pd.DataFrame', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
+qrlab.lab.simulate_regimes  function(window: 'pd.DataFrame', *, regimes: 'int', starts: 'int', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_typed  function(moments: 'LogMoments', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.stability_table  function(window: 'pd.DataFrame', methods: 'Sequence[str]', *, estimator: 'str', constraints: 'Constraints', typed_expected: 'pd.Series | None', risk_free: 'float | None', resamples: 'int', mean_block_length: 'float', rng: 'np.random.Generator') -> 'pd.DataFrame'
 qrlab.lab.summaries  function(projections: 'Mapping[str, Projection]', scenario: 'Scenario', *, start: 'date', goal_real: 'float', percentiles: 'Sequence[float]', early_periods: 'int') -> 'dict[str, ProjectionSummary]'

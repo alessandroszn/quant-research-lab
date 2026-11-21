@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import itertools
 import math
 from collections.abc import Mapping
 
+import numpy as np
 import pandas as pd
 
 from qrlab.core.errors import ValidationError
@@ -21,6 +23,7 @@ from qrlab.risk.covariance import (
     ledoit_wolf_covariance,
     sample_covariance,
 )
+from qrlab.risk.regimes import RegimeFit
 
 __all__ = [
     "ADVICE",
@@ -32,6 +35,7 @@ __all__ = [
     "estimate_covariance",
     "price_type",
     "read_returns",
+    "regime_frames",
     "returns_format",
     "returns_notice",
     "weights",
@@ -169,3 +173,93 @@ def weights(table_value: Mapping[str, object], assets: list[str]) -> pd.Series:
             f"{sorted(set(assets) - set(given))}, unknown {sorted(set(given) - set(assets))}"
         )
     return pd.Series(given).reindex(assets).astype("float64")
+
+
+def regime_frames(fit: RegimeFit, weights: np.ndarray | None, ppy: int) -> dict[str, pd.DataFrame]:
+    """Return the regime tables of a fit, annualised with ``ppy`` periods a year (16.4).
+
+    With ``weights``, ``regime_fit`` also gives the weighted mix's mean and volatility in each
+    regime (the risk report's portfolio); without, only the durations and shares.
+    """
+    labels = [f"regime {r + 1}" for r in range(fit.regimes)]
+    root = math.sqrt(ppy)
+    rows = {}
+    w = np.ones(len(fit.series)) if weights is None else weights
+    for r, label in enumerate(labels):
+
+        def mean(t: np.ndarray, m: np.ndarray, c: np.ndarray, r: int = r) -> float:
+            return float(w @ m[r]) * ppy
+
+        def vol(t: np.ndarray, m: np.ndarray, c: np.ndarray, r: int = r) -> float:
+            return math.sqrt(float(w @ c[r] @ w) * ppy)
+
+        row: dict[str, object] = {}
+        if weights is not None:
+            row |= {
+                "mean_annual": mean(fit.transition, fit.means, fit.covariances),
+                "se_mean_annual": fit.std_error(mean),
+                "volatility_annual": vol(fit.transition, fit.means, fit.covariances),
+                "se_volatility_annual": fit.std_error(vol),
+            }
+        rows[label] = row | {
+            "duration_periods": float(fit.durations[r]),
+            "se_duration_periods": fit.std_errors[f"duration[{r + 1}]"],
+            "share": float(fit.shares[r]),
+            "se_share": fit.std_errors[f"share[{r + 1}]"],
+            "note": "; ".join(fit.notes) if r == 0 else "",
+        }
+    regime_fit = pd.DataFrame.from_dict(rows, orient="index")
+    regime_fit.index.name = "regime"
+    moments = []
+    for r, label in enumerate(labels):
+        for name in fit.series:
+            moments.append({
+                "regime": label,
+                "series": name,
+                "mean_annual": float(fit.means[r, fit.series.index(name)]) * ppy,
+                "se_mean_annual": fit.std_errors[f"mean[{r + 1}] {name}"] * ppy,
+                "volatility_annual": math.sqrt(
+                    fit.covariances[r, fit.series.index(name), fit.series.index(name)]
+                ) * root,
+                "se_volatility_annual": fit.std_errors[f"vol[{r + 1}] {name}"] * root,
+            })  # fmt: skip
+    tables = {"regime_fit": regime_fit,
+              "regime_moments": pd.DataFrame(moments).set_index("regime")}  # fmt: skip
+    if len(fit.series) > 1:
+        correlations = []
+        for r, label in enumerate(labels):
+            for a, b in itertools.combinations(fit.series, 2):
+                i, j = fit.series.index(a), fit.series.index(b)
+                c = fit.covariances[r]
+                correlations.append({
+                    "regime": label,
+                    "pair": f"{a} / {b}",
+                    "correlation": c[i, j] / math.sqrt(c[i, i] * c[j, j]),
+                    "se_correlation": fit.std_errors[f"corr[{r + 1}] {a} / {b}"],
+                })  # fmt: skip
+        tables["regime_correlations"] = pd.DataFrame(correlations).set_index("regime")
+    transitions = [
+        {"from": labels[i], "to": labels[j], "probability": float(fit.transition[i, j]),
+         "se_probability": fit.std_errors[f"p[{i + 1}->{j + 1}]"]}
+        for i in range(fit.regimes) for j in range(fit.regimes)
+    ]  # fmt: skip
+    tables["regime_transition"] = pd.DataFrame(transitions).set_index("from")
+    probabilities = pd.concat(
+        [fit.smoothed.add_prefix("smoothed "), fit.filtered.add_prefix("filtered ")], axis=1
+    )
+    probabilities.index.name = "date"
+    tables["regime_probabilities"] = probabilities
+    comparison = pd.DataFrame(
+        {
+            "loglik": [fit.loglik_one, fit.loglik],
+            "parameters": [fit.parameters_one, fit.parameters],
+            "aic": [fit.aic_one, fit.aic],
+            "bic": [fit.bic_one, fit.bic],
+            "observations": [fit.n, fit.n],
+            "starts": [1, fit.starts],
+            "starts_at_best": [1, fit.reached],
+        },
+        index=pd.Index(["one regime", f"{fit.regimes} regimes"], name="model"),
+    )
+    tables["regime_comparison"] = comparison
+    return tables

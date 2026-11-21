@@ -490,6 +490,142 @@ _COPULA_FIT = TableLabels(
 """A copula fit's row, the same in the risk report and the future lab (16.3)."""
 
 
+_REGIME_FIT = TableLabels(
+    "The regimes",
+    "I regimi",
+    {
+        "regime": _l(
+            "Regime",
+            "Regime",
+            T,
+            "Numbered from the calmest: regime 1 has the lowest volatility.",
+            "Numerati dal più calmo: il regime 1 ha la volatilità più bassa.",
+        ),
+        "mean_annual": _l(
+            "Mean log return a year, in the regime",
+            "Rendimento logaritmico medio annuo, nel regime",
+            P,
+            "Of the portfolio; with every asset fitted, the weighted sum of their log returns.",
+            "Del portafoglio; con tutti gli attivi stimati, la somma pesata dei loro "
+            "rendimenti logaritmici.",
+        ),
+        "se_mean_annual": _l(
+            "Standard error of the mean",
+            "Errore standard della media",
+            P,
+            "Treats the fit as exact in its own model: from the observed information.",
+            "Tratta la stima come esatta nel suo modello: dall'informazione osservata.",
+        ),
+        "volatility_annual": _l(
+            "Volatility a year, in the regime", "Volatilità annua, nel regime", P
+        ),
+        "se_volatility_annual": _l(
+            "Standard error of the volatility", "Errore standard della volatilità", P
+        ),
+        "duration_periods": _l(
+            "Expected duration (periods)",
+            "Durata attesa (periodi)",
+            N,
+            "How long the regime lasts on average once in it: 1 / (1 - p_kk).",
+            "Quanto dura in media il regime una volta dentro: 1 / (1 - p_kk).",
+        ),
+        "se_duration_periods": _l(
+            "Standard error of the duration", "Errore standard della durata", N
+        ),
+        "share": _l(
+            "Long-run share of time",
+            "Quota di tempo nel lungo periodo",
+            P,
+            "The chain's stationary distribution.",
+            "La distribuzione stazionaria della catena.",
+        ),
+        "se_share": _l("Standard error of the share", "Errore standard della quota", P),
+    },
+)
+_REGIME_MOMENTS = TableLabels(
+    "Each series in each regime",
+    "Ogni serie in ogni regime",
+    {
+        "regime": _l("Regime", "Regime", T),
+        "series": _l("Series", "Serie", T),
+        "mean_annual": _l("Mean log return a year", "Rendimento logaritmico medio annuo", P),
+        "se_mean_annual": _l("Standard error of the mean", "Errore standard della media", P),
+        "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
+        "se_volatility_annual": _l(
+            "Standard error of the volatility", "Errore standard della volatilità", P
+        ),
+    },
+)
+_REGIME_CORRELATIONS = TableLabels(
+    "Correlations in each regime",
+    "Correlazioni in ogni regime",
+    {
+        "regime": _l("Regime", "Regime", T),
+        "pair": _l("Pair", "Coppia", T),
+        "correlation": _l(
+            "Correlation",
+            "Correlazione",
+            C,
+            "Of the log returns within the regime: usually higher when turbulent.",
+            "Dei rendimenti logaritmici dentro il regime: di solito più alta in turbolenza.",
+        ),
+        "se_correlation": _l(
+            "Standard error of the correlation", "Errore standard della correlazione", N
+        ),
+    },
+)
+_REGIME_TRANSITION = TableLabels(
+    "Moving between regimes",
+    "Passare da un regime all'altro",
+    {
+        "from": _l("From", "Da", T),
+        "to": _l("To", "A", T),
+        "probability": _l(
+            "Probability, from one period to the next",
+            "Probabilità, da un periodo al successivo",
+            P,
+        ),
+        "se_probability": _l(
+            "Standard error of the probability", "Errore standard della probabilità", P
+        ),
+    },
+)
+_REGIME_PROBABILITIES = TableLabels(
+    "The regimes through time",
+    "I regimi nel tempo",
+    others=P,
+)
+_REGIME_COMPARISON = TableLabels(
+    "Regimes against one regime",
+    "I regimi contro un regime solo",
+    {
+        "model": _l("Model", "Modello", T),
+        "loglik": _l("Log-likelihood", "Log-verosimiglianza", N),
+        "parameters": _l("Parameters", "Parametri", K),
+        "aic": _l("AIC", "AIC", N, "Lower is better.", "Più basso è meglio."),
+        "bic": _l(
+            "BIC",
+            "BIC",
+            N,
+            "Lower is better; it weighs extra parameters more than the AIC. No p-value: the "
+            "usual chi-squared does not hold for the number of regimes.",
+            "Più basso è meglio; pesa i parametri in più più dell'AIC. Nessun p-value: il "
+            "chi quadrato abituale non vale per il numero di regimi.",
+        ),
+        "observations": _l("Periods used", "Periodi usati", K),
+        "starts": _l("Starts tried", "Partenze provate", K),
+        "starts_at_best": _l(
+            "Starts that reached the best fit",
+            "Partenze arrivate alla stima migliore",
+            K,
+            "Few: the likelihood has several peaks, and the best may not have been found.",
+            "Poche: la verosimiglianza ha più picchi, e la migliore può non essere stata trovata.",
+        ),
+    },
+)
+"""The regime tables, the same in the risk report and the future lab (16.4)."""
+
+
 TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("study_one_over_n", "performance"): TableLabels(
         "Performance",
@@ -712,6 +848,12 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("future_lab", "candidates"): TableLabels("Candidates' outcomes", "Esiti dei candidati"),
     ("future_lab", "correlation"): TableLabels("Correlations", "Correlazioni", others=C),
     ("future_lab", "copula_fit"): _COPULA_FIT,
+    ("future_lab", "regime_fit"): _REGIME_FIT,
+    ("future_lab", "regime_moments"): _REGIME_MOMENTS,
+    ("future_lab", "regime_correlations"): _REGIME_CORRELATIONS,
+    ("future_lab", "regime_transition"): _REGIME_TRANSITION,
+    ("future_lab", "regime_probabilities"): _REGIME_PROBABILITIES,
+    ("future_lab", "regime_comparison"): _REGIME_COMPARISON,
     ("future_lab", "copula_tail"): TableLabels(
         "How the blocks fall together (the copula)",
         "Come i blocchi cadono insieme (la copula)",
@@ -1108,140 +1250,12 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
-    ("risk_report", "regime_fit"): TableLabels(
-        "The regimes",
-        "I regimi",
-        {
-            "regime": _l(
-                "Regime",
-                "Regime",
-                T,
-                "Numbered from the calmest: regime 1 has the lowest volatility.",
-                "Numerati dal più calmo: il regime 1 ha la volatilità più bassa.",
-            ),
-            "mean_annual": _l(
-                "Mean log return a year, in the regime",
-                "Rendimento logaritmico medio annuo, nel regime",
-                P,
-                "Of the portfolio; with every asset fitted, the weighted sum of their log returns.",
-                "Del portafoglio; con tutti gli attivi stimati, la somma pesata dei loro "
-                "rendimenti logaritmici.",
-            ),
-            "se_mean_annual": _l(
-                "Standard error of the mean",
-                "Errore standard della media",
-                P,
-                "Treats the fit as exact in its own model: from the observed information.",
-                "Tratta la stima come esatta nel suo modello: dall'informazione osservata.",
-            ),
-            "volatility_annual": _l(
-                "Volatility a year, in the regime", "Volatilità annua, nel regime", P
-            ),
-            "se_volatility_annual": _l(
-                "Standard error of the volatility", "Errore standard della volatilità", P
-            ),
-            "duration_periods": _l(
-                "Expected duration (periods)",
-                "Durata attesa (periodi)",
-                N,
-                "How long the regime lasts on average once in it: 1 / (1 - p_kk).",
-                "Quanto dura in media il regime una volta dentro: 1 / (1 - p_kk).",
-            ),
-            "se_duration_periods": _l(
-                "Standard error of the duration", "Errore standard della durata", N
-            ),
-            "share": _l(
-                "Long-run share of time",
-                "Quota di tempo nel lungo periodo",
-                P,
-                "The chain's stationary distribution.",
-                "La distribuzione stazionaria della catena.",
-            ),
-            "se_share": _l("Standard error of the share", "Errore standard della quota", P),
-        },
-    ),
-    ("risk_report", "regime_moments"): TableLabels(
-        "Each series in each regime",
-        "Ogni serie in ogni regime",
-        {
-            "regime": _l("Regime", "Regime", T),
-            "series": _l("Series", "Serie", T),
-            "mean_annual": _l("Mean log return a year", "Rendimento logaritmico medio annuo", P),
-            "se_mean_annual": _l("Standard error of the mean", "Errore standard della media", P),
-            "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
-            "se_volatility_annual": _l(
-                "Standard error of the volatility", "Errore standard della volatilità", P
-            ),
-        },
-    ),
-    ("risk_report", "regime_correlations"): TableLabels(
-        "Correlations in each regime",
-        "Correlazioni in ogni regime",
-        {
-            "regime": _l("Regime", "Regime", T),
-            "pair": _l("Pair", "Coppia", T),
-            "correlation": _l(
-                "Correlation",
-                "Correlazione",
-                C,
-                "Of the log returns within the regime: usually higher when turbulent.",
-                "Dei rendimenti logaritmici dentro il regime: di solito più alta in turbolenza.",
-            ),
-            "se_correlation": _l(
-                "Standard error of the correlation", "Errore standard della correlazione", N
-            ),
-        },
-    ),
-    ("risk_report", "regime_transition"): TableLabels(
-        "Moving between regimes",
-        "Passare da un regime all'altro",
-        {
-            "from": _l("From", "Da", T),
-            "to": _l("To", "A", T),
-            "probability": _l(
-                "Probability, from one period to the next",
-                "Probabilità, da un periodo al successivo",
-                P,
-            ),
-            "se_probability": _l(
-                "Standard error of the probability", "Errore standard della probabilità", P
-            ),
-        },
-    ),
-    ("risk_report", "regime_probabilities"): TableLabels(
-        "The regimes through time",
-        "I regimi nel tempo",
-        others=P,
-    ),
-    ("risk_report", "regime_comparison"): TableLabels(
-        "Regimes against one regime",
-        "I regimi contro un regime solo",
-        {
-            "model": _l("Model", "Modello", T),
-            "loglik": _l("Log-likelihood", "Log-verosimiglianza", N),
-            "parameters": _l("Parameters", "Parametri", K),
-            "aic": _l("AIC", "AIC", N, "Lower is better.", "Più basso è meglio."),
-            "bic": _l(
-                "BIC",
-                "BIC",
-                N,
-                "Lower is better; it weighs extra parameters more than the AIC. No p-value: the "
-                "usual chi-squared does not hold for the number of regimes.",
-                "Più basso è meglio; pesa i parametri in più più dell'AIC. Nessun p-value: il "
-                "chi quadrato abituale non vale per il numero di regimi.",
-            ),
-            "observations": _l("Periods used", "Periodi usati", K),
-            "starts": _l("Starts tried", "Partenze provate", K),
-            "starts_at_best": _l(
-                "Starts that reached the best fit",
-                "Partenze arrivate alla stima migliore",
-                K,
-                "Few: the likelihood has several peaks, and the best may not have been found.",
-                "Poche: la verosimiglianza ha più picchi, e la migliore può non essere stata "
-                "trovata.",
-            ),
-        },
-    ),
+    ("risk_report", "regime_fit"): _REGIME_FIT,
+    ("risk_report", "regime_moments"): _REGIME_MOMENTS,
+    ("risk_report", "regime_correlations"): _REGIME_CORRELATIONS,
+    ("risk_report", "regime_transition"): _REGIME_TRANSITION,
+    ("risk_report", "regime_probabilities"): _REGIME_PROBABILITIES,
+    ("risk_report", "regime_comparison"): _REGIME_COMPARISON,
     ("risk_report", "garch_volatility"): TableLabels(
         "GARCH volatility through time",
         "Volatilità GARCH nel tempo",

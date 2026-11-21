@@ -275,3 +275,51 @@ def test_copula_parameters_are_validated_in_the_check(
     config.write_text(text.replace(old, new, 1), encoding="utf-8")
     with pytest.raises(ValidationError, match=message):
         validate_experiment(config, kinds=KINDS)
+
+
+# ------------------------------------------------------------------------------ regimes (16.4b)
+R = "example_model_check_regimes.toml"
+
+
+def test_the_regime_method_against_estimated_moments(tmp_path: Path) -> None:
+    # On data drawn from two regimes, the regime method comes closer on every measure, but not
+    # significantly: 12 independent origins. Measured: on them, a CRPS lower by 0.0051 with a
+    # standard error of 0.0050; the 90 % bands hold 75 % of the outcomes with both methods.
+    result = run_experiment(_localise(R, tmp_path), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "out"
+    assert _record(out)["outputs"]["scores.csv"]["tag"] == "out_of_sample"  # type: ignore[index]
+    origins = pd.read_csv(out / "origins.csv")
+    pivot = origins.pivot_table(index="origin", columns="method", values="realised")
+    assert len(pivot) == 48  # every third month from 2009-02 to 2020-11
+    assert np.allclose(pivot["estimated"], pivot["regimes"])  # the same outcomes
+    regimes = origins[origins["method"] == "regimes"]
+    assert (regimes["window_last"] < regimes["origin"]).all()  # calibrated on the past only
+    assert int(regimes["independent"].sum()) == 12
+    scores = pd.read_csv(out / "scores.csv", index_col="method")
+    difference = float(scores["crps_minus_first"].astype(float).to_dict()["regimes"])
+    error = float(scores["crps_minus_first_se"].astype(float).to_dict()["regimes"])
+    assert difference == pytest.approx(-0.00509, abs=1e-4)
+    assert error == pytest.approx(0.00504, abs=1e-4)
+    assert abs(difference) < 2 * error  # better, not significantly
+    coverage = pd.read_csv(out / "coverage.csv")
+    assert (coverage["p_holm"] > 0.05).all()  # no test rejects either method
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("regimes = 2", "regimes = 4", "2 or 3"),
+        ("starts = 2", "starts = 2\nengine = \"normal\"", "unknown keys"),
+        ("window_years = 10", "window_years = 5",
+         "12 parameters, which needs windows of at least 120 periods; window_years = 5 gives 60"),
+        ("real = false", "real = true",
+         "20 parameters, which needs windows of at least 200 periods; window_years = 10 gives "
+         "120"),
+    ],
+)  # fmt: skip
+def test_regime_parameters_are_validated_in_the_check(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_localise(R, tmp_path, **{old: new}), kinds=KINDS)

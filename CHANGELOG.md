@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The regime method in the future lab** (phase 16.4, step 16.4b, design note
+  `docs/design/16.4-regimes.md`).
+  - **`assumptions = { method = "regimes", regimes = ..., starts = ... }`:** a Markov-switching
+    model fitted to the window. The paths start from the window's last regimes and switch
+    between them, so bad months come in runs. The regime tables are added to the outputs.
+  - **The model check** accepts the same method, so it is judged out of sample against the
+    others.
+  - **New example data with known regimes,** `examples/data/blocks_regimes/`, written by
+    `scripts/make_example_regime_blocks.py`, and two examples:
+    `example_future_lab_regimes.toml` and `example_model_check_regimes.toml`. On them the
+    regime method is a little better calibrated than estimated moments, not significantly.
+  - **New functions:** `qrlab.lab.simulate_regimes`, `qrlab.risk.regimes.simulate_states` and
+    `draw_regime_returns`.
+  - **Fixed:** a regime fit on the boundary of its chain, and one on data with no regimes (both
+    found by the new examples, each with a regression test).
+
 - **Regimes in the risk report** (phase 16.4, step 16.4a, design note
   `docs/design/16.4-regimes.md`).
   - **New module `qrlab.risk.regimes`:**

@@ -2,9 +2,10 @@
 
 The fourth piece of the Portfolio Lab (``docs/design/14.4-model-check.md``). For one portfolio
 of building blocks (a constant mix), each chosen method (``estimated``, ``bootstrap``,
-``typed`` and, since 16.3b, ``copula``, as in ``future_lab``) is calibrated at every origin
-on a window that ends before it and projects the portfolio's cumulative log return over each
-horizon; the realised outcome is then compared with the projection (:mod:`qrlab.lab.check`).
+``typed`` and, since 16.3b and 16.4b, ``copula`` and ``regimes``, as in ``future_lab``) is
+calibrated at every origin on a window that ends before it and projects the portfolio's
+cumulative log return over each horizon; the realised outcome is then compared with the
+projection (:mod:`qrlab.lab.check`).
 
 Outputs:
 
@@ -60,11 +61,14 @@ from qrlab.lab import (
     simulate_bootstrap,
     simulate_copula,
     simulate_estimated,
+    simulate_regimes,
     simulate_typed,
     typed_moments,
 )
 from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
 from qrlab.risk.copula import MIN_OBSERVATIONS as COPULA_MIN_OBSERVATIONS
+from qrlab.risk.regimes import MIN_PER_PARAMETER, parameter_count
+from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
 from qrlab.simulation import MAX_CELLS, LogMoments
 from qrlab.stats import Correction, adjust_pvalues
 
@@ -100,6 +104,8 @@ class _Method:
     typed: LogMoments | None = None
     inflation: float = 0.0
     family: str | None = None
+    regimes: int | None = None
+    starts: int | None = None
 
 
 @dataclass(frozen=True)
@@ -142,7 +148,18 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
     methods = _methods(parameters["methods"], names, ppy)
     window_years = whole(parameters, "window_years", minimum=1)
+    series = len(names) + (1 if real else 0)  # the blocks, and inflation in real terms
     for method in methods:
+        if method.kind == "regimes":
+            assert method.regimes is not None
+            count = parameter_count(method.regimes, series)
+            needed = MIN_PER_PARAMETER * count
+            if window_years * ppy < needed:
+                raise ValidationError(
+                    f"methods.{method.name}: {method.regimes} regimes on {series} series have "
+                    f"{count} parameters, which needs windows of at least {needed} periods; "
+                    f"window_years = {window_years} gives {window_years * ppy}"
+                )
         if method.kind == "copula" and window_years * ppy < COPULA_MIN_OBSERVATIONS:
             raise ValidationError(
                 f"methods.{method.name}: the copula method needs windows of at least "
@@ -188,7 +205,16 @@ def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
         where = f"methods.{name}"
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
-        kind = choice(spec, "method", {"estimated", "bootstrap", "typed", "copula"})
+        kind = choice(spec, "method", {"estimated", "bootstrap", "typed", "copula", "regimes"})
+        if kind == "regimes":
+            require_keys(spec, required={"method", "regimes", "starts"}, optional=set(),
+                         where=where)  # fmt: skip
+            count = whole(spec, "regimes", minimum=2)
+            if count not in REGIME_COUNTS:
+                raise ValidationError(f"{where}.regimes must be 2 or 3, got {count}")
+            out.append(_Method(str(name), kind, regimes=count,
+                               starts=whole(spec, "starts", minimum=0)))  # fmt: skip
+            continue
         if kind == "copula":
             require_keys(spec, required={"method", "family"}, optional=set(), where=where)
             family = choice(spec, "family", set(COPULA_FAMILIES))
@@ -265,7 +291,14 @@ def _simulate(
         return portfolio_log_outcome(
             scenario.returns.returns, weights, per_period if real else None
         )
-    if method.kind == "copula":
+    if method.kind == "regimes":
+        assert method.regimes is not None
+        assert method.starts is not None
+        scenario = simulate_regimes(
+            window, regimes=method.regimes, starts=method.starts, paths=paths, periods=periods,
+            rng=rng, periods_per_year=ppy, max_cells=MAX_CELLS,
+        )  # fmt: skip
+    elif method.kind == "copula":
         assert method.family is not None
         scenario = simulate_copula(
             window, family=method.family, paths=paths, periods=periods, rng=rng,
@@ -512,6 +545,23 @@ SCHEMA = KindSchema(
                             "Lunghezza media dei blocchi ricampionati.",
                             minimum=1.0,
                             unit="periods",
+                        ),
+                    ),
+                    "regimes": (
+                        s.integer(
+                            "regimes",
+                            "The number of regimes: 2 or 3 (at least 10 window periods per "
+                            "parameter).",
+                            "Il numero di regimi: 2 o 3 (almeno 10 periodi della finestra per "
+                            "parametro).",
+                            minimum=2,
+                            maximum=3,
+                        ),
+                        s.integer(
+                            "starts",
+                            "Random starts of each fit, on top of its two fixed ones.",
+                            "Partenze casuali di ogni stima, oltre alle sue due fisse.",
+                            minimum=0,
                         ),
                     ),
                     "copula": (

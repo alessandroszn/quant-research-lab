@@ -577,11 +577,11 @@ note, approved before any code.
   (built 2026-11-20); 16.3b, the future lab's copula method and its model check (built
   2026-11-20).
 
-### 16.4 Regimes (8–12 h) — 16.4a built
+### 16.4 Regimes (8–12 h) — built
 - Markov-switching returns and a regime engine, checked by 14.4's calibration test.
 - Two steps (design note `docs/design/16.4-regimes.md`): 16.4a, the library and the risk report
   (built 2026-11-21); 16.4b, the future lab's regime method, its model check and example data
-  with known regimes.
+  with known regimes (built 2026-11-21).
 
 ### 16.5 Reverse stress tests and factor stresses (7–9 h)
 - The most likely factor move behind a stated loss; factor shocks through estimated betas.
