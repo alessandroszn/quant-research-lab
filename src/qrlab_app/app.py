@@ -1,4 +1,8 @@
-"""Start the desktop app (``qrlab-app``), or run its self-test (``--self-test WORKSPACE``)."""
+"""Start the desktop app (``qrlab-app``), or run its self-test (``--self-test WORKSPACE``).
+
+``qrlab-app PROJECT.qrlab`` opens the app on that Portfolio Lab project: the command a double
+click on a project file runs once the installer has associated ``.qrlab`` (design note 14.6c).
+"""
 
 from __future__ import annotations
 
@@ -22,24 +26,24 @@ from qrlab_app.widgets import QtSettingsStore, default_dialogs
 
 __all__ = ["USAGE", "main"]
 
-USAGE = "usage: qrlab-app [--self-test WORKSPACE]"
+USAGE = "usage: qrlab-app [PROJECT.qrlab | --self-test WORKSPACE]"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Open the app, or run the self-test on a workspace; return the exit code."""
+    """Open the app (on a project, if given) or run the self-test; return the exit code."""
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "--self-test":
         if len(args) != 2:
             print(USAGE, file=sys.stderr)
             return 2
         return self_test(Path(args[1]))
-    if args:
-        print(USAGE, file=sys.stderr)
+    if len(args) > 1 or (args and args[0].startswith("-")):
+        print(USAGE, file=sys.stderr)  # a double click gives one file; Explorer starts one each
         return 2
-    return _open_window()
+    return _open_window(Path(args[0]).absolute() if args else None)
 
 
-def _open_window() -> int:  # pragma: no cover - starts the event loop; the smoke test builds it
+def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the event loop
     app = QApplication(sys.argv)
     apply_theme(app)
     app.setWindowIcon(QIcon(str(ICON)))  # the taskbar's icon
@@ -53,6 +57,6 @@ def _open_window() -> int:  # pragma: no cover - starts the event loop; the smok
         settings_file=store.file_name,
         notify=tray_notifier(QIcon(str(ICON)), app),
     )
-    shell.window.restore_session()  # the last workspace, on the last screen (14.6b, R11)
+    shell.window.start(project)  # the last workspace (R11), then the project double-clicked
     shell.window.show()
     return int(app.exec())

@@ -7,6 +7,22 @@ run of the same config write identical outputs and the same `record.json`.
 Start it with `qrlab-app`, which needs the `app` extra, or install the Windows program (see
 {doc}`../getting-started/installation`).
 
+**Opening a project with a double click** (phase 14.6c). The installer associates `.qrlab`
+files with the program, so a double click on a Portfolio Lab project runs
+`QuantResearchLab.exe PROJECT.qrlab` (`qrlab-app PROJECT.qrlab` from the source):
+
+- **A project in a workspace's `lab/` folder** opens that workspace on the Lab screen, with the
+  project selected. A workspace is a folder with `configs/` and `results/`.
+- **A project anywhere else,** in Downloads for example, opens once it is copied into a
+  workspace. The app offers to copy it into the open workspace's `lab/` or into a workspace
+  you choose, or to cancel.
+  - The copy is byte for byte, and the original file stays where it is.
+  - A name already taken by a different project in `lab/` asks for another name: nothing is
+    ever overwritten.
+- **An invalid project** still opens: *Check* says what is wrong.
+- **Each double click starts its own window.** A project double-clicked while the app is
+  already open opens in a second window.
+
 ## Workspaces
 
 A workspace is a folder with four sub-folders:
@@ -184,13 +200,16 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   recorded.
 - **Settings** are stored in an INI file, never in the Windows registry:
   `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the recent workspaces
-  and the window size.
+  and the window size. The only registry entries are the installer's `.qrlab` association,
+  under your user's `Software\Classes`; uninstalling removes them.
 - **Shortcuts:** `Ctrl+S` saves the config and `F5` refreshes the screen.
 
 ## Self-test
 
 `QuantResearchLab.exe --self-test WORKSPACE` (or `qrlab-app --self-test WORKSPACE`) runs every
 config of a workspace through the real window and its queue, each in its own process, without
-showing the window. It exits with code 0 only if
-every run succeeds; a workspace without configs fails. The Windows build uses it in CI, also on
-an installed copy.
+showing the window. Then it makes the example workspace in a temporary folder, opens its
+example project the way a double click does, runs it all and checks that every row of the
+comparison is current. It exits with code 0 only if every run succeeds and the comparison is
+complete; a workspace without configs fails. The Windows build uses it in CI, also on an
+installed copy.

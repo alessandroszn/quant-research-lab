@@ -56,6 +56,7 @@ __all__ = [
     "add_portfolio_candidate",
     "candidate_totals",
     "lab_comparison",
+    "lab_workspace",
     "portfolio_candidate",
     "project_configs",
     "project_missing",
@@ -361,6 +362,35 @@ def project_workspace(project: LabProject) -> Path:
             f"{project.path.name} is not in a workspace's {LAB_FOLDER}/ folder; move it there"
         )
     return folder.parent
+
+
+_WORKSPACE_MARKS = ("configs", "results")
+"""The folders every workspace has held, in every version: what makes a folder a workspace."""
+
+
+def lab_workspace(path: Path) -> Path | None:
+    """Return the workspace whose ``lab/`` folder holds the project file ``path``, or ``None``.
+
+    For a project given from outside the app (a double click, design note 14.6c): the file
+    must sit directly in a folder named ``lab`` (any case on Windows, whose folder names ignore
+    it) whose parent holds ``configs/`` and ``results/``. The file is not read, so an invalid
+    project still finds its workspace. A relative ``path`` is taken from the current folder.
+
+    Raises
+    ------
+    ValidationError
+        If ``path`` does not end in ``.qrlab`` or is not an existing file.
+    """
+    file = Path(path)
+    if file.suffix != ".qrlab":
+        raise ValidationError(f"{file.name}: a project file ends in .qrlab")
+    if not file.is_file():
+        raise ValidationError(f"{file}: no such project file")
+    folder = file.resolve().parent
+    if os.path.normcase(folder.name) != os.path.normcase(LAB_FOLDER):
+        return None
+    root = folder.parent
+    return root if all((root / name).is_dir() for name in _WORKSPACE_MARKS) else None
 
 
 def _runs(project: LabProject) -> list[tuple[str, str | None, str]]:

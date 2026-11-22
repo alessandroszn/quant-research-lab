@@ -11,7 +11,7 @@ of libraries:
 
 | File | What it is |
 |---|---|
-| `QuantResearchLab.exe` | the desktop app; `--self-test WORKSPACE` runs every config of a workspace without showing a window |
+| `QuantResearchLab.exe` | the desktop app; `PROJECT.qrlab` opens a Portfolio Lab project (a double click, 14.6c); `--self-test WORKSPACE` runs every config of a workspace, then the example Lab project, without showing a window |
 | `qrlab.exe` | the command line (`qrlab run CONFIG`, …) |
 | `build-info.json` | commit, build time, Python and package versions; the runner records the commit from here |
 | `THIRD_PARTY_NOTICES.txt` | the licence texts of everything shipped |
@@ -20,7 +20,8 @@ of libraries:
 From that folder the build makes:
 
 - `QuantResearchLab-<version>-win64-setup.exe`: the per-user installer, which needs no
-  administrator rights;
+  administrator rights. Its task, ticked by default, associates `.qrlab` with the program
+  under `HKCU\Software\Classes` (ProgID `QuantResearchLab.Project`); uninstalling removes it;
 - `QuantResearchLab-<version>-win64.zip`: the same folder, portable;
 - `SHA256SUMS.txt`: the hashes of both.
 
@@ -59,10 +60,13 @@ These commands run in PowerShell from the repository root, on a **clean** checko
    byte-identical outputs and identical scalars; it ignores only the times, the paths and the
    code-version block.
 2. **The frozen app's self-test.** CI runs `QuantResearchLab.exe --self-test` on the examples
-   workspace. Its outputs must match the source run too.
+   workspace. Its outputs must match the source run too. The self-test also runs the example
+   Lab project, opened the way a double click opens it.
 3. **Installer round trip.** CI installs silently, runs the **installed** app's self-test,
-   uninstalls silently, and checks two things: the program folder is gone, and the workspace
-   and its results are still there.
+   uninstalls silently, and checks the `.qrlab` association both ways. After installing, `.qrlab`
+   points at `QuantResearchLab.Project` and its open command at the installed program. After
+   uninstalling, the program folder and the association are gone, and the workspace and its
+   results are still there.
 
 ## Decisions
 

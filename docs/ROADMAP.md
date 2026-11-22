@@ -528,8 +528,8 @@ paths under one of three methods; 14.3b, rebalancing bands and sensitivity.
 ### 14.6 The Portfolio Lab in the app (18–26 h)
 
 In three steps (`docs/design/14.6-portfolio-lab-app.md`): 14.6a, the project file and
-`qrlab lab` (done); 14.6b, the Lab screen, with 15.1's *Download* button; 14.6c, the double
-click on a project.
+`qrlab lab` (done); 14.6b, the Lab screen, with 15.1's *Download* button (done); 14.6c, the
+double click on a project (built 2026-11-22, `docs/design/14.6c-double-click-on-a-project.md`).
 
 - A screen to build and compare up to six candidates; a project saved as one `.qrlab` file.
 

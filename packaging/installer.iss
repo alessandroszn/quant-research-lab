@@ -4,8 +4,10 @@
 ;   ISCC.exe /DAppVersion=0.4.0 packaging\installer.iss
 ; It packs dist\Quant Research Lab\ into dist\QuantResearchLab-<version>-win64-setup.exe.
 ;
-; Per-user installation, no administrator rights. Uninstalling removes only the program folder:
-; workspaces (the user's data) and the settings file are never touched.
+; Per-user installation, no administrator rights. Uninstalling removes only the program folder
+; and the .qrlab association: workspaces (the user's data) and the settings file are never
+; touched. The association (design note 14.6c) is a task, ticked by default; its keys go under
+; HKCU\Software\Classes (HKA with lowest privileges), so a double click on a project opens it.
 
 #ifndef AppVersion
   #error Pass the version: ISCC.exe /DAppVersion=x.y.z packaging\installer.iss
@@ -38,6 +40,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\{#AppExe}
 SetupLogging=yes
+; Tells Explorer the .qrlab association changed, so it works without signing out.
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "disclaimer_en.txt"
@@ -49,9 +53,18 @@ italian.FinishedLabel=L'installazione di [name] è terminata.%n%nLe impostazioni
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "associate"; Description: "{cm:AssocFileExtension,{#AppName},.qrlab}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; .qrlab -> the program's ProgID; removed on uninstall (the keys too, once empty).
+Root: HKA; Subkey: "Software\Classes\.qrlab"; ValueType: string; ValueName: ""; ValueData: "QuantResearchLab.Project"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\.qrlab\OpenWithProgids"; ValueType: string; ValueName: "QuantResearchLab.Project"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\QuantResearchLab.Project"; ValueType: string; ValueName: ""; ValueData: "Quant Research Lab project"; Flags: uninsdeletekey; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\QuantResearchLab.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: associate
+Root: HKA; Subkey: "Software\Classes\QuantResearchLab.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: associate
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

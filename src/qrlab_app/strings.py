@@ -190,6 +190,19 @@ _EN = {
     "lab.total": "Total",
     "lab.checked": "The project is valid: {count} analyses to run.",
     "lab.queued": "{count} analyses in line: the comparison appears when they end.",
+    "lab.unreadable": "Cannot read {name}: {message}.",
+    "lab.import_failed": "Cannot copy {path}: {message}.",
+    "lab.name_taken": "lab/ already holds a different {name}.qrlab.",
+    "lab.import_rename": "lab/ already holds a different {name}.qrlab. Name of the copy:",
+    "lab.imported": "Copied {source} into lab/ as {name}.qrlab.",
+    "start.cannot_open": "Cannot open {path}: {message}",
+    "start.outside": (
+        "{name} is not in a workspace's lab folder. It opens once copied into a workspace; "
+        "the file itself stays where it is."
+    ),
+    "start.copy_here": "Copy it into {folder}",
+    "start.choose": "Choose a workspace…",
+    "start.choose_title": "Workspace to copy the project into",
     "lab.compare_none": "No comparison yet: check the project and run it.",
     "lab.compare_note": "Each number is copied from the analysis that wrote it, with its tag; the "
     "full table is under Details.",
@@ -637,6 +650,19 @@ _IT = {
     "lab.total": "Totale",
     "lab.checked": "Il progetto è valido: {count} analisi da eseguire.",
     "lab.queued": "{count} analisi in coda: il confronto appare quando finiscono.",
+    "lab.unreadable": "Impossibile leggere {name}: {message}.",
+    "lab.import_failed": "Impossibile copiare {path}: {message}.",
+    "lab.name_taken": "lab/ contiene già un {name}.qrlab diverso.",
+    "lab.import_rename": "lab/ contiene già un {name}.qrlab diverso. Nome della copia:",
+    "lab.imported": "{source} copiato in lab/ come {name}.qrlab.",
+    "start.cannot_open": "Impossibile aprire {path}: {message}",
+    "start.outside": (
+        "{name} non è nella cartella lab di un workspace. Si apre dopo averlo copiato in un "
+        "workspace; il file resta dov'è."
+    ),
+    "start.copy_here": "Copialo in {folder}",
+    "start.choose": "Scegli un workspace…",
+    "start.choose_title": "Workspace in cui copiare il progetto",
     "lab.compare_none": "Nessun confronto ancora: controlla il progetto ed eseguilo.",
     "lab.compare_note": "Ogni numero è copiato dall'analisi che lo ha scritto, con la sua "
     "etichetta; la tabella completa è in Dettagli.",

@@ -277,13 +277,63 @@ class LabScreen(QWidget):
             self.model.revert()
         return answer is not None
 
-    def _selected(self, item: QListWidgetItem) -> None:
-        if item.text() == self.model.selected or not self.confirm_discard():
-            return
-        self.model.select(item.text())
+    def show_project(self, name: str) -> bool:
+        """Select a project of ``lab/`` as a click in the list would (a double click, 14.6c)."""
+        if not self.confirm_discard():
+            return False
+        try:
+            self.model.select(name)
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+            self._mark()  # the list shows what is selected, not the file that failed
+            return False
         self.message.setText("")
+        self._mark()
         self._render()
         self._show_comparison()
+        return True
+
+    def _mark(self) -> None:
+        """Highlight the selected project in the list (without rebuilding it)."""
+        for row in range(self.projects.count()):
+            item = self.projects.item(row)
+            if item.text() == self.model.selected:
+                self.projects.setCurrentItem(item)
+                return
+        self.projects.setCurrentRow(-1)
+
+    def import_project(self, source: Path) -> bool:
+        """Copy a project file from outside the workspace into ``lab/`` and select it (14.6c).
+
+        A name already taken by a different file asks for another name, as often as needed;
+        cancelling copies nothing.
+        """
+        if not self.confirm_discard():
+            return False
+        name: str | None = None
+        while True:
+            try:
+                stem = self.model.import_project(source, name)
+            except AppError as exc:
+                if exc.key != "lab.name_taken":
+                    self.message.setText(exc.text(self.language))
+                    return False
+                name = self.dialogs.ask_text(
+                    tr("lab.import_rename", self.language, name=exc.values["name"])
+                )
+                if name is None:
+                    return False
+                continue
+            break
+        self.refresh()
+        self._render()
+        self._show_comparison()
+        self.message.setText(tr("lab.imported", self.language, source=source, name=stem))
+        return True
+
+    def _selected(self, item: QListWidgetItem) -> None:
+        if item.text() != self.model.selected:
+            self.show_project(item.text())
 
     def _new(self) -> None:
         if not self.confirm_discard():
