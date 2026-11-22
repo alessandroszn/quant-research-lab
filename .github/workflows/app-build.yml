@@ -116,6 +116,12 @@ jobs:
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$dir`"", "/LOG=`"$tmp\install.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "install failed with exit code $($p.ExitCode)" }
           if (-not (Test-Path "$dir\QuantResearchLab.exe")) { throw "the program was not installed" }
+          # The .qrlab association (design note 14.6c): the task is ticked by default.
+          $classes = "HKCU:\Software\Classes"
+          $progid = (Get-Item "$classes\.qrlab").GetValue("")
+          if ($progid -ne "QuantResearchLab.Project") { throw ".qrlab is associated with '$progid'" }
+          $open = (Get-Item "$classes\QuantResearchLab.Project\shell\open\command").GetValue("")
+          if ($open -ne "`"$dir\QuantResearchLab.exe`" `"%1`"") { throw "the open command is '$open'" }
           uv run python packaging/examples_tree.py . "$tmp/installed-test" | Out-Null
           $p = Start-Process "$dir\QuantResearchLab.exe" -ArgumentList "--self-test", "$tmp\installed-test\ws" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installed self-test failed with exit code $($p.ExitCode)" }
@@ -124,6 +130,10 @@ jobs:
           $deadline = (Get-Date).AddSeconds(120)
           while ((Test-Path $dir) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Seconds 2 }
           if (Test-Path $dir) { Get-ChildItem -Recurse $dir; throw "the program folder was not removed" }
+          $left = Get-Item "$classes\.qrlab" -ErrorAction SilentlyContinue
+          if ((Test-Path "$classes\QuantResearchLab.Project") -or ($left -and $left.GetValue(""))) {
+            throw "the .qrlab association was not removed"
+          }
           if (-not (Test-Path "$tmp\installed-test\ws\configs")) { throw "the workspace was removed" }
           if (-not (Test-Path "$tmp\installed-test\results")) { throw "the results were removed" }
 

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from qrlab.experiments.downloads import Fetcher, web_fetcher
+from qrlab.experiments.lab_projects import lab_workspace
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import RunEntry
 from qrlab_app.examples import examples_source
@@ -396,6 +397,64 @@ class MainWindow(QMainWindow):
         self.workspace_opened()
         if self.last_screen in self.page_keys:
             self.go_to_key(self.last_screen)
+
+    def start(self, project: Path | None = None) -> None:
+        """Restore the last session, then open the project given at start-up, if any (14.6c)."""
+        self.restore_session()
+        if project is not None:
+            self.open_project(project)
+
+    def open_project(self, path: Path) -> None:
+        """Open a project file given from outside the app: a double click on it (14.6c).
+
+        A project in a workspace's ``lab/`` folder opens that workspace (unless it is open) on
+        the Lab screen. One anywhere else is copied into a workspace's ``lab/`` if the user
+        chooses so; the file itself is never moved or changed.
+        """
+        try:
+            root = lab_workspace(path)
+        except Exception as exc:  # ValidationError (not a project file) or OSError
+            self.home.message.setText(
+                tr("start.cannot_open", self.language, path=path, message=str(exc))
+            )
+            self.go_to(self.home)
+            return
+        if root is None:
+            self._copy_project(Path(path))
+            return
+        if not self._is_open(root):
+            self.home.open_folder(root)
+            if not self._is_open(root):  # the user stayed, or it failed: Home says why
+                return
+        self.go_to(self.lab)
+        self.lab.refresh()
+        self.lab.show_project(Path(path).stem)
+
+    def _is_open(self, root: Path) -> bool:
+        current = self.workspace.root
+        return current is not None and Path(current).resolve() == Path(root).resolve()
+
+    def _copy_project(self, path: Path) -> None:
+        """Offer to copy a project from outside every workspace into one."""
+        options = []
+        if self.workspace.root is not None:
+            options.append(tr("start.copy_here", self.language, folder=self.workspace.root))
+        choose = tr("start.choose", self.language)
+        options.append(choose)
+        answer = self.dialogs.ask_choice(
+            tr("start.outside", self.language, name=path.name), options
+        )
+        if answer is None:
+            return
+        if answer == choose:
+            folder = self.dialogs.pick_folder(tr("start.choose_title", self.language))
+            if folder is None:
+                return
+            self.home.open_folder(folder)
+            if not self._is_open(folder):
+                return
+        self.go_to(self.lab)
+        self.lab.import_project(path)
 
     def run_examples(self) -> int:
         """Put the workspace's examples without results in the queue; return how many."""

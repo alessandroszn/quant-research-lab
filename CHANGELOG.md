@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A double click on a project opens it** (phase 14.6, step 14.6c, design note
+  `docs/design/14.6c-double-click-on-a-project.md`).
+  - **`qrlab-app PROJECT.qrlab`** opens the app on that project. A project in a workspace's
+    `lab/` folder opens that workspace on the Lab screen.
+  - **A project anywhere else** can be copied, byte for byte, into the open workspace's `lab/`
+    or into one you choose. The file itself is never moved or changed, and nothing in `lab/`
+    is ever overwritten: a name already taken asks for another one.
+  - **The installer** associates `.qrlab` with the program for your user only. It is a task,
+    ticked by default, and uninstalling removes the association. The portable zip associates
+    nothing.
+  - **`--self-test`** now also opens the example project the way a double click does, runs it
+    all and requires every row of the comparison to be current. The Windows build checks the
+    registry entries after installing and after uninstalling.
+  - **New function `qrlab.experiments.lab_projects.lab_workspace`:** the workspace a project
+    file belongs to, without reading it.
+
 - **Your portfolio as a Portfolio Lab candidate** (phase 15.2, step 15.2b, design note
   `docs/design/15.2-your-portfolio-in-the-lab.md`).
   - **`qrlab lab PROJECT --add-portfolio RUN --name NAME`** copies a portfolio report's block
@@ -321,6 +337,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **A project file that is not UTF-8 text** in `lab/` no longer raises an unhandled error when
+  clicked on the Lab screen; the screen says it cannot be read (found in 14.6c). Regression test.
 - **`check_weights` refused a candidate with no weights with a NumPy `TypeError`** instead of
   its own message (found in R7a; no run could reach it, the Lab's sums can). Regression test.
 - **The results' old cards no longer linger over the new ones** when the results shown

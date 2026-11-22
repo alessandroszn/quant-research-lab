@@ -57,14 +57,17 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pyt
 
    It must match the line in `SHA256SUMS.txt`.
 3. Run the installer. It installs for your user only, without administrator rights, into
-   `%LOCALAPPDATA%\Programs\Quant Research Lab`.
+   `%LOCALAPPDATA%\Programs\Quant Research Lab`. Its task *Associate Quant Research Lab with
+   the .qrlab file extension*, ticked by default, makes a double click on a Portfolio Lab
+   project open it in the app.
 
 The program is not code-signed, so Windows SmartScreen may show "Windows protected your PC".
 Choose *More info*, then *Run anyway*, after checking the hash.
 
-A portable zip of the same folder is also available, and needs no installation.
+A portable zip of the same folder is also available, and needs no installation. It associates
+no files.
 
-Uninstalling removes only the program folder. It keeps:
+Uninstalling removes only the program folder and the `.qrlab` association. It keeps:
 
 - your workspaces;
 - the settings file, `%APPDATA%\qrlab\qrlab-app.ini`.

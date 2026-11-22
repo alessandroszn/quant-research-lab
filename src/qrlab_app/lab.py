@@ -9,6 +9,9 @@ the candidates' sums, the comparison and its cards. Nothing here computes a numb
 A candidate may be the owner's portfolio, copied by the library from a finished portfolio
 report with building blocks (design note 15.2b); its weights and blocks are then read-only
 here, and removing it removes its source.
+
+A project file from outside the workspace (a double click, design note 14.6c) is copied into
+``lab/`` byte for byte by :meth:`LabViewModel.import_project`; nothing is ever overwritten.
 """
 
 from __future__ import annotations
@@ -61,6 +64,13 @@ EXAMPLE_PROJECT = Path("examples") / "lab" / "example-portfolio-lab.qrlab"
 """The shipped example project, relative to the examples' folder (``examples_source``)."""
 
 _EXTENSION = ".qrlab"
+
+
+def _reason(exc: OSError | UnicodeDecodeError) -> str:
+    """Say why a file could not be read, without the path the message already names."""
+    if isinstance(exc, UnicodeDecodeError):
+        return "not UTF-8 text"
+    return exc.strerror or str(exc)
 
 
 def new_project_text(name: str) -> str:
@@ -119,9 +129,13 @@ class LabViewModel:
         return self.names
 
     def select(self, name: str) -> str:
-        """Load a project's text."""
+        """Load a project's text; a file that cannot be read as text is refused."""
         path = self.folder() / f"{name}{_EXTENSION}"
-        self.text = self.saved_text = path.read_text(encoding="utf-8")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise AppError("lab.unreadable", name=path.name, message=_reason(exc)) from exc
+        self.text = self.saved_text = text
         self.selected = name
         return self.text
 
@@ -155,6 +169,31 @@ class LabViewModel:
         self.refresh()
         self.select(target.stem)
         return target.stem
+
+    def import_project(self, source: Path, name: str | None = None) -> str:
+        """Copy a project file into ``lab/`` byte for byte and select it; return its name.
+
+        The copy is named ``name`` (``.qrlab`` typed with it is dropped) or, by default, like
+        the file. A file of that name already holding the same bytes is selected without a
+        copy; one holding other bytes raises ``lab.name_taken``, so the screen asks for
+        another name. The source is never changed, and a file that is not text is refused.
+        """
+        origin = Path(source)
+        stem = origin.stem if name is None else check_file_name(name).removesuffix(_EXTENSION)
+        stem = check_file_name(stem)
+        try:
+            data = origin.read_bytes()
+            data.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise AppError("lab.import_failed", path=origin, message=_reason(exc)) from exc
+        target = self.folder() / f"{stem}{_EXTENSION}"
+        if not target.exists():
+            target.write_bytes(data)
+        elif target.read_bytes() != data:
+            raise AppError("lab.name_taken", name=stem)
+        self.refresh()
+        self.select(stem)
+        return stem
 
     def save(self) -> None:
         """Write the text to the project's file."""
