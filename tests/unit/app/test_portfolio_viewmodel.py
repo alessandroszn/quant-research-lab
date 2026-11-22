@@ -297,3 +297,67 @@ def test_a_cost_typed_after_saving_takes_the_price_currency(tmp_path: Path) -> N
     model.set_transaction(1, "cost", "40")
     assert model.transactions[1]["cost_currency"] == "EUR"
     assert model.save() is None
+
+
+# ------------------------------------------------------------------ building blocks (15.2b)
+def _dirty(model: PortfolioViewModel) -> bool:
+    """Read ``dirty`` afresh (mypy would keep what an earlier assert said about it)."""
+    return model.dirty
+
+
+def test_the_blocks_table_is_saved_read_back_and_given_to_the_report(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    assert model.blocks == []
+    assert model.suggestions() == {X: ("none", "no benchmark in the instruments file")}
+    row = model.add_block_row(X)
+    model.set_block(row, "block", " developed_equity ")
+    model.set_block(row, "share", "1")
+    cash = model.add_block_row("EUR")
+    model.set_block(cash, "block", "euro_cash")
+    model.set_block(cash, "share", "1")
+    assert model.dirty
+    assert model.save() is None
+    folder = model.workspace.require() / "portfolios" / "mine"
+    assert (folder / "blocks.toml").is_file()
+    assert model.blocks == [
+        {"holding": X, "block": "developed_equity", "share": "1.0"},
+        {"holding": "EUR", "block": "euro_cash", "share": "1.0"},
+    ]
+    assert not _dirty(model)
+    config = model.create_report("report")
+    assert 'blocks = "../portfolios/mine/blocks.toml"' in config.read_text(encoding="utf-8")
+    model.remove_block_row(1)
+    assert _dirty(model)
+    model.revert()
+    assert len(model.blocks) == 2
+
+
+def test_a_wrong_blocks_table_is_not_saved(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    row = model.add_block_row(X)
+    model.set_block(row, "block", "developed_equity")
+    model.set_block(row, "share", "0.9")
+    problem = model.save()
+    assert problem is not None
+    assert (problem.table, problem.row, problem.key) == ("blocks", None, "portfolio.library")
+    assert "add up to 0.9" in str(problem.values["error"])
+    assert not (model.workspace.require() / "portfolios" / "mine" / "blocks.toml").exists()
+    model.set_block(row, "share", "1")
+    assert model.save() is None
+
+
+def test_a_report_without_a_blocks_file_has_no_blocks_input(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    assert model.save() is None
+    config = model.create_report("report")
+    lines = config.read_text(encoding="utf-8").splitlines()
+    assert not [line for line in lines if line.startswith("blocks =")]  # only the template's hint
+
+
+def test_an_unreadable_blocks_file(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    assert model.save() is None
+    folder = model.workspace.require() / "portfolios" / "mine"
+    (folder / "blocks.toml").write_text("[IE0000000012]\nworld_equity = 1.0\n", encoding="utf-8")
+    with pytest.raises(AppError, match="world_equity"):
+        model.select("mine")

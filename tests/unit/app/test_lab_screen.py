@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import tomli_w
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetItem
 
@@ -16,7 +17,7 @@ from qrlab.experiments.kinds import KINDS
 from qrlab_app.charts import ChartModel
 from qrlab_app.main_window import MainWindow
 from qrlab_app.runs import Outcome
-from qrlab_app.viewmodels import HomeViewModel, SettingsViewModel, WorkspaceViewModel
+from qrlab_app.viewmodels import AppError, HomeViewModel, SettingsViewModel, WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
 
 ROOT = Path(__file__).parents[3]
@@ -105,8 +106,10 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     assert lab.compare_note.text() == "No comparison yet: check the project and run it."
     lab.example_button.click()
     assert [lab.projects.item(i).text() for i in range(lab.projects.count())] == [
-        "example-portfolio-lab"
+        "example-my-portfolio-lab",  # the examples' second project (15.2b)
+        "example-portfolio-lab",
     ]
+    assert lab.model.selected == "example-portfolio-lab"  # the example copied is selected
     chosen = [
         lab.blocks.item(r).data(Qt.ItemDataRole.UserRole)
         for r in range(lab.blocks.count())
@@ -287,3 +290,63 @@ def test_more_guards(qapp: QApplication, tmp_path: Path, monkeypatch: pytest.Mon
     assert lab.chart is None
     assert lab.compare_area.count() == 5
     window.close()
+
+
+def _report_run(workspace: Path) -> None:
+    """Run the example report with its blocks file into ``results/my-report``."""
+    example = ROOT / "configs" / "experiments" / "example_portfolio_report_blocks.toml"
+    raw = tomllib.loads(example.read_text(encoding="utf-8"))
+
+    def absolute(value: object) -> object:
+        if isinstance(value, dict):
+            return {k: absolute(v) for k, v in value.items()}
+        return (example.parent / str(value)).resolve().as_posix()
+
+    raw["inputs"] = {k: absolute(v) for k, v in raw["inputs"].items()}
+    raw["output"] = {"directory": (workspace / "results" / "my-report").as_posix()}
+    config = workspace / "my-report.toml"
+    config.write_text(tomli_w.dumps(raw), encoding="utf-8")
+    assert run_experiment(config, kinds=KINDS, overwrite=False).succeeded
+
+
+def test_adding_your_portfolio_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
+    folder = _examples(tmp_path)
+    user = User(folder)
+    window = _window(user)
+    lab = window.lab
+    lab.example_button.click()
+    lab.add_portfolio_button.click()  # no report with blocks yet: it says what to do
+    assert lab.message.text().startswith("No portfolio report with building blocks yet")
+    _report_run(folder)
+    user.choice = None
+    lab.add_portfolio_button.click()  # the choice cancelled: nothing added
+    assert lab.weights.columnCount() == 3
+    user.choice, user.texts = "my-report", ["mine"]
+    lab.add_portfolio_button.click()
+    assert lab.weights.columnCount() == 4
+    header = lab.weights.horizontalHeaderItem(3)
+    assert header is not None
+    assert header.text() == "mine\nyour portfolio on 2026-03-31"
+    portfolio = _cell(0, 3, window)
+    assert not portfolio.flags() & Qt.ItemFlag.ItemIsEditable  # the report's weights
+    assert _cell(0, 0, window).flags() & Qt.ItemFlag.ItemIsEditable  # a typed candidate
+    user.choice, user.texts = "my-report", ["balanced"]
+    lab.add_portfolio_button.click()
+    assert "already a candidate" in lab.message.text()
+    user.choice, user.texts = "my-report", [None]
+    lab.add_portfolio_button.click()  # the name cancelled: nothing added
+    assert lab.weights.columnCount() == 4
+
+
+def test_adding_your_portfolio_with_no_workspace(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = _window(User(_examples(tmp_path)))
+    lab = window.lab
+
+    def closed() -> list[str]:
+        raise AppError("screen.no_workspace")
+
+    monkeypatch.setattr(lab.model, "portfolio_runs", closed)
+    lab._add_portfolio()
+    assert lab.message.text() == AppError("screen.no_workspace").text("en")

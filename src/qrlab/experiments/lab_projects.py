@@ -8,6 +8,12 @@ configs, written to ``lab/<project>/configs/`` and run by the same runner as any
 
 The comparison only *selects* numbers the analyses wrote, each with its table's tag and the
 file and column it came from; it computes nothing.
+
+Since format 2 (design note 15.2), a candidate may be the owner's portfolio on a date: its
+weights are copied from a finished portfolio report with a ``blocks`` input
+(:func:`portfolio_candidate`), and ``[sources]`` records where they came from (the report's
+run, its date and its config hash). A snapshot never follows the portfolio: a new date is a
+new candidate.
 """
 
 from __future__ import annotations
@@ -19,14 +25,15 @@ import re
 import shutil
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import tomli_w
 
-from qrlab.blocks import block
+from qrlab.blocks import UNMAPPED, block
 from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.data.automated import AUTOMATED
 from qrlab.data.store import RawStore
@@ -42,9 +49,14 @@ __all__ = [
     "ANALYSES",
     "FORMAT",
     "LAB_FOLDER",
+    "REPORT_KIND",
+    "SOURCES_FORMAT",
+    "CandidateSource",
     "LabProject",
+    "add_portfolio_candidate",
     "candidate_totals",
     "lab_comparison",
+    "portfolio_candidate",
     "project_configs",
     "project_missing",
     "project_workspace",
@@ -53,8 +65,10 @@ __all__ = [
     "write_project_configs",
 ]
 
-FORMAT = 1
-"""The project file format this program writes and reads."""
+FORMAT = 2
+"""The newest project file format this program reads (2: ``[sources]``, design note 15.2)."""
+SOURCES_FORMAT = 2
+"""The first format with ``[sources]``."""
 LAB_FOLDER = "lab"
 ANALYSES: Mapping[str, str] = {
     "history": "history_lab",
@@ -68,6 +82,22 @@ _PER_CANDIDATE = frozenset({"history", "check"})  # their kinds take one portfol
 _SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights"})
 _NOT_IN_A_PROJECT = frozenset({"own_series"})  # own series stay on the history lab's screen
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_HASH = re.compile(r"^[0-9a-f]{64}$")
+REPORT_KIND = "portfolio_report"
+"""The kind whose runs give a portfolio candidate."""
+
+
+@dataclass(frozen=True)
+class CandidateSource:
+    """Where a candidate's weights came from: a portfolio report run, on its valuation date."""
+
+    report_run: str  # the report's experiment name
+    on: date  # its last valuation date
+    config_hash: str  # the SHA-256 of its config, as its record states
+
+    def label(self) -> str:
+        """Return the candidate's description: ``your portfolio on <date>``."""
+        return f"your portfolio on {self.on.isoformat()}"
 
 
 @dataclass(frozen=True)
@@ -83,6 +113,7 @@ class LabProject:
     real: bool
     candidates: Mapping[str, Mapping[str, float]]
     analyses: Mapping[str, Mapping[str, object]]
+    sources: Mapping[str, CandidateSource] = field(default_factory=dict)
 
 
 def read_project(path: Path) -> LabProject:
@@ -98,8 +129,13 @@ def read_project(path: Path) -> LabProject:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ValidationError(f"{path.name}: cannot be read as TOML ({exc})") from exc
+    return _project(raw, path)
+
+
+def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
+    """Check a project's tables; ``path`` names it (its stem is the project's id)."""
     require_keys(
-        raw, required={"project", "portfolio", "candidates", "analyses"}, optional=set(),
+        raw, required={"project", "portfolio", "candidates", "analyses"}, optional={"sources"},
         where=path.name,
     )  # fmt: skip
     for table in ("project", "portfolio", "candidates", "analyses"):
@@ -172,7 +208,124 @@ def read_project(path: Path) -> LabProject:
         real=real,
         candidates=candidates,
         analyses={a: analyses[a] for a in ANALYSES if a in analyses},
+        sources=_sources(raw.get("sources"), version, candidates),
     )
+
+
+def _sources(
+    value: object, version: int, candidates: Mapping[str, object]
+) -> dict[str, CandidateSource]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValidationError(
+            "[sources] must be a table: candidate = { report_run, on, config_hash }"
+        )
+    if version < SOURCES_FORMAT:
+        raise ValidationError(f"[sources] needs format {SOURCES_FORMAT} in [project]")
+    out: dict[str, CandidateSource] = {}
+    for name, table in value.items():
+        where = f"[sources.{name}]"
+        if name not in candidates:
+            raise ValidationError(f"{where}: {name!r} is not a candidate")
+        if not isinstance(table, dict):
+            raise ValidationError(f"{where} must be a table")
+        require_keys(table, required={"report_run", "on", "config_hash"}, optional=set(),
+                     where=where)  # fmt: skip
+        run, on, digest = table["report_run"], table["on"], table["config_hash"]
+        if not isinstance(run, str) or not run.strip():
+            raise ValidationError(f"{where} report_run must be non-empty text")
+        if type(on) is not date:
+            raise ValidationError(f"{where} on must be a date (YYYY-MM-DD, not quoted)")
+        if not isinstance(digest, str) or not _HASH.match(digest):
+            raise ValidationError(f"{where} config_hash must be a SHA-256 in hex")
+        out[name] = CandidateSource(run, on, digest)
+    return out
+
+
+def portfolio_candidate(run_folder: Path) -> tuple[dict[str, float], CandidateSource]:
+    """Return the block weights of a finished portfolio report run, and where they came from.
+
+    The weights are read exactly as written (``block_weights.csv``), in catalogue order. The
+    run must be a successful ``portfolio_report`` with a ``blocks`` input; nothing may be
+    unmapped (a fund that is not mapped is named, never dropped) and no weight may be negative
+    (the lab's candidates are long only).
+    """
+    folder = Path(run_folder)
+    record_path = folder / RECORD
+    if not record_path.is_file():
+        raise ValidationError(f"{folder.name}: no finished run here (no {RECORD})")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    kind = record["experiment"]["kind"]
+    if kind != REPORT_KIND:
+        raise ValidationError(f"{folder.name} is a {kind} run, not a portfolio report")
+    if record.get("status") != "success":
+        raise ValidationError(f"{folder.name}: the report did not succeed")
+    weights_path = folder / "block_weights.csv"
+    if not weights_path.is_file():
+        raise ValidationError(
+            f"{folder.name}: the report has no block weights; give it a blocks input (your "
+            "mapping of funds to building blocks) and run it again"
+        )
+    table = pd.read_csv(weights_path, dtype=str, keep_default_na=False)
+    weights = {str(b): float(w) for b, w in zip(table["block"], table["weight"], strict=True)}
+    unmapped = weights.pop(UNMAPPED, 0.0)
+    if unmapped != 0.0:
+        rows = pd.read_csv(folder / "block_unmapped.csv", dtype=str, keep_default_na=False)
+        names = rows.loc[rows["status"] == "not_mapped", "holding"].tolist()
+        raise ValidationError(
+            f"{unmapped:.2%} of the portfolio is not mapped to building blocks: {names}; map "
+            "them in the blocks file and run the report again"
+        )
+    negative = [name for name, weight in weights.items() if weight < 0.0]
+    if negative:
+        raise ValidationError(
+            f"negative block weights {negative} (an overdraft?): the lab's candidates are long only"
+        )
+    dates = pd.read_csv(folder / "value.csv", dtype=str)["date"]
+    source = CandidateSource(
+        report_run=str(record["experiment"]["name"]),
+        on=date.fromisoformat(str(dates.iloc[-1])),
+        config_hash=str(record["config"]["sha256"]),
+    )
+    return weights, source
+
+
+def add_portfolio_candidate(text: str, run_folder: Path, name: str) -> str:
+    """Return a project's text with the portfolio of a report run added as candidate ``name``.
+
+    The weights are copied exactly as the run wrote them (:func:`portfolio_candidate`), the
+    blocks the project lacks are added to ``[portfolio] blocks``, ``[sources.<name>]`` records
+    the run, and the format becomes at least 2. The project must be valid before and after;
+    the text is written in qrlab's layout (comments are not kept).
+    """
+    try:
+        raw = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValidationError(f"the project cannot be read as TOML ({exc})") from exc
+    where = Path("project.qrlab")
+    _project(raw, where)
+    if not _SAFE.match(name):
+        raise ValidationError(
+            f"candidate {name!r}: a candidate's name may use letters, digits, - and _ only"
+        )
+    if name in raw["candidates"]:
+        raise ValidationError(f"{name!r} is already a candidate")
+    if len(raw["candidates"]) >= b.MAX_CANDIDATES:
+        raise ValidationError(f"at most {b.MAX_CANDIDATES} candidates in a project")
+    weights, source = portfolio_candidate(run_folder)
+    blocks = raw["portfolio"]["blocks"]
+    blocks += [x for x in weights if x not in blocks]
+    raw["candidates"][name] = weights
+    raw.setdefault("sources", {})[name] = {
+        "report_run": source.report_run,
+        "on": source.on,
+        "config_hash": source.config_hash,
+    }
+    raw["project"]["format"] = max(raw["project"]["format"], SOURCES_FORMAT)
+    out = tomli_w.dumps(raw)
+    _project(tomllib.loads(out), where)
+    return out
 
 
 def candidate_totals(
@@ -414,9 +567,11 @@ def lab_comparison(project: LabProject, workspace: Path) -> tuple[pd.DataFrame, 
 
 
 def write_comparison(project: LabProject, workspace: Path) -> list[Path]:
-    """Write ``comparison.csv`` (and ``history_paths.csv`` when there are history runs).
+    """Write ``comparison.csv``, ``history_paths.csv`` and ``sources.csv`` when they apply.
 
-    They go to ``results/lab/<project>/`` and are replaced each time.
+    ``history_paths.csv`` is written when there are history runs, ``sources.csv`` (candidate,
+    its description, the report run, its date and config hash) when a candidate is the owner's
+    portfolio (15.2). They go to ``results/lab/<project>/`` and are replaced each time.
     """
     comparison, history = lab_comparison(project, workspace)
     folder = Path(workspace).resolve() / "results" / LAB_FOLDER / project.id
@@ -429,6 +584,17 @@ def write_comparison(project: LabProject, workspace: Path) -> list[Path]:
     else:
         history.to_csv(paths, lineterminator="\n")
         written.append(paths)
+    sources = folder / "sources.csv"
+    if not project.sources:
+        sources.unlink(missing_ok=True)
+    else:
+        rows = [
+            (name, s.label(), s.report_run, s.on.isoformat(), s.config_hash)
+            for name, s in project.sources.items()
+        ]
+        columns = ["candidate", "description", "report_run", "on", "config_hash"]
+        pd.DataFrame(rows, columns=columns).to_csv(sources, index=False, lineterminator="\n")
+        written.append(sources)
     return written
 
 

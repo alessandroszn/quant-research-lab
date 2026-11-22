@@ -80,7 +80,8 @@ Each analysis screen has three columns:
 ## Describing a portfolio (Portfolios)
 
 A portfolio is a folder `portfolios/<name>/` with `transactions.csv`, the native qrlab file,
-and `instruments.toml`. No broker export is needed. The screen has two tables:
+and `instruments.toml`, and `blocks.toml` once building blocks are typed. No broker export
+is needed. The screen has three tables:
 
 - **Instruments:** one row per fund, with ISIN, name, type, asset class, currency, the date of
   the facts and, where known, domicile, replication, distribution, TER, benchmark, hedging,
@@ -88,6 +89,13 @@ and `instruments.toml`. No broker export is needed. The screen has two tables:
   `unknown` and `none` mean what they mean in the TOML file.
 - **Transactions:** one row per transaction, its kind picked from a list. Only the cells its
   kind uses can be edited; the others are greyed out.
+- **Building blocks** (phase 15.2):
+  - each fund (its ISIN) and the cash in each currency (`EUR`) said in building blocks of the
+    Portfolio Lab, one row per block, with a holding's shares adding up to 1, typed in the
+    cells;
+  - beside each fund, a suggestion from its asset class and benchmark, never applied;
+  - the report config made from the screen then gets the `blocks` input. Its run writes the
+    block weights and what each block leaves out of each fund.
 - **Starting position:** for what you hold today without its history. It adds a deposit and
   one transfer in per instrument on a start date. You fill in:
   - the units;
@@ -105,6 +113,15 @@ and `instruments.toml`. No broker export is needed. The screen has two tables:
 *Create report config* writes a `portfolio_report` config with the portfolio's files and
 `transactions_format = "native"`, and opens it on the Portfolio report screen. There you fill
 in the price file, its mapping, the checks and the parameters, then Validate and Run.
+
+**Your portfolio in the Lab.** Once that report has run, *Add my portfolio…* on the Lab screen
+lists the finished reports with building blocks. It adds the one you pick as a candidate,
+through the same library as `qrlab lab --add-portfolio`:
+
+- **The weights are the report's.** They cannot be edited here, and the column says "your
+  portfolio on" its date.
+- **Its blocks stay chosen** while it is a candidate.
+- **Removing it** removes its source too.
 
 **Prices and issuer files** (holdings, NAV history) are downloaded by you from the issuer's
 website. *Import a downloaded file*, on the Data screen, copies one into the raw store,

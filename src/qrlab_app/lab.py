@@ -5,10 +5,15 @@ text, turns the screen's edits into that text (the blocks, the candidates' weigh
 analyses are chosen, each analysis's short form) and asks the library for everything else:
 checking it (:func:`qrlab.experiments.lab_projects.read_project`), the configs it stands for,
 the candidates' sums, the comparison and its cards. Nothing here computes a number.
+
+A candidate may be the owner's portfolio, copied by the library from a finished portfolio
+report with building blocks (design note 15.2b); its weights and blocks are then read-only
+here, and removing it removes its source.
 """
 
 from __future__ import annotations
 
+import json
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
@@ -24,6 +29,8 @@ from qrlab.experiments.lab_cards import LabQuestion, lab_questions
 from qrlab.experiments.lab_projects import (
     ANALYSES,
     LAB_FOLDER,
+    REPORT_KIND,
+    add_portfolio_candidate,
     candidate_totals,
     project_configs,
     project_missing,
@@ -175,8 +182,15 @@ class LabViewModel:
         return content
 
     def set_blocks(self, blocks: list[str]) -> None:
-        """Choose the blocks; a candidate keeps its weights on the blocks still chosen."""
+        """Choose the blocks; a candidate keeps its weights on the blocks still chosen.
+
+        A block that a portfolio from a report holds cannot be dropped.
+        """
         content = self._content()
+        for name in self.sources():
+            for block in content["candidates"].get(name, {}):
+                if block not in blocks:
+                    raise AppError("lab.portfolio_blocks", name=name, block=block)
         content["portfolio"]["blocks"] = list(blocks)
         for weights in content["candidates"].values():
             for block in [b for b in weights if b not in blocks]:
@@ -207,13 +221,56 @@ class LabViewModel:
         self._write(content)
 
     def remove_candidate(self, name: str) -> None:
-        """Remove a candidate."""
+        """Remove a candidate (and its source, for a portfolio from a report)."""
         content = self._content()
         content["candidates"].pop(name, None)
+        sources = content.get("sources")
+        if isinstance(sources, dict):
+            sources.pop(name, None)
+            if not sources:
+                del content["sources"]
         self._write(content)
 
+    def sources(self) -> dict[str, str]:
+        """Return each portfolio candidate's valuation date (ISO text), by candidate."""
+        content = self.content()
+        sources = {} if content is None else content.get("sources", {})
+        if not isinstance(sources, dict):
+            return {}
+        return {
+            name: str(table.get("on", ""))
+            for name, table in sources.items()
+            if isinstance(table, dict)
+        }
+
+    def portfolio_runs(self) -> list[str]:
+        """List the workspace's finished portfolio report runs that wrote block weights."""
+        out = []
+        for record in sorted((self.workspace.require() / "results").glob("*/record.json")):
+            try:
+                data = json.loads(record.read_text(encoding="utf-8"))
+                kind = data["experiment"]["kind"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # not a run's record
+            if kind == REPORT_KIND and (record.parent / "block_weights.csv").is_file():
+                out.append(record.parent.name)
+        return out
+
+    def add_portfolio(self, run: str, name: str) -> None:
+        """Add the portfolio of a report run as a candidate, through the library."""
+        folder = self.workspace.require() / "results" / run
+        try:
+            self.text = add_portfolio_candidate(self.text, folder, name.strip())
+        except Exception as exc:  # the library's refusal, said as it is
+            raise AppError("lab.problem", message=str(exc)) from exc
+
     def set_weight(self, candidate: str, block: str, text: str) -> None:
-        """Set a weight from its percentage (``60`` or ``12,5``); blank removes it."""
+        """Set a weight from its percentage (``60`` or ``12,5``); blank removes it.
+
+        A portfolio from a report keeps the weights the report wrote.
+        """
+        if candidate in self.sources():
+            raise AppError("lab.from_portfolio", name=candidate)
         content = self._content()
         weights = content["candidates"][candidate]
         if not text.strip():
@@ -343,7 +400,8 @@ class LabViewModel:
         except Exception:  # not valid yet, or its data are missing: nothing to compare
             return None
         table = pd.read_csv(files[0], keep_default_na=False, na_values=[""])
-        paths = pd.read_csv(files[1], index_col="date") if len(files) > 1 else pd.DataFrame()
+        history = [f for f in files if f.name == "history_paths.csv"]
+        paths = pd.read_csv(history[0], index_col="date") if history else pd.DataFrame()
         return lab_questions(table, real=project.real), table, paths
 
     # ------------------------------------------------------------------------ helpers

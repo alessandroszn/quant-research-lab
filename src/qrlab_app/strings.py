@@ -154,6 +154,20 @@ _EN = {
     "lab.blocks": "Building blocks",
     "lab.currency": "Currency:",
     "lab.add_candidate": "Add candidate…",
+    "lab.add_portfolio": "Add my portfolio…",
+    "lab.portfolio_runs": "Which portfolio report (with building blocks)?",
+    "lab.no_portfolio_runs": (
+        "No portfolio report with building blocks yet: map the funds on the Portfolios screen "
+        "(Building blocks tab), create the report and run it."
+    ),
+    "lab.portfolio_on": "your portfolio on {date}",
+    "lab.from_portfolio": (
+        "The weights of {name} come from a portfolio report and cannot be edited here: add the "
+        "portfolio again for a new date."
+    ),
+    "lab.portfolio_blocks": (
+        "{name} holds {block}: a portfolio from a report keeps its blocks; remove it first."
+    ),
     "lab.remove_candidate": "Remove candidate…",
     "lab.weights_hint": "Each candidate's weights in %, one column per candidate; each column adds "
     "up to 100 %.",
@@ -331,6 +345,14 @@ _EN = {
     "portfolio.new_name": "Name of the new portfolio (a folder under portfolios/):",
     "portfolio.transactions": "Transactions",
     "portfolio.instruments": "Instruments",
+    "portfolio.blocks": "Building blocks",
+    "portfolio.add_block": "Add block row",
+    "portfolio.blocks_hint": (
+        "Each fund (its ISIN) and the cash in each currency (EUR) said in building blocks of the "
+        "Lab: one row per block, and a holding's shares add up to 1. Type in the cells. The "
+        "suggestion comes from the fund's asset class and benchmark and is never applied; the "
+        "report says what each block leaves out."
+    ),
     "portfolio.add_row": "Add transaction…",
     "portfolio.edit_hint": "Double-click a row to change it.",
     "portfolio.new_fund": "New fund",
@@ -578,6 +600,21 @@ _IT = {
     "lab.blocks": "Mattoni",
     "lab.currency": "Valuta:",
     "lab.add_candidate": "Aggiungi candidato…",
+    "lab.add_portfolio": "Aggiungi il mio portafoglio…",
+    "lab.portfolio_runs": "Quale report di portafoglio (con i mattoni)?",
+    "lab.no_portfolio_runs": (
+        "Ancora nessun report di portafoglio con i mattoni: mappa i fondi nella schermata "
+        "Portafogli (scheda Mattoni), crea il report ed eseguilo."
+    ),
+    "lab.portfolio_on": "il tuo portafoglio al {date}",
+    "lab.from_portfolio": (
+        "I pesi di {name} vengono da un report di portafoglio e qui non si modificano: aggiungi "
+        "di nuovo il portafoglio per una data nuova."
+    ),
+    "lab.portfolio_blocks": (
+        "{name} contiene {block}: un portafoglio da un report tiene i suoi mattoni; rimuovilo "
+        "prima."
+    ),
     "lab.remove_candidate": "Rimuovi candidato…",
     "lab.weights_hint": "I pesi di ogni candidato in %, una colonna per candidato; ogni colonna "
     "somma a 100 %.",
@@ -761,6 +798,14 @@ _IT = {
     "portfolio.new_name": "Nome del nuovo portafoglio (una cartella in portfolios/):",
     "portfolio.transactions": "Movimenti",
     "portfolio.instruments": "Fondi e titoli",
+    "portfolio.blocks": "Mattoni",
+    "portfolio.add_block": "Aggiungi riga di mattone",
+    "portfolio.blocks_hint": (
+        "Ogni fondo (il suo ISIN) e la liquidità di ogni valuta (EUR) detti in mattoni del Lab: "
+        "una riga per mattone, e le quote di una posizione sommano a 1. Scrivi nelle celle. Il "
+        "suggerimento viene dalla classe di attivo e dal benchmark del fondo e non è mai "
+        "applicato; il report dice cosa ogni mattone non vede."
+    ),
     "portfolio.add_row": "Aggiungi movimento…",
     "portfolio.edit_hint": "Fai doppio clic su una riga per modificarla.",
     "portfolio.new_fund": "Nuovo fondo",

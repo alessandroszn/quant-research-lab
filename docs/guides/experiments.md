@@ -59,6 +59,7 @@ directory = "../../results/example-risk-report"
 | `qrlab lab PROJECT.qrlab` | Writes the configs a Portfolio Lab project stands for, runs them and writes the comparison (phase 14.6a; see below). |
 | `qrlab lab PROJECT.qrlab --write-only` | Writes the configs without running them. |
 | `qrlab lab PROJECT.qrlab --summary` | Rewrites the comparison from the results already there. |
+| `qrlab lab PROJECT.qrlab --add-portfolio RUN --name NAME` | Adds the portfolio of a finished portfolio report run (with a `blocks` input) as candidate `NAME`, then stops (phase 15.2b; see below). |
 
 Exit codes:
 
@@ -74,7 +75,8 @@ A project is one file, `<name>.qrlab`, in a workspace's `lab/` folder (design no
 holds what the lab's analyses share and, for each analysis chosen, the rest of that kind's
 parameters, unchanged:
 
-- **`[project]`:** `format = 1`, a `name` and the `seed` of every seeded analysis.
+- **`[project]`:** `format` (1, or 2 with `[sources]`), a `name` and the `seed` of every
+  seeded analysis.
 - **`[portfolio]`:** `blocks`, `currency` and `real`, written once.
 - **`[candidates]`:** up to six, each `name = { block = weight }`, adding up to 1.
 - **`[analyses.history]`, `[analyses.future]`, `[analyses.check]`, `[analyses.shocks]`,
@@ -101,8 +103,27 @@ analysis and measure:
   `failed`;
 - nothing in it is computed.
 
-`history_paths.csv` puts each candidate's history value index in one dated table. An example
-project is in `examples/lab/`.
+`history_paths.csv` puts each candidate's history value index in one dated table. Example
+projects are in `examples/lab/`.
+
+**Your portfolio as a candidate** (design note 15.2). A portfolio report with a `blocks` input
+writes the portfolio's block weights on its last valuation date.
+`qrlab lab PROJECT.qrlab --add-portfolio results/<report> --name my_portfolio` then copies them
+into the project:
+
+- **the weights,** exactly as the report wrote them;
+- **the blocks** the project lacks, added to `[portfolio] blocks`;
+- **`[sources.my_portfolio]`,** with the report's run name, its date and its config hash. The
+  format becomes 2.
+
+The rules:
+- **What is refused:** a report with anything unmapped (the funds are named) or a negative
+  weight.
+- **A dated snapshot:** the candidate does not follow the portfolio, so a new date is a new
+  candidate.
+- **Rewritten in qrlab's layout:** the project file loses its comments.
+- **Where it came from:** `results/lab/<name>/sources.csv` lists each portfolio candidate and
+  its source.
 
 ## What a run writes
 
