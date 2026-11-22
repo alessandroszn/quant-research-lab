@@ -65,7 +65,12 @@ Your files are read only through explicit mappings, so nothing about their forma
 - fund holdings, through {py:func}`qrlab.instruments.load_holdings_mapping`, as CSV or Excel
   (xlsx), with country codes or country names
   ({py:func}`qrlab.instruments.parse_holdings_file`);
-- issuer maps (`isin,issuer`), through {py:func}`qrlab.instruments.load_issuer_map`.
+- issuer maps (`isin,issuer`), through {py:func}`qrlab.instruments.load_issuer_map`;
+- your mapping of funds to building blocks (phase 15.2), a TOML file typed by you, read by
+  {py:func}`qrlab.blocks.parse_block_mapping`: one table per fund ISIN of `block = share`,
+  adding up to 1, and a `[cash]` table of `currency = { block = share }` (see
+  `examples/data/blocks_mapping.toml`). It is your own approximation; the portfolio report
+  says what each block leaves out.
 
 **Issuer files** (holdings and price history) are downloaded by you, for your own analysis, from
 the issuer's website.

@@ -28,6 +28,7 @@ implement them are not.
 - `fx` (optional): The ECB eurofxref-hist zip; with fx_max_age_days. Absent: every amount in base currency.
 - `issuers` (optional): A CSV isin,issuer grouping securities by issuer; only with holdings files.
 - `scenarios` (optional): The stress scenarios (TOML); only with [parameters.risk]. Absent: no scenarios.
+- `blocks` (optional): Your mapping (TOML) of each held fund and cash currency to building blocks of the Lab.
 - `estr` (optional): The ECB €STR file, for the risk-free rate and the Sharpe ratio; needs monthly returns.
 - `total_returns` (optional): A price file of total-return series per held position, with total_returns_mapping.
 - `total_returns_mapping` (optional): The mapping (TOML) of the total_returns file.

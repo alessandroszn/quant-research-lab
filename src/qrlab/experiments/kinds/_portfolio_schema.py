@@ -89,6 +89,12 @@ _INPUTS: tuple[InputSpec, ...] = (
         required=False,
     ),
     file(
+        "blocks",
+        "Your mapping (TOML) of each held fund and cash currency to building blocks of the Lab.",
+        "La tua mappatura (TOML) di ogni fondo e valuta di liquidità sui mattoni del Lab.",
+        required=False,
+    ),
+    file(
         "estr",
         "The ECB €STR file, for the risk-free rate and the Sharpe ratio; needs monthly returns.",
         "Il file €STR della BCE, per il tasso privo di rischio e lo Sharpe; richiede rendimenti "

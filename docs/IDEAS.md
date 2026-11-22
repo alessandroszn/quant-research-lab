@@ -95,4 +95,7 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | A time-varying t copula | 16.3 copulas | A DCC-like recursion for the t copula's matrix; after 16.4. |
 | Multi-step volatility forecasts | 16.2 GARCH | The term structure of GARCH volatility (the forecast `h` periods ahead reverts to the long-run level at the rate of the persistence), for VaR over horizons longer than one period. |
 | Percent weights for file columns | 14.6b R4 | The risk report's and the optimiser's weights are per column of a returns file, not per catalogue block, so the guided form still asks them as fractions; a percent table over the file's columns needs the file read in the form. |
+| The emerging split from the look-through | 15.2 blocks | An All-World fund's split between developed and emerging markets could come from its holdings file; it needs a country classification, which differs between index providers (Korea is emerging for MSCI, developed for FTSE). |
+| A USD cash block | 15.2 blocks | US T-bills (the Ken French risk-free rate) as a block, so USD cash keeps its currency risk instead of being mapped to euro cash. |
+| Mappings that follow the index over time | 15.2 blocks | A mapping is one split typed today; a dated series of splits (from factsheets) would let a fund's history be said in blocks period by period. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
