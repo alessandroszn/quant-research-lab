@@ -3,7 +3,8 @@
 The transactions and the funds are read-only lists in the user's language; a row is added or
 changed in a form that shows only its fields (design note 14.6b, step R6). The widgets only
 show :class:`qrlab_app.portfolio.PortfolioViewModel` and forward edits to it; every check and
-every file is the library's.
+every file is the library's. The building blocks (15.2b) are a table edited in place, with the
+library's suggestion beside each fund, never applied.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -42,7 +44,16 @@ from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError
 from qrlab_app.widgets import Dialogs
 
-__all__ = ["PortfolioScreen", "run_dialog"]
+__all__ = ["BLOCK_HEADERS", "PortfolioScreen", "run_dialog"]
+
+BLOCK_HEADERS = (
+    ("Holding (ISIN or currency)", "Posizione (ISIN o valuta)"),
+    ("Building block", "Mattone"),
+    ("Share (0.9 is 90 %)", "Quota (0,9 è il 90 %)"),
+    ("Suggestion", "Suggerimento"),
+)
+"""The blocks table's columns: holding, block, share (edited) and the suggestion (read-only)."""
+_BLOCK_COLUMNS = ("holding", "block", "share")
 
 
 def run_dialog(dialog: QDialog) -> bool:  # pragma: no cover - waits for the user
@@ -85,11 +96,26 @@ class PortfolioScreen(QWidget):
             table.doubleClicked.connect(lambda index, edit=edit: edit(index.row()))
         self.hint = QLabel(tr("portfolio.edit_hint", language))
         self.hint.setProperty("role", "caption")
+        self.blocks = QTableWidget()  # edited in place: three short cells per row
+        self.blocks.verticalHeader().setVisible(False)
+        self.blocks.itemChanged.connect(self._block_changed)
+        self._drawing = False
+        self.blocks_hint = QLabel(tr("portfolio.blocks_hint", language))
+        self.blocks_hint.setWordWrap(True)
+        self.blocks_hint.setProperty("role", "caption")
+        blocks_page = QWidget()
+        blocks_layout = QVBoxLayout(blocks_page)
+        blocks_layout.addWidget(self.blocks_hint)
+        blocks_layout.addWidget(self.blocks, 1)
         self.tabs = QTabWidget()
         self.tabs.addTab(self.transactions, tr("portfolio.transactions", language))
         self.tabs.addTab(self.instruments, tr("portfolio.instruments", language))
+        self.tabs.addTab(blocks_page, tr("portfolio.blocks", language))
+        self.blocks_page = blocks_page
         self.add_button = QPushButton(tr("portfolio.add_row", language))
         self.add_instrument_button = QPushButton(tr("portfolio.add_instrument", language))
+        self.add_block_button = QPushButton(tr("portfolio.add_block", language))
+        self.add_block_button.clicked.connect(self._add_block)
         self.remove_button = QPushButton(tr("portfolio.remove", language))
         self.start_button = QPushButton(tr("portfolio.start", language))
         self.save_button = QPushButton(tr("portfolio.save", language))
@@ -123,6 +149,7 @@ class PortfolioScreen(QWidget):
         for button in (
             self.add_button,
             self.add_instrument_button,
+            self.add_block_button,
             self.remove_button,
             self.start_button,
         ):
@@ -245,7 +272,24 @@ class PortfolioScreen(QWidget):
         else:
             self._show_problem(problem)
 
+    def _add_block(self) -> None:
+        row = self.model.add_block_row()
+        self._render()
+        self.tabs.setCurrentWidget(self.blocks_page)
+        self.blocks.setCurrentCell(row, 0)
+
+    def _block_changed(self, item: QTableWidgetItem) -> None:
+        if self._drawing or item.column() >= len(_BLOCK_COLUMNS):
+            return
+        self.model.set_block(item.row(), _BLOCK_COLUMNS[item.column()], item.text())
+        self._render()
+
     def _remove(self) -> None:
+        if self.tabs.currentWidget() is self.blocks_page:
+            if self.blocks.currentRow() >= 0:
+                self.model.remove_block_row(self.blocks.currentRow())
+                self._render()
+            return
         on_transactions = self.tabs.currentWidget() is self.transactions
         table = self.transactions if on_transactions else self.instruments
         row = table.currentRow()
@@ -310,8 +354,10 @@ class PortfolioScreen(QWidget):
         return True
 
     def _show_problem(self, problem: Problem) -> None:
-        table = self.transactions if problem.table == "transactions" else self.instruments
-        self.tabs.setCurrentWidget(table)
+        table = {"transactions": self.transactions, "blocks": self.blocks}.get(
+            problem.table, self.instruments
+        )
+        self.tabs.setCurrentWidget(self.blocks_page if table is self.blocks else table)
         name = tr(f"portfolio.{problem.table}", self.language)
         error = tr(problem.key, self.language, **problem.values)
         if problem.row is None:
@@ -343,7 +389,30 @@ class PortfolioScreen(QWidget):
                 for c, text in enumerate(cells):
                     table.setItem(r, c, QTableWidgetItem(text))
             table.resizeColumnsToContents()
+        self._render_blocks()
         self._enable()
+
+    def _render_blocks(self) -> None:
+        """Draw the blocks rows (editable) and each fund's suggestion (read-only)."""
+        italian = self.language == "it"
+        suggestions = self.model.suggestions()
+        self._drawing = True
+        try:
+            self.blocks.clear()
+            self.blocks.setColumnCount(len(BLOCK_HEADERS))
+            self.blocks.setHorizontalHeaderLabels([names[italian] for names in BLOCK_HEADERS])
+            self.blocks.setRowCount(len(self.model.blocks))
+            for r, row in enumerate(self.model.blocks):
+                for c, column in enumerate(_BLOCK_COLUMNS):
+                    self.blocks.setItem(r, c, QTableWidgetItem(row[column]))
+                text, reason = suggestions.get(row["holding"], ("", ""))
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(reason)
+                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.blocks.setItem(r, len(_BLOCK_COLUMNS), cell)
+            self.blocks.resizeColumnsToContents()
+        finally:
+            self._drawing = False
 
     def _enable(self) -> None:
         open_workspace = self.model.workspace.root is not None
@@ -352,6 +421,7 @@ class PortfolioScreen(QWidget):
         for button in (
             self.add_button,
             self.add_instrument_button,
+            self.add_block_button,
             self.remove_button,
             self.start_button,
             self.save_button,

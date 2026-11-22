@@ -1,0 +1,74 @@
+# Example Portfolio Lab project (design note 15.2b): a synthetic portfolio, said in building
+# blocks by the portfolio report (example_portfolio_report_blocks.toml), next to a 60/40.
+# The candidate my_portfolio was added with:
+#   uv run qrlab lab lab/example-my-portfolio-lab.qrlab \
+#       --add-portfolio results/example-portfolio-report-blocks --name my_portfolio
+# Its weights are the report's, as written; [sources] says where they came from.
+# The data are synthetic: made-up numbers in the real formats.
+# Research analytics, not investment advice.
+
+[project]
+format = 2
+name = "Your portfolio next to a 60/40, euro investor"
+seed = 20261118
+
+[portfolio]
+blocks = [
+    "developed_equity",
+    "euro_gov_10y",
+    "euro_cash",
+    "us_equity",
+]
+currency = "EUR"
+real = true
+
+[candidates.balanced]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[candidates.my_portfolio]
+us_equity = 0.052189639581449426
+developed_equity = 0.17439607285880376
+euro_cash = 0.7734142875597468
+
+[analyses.history]
+capital_gains_tax = 0.26
+initial_value = 10000
+horizons = [
+    1,
+    3,
+    5,
+]
+
+[analyses.history.policy]
+type = "calendar"
+every = 12
+
+[analyses.history.costs]
+proportional = 0.001
+fixed = 0.0
+
+[analyses.shocks]
+value = 100000
+
+[analyses.shocks.shocks.equities_down]
+equity = -0.3
+
+[analyses.shocks.shocks.rates_up]
+rates_bp = 200
+
+[analyses.shocks.shocks.dollar_down.currencies]
+USD = -0.1
+
+[analyses.shocks.shocks.all_together]
+equity = -0.3
+rates_bp = 200
+inflation = 0.08
+
+[analyses.shocks.shocks.all_together.currencies]
+USD = -0.1
+
+[sources.my_portfolio]
+report_run = "example-portfolio-report-blocks"
+on = 2026-03-31
+config_hash = "33e606d41d4b74159dd1058b06854a09528e96378c1ff16f332d5df2bee96b43"

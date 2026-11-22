@@ -139,8 +139,10 @@ class LabScreen(QWidget):
         self.weights = QTableWidget()
         self.weights.itemChanged.connect(self._weight_changed)
         self.add_candidate_button = QPushButton(tr("lab.add_candidate", lang))
+        self.add_portfolio_button = QPushButton(tr("lab.add_portfolio", lang))
         self.remove_candidate_button = QPushButton(tr("lab.remove_candidate", lang))
         self.add_candidate_button.clicked.connect(self._add_candidate)
+        self.add_portfolio_button.clicked.connect(self._add_portfolio)
         self.remove_candidate_button.clicked.connect(self._remove_candidate)
         candidates = QWidget()
         candidates_layout = QVBoxLayout(candidates)
@@ -148,6 +150,7 @@ class LabScreen(QWidget):
         candidates_layout.addWidget(self.weights, 1)
         buttons = QHBoxLayout()
         buttons.addWidget(self.add_candidate_button)
+        buttons.addWidget(self.add_portfolio_button)
         buttons.addWidget(self.remove_candidate_button)
         buttons.addStretch(1)
         candidates_layout.addLayout(buttons)
@@ -351,6 +354,22 @@ class LabScreen(QWidget):
         if name is not None:
             self._edit(lambda: self.model.add_candidate(name))
 
+    def _add_portfolio(self) -> None:
+        try:
+            runs = self.model.portfolio_runs()
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+            return
+        if not runs:
+            self.message.setText(tr("lab.no_portfolio_runs", self.language))
+            return
+        run = self.dialogs.ask_choice(tr("lab.portfolio_runs", self.language), runs)
+        if run is None:
+            return
+        name = self.dialogs.ask_text(tr("lab.candidate_name", self.language))
+        if name is not None:
+            self._edit(lambda: self.model.add_portfolio(run, name))
+
     def _remove_candidate(self) -> None:
         content = self.model.content()
         names = [] if content is None else list(content["candidates"])
@@ -426,14 +445,22 @@ class LabScreen(QWidget):
         self.weights.clear()
         self.weights.setColumnCount(len(candidates))
         self.weights.setRowCount(len(blocks) + 1)
-        self.weights.setHorizontalHeaderLabels(list(candidates))
+        sources = self.model.sources() if content is not None else {}
+        self.weights.setHorizontalHeaderLabels([
+            name if name not in sources
+            else f"{name}\n{tr('lab.portfolio_on', self.language, date=sources[name])}"
+            for name in candidates
+        ])  # fmt: skip
         self.weights.setVerticalHeaderLabels([names.get(b, b) for b in blocks]
                                              + [tr("lab.total", self.language)])  # fmt: skip
         totals = self.model.totals() if content is not None else {}
         for column, (name, weights) in enumerate(candidates.items()):
             for row, block in enumerate(blocks):
                 text = percent_text(weights.get(block), self.language)
-                self.weights.setItem(row, column, QTableWidgetItem(text))
+                item = QTableWidgetItem(text)
+                if name in sources:  # a portfolio from a report keeps the report's weights
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.weights.setItem(row, column, item)
             total, problem = totals.get(name, (None, ""))
             shown = "" if total is None else f"{percent_text(total, self.language)} %"
             cell = QTableWidgetItem(shown)
@@ -451,12 +478,14 @@ class LabScreen(QWidget):
         for button in (self.new_button, self.example_button):
             button.setEnabled(open_workspace)
         for button in (self.duplicate_button, self.save_button, self.check_button,
-                       self.run_button, self.add_candidate_button,
+                       self.run_button, self.add_candidate_button, self.add_portfolio_button,
                        self.remove_candidate_button):  # fmt: skip
             button.setEnabled(selected)
         content = self.model.content() if selected else None
         if content is not None:
-            self.add_candidate_button.setEnabled(len(content["candidates"]) < MAX_CANDIDATES)
+            room = len(content["candidates"]) < MAX_CANDIDATES
+            self.add_candidate_button.setEnabled(room)
+            self.add_portfolio_button.setEnabled(room)
 
     # ------------------------------------------------------------------------ actions
     def _save(self) -> None:

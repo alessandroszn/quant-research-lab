@@ -14,6 +14,11 @@ Checking reads the rows exactly as the ``portfolio_report`` kind will:
 
 A problem names its table and its row in the rows given. Writing goes through the library's
 writers and only after the check passes. Nothing here computes a number.
+
+Since 15.2b the folder may also hold ``blocks.toml``, the owner's mapping of each fund and
+cash currency to building blocks (:func:`qrlab.blocks.parse_block_mapping`), edited as rows
+``holding, block, share``; the suggestions shown next to them come from
+:func:`qrlab.blocks.suggest_blocks`.
 """
 
 from __future__ import annotations
@@ -22,11 +27,15 @@ import csv
 import hashlib
 import io
 import re
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+import tomli_w
+
+from qrlab.blocks import CASH_TABLE, parse_block_mapping, suggest_blocks
 from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.jst import import_jst
@@ -36,6 +45,7 @@ from qrlab.data.user_csv import import_local_file
 from qrlab.instruments import (
     INSTRUMENT_FIELDS,
     Instrument,
+    Isin,
     instrument_fields,
     instrument_from_fields,
     load_instruments,
@@ -52,21 +62,30 @@ from qrlab.portfolio import (
 from qrlab.portfolio import kind_columns as _kind_columns
 
 __all__ = [
+    "BLOCKS_FILE",
+    "BLOCK_COLUMNS",
     "INSTRUMENTS_FILE",
     "INSTRUMENT_FIELDS",
     "NATIVE_COLUMNS",
     "TRANSACTIONS_FILE",
     "TRANSACTION_KINDS",
     "PortfolioProblem",
+    "block_suggestions",
+    "check_block_rows",
     "check_portfolio",
     "import_downloaded_file",
     "kind_columns",
+    "read_block_rows",
     "read_portfolio",
+    "write_block_rows",
     "write_portfolio",
 ]
 
 TRANSACTIONS_FILE = "transactions.csv"
 INSTRUMENTS_FILE = "instruments.toml"
+BLOCKS_FILE = "blocks.toml"
+BLOCK_COLUMNS = ("holding", "block", "share")
+"""The columns of the blocks table: a fund's ISIN or a cash currency, a block, a fraction."""
 TRANSACTION_KINDS = tuple(kind.value for kind in TransactionKind)
 """Every transaction kind, as written in the ``kind`` column."""
 
@@ -167,6 +186,104 @@ def import_downloaded_file(
     if dataset == JST_DATASET:
         return import_jst(Path(path), store, now=now).path
     return import_local_file(Path(path), store, dataset=dataset, now=now).path
+
+
+# --------------------------------------------------------------------------- blocks
+def read_block_rows(folder: Path) -> list[dict[str, str]]:
+    """Return the folder's blocks file as rows (none when there is no file).
+
+    The file is checked as the portfolio report reads it; shares are written as fractions.
+    """
+    path = Path(folder) / BLOCKS_FILE
+    if not path.is_file():
+        return []
+    mapping = parse_block_mapping(tomllib.loads(path.read_text(encoding="utf-8")))
+    return [
+        {"holding": holding, "block": block, "share": repr(share)}
+        for table in (mapping.funds, mapping.cash)
+        for holding, shares in table.items()
+        for block, share in shares.items()
+    ]
+
+
+def _mapping(rows: Rows) -> dict[str, object]:
+    """Turn rows into the blocks file's tables; raise with the row (1-based) at fault."""
+    funds: dict[str, dict[str, float]] = {}
+    cash: dict[str, dict[str, float]] = {}
+    for number, row in enumerate(rows, start=1):
+        holding, name, text = (row.get(c, "").strip() for c in BLOCK_COLUMNS)
+        if not (holding or name or text):
+            continue  # a blank row
+        if not holding:
+            raise ValidationError(f"row {number}: a fund's ISIN or a cash currency is needed")
+        if not name:
+            raise ValidationError(f"row {number}: a block is needed")
+        try:
+            share = float(text.replace(",", "."))
+        except ValueError:
+            raise ValidationError(
+                f"row {number}: the share must be a fraction (0.9 is 90 %), not {text!r}"
+            ) from None
+        cash_row = len(holding) == 3 and holding.isalpha()
+        if not cash_row:
+            Isin(holding)  # refuses a typo with its reason
+        shares = (cash if cash_row else funds).setdefault(holding.upper(), {})
+        if name in shares:
+            raise ValidationError(f"row {number}: {holding} is mapped to {name} twice")
+        shares[name] = share
+    raw: dict[str, object] = dict(funds)
+    if cash:
+        raw[CASH_TABLE] = cash
+    parse_block_mapping(raw)
+    return raw
+
+
+def check_block_rows(rows: Rows) -> str | None:
+    """Check the blocks rows as the report will; return the problem, or ``None``."""
+    try:
+        _mapping(rows)
+    except QrlabError as exc:
+        return str(exc)
+    return None
+
+
+def write_block_rows(folder: Path, rows: Rows) -> None:
+    """Check the rows, then write the blocks file; no rows (or blank ones) remove it.
+
+    Raises
+    ------
+    ValidationError
+        When :func:`check_block_rows` finds a problem; nothing is written.
+    """
+    try:
+        raw = _mapping(rows)
+    except QrlabError as exc:
+        raise ValidationError(f"blocks: {exc}") from exc
+    path = Path(folder) / BLOCKS_FILE
+    if not raw:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+
+
+def block_suggestions(instruments: Rows) -> dict[str, tuple[str, str]]:
+    """Return ISIN -> (suggested blocks, reason) from the instruments' rows of text.
+
+    The exposure currency is the hedge currency when there is one; ``"unknown"`` is no
+    benchmark. Shown next to the typed mapping, never applied.
+    """
+    out: dict[str, tuple[str, str]] = {}
+    for row in instruments:
+        hedged = row.get("hedged_to", "none")
+        benchmark = row.get("benchmark", "unknown")
+        suggestion = suggest_blocks(
+            row.get("asset_class", ""),
+            None if benchmark in ("", "unknown") else benchmark,
+            row.get("currency", "") if hedged in ("", "none") else hedged,
+        )
+        out[row["isin"]] = (suggestion.text, suggestion.reason)
+    return out
 
 
 # --------------------------------------------------------------------------- helpers

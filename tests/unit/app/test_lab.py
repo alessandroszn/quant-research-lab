@@ -8,9 +8,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import tomli_w
 
 from qrlab.experiments import run_experiment
 from qrlab.experiments.kinds import KINDS
+from qrlab.experiments.lab_projects import read_project
 from qrlab_app.guided import question_fields
 from qrlab_app.lab import EXAMPLE_PROJECT, MAX_CANDIDATES, LabViewModel, new_project_text
 from qrlab_app.viewmodels import AppError, HomeViewModel, WorkspaceViewModel
@@ -185,3 +187,73 @@ def test_check_run_all_and_the_comparison(tmp_path: Path) -> None:
     with pytest.raises(AppError):
         model.run_all()
     assert model.comparison() is None  # the saved project cannot be read
+
+
+# ------------------------------------------------------------------ your portfolio (15.2b)
+def _report_run(workspace: Path, name: str = "my-report", *, blocks: bool = True) -> Path:
+    """Run the example report (with or without its blocks file) into the workspace's results."""
+    example = ROOT / "configs" / "experiments" / "example_portfolio_report_blocks.toml"
+    raw = tomllib.loads(example.read_text(encoding="utf-8"))
+
+    def absolute(value: object) -> object:
+        if isinstance(value, dict):
+            return {k: absolute(v) for k, v in value.items()}
+        return (example.parent / str(value)).resolve().as_posix()
+
+    raw["inputs"] = {k: absolute(v) for k, v in raw["inputs"].items()}
+    if not blocks:
+        del raw["inputs"]["blocks"]
+    raw["experiment"]["name"] = name
+    raw["output"] = {"directory": (workspace / "results" / name).as_posix()}
+    config = workspace / "configs" / f"{name}.toml"
+    config.write_text(tomli_w.dumps(raw), encoding="utf-8")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    return result.output_dir
+
+
+def test_adding_your_portfolio_as_a_candidate(tmp_path: Path) -> None:
+    folder = _empty(tmp_path)
+    model = _model(folder)
+    model.copy_example()
+    assert model.portfolio_runs() == []
+    _report_run(folder, "plain", blocks=False)  # a report with no blocks is not offered
+    _report_run(folder)
+    (folder / "results" / "broken").mkdir()
+    (folder / "results" / "broken" / "record.json").write_text("{", encoding="utf-8")
+    assert model.portfolio_runs() == ["my-report"]
+    model.add_portfolio("my-report", " mine ")
+    assert model.sources() == {"mine": "2026-03-31"}
+    content = model.content()
+    assert content is not None
+    assert "us_equity" in content["portfolio"]["blocks"]
+    assert model.totals()["mine"][1] == ""  # adds up to 1
+    with pytest.raises(AppError) as error:
+        model.set_weight("mine", "euro_cash", "50")
+    assert "come from a portfolio report" in error.value.text("en")
+    with pytest.raises(AppError) as error:
+        model.set_blocks(["developed_equity", "euro_gov_10y", "euro_cash"])  # drops us_equity
+    assert "mine holds us_equity" in error.value.text("en")
+    with pytest.raises(AppError) as error:
+        model.add_portfolio("my-report", "balanced")
+    assert "already a candidate" in error.value.text("en")
+    model.set_blocks([*content["portfolio"]["blocks"], "euro_gov_5y"])  # keeps mine's blocks
+    model.save()
+    assert read_project(model.path()).sources["mine"].report_run == "my-report"
+    model.remove_candidate("growth")  # another candidate: mine keeps its source
+    assert model.sources() == {"mine": "2026-03-31"}
+    model.remove_candidate("mine")
+    content = model.content()
+    assert content is not None
+    assert "sources" not in content
+    assert model.sources() == {}
+    model.set_blocks(["developed_equity", "euro_gov_10y", "euro_cash"])  # now allowed
+
+
+def test_sources_the_screen_cannot_read(tmp_path: Path) -> None:
+    model = _model(_empty(tmp_path))
+    model.create("mine")
+    model.set_text("sources = 1\n" + model.text)  # top level, before the first table
+    assert model.sources() == {}
+    model.set_text("not toml [")
+    assert model.sources() == {}

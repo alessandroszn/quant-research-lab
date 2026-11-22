@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Your portfolio as a Portfolio Lab candidate** (phase 15.2, step 15.2b, design note
+  `docs/design/15.2-your-portfolio-in-the-lab.md`).
+  - **`qrlab lab PROJECT --add-portfolio RUN --name NAME`** copies a portfolio report's block
+    weights into a project as a candidate, exactly as written. It adds the blocks the project
+    lacks and records `[sources.NAME]`: the report's run, its date and its config hash.
+  - **What is refused:** anything unmapped (the funds are named) and negative weights.
+  - **Project format 2** reads `[sources]`; format-1 projects are read as before. The
+    comparison writes `sources.csv` beside it.
+  - **New functions in `qrlab.experiments.lab_projects`:** `portfolio_candidate` and
+    `add_portfolio_candidate`.
+  - **In the app:**
+    - a *Building blocks* table on the Portfolios screen, typed in place, with each fund's
+      suggestion beside it, never applied. It is saved as `portfolios/<name>/blocks.toml` and
+      given to the report config;
+    - *Add my portfolio…* on the Lab screen. The portfolio's weights and blocks are read-only
+      there.
+  - **A new example project,** `examples/lab/example-my-portfolio-lab.qrlab`.
+
 - **Your funds in building blocks** (phase 15.2, step 15.2a, design note
   `docs/design/15.2-your-portfolio-in-the-lab.md`).
   - **A `blocks` input in the portfolio report:** the owner's TOML file says each held fund

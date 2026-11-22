@@ -22,6 +22,7 @@ from qrlab.experiments import ExperimentKind, run_experiment, validate_experimen
 from qrlab.experiments.answers import answer
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.lab_projects import (
+    add_portfolio_candidate,
     project_workspace,
     read_project,
     write_comparison,
@@ -70,6 +71,14 @@ def main(
     mode.add_argument(
         "--summary", action="store_true", help="only rewrite the comparison from existing results"
     )
+    mode.add_argument(
+        "--add-portfolio",
+        type=Path,
+        metavar="RUN",
+        help="add the portfolio of a finished portfolio report run (with a blocks input) as a "
+        "candidate, then stop; needs --name",
+    )
+    lab.add_argument("--name", help="the new candidate's name, with --add-portfolio")
     args = parser.parse_args(argv)
 
     if args.command == "fetch":
@@ -118,8 +127,22 @@ def main(
 
 
 def _lab(args: argparse.Namespace) -> int:
+    if (args.add_portfolio is None) != (args.name is None):
+        print("error: --add-portfolio and --name go together", file=sys.stderr)
+        return CONFIG_ERROR
     try:
         project = read_project(args.project)
+        if args.add_portfolio is not None:
+            text = add_portfolio_candidate(
+                args.project.read_text(encoding="utf-8"), args.add_portfolio, args.name
+            )
+            args.project.write_text(text, encoding="utf-8", newline="\n")
+            source = read_project(args.project).sources[args.name]
+            print(
+                f"added candidate {args.name}: {source.label()} "
+                f"(report run {source.report_run}, config {source.config_hash[:12]})"
+            )
+            return OK
         workspace = project_workspace(project)
         if not args.summary:
             configs = write_project_configs(project, workspace)

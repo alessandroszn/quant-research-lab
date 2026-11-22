@@ -5,11 +5,12 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QLineEdit
 
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.portfolios import INSTRUMENT_FIELDS, NATIVE_COLUMNS
-from qrlab_app.portfolio import PortfolioViewModel
+from qrlab_app.portfolio import PortfolioViewModel, Problem
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_screen import PortfolioScreen
 from qrlab_app.viewmodels import WorkspaceViewModel
@@ -100,3 +101,55 @@ def test_cancel_changes_nothing(qapp: QApplication, tmp_path: Path) -> None:
     screen.instruments.doubleClicked.emit(screen.instruments.model().index(0, 0))
     assert refuse.opened == 3
     assert (model.transactions, model.instruments) == before
+
+
+def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
+    """Design note 15.2b: typed in place, the suggestion read-only beside it."""
+    workspace = WorkspaceViewModel()
+    workspace.create(tmp_path / "ws")
+    model = PortfolioViewModel(
+        workspace, kinds=KINDS, now=lambda: datetime(2026, 11, 19, tzinfo=UTC)
+    )
+    dialogs = Dialogs(
+        pick_folder=lambda t: None, ask_text=lambda p: "mine", ask_choice=lambda p, o: None,
+        confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
+        open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
+    )  # fmt: skip
+    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda path: None)
+    screen.new_button.click()
+    row = model.add_instrument()
+    model.update_instrument(row, {"isin": "IE0000000012", "asset_class": "equity",
+                                  "benchmark": "MSCI World", "currency": "USD"})  # fmt: skip
+    screen.add_block_button.click()
+    assert screen.tabs.currentWidget() is screen.blocks_page
+    assert screen.blocks.rowCount() == 1
+    assert [screen.blocks.horizontalHeaderItem(c).text() for c in range(4)] == [  # type: ignore[union-attr]
+        "Holding (ISIN or currency)", "Building block", "Share (0.9 is 90 %)", "Suggestion",
+    ]  # fmt: skip
+    screen.blocks.item(0, 0).setText("IE0000000012")  # type: ignore[union-attr]
+    screen.blocks.item(0, 1).setText("developed_equity")  # type: ignore[union-attr]
+    screen.blocks.item(0, 2).setText("0.9")  # type: ignore[union-attr]
+    assert model.blocks == [
+        {"holding": "IE0000000012", "block": "developed_equity", "share": "0.9"}
+    ]
+    suggestion = screen.blocks.item(0, 3)
+    assert suggestion is not None
+    assert suggestion.text() == "developed_equity"
+    assert suggestion.toolTip() == "the benchmark is of developed markets"
+    assert not suggestion.flags() & Qt.ItemFlag.ItemIsEditable
+    suggestion.setText("ignored")  # not a column of the model
+    assert len(model.blocks[0]) == 3
+    screen.tabs.setCurrentWidget(screen.instruments)
+    model.add_block_row()
+    screen._render()
+    screen.tabs.setCurrentWidget(screen.blocks_page)
+    screen.blocks.setCurrentCell(1, 0)
+    screen.remove_button.click()
+    assert len(model.blocks) == 1
+    screen.blocks.setCurrentCell(-1, -1)
+    screen.remove_button.click()  # nothing chosen: nothing removed
+    assert len(model.blocks) == 1
+    screen.tabs.setCurrentWidget(screen.instruments)
+    screen._show_problem(Problem("blocks", None, "portfolio.library", {"error": "add up to 0.9"}))
+    assert "add up to 0.9" in screen.message.text()
+    assert screen.tabs.currentWidget() is screen.blocks_page

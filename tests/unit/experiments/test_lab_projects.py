@@ -112,7 +112,7 @@ TABLES = '[project]\nformat = 1\nname = "p"\nseed = 1\n'
 @pytest.mark.parametrize(
     ("replace", "message"),
     [
-        ({"format = 1": "format = 2"}, "written in format 2; this program reads format 1"),
+        ({"format = 1": "format = 3"}, "written in format 3; this program reads format 2"),
         ({"format = 1": "format = 0"}, "format must be a whole number"),
         ({"format = 1": 'format = "1"'}, "format must be a whole number"),
         ({'name = "Three candidates, euro investor"': 'name = " "'}, "name must be non-empty"),
@@ -421,6 +421,27 @@ def test_stale_not_run_and_failed(ran: Path, tmp_path: Path) -> None:
     written = write_comparison(read_project(fresh), tmp_path / "fresh")
     assert [p.name for p in written] == ["comparison.csv"]
     assert not (folder / "history_paths.csv").exists()
+
+
+def test_the_comparison_says_where_a_portfolio_candidate_came_from(tmp_path: Path) -> None:
+    """A candidate with a source (15.2b) gets a row in sources.csv; none, no file."""
+    digest = "c" * 64
+    sourced = _edit(**{"format = 1": "format = 2"}) + (
+        f'\n[sources.cautious]\nreport_run = "my-report"\non = 2026-03-31\n'
+        f'config_hash = "{digest}"\n'
+    )
+    project = _workspace(tmp_path / "ws", sourced)
+    written = write_comparison(read_project(project), tmp_path / "ws")
+    assert [p.name for p in written] == ["comparison.csv", "sources.csv"]
+    assert written[1].read_text(encoding="utf-8") == (
+        "candidate,description,report_run,on,config_hash\n"
+        f"cautious,your portfolio on 2026-03-31,my-report,2026-03-31,{digest}\n"
+    )
+    project.write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    assert [p.name for p in write_comparison(read_project(project), tmp_path / "ws")] == [
+        "comparison.csv"
+    ]
+    assert not written[1].exists()
 
 
 def test_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

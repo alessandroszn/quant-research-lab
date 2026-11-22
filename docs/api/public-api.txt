@@ -278,11 +278,17 @@ qrlab.experiments.staging_dir  function(output_dir: 'Path') -> 'Path'
 qrlab.experiments.validate_experiment  function(config_path: 'Path', *, kinds: 'Mapping[str, ExperimentKind]') -> 'tuple[ExperimentConfig, ExperimentKind, object]'
 qrlab.experiments.kinds.KINDS  constant mappingproxy
 qrlab.experiments.lab_projects.ANALYSES  constant dict
-qrlab.experiments.lab_projects.FORMAT  constant int = 1
+qrlab.experiments.lab_projects.CandidateSource  class(report_run: 'str', on: 'date', config_hash: 'str') -> None
+qrlab.experiments.lab_projects.CandidateSource.label  method() -> 'str'
+qrlab.experiments.lab_projects.FORMAT  constant int = 2
 qrlab.experiments.lab_projects.LAB_FOLDER  constant str = 'lab'
-qrlab.experiments.lab_projects.LabProject  class(path: 'Path', id: 'str', name: 'str', seed: 'int', blocks: 'tuple[str, ...]', currency: 'str', real: 'bool', candidates: 'Mapping[str, Mapping[str, float]]', analyses: 'Mapping[str, Mapping[str, object]]') -> None
+qrlab.experiments.lab_projects.LabProject  class(path: 'Path', id: 'str', name: 'str', seed: 'int', blocks: 'tuple[str, ...]', currency: 'str', real: 'bool', candidates: 'Mapping[str, Mapping[str, float]]', analyses: 'Mapping[str, Mapping[str, object]]', sources: 'Mapping[str, CandidateSource]' = <factory>) -> None
+qrlab.experiments.lab_projects.REPORT_KIND  constant str = 'portfolio_report'
+qrlab.experiments.lab_projects.SOURCES_FORMAT  constant int = 2
+qrlab.experiments.lab_projects.add_portfolio_candidate  function(text: 'str', run_folder: 'Path', name: 'str') -> 'str'
 qrlab.experiments.lab_projects.candidate_totals  function(candidates: 'Mapping[str, Mapping[str, object]]', blocks: 'Sequence[str]') -> 'dict[str, tuple[float | None, str]]'
 qrlab.experiments.lab_projects.lab_comparison  function(project: 'LabProject', workspace: 'Path') -> 'tuple[pd.DataFrame, pd.DataFrame]'
+qrlab.experiments.lab_projects.portfolio_candidate  function(run_folder: 'Path') -> 'tuple[dict[str, float], CandidateSource]'
 qrlab.experiments.lab_projects.project_configs  function(project: 'LabProject', workspace: 'Path') -> 'dict[str, str]'
 qrlab.experiments.lab_projects.project_missing  function(project: 'LabProject', workspace: 'Path') -> 'tuple[str, ...]'
 qrlab.experiments.lab_projects.project_workspace  function(project: 'LabProject') -> 'Path'
