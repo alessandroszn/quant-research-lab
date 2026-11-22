@@ -544,11 +544,14 @@ futures, on Windows and macOS.**
 Plan: `docs/design/levels-15-17-plan.md` (approved 2026-11-18). Each phase has its own design
 note, approved before any code.
 
-### 15.1 Download from the app (4–6 h)
-- *Download* on the Data screen for the datasets `qrlab fetch` lists; built inside 14.6b.
+### 15.1 Download from the app (4–6 h) — built
+- *Download* on the Data screen for the datasets `qrlab fetch` lists; built inside 14.6b (R7b).
 
 ### 15.2 Your portfolio in the Lab (10–14 h)
 - Each fund mapped to building blocks by the owner; the real portfolio as a lab candidate.
+- Two steps (design note `docs/design/15.2-your-portfolio-in-the-lab.md`, approved
+  2026-11-22): 15.2a, the mapping in the library and the portfolio report (built 2026-11-22);
+  15.2b, the portfolio as a candidate in a project, the command line and the app.
 
 ### 15.3 Fund prices: sources and terms (6–10 h)
 - The other issuers' terms read and recorded; mappings only where the terms allow.

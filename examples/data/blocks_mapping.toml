@@ -1,0 +1,13 @@
+# Synthetic mapping of the full example portfolio to building blocks of the Portfolio Lab
+# (design note 15.2). Each fund's shares add up to 1; cash is mapped per currency.
+# For your real portfolio, keep this file next to it: portfolios/<name>/blocks.toml, or data/.
+
+[IE0000000012] # Example World Equity UCITS ETF: a world index, so developed markets
+developed_equity = 1.0
+
+[US0000001000] # Example US Equity ETF
+us_equity = 1.0
+
+[cash]
+EUR = { euro_cash = 1.0 }
+USD = { euro_cash = 1.0 } # no USD cash block: block_left_out says its currency risk is lost

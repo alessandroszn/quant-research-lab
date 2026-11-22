@@ -48,6 +48,7 @@ CHARTABLE = {
     "example_optimisation.toml": [],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
+    "example_portfolio_report_blocks.toml": ["twr", "value"],
     "example_projection.toml": ["fan_real"],
     "example_risk_report.toml": ["var_backtest"],
     "example_risk_report_evt.toml": ["var_backtest"],

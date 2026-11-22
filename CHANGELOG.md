@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Your funds in building blocks** (phase 15.2, step 15.2a, design note
+  `docs/design/15.2-your-portfolio-in-the-lab.md`).
+  - **A `blocks` input in the portfolio report:** the owner's TOML file says each held fund
+    (by ISIN) and the cash in each currency in building blocks of the Portfolio Lab.
+  - **On the last valuation date**, to the report's own values, the run writes the block
+    weights, with an `(unmapped)` row so nothing is dropped, and what is not mapped.
+  - **A suggestion per holding** from its asset class and benchmark, shown, never applied. It
+    never gives a split or a maturity the source does not give.
+  - **What each block leaves out of each holding:** fund costs, currency hedging, tracking, the
+    index, taxed distributions, single securities, the currency of cash. Also the
+    value-weighted TER.
+  - **New functions in `qrlab.blocks`:** `parse_block_mapping`, `block_weights`,
+    `suggest_blocks`, `fund_left_out`, `cash_left_out`, `fund_ter`.
+  - **A new example,** `example_portfolio_report_blocks.toml`; the other examples are
+    unchanged.
+
 - **Reverse stress tests and shocks that spread** (phase 16.5, design note
   `docs/design/16.5-reverse-and-factor-stress.md`).
   - **In the shock lab, a shock with `propagate = true`** spreads to the blocks it does not

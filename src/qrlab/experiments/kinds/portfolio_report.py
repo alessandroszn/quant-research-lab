@@ -135,6 +135,16 @@ with an ``estr`` input, else on returns). The run writes ``benchmark.csv`` and t
 ``beta_se``, ``alpha_annual``, ``alpha_annual_se`` and ``r_squared`` when they exist; the
 checks then get both series on those periods, so ``risk.beta`` applies.
 
+Building blocks (design note 15.2), optional: a ``blocks`` input, the owner's TOML file that
+says each held fund (by ISIN) and the cash in each currency in building blocks of the Portfolio
+Lab (:func:`qrlab.blocks.parse_block_mapping`). It is applied on the last valuation date, to
+the report's own values, and the run writes ``block_mapping.csv``, ``block_weights.csv`` (with
+an ``(unmapped)`` row, so the weights always add up to 1), ``block_unmapped.csv``,
+``block_suggestions.csv`` (a suggestion from the asset class and the benchmark, shown, never
+applied), ``block_left_out.csv`` (what each block leaves out of each holding) and the scalars
+``block_mapped_share`` and ``block_fund_ter``; see
+``qrlab.experiments.kinds._portfolio_blocks``.
+
 Valuation dates are the dates of all price files from the first transaction on. The report is
 descriptive.
 """
@@ -176,6 +186,7 @@ from qrlab.experiments.kinds._portfolio_benchmark import (
     compare,
     parse_benchmark,
 )
+from qrlab.experiments.kinds._portfolio_blocks import BLOCKS_NOTE, block_outputs
 from qrlab.experiments.kinds._portfolio_projection import (
     ProjectionSpec,
     parse_projection,
@@ -254,6 +265,7 @@ _OPTIONAL_INPUTS = (
     "benchmark_mapping",
     "factors",
     "factors_mapping",
+    "blocks",
 )
 _FORMAT_HINT = (
     'transactions_format is required: "mapped" for a broker export read with '
@@ -889,6 +901,7 @@ def _run(context: RunContext) -> ExperimentOutput:
                 if "factors" in files
                 else []
             ),
+            *([local_provenance(files["blocks"], dataset="blocks")] if "blocks" in files else []),
         ],
         instruments=instruments,
         import_notes=list(imported.notes),
@@ -981,6 +994,11 @@ def _run(context: RunContext) -> ExperimentOutput:
             "projection_annual_cost": Tagged(cost, "descriptive"),
         }
         caveats.append(SCENARIOS)
+    if "blocks" in files:
+        block_tables, block_scalars = block_outputs(files["blocks"], check_context, instruments)
+        tables |= block_tables
+        scalars |= block_scalars
+        caveats.append(BLOCKS_NOTE)
     return ExperimentOutput(
         tables=tables,
         scalars=scalars,

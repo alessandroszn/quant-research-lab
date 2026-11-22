@@ -1,0 +1,68 @@
+# Example experiment: the full synthetic portfolio report, with each fund and each cash
+# currency said in building blocks of the Portfolio Lab (design note 15.2): the block weights on
+# the last valuation date, what is not mapped, a suggestion per holding and what each block
+# leaves out.
+# Run with: uv run qrlab run configs/experiments/example_portfolio_report_blocks.toml
+# For your real portfolio, copy this file and point [inputs] at files under data/ (git-ignored).
+
+[experiment]
+name = "example-portfolio-report-blocks"
+kind = "portfolio_report"
+hypothesis = "descriptive"
+
+[inputs]
+transactions = "../../examples/data/broker_export_full.csv"
+transactions_mapping = "../csv_mappings/example_broker.toml"
+prices = "../../examples/data/prices.csv"
+prices_mapping = "../../examples/data/prices_mapping.toml"
+instruments = "../../examples/data/instruments_full.toml"
+checks = "../checks/example.toml"
+fx = "../../examples/data/fx_example.zip"
+blocks = "../../examples/data/blocks_mapping.toml"
+
+# One more price file and mapping per currency, under the same key.
+[inputs.extra_prices]
+usd = "../../examples/data/prices_usd.csv"
+
+[inputs.extra_prices_mapping]
+usd = "../../examples/data/prices_usd_mapping.toml"
+
+# Look-through: one holdings file and mapping per fund ISIN.
+[inputs.holdings]
+IE0000000012 = "../../examples/data/holdings_world.csv"
+
+[inputs.holdings_mapping]
+IE0000000012 = "../csv_mappings/example_holdings.toml"
+
+# Tracking: the fund's NAV and its index's total-return level, per fund ISIN.
+[inputs.tracking]
+IE0000000012 = "../../examples/data/tracking_world.csv"
+
+[inputs.tracking_mapping]
+IE0000000012 = "../../examples/data/tracking_world_mapping.toml"
+
+[parameters]
+# "mapped": a broker export read with transactions_mapping; "native": a qrlab transactions
+# file (docs/guides/data-sources.md), with no mapping.
+transactions_format = "mapped"
+title = "Synthetic example in building blocks"
+base_currency = "EUR"
+language = "it"
+flow_timing = "start"
+max_price_age_days = 0
+fx_max_age_days = 0
+return_frequency = "none"
+generated_at = 2026-04-01T09:00:00Z
+target_weights = { IE0000000012 = 0.5, US0000001000 = 0.1, cash = 0.4 }
+lookthrough_treatment = "as_reported"
+
+[parameters.holdings.IE0000000012]
+as_of = 2026-03-31                  # the date of the holdings, never after the report date
+weight_basis = "market value, % of NAV"
+sector_taxonomy = "Synthetic sectors"
+
+[parameters.tracking.IE0000000012]
+index_hedged_to = "none"
+
+[output]
+directory = "../../results/example-portfolio-report-blocks"
