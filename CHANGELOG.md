@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Every result names the source of its price and holdings files** (phase 15.3, step
+  15.3a, design note `docs/design/15.3-fund-price-sources.md`).
+  - **The terms of four more issuers and of the exchanges and price websites** were read
+    on 2026-11-22 and recorded in `docs/guides/data-sources.md`. Amundi, Invesco, Euronext
+    (Borsa Italiana) and Deutsche Börse allow files downloaded by hand for personal use.
+    Xtrackers (conflicting terms), SPDR (no site for private investors in Italy), justETF,
+    Morningstar, Yahoo Finance and Investing.com are recorded as not used. None allows an
+    automated download, so `qrlab fetch` is unchanged.
+  - **New module `qrlab.data.hand_sources`:** `HAND_SOURCES`, one `HandSource` per
+    source whose files may be read, with the date its terms were read, the `Decision` and
+    one line of terms; `hand_source(key)` raises on an unknown key.
+  - **An optional `source` key in price and holdings mappings.** With it, the file's
+    provenance, and so the report's *Sources* table, gives the source's key and line of
+    terms instead of `user`. Without it nothing changes. `CsvMapping` and
+    `HoldingsCsvMapping` gain a `source` field (default `None`).
+  - **The Vanguard and iShares mappings name their source.** The example mappings do not,
+    and the examples' outputs are unchanged.
+
 - **A double click on a project opens it** (phase 14.6, step 14.6c, design note
   `docs/design/14.6c-double-click-on-a-project.md`).
   - **`qrlab-app PROJECT.qrlab`** opens the app on that project. A project in a workspace's

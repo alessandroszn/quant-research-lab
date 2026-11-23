@@ -538,11 +538,12 @@ def _lookthrough(
     for code, path in sorted(holdings_files.items()):
         isin = held(code, "holdings")
         spec = p.holdings[isin]
-        source = local_provenance(path, dataset=f"holdings_{code}")
+        holdings_mapping = load_holdings_mapping(mappings[code])
+        source = local_provenance(path, dataset=f"holdings_{code}", source=holdings_mapping.source)
         snapshots[isin] = parse_holdings_file(
             path.read_bytes(),
             source,
-            load_holdings_mapping(mappings[code]),
+            holdings_mapping,
             fund=isin,
             as_of=spec.as_of,
             weight_basis=spec.weight_basis,
@@ -553,8 +554,9 @@ def _lookthrough(
     mappings = context.group("tracking_mapping")
     for code, path in sorted(tracking_files.items()):
         isin = held(code, "tracking")
-        source = local_provenance(path, dataset=f"tracking_{code}")
-        data = parse_price_csv(path.read_bytes(), source, load_csv_mapping(mappings[code]))
+        tracking_mapping = load_csv_mapping(mappings[code])
+        source = local_provenance(path, dataset=f"tracking_{code}", source=tracking_mapping.source)
+        data = parse_price_csv(path.read_bytes(), source, tracking_mapping)
         columns = [str(c) for c in data.dataset.data.columns]
         if code not in columns or len(columns) != 2:
             raise ValidationError(
@@ -599,8 +601,8 @@ def _total_returns(context: RunContext) -> tuple[PriceData | None, list[Provenan
     if "total_returns" not in context.inputs:
         return None, []
     path = context.inputs["total_returns"]
-    provenance = local_provenance(path, dataset="total_returns")
     mapping = load_csv_mapping(context.inputs["total_returns_mapping"])
+    provenance = local_provenance(path, dataset="total_returns", source=mapping.source)
     return parse_price_csv(path.read_bytes(), provenance, mapping), [provenance]
 
 
@@ -611,10 +613,11 @@ def _factor_returns(
     if "factors" not in context.inputs or spec.proxies is None:
         return None
     path = context.inputs["factors"]
+    mapping = load_csv_mapping(context.inputs["factors_mapping"])
     data = parse_price_csv(
         path.read_bytes(),
-        local_provenance(path, dataset="factors"),
-        load_csv_mapping(context.inputs["factors_mapping"]),
+        local_provenance(path, dataset="factors", source=mapping.source),
+        mapping,
     )
     wrong = sorted(c for c, kind in data.price_types.items() if kind is not PriceType.TOTAL_RETURN)
     if wrong:
@@ -649,10 +652,9 @@ def _benchmark(
     if p.benchmark is None:
         return None, []
     path = context.inputs["benchmark"]
-    provenance = local_provenance(path, dataset="benchmark")
-    data = parse_price_csv(
-        path.read_bytes(), provenance, load_csv_mapping(context.inputs["benchmark_mapping"])
-    )
+    mapping = load_csv_mapping(context.inputs["benchmark_mapping"])
+    provenance = local_provenance(path, dataset="benchmark", source=mapping.source)
+    data = parse_price_csv(path.read_bytes(), provenance, mapping)
     level, currency = benchmark_series(data)
     outputs = compare(
         p.benchmark,
@@ -777,8 +779,9 @@ def _run(context: RunContext) -> ExperimentOutput:
     price_provenance: list[Provenance] = []
     price_dates: set[date] = set()
     for dataset, price_file, mapping in price_files:
-        provenance = local_provenance(price_file, dataset=dataset)
-        data = parse_price_csv(price_file.read_bytes(), provenance, load_csv_mapping(mapping))
+        price_mapping = load_csv_mapping(mapping)
+        provenance = local_provenance(price_file, dataset=dataset, source=price_mapping.source)
+        data = parse_price_csv(price_file.read_bytes(), provenance, price_mapping)
         for column in data.dataset.data.columns:
             isin = Isin(column)
             if isin in prices:
@@ -897,7 +900,13 @@ def _run(context: RunContext) -> ExperimentOutput:
             *total_returns_provenance,
             *benchmark_provenance,
             *(
-                [local_provenance(files["factors"], dataset="factors")]
+                [
+                    local_provenance(
+                        files["factors"],
+                        dataset="factors",
+                        source=load_csv_mapping(files["factors_mapping"]).source,
+                    )
+                ]
                 if "factors" in files
                 else []
             ),

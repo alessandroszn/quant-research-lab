@@ -8,10 +8,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from qrlab.core.errors import ValidationError
+from qrlab.data.hand_sources import HandSource
 from qrlab.data.provenance import Provenance
 from qrlab.experiments.config import file_sha256, require_keys
 
+USER_TERMS = "user-supplied file; stays in the git-ignored data folder"
+"""The terms of a local file whose mapping names no source."""
+
 __all__ = [
+    "USER_TERMS",
     "boolean",
     "choice",
     "day",
@@ -94,17 +99,21 @@ def moment(parent: Mapping[str, object], key: str) -> datetime:
     return value
 
 
-def local_provenance(path: Path, *, dataset: str) -> Provenance:
-    """Provenance of a local input file; the modification time stands for the retrieval time."""
+def local_provenance(path: Path, *, dataset: str, source: HandSource | None = None) -> Provenance:
+    """Provenance of a local input file; the modification time stands for the retrieval time.
+
+    ``source`` is the source a mapping names (design note 15.3): its key and line of terms
+    replace the user's.
+    """
     stat = path.stat()
     return Provenance(
-        source="user",
+        source="user" if source is None else source.key,
         dataset=dataset,
         url=f"file:{path.name}",
         retrieved_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
         sha256=file_sha256(path),
         size_bytes=stat.st_size,
-        terms="user-supplied file; stays in the git-ignored data folder",
+        terms=USER_TERMS if source is None else source.terms,
     )
 
 

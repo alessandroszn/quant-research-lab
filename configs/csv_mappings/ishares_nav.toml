@@ -13,6 +13,7 @@
 # REPLACE the instrument below (a made-up ISIN) with your fund's ISIN, as in instruments.toml,
 # and the currency with your share class's.
 
+source = "ishares"           # the source whose terms were read (design note 15.3)
 file_format = "spreadsheetml"
 sheet = "Storico"
 skip_rows = 0

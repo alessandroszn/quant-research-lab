@@ -12,6 +12,7 @@
 #
 # REPLACE the instrument below (a made-up ISIN) with your fund's ISIN, as in instruments.toml.
 
+source = "vanguard"           # the source whose terms were read (design note 15.3)
 file_format = "xlsx"
 sheet = "Historical Prices"
 skip_rows = 8
