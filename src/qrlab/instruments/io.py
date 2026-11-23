@@ -26,6 +26,7 @@ import pandas as pd
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency, Money
 from qrlab.data.errors import ParseError
+from qrlab.data.hand_sources import HandSource, hand_source
 from qrlab.data.provenance import Provenance
 from qrlab.data.sheets import check_affixes, read_spreadsheetml_rows, read_xlsx_rows
 from qrlab.data.user_csv import parse_number
@@ -223,7 +224,7 @@ class CountryFormat(Enum):
 
 @dataclass(frozen=True)
 class HoldingsCsvMapping:
-    """How to read a holdings file (CSV or Excel). Every field is required.
+    """How to read a holdings file (CSV or Excel). Every field but ``source`` is required.
 
     Parameters
     ----------
@@ -259,6 +260,9 @@ class HoldingsCsvMapping:
     value_affixes
         Symbols written next to weights and removed before reading them, e.g. ``("%",)``
         (phase 8.2b); any other character still raises.
+    source
+        Where the files come from (:class:`~qrlab.data.hand_sources.HandSource`), or
+        ``None`` for a file of your own (design note 15.3); recorded in the provenance.
 
     Notes
     -----
@@ -281,6 +285,7 @@ class HoldingsCsvMapping:
     country_format: CountryFormat
     country_values: Mapping[str, str | None]
     value_affixes: tuple[str, ...]
+    source: HandSource | None = None
 
     def __post_init__(self) -> None:
         """Validate the mapping as a whole."""
@@ -541,7 +546,11 @@ def _country(value: str | None, mapping: HoldingsCsvMapping, line: int) -> str |
 
 
 def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
-    """Load a :class:`HoldingsCsvMapping` from TOML (see ``configs/csv_mappings/``)."""
+    """Load a :class:`HoldingsCsvMapping` from TOML (see ``configs/csv_mappings/``).
+
+    The optional ``source`` names a source of :data:`~qrlab.data.hand_sources.HAND_SOURCES`
+    (design note 15.3).
+    """
     with Path(path).open("rb") as handle:
         raw = tomllib.load(handle)
     where = Path(path).name
@@ -553,7 +562,7 @@ def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
         "missing_tokens", "asset_class", "columns", "country_format", "value_affixes",
     }  # fmt: skip
     expected |= {"delimiter", "encoding"} if file_format is HoldingsFileFormat.CSV else {"sheet"}
-    optional = {"asset_class_values", "country_values"}
+    optional = {"asset_class_values", "country_values", "source"}
     _check_keys({k: v for k, v in raw.items() if k not in optional}, expected, where)
     fixed = raw["asset_class"]
     values = {
@@ -580,6 +589,7 @@ def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
         country_format=_enum(CountryFormat, raw["country_format"], "country_format", where),
         country_values=countries,
         value_affixes=check_affixes(raw["value_affixes"]),
+        source=hand_source(raw["source"]) if "source" in raw else None,
     )
 
 

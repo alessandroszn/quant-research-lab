@@ -31,6 +31,7 @@ from qrlab.core.calendar import Frequency, infer_frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
 from qrlab.data.errors import ParseError
+from qrlab.data.hand_sources import HandSource, hand_source
 from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.sheets import (
     FileFormat,
@@ -99,7 +100,7 @@ class ColumnSpec:
 
 @dataclass(frozen=True)
 class CsvMapping:
-    """How to read a user price file. Every field is required.
+    """How to read a user price file. Every field but ``source`` is required.
 
     Parameters
     ----------
@@ -135,6 +136,10 @@ class CsvMapping:
     missing_tokens
         Cell values that mean "no price", besides an empty cell (always missing), e.g.
         ``("--",)`` (phase 8.2c). They become NaN, never filled.
+    source
+        Where the files come from (:class:`~qrlab.data.hand_sources.HandSource`), or
+        ``None`` for a file of your own (design note 15.3). It changes no number: the runs
+        record it in the file's provenance.
     """
 
     date_column: str
@@ -151,6 +156,7 @@ class CsvMapping:
     skip_rows: int
     value_affixes: tuple[str, ...]
     missing_tokens: tuple[str, ...]
+    source: HandSource | None = None
 
     def __post_init__(self) -> None:
         """Validate the mapping as a whole."""
@@ -296,6 +302,7 @@ def load_csv_mapping(path: Path) -> CsvMapping:
     """Load a :class:`CsvMapping` from a TOML file (see ``configs/csv_mappings/``).
 
     ``thousands_separator = ""`` means no thousands separator. Unknown or missing keys raise.
+    The optional ``source`` names a source of :data:`~qrlab.data.hand_sources.HAND_SOURCES`.
     """
     with Path(path).open("rb") as handle:
         raw = tomllib.load(handle)
@@ -310,7 +317,8 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         "decimal_separator", "thousands_separator", "currency", "frequency", "columns",
     }  # fmt: skip
     expected |= {"delimiter", "encoding"} if file_format is FileFormat.CSV else {"sheet"}
-    _check_keys(raw, expected, str(path))
+    _check_keys({k: v for k, v in raw.items() if k != "source"}, expected, str(path))
+    source = hand_source(raw["source"]) if "source" in raw else None
     columns: dict[str, ColumnSpec] = {}
     for name, spec in raw["columns"].items():
         _check_keys(spec, {"instrument", "price_type"}, f"column {name!r}")
@@ -342,6 +350,7 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         missing_tokens=tuple(raw["missing_tokens"])
         if isinstance(raw["missing_tokens"], list)
         else raw["missing_tokens"],
+        source=source,
     )
 
 

@@ -162,9 +162,12 @@ qrlab.core.wealth_index  function(returns: '_T', *, kind: 'ReturnKind', initial:
 qrlab.core.weekday_calendar  function() -> 'BusinessCalendar'
 qrlab.data.BUNDESBANK_SERIES  constant mappingproxy
 qrlab.data.ColumnSpec  class(instrument: 'str', price_type: 'PriceType') -> None
-qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]') -> None
+qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]', source: 'HandSource | None' = None) -> None
 qrlab.data.DataNotFoundError  exception(inherited)
 qrlab.data.Dataset  class(data: 'pd.DataFrame', provenance: 'Provenance', frequency: 'Frequency', unit: 'Unit', return_kind: 'ReturnKind | None', currency: 'Currency | None', availability: 'str', notes: 'tuple[str, ...]' = <factory>, available_from: 'pd.Series | None' = None, status: 'pd.Series | None' = None) -> None
+qrlab.data.Decision  enum
+qrlab.data.Decision.ALLOWED  member = 'allowed'
+qrlab.data.Decision.OWNER_DECISION  member = 'owner_decision'
 qrlab.data.ECB_SERIES  constant mappingproxy
 qrlab.data.FetchError  exception(inherited)
 qrlab.data.Fetcher  class(*args, **kwargs)
@@ -173,6 +176,8 @@ qrlab.data.FileFormat  enum
 qrlab.data.FileFormat.CSV  member = 'csv'
 qrlab.data.FileFormat.XLSX  member = 'xlsx'
 qrlab.data.FileFormat.SPREADSHEETML  member = 'spreadsheetml'
+qrlab.data.HAND_SOURCES  constant mappingproxy
+qrlab.data.HandSource  class(key: 'str', name: 'str', website: 'str', terms_read: 'date', decision: 'Decision', terms: 'str') -> None
 qrlab.data.IntegrityError  exception(inherited)
 qrlab.data.KEN_FRENCH_DATASETS  constant mappingproxy
 qrlab.data.OSAP_FILES  constant mappingproxy
@@ -207,6 +212,7 @@ qrlab.data.download_ecb_series  function(fetcher: 'Fetcher', store: 'RawStore', 
 qrlab.data.download_ken_french  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_osap  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, revision: 'str', now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.fx_rate  function(dataset: 'Dataset', *, quote: 'Currency', on: 'date') -> 'FxRate'
+qrlab.data.hand_source  function(key: 'object') -> 'HandSource'
 qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user', terms: 'str' = 'user-supplied file; stays in the git-ignored data folder') -> 'StoredFile'
 qrlab.data.load_csv_mapping  function(path: 'Path') -> 'CsvMapping'
 qrlab.data.parse_bundesbank_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
@@ -328,7 +334,7 @@ qrlab.instruments.Distribution.ACCUMULATING  member = 'accumulating'
 qrlab.instruments.Distribution.DISTRIBUTING  member = 'distributing'
 qrlab.instruments.FUND_TYPES  constant frozenset
 qrlab.instruments.HOLDING_COLUMNS  constant tuple = ['name', 'isin', 'weight', 'country', 'sector', 'currency', 'asset_class']
-qrlab.instruments.HoldingsCsvMapping  class(skip_rows: 'int', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', weight_unit: 'WeightUnit', missing_tokens: 'tuple[str, ...]', columns: 'Mapping[str, str]', asset_class: 'AssetClass | None', asset_class_values: 'Mapping[str, AssetClass]', file_format: 'HoldingsFileFormat', sheet: 'str | None', country_format: 'CountryFormat', country_values: 'Mapping[str, str | None]', value_affixes: 'tuple[str, ...]') -> None
+qrlab.instruments.HoldingsCsvMapping  class(skip_rows: 'int', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', weight_unit: 'WeightUnit', missing_tokens: 'tuple[str, ...]', columns: 'Mapping[str, str]', asset_class: 'AssetClass | None', asset_class_values: 'Mapping[str, AssetClass]', file_format: 'HoldingsFileFormat', sheet: 'str | None', country_format: 'CountryFormat', country_values: 'Mapping[str, str | None]', value_affixes: 'tuple[str, ...]', source: 'HandSource | None' = None) -> None
 qrlab.instruments.HoldingsFileFormat  enum
 qrlab.instruments.HoldingsFileFormat.CSV  member = 'csv'
 qrlab.instruments.HoldingsFileFormat.XLSX  member = 'xlsx'

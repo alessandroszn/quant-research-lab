@@ -17,6 +17,7 @@
 # (country_format = "name_it", phase 11.5). A name CLDR does not know raises with its line: add
 # it below with its ISO 3166-1 alpha-2 code. The lines below win over the table.
 
+source = "ishares"           # the source whose terms were read (design note 15.3)
 file_format = "csv"
 skip_rows = 2
 delimiter = ","

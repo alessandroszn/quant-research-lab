@@ -289,8 +289,9 @@ def own_blocks(context: RunContext, own: tuple[Own, ...]) -> tuple[list[Building
     blocks, notes = [], []
     for spec in own:
         path = files[spec.key]
-        provenance = local_provenance(path, dataset=f"own_series_{spec.key}")
-        data = parse_price_csv(path.read_bytes(), provenance, load_csv_mapping(mappings[spec.key]))
+        mapping = load_csv_mapping(mappings[spec.key])
+        provenance = local_provenance(path, dataset=f"own_series_{spec.key}", source=mapping.source)
+        data = parse_price_csv(path.read_bytes(), provenance, mapping)
         if spec.column not in data.dataset.data.columns:
             raise ValidationError(
                 f"own series {spec.key}: column {spec.column!r} is not in the mapping's "

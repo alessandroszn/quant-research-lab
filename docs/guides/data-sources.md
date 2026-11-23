@@ -23,8 +23,8 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 | Unicode CLDR 49.0.0 (npm `cldr-localenames-full`, `main/it/territories.json`) | Italian country names, for `country_format = "name_it"` (phase 11.5) | Unicode License v3: use, copy and distribution allowed with the copyright and permission notice, which ships as `src/qrlab/instruments/CLDR-LICENSE.txt`. The file was read once to generate the table; it is not downloaded at run time. |
 
 The terms were checked on 2026-11-10 (Kenneth R. French, ECB), 2026-11-12 (Open Source
-Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), and the issuers' on
-2026-11-15 (below). Terms change: check them again before
+Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), and the sources of files downloaded
+by hand on 2026-11-15 and 2026-11-22 (below). Terms change: check them again before
 relying on a source for something new.
 
 **Automated downloads.** `qrlab fetch` (phase 14.1) downloads into the raw store, with
@@ -72,25 +72,45 @@ Your files are read only through explicit mappings, so nothing about their forma
   `examples/data/blocks_mapping.toml`). It is your own approximation; the portfolio report
   says what each block leaves out.
 
-**Issuer files** (holdings and price history) are downloaded by you, for your own analysis, from
-the issuer's website.
+**Files downloaded by hand** (an issuer's holdings and price history, an exchange's price
+history) are downloaded by you, for your own analysis.
 
 - **qrlab never downloads them** and has no code that does.
-- **They are never redistributed.** They stay in `data/`, and the tests use synthetic files
-  with the same layout.
-- **Terms first.** The terms of each issuer's website are read in full before a mapping for
-  its layout is added to `configs/csv_mappings/`.
+- **They are never redistributed.** They stay in `data/` or in your workspace, and the tests
+  use synthetic files with the same layout.
+- **Terms first.** A source's terms are read in full before a mapping for its layout is added
+  to `configs/csv_mappings/`, and a mapping is written only from a real file, never guessed.
+- **Every result names the source** (design note 15.3). A price or holdings mapping may say
+  `source = "<key>"`, a key from the table below
+  (`qrlab.data.HAND_SOURCES`). The report's *Sources* table then shows the key and
+  the recorded line of terms instead of `user`. A mapping without it is your own file, as
+  before. An unknown key raises, so no mapping can name a source that is not in the table.
 
-The decisions, read on 2026-11-15:
+The sources whose files qrlab may read:
 
-| Issuer | Terms | Decision |
-|---|---|---|
-| Vanguard (Europe) | The Irish/Dutch and Swiss websites give a licence "to view, store, download and print" pages for personal, informational and non-commercial use; repeated automated access is forbidden. | Mappings for the holdings and price-history exports (phase 8.2b): `vanguard_holdings.toml`, `vanguard_prices_market_eur.toml`, `vanguard_prices_nav_usd.toml`. |
-| iShares (BlackRock), Italian website | The website is for "personal and internal use", but any copy of information or data needs BlackRock's prior approval, and copying and distribution are forbidden. Downloading for personal use is not expressly allowed. | **The owner's decision of 2026-11-16:** go ahead anyway, with files downloaded by hand for personal analysis (phase 8.2c). Mappings: `ishares_holdings_it.toml`, `ishares_nav.toml`. qrlab still never downloads from iShares and never redistributes its data; whether the terms allow your use is your call. |
+| Source | Key | Read | Terms | Decision |
+|---|---|---|---|---|
+| Vanguard (Europe) | `vanguard` | 2026-11-15 | The Irish/Dutch and Swiss websites give a licence "to view, store, download and print" pages for personal, informational and non-commercial use; repeated automated access is forbidden. | **Allowed.** Mappings for the holdings and price-history exports (phase 8.2b): `vanguard_holdings.toml`, `vanguard_prices_market_eur.toml`, `vanguard_prices_nav_usd.toml`. |
+| iShares (BlackRock) | `ishares` | 2026-11-15 | The Italian website is for "personal and internal use", but any copy of information or data needs BlackRock's prior approval, and copying and distribution are forbidden. Downloading for personal use is not expressly allowed. | **Your decision of 2026-11-16:** go ahead anyway, with files downloaded by hand for personal analysis (phase 8.2c). Mappings: `ishares_holdings_it.toml`, `ishares_nav.toml`. Whether the terms allow your use is your call. |
+| Amundi ETF | `amundi` | 2026-11-22 | amundietf.it, "Note legali" of 01/12/2025: pages and sections may be downloaded or printed "per usi strettamente personali", keeping the copyright notices; reproduction, redistribution and public or commercial use need written consent; Morningstar's data may not be copied or redistributed. | **Allowed.** No mapping yet: one is written from a real file of yours. The fund pages offer holdings and NAV history as xlsx. |
+| Invesco | `invesco` | 2026-11-22 | invesco.com/it, terms of 29 June 2022: single sections may be downloaded or printed "solo per uso personale e a scopo informativo", keeping the copyright notices; any public or commercial use needs written permission; MSCI ESG data is for internal use only. | **Allowed.** No mapping yet. No NAV-history file was found on the fund pages, only a holdings export and a performance report. |
+| Euronext (Borsa Italiana) | `euronext` | 2026-11-22 | Euronext's terms of 29 April 2021, which cover borsaitaliana.it and live.euronext.com, allow "a single, unaltered, permanent copy" for personal, non-commercial use, and forbid robots and systematic retrieval. Borsa Italiana's conditions (version of 9/10/2026) allow occasional downloads for personal needs and forbid automatic download software. | **Allowed.** By hand only. The ETFplus page of a fund on live.euronext.com offers its historical prices as csv, xls or txt. Keep one copy: the one the Data screen stores in the workspace. No mapping yet. |
+| Deutsche Börse (Xetra, Frankfurt) | `deutsche_boerse` | 2026-11-22 | live.deutsche-boerse.com, "Download Price History: Terms of Use": a free, non-transferable right for non-commercial use; a paid licence for commercial use. Automated access is neither allowed nor forbidden. | **Allowed.** By hand only, if the download is offered: none was seen while logged out. No mapping yet. |
 
-**Exchange prices** (Borsa Italiana, Xetra): no free history download with clear terms was
-found, so none is added. A fund's prices come from its issuer's NAV history, downloaded by
-you.
+**Not used (read on 2026-11-22).** Each is recorded, not worked around, and may be revisited
+when its terms change.
+
+| Source | Why not |
+|---|---|
+| Xtrackers (DWS), etf.deutsche-am.com | The footer terms allow a permanent copy for personal use, but the binding conditions a private investor accepts to see the data need DWS's prior written permission to copy or use the content, with no personal-use exception. robots.txt disallows the export paths. Not added unless you decide otherwise, as for iShares. |
+| SPDR (State Street), ssga.com/it | The Italian website is for qualified investors only and asks a private investor to leave; its content is for the user's business purposes. |
+| justETF | Its terms (18/05/2026) forbid automated price inquiries, and it offers no price-history file. |
+| Morningstar | Its Italian terms (26/08/2024) allow viewing and printing only; systematic copying, including saving to disk, and scraping are forbidden. |
+| Yahoo Finance | No commercial use; robots, spiders and scrapers are forbidden "for any purpose", which includes the `yfinance` library. The csv download needs a paid plan and its terms of use are not stated. |
+| Investing.com | Its terms (August 2026) forbid storing market data without written consent, and any automated extraction. |
+
+**Automated downloads** of fund or exchange prices: none of these terms allows them expressly,
+so `qrlab fetch` downloads none.
 
 {py:func}`qrlab.data.import_local_file` copies a file into the raw store with its provenance.
 

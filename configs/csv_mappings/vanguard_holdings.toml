@@ -13,6 +13,7 @@
 # In the report config, the fund's [parameters.holdings.<ISIN>] states the date of the file
 # ("As at ..." in its preamble), weight_basis = "market value" and the sector taxonomy.
 
+source = "vanguard"           # the source whose terms were read (design note 15.3)
 file_format = "xlsx"
 sheet = "Holdings details"
 skip_rows = 6

@@ -14,6 +14,8 @@ Modules:
 - ``open_asset_pricing``: Open Source Asset Pricing long-short returns and signal
   documentation (Chen and Zimmermann, CC BY 4.0), at a pinned revision (``OSAP_REVISION``).
 - ``user_csv``: user price files read through explicit mappings.
+- ``hand_sources``: the sources of files downloaded by hand whose terms were read, named
+  by a mapping's ``source`` (design note 15.3).
 - ``bundesbank``: the term structure of German Federal securities, monthly since 1972.
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
@@ -40,6 +42,7 @@ from qrlab.data.ecb import (
 )
 from qrlab.data.errors import DataNotFoundError, FetchError, IntegrityError, ParseError
 from qrlab.data.fetch import Fetcher, UrlFetcher
+from qrlab.data.hand_sources import HAND_SOURCES, Decision, HandSource, hand_source
 from qrlab.data.ken_french import (
     KEN_FRENCH_DATASETS,
     download_ken_french,
@@ -69,6 +72,7 @@ from qrlab.data.user_csv import (
 __all__ = [
     "BUNDESBANK_SERIES",
     "ECB_SERIES",
+    "HAND_SOURCES",
     "KEN_FRENCH_DATASETS",
     "OSAP_FILES",
     "OSAP_REVISION",
@@ -76,9 +80,11 @@ __all__ = [
     "CsvMapping",
     "DataNotFoundError",
     "Dataset",
+    "Decision",
     "FetchError",
     "Fetcher",
     "FileFormat",
+    "HandSource",
     "IntegrityError",
     "ParseError",
     "PriceData",
@@ -95,6 +101,7 @@ __all__ = [
     "download_ken_french",
     "download_osap",
     "fx_rate",
+    "hand_source",
     "import_local_file",
     "load_csv_mapping",
     "parse_bundesbank_curve",

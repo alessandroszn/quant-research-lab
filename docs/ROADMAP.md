@@ -556,6 +556,9 @@ note, approved before any code.
 
 ### 15.3 Fund prices: sources and terms (6–10 h)
 - The other issuers' terms read and recorded; mappings only where the terms allow.
+- Two steps (design note `docs/design/15.3-fund-price-sources.md`, approved 2026-11-23):
+  15.3a, the survey and the source named in every result (built 2026-11-23); 15.3b, the
+  mappings written from files the owner downloads.
 
 ### 15.4 Real funds against their blocks (10–15 h)
 - Tracking difference and error against the blocks; a fund's own history in the lab.
