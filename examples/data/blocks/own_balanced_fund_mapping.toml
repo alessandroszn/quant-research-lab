@@ -1,0 +1,17 @@
+# Synthetic own series (design note 15.4a): made-up month-end NAVs of a 60/40 fund of developed_equity and euro_gov_10y.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "monthly"
+
+[columns."BALANCED"]
+instrument = "BALANCED"
+price_type = "nav"

@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A fund against the blocks it is mapped to** (phase 15.4, step 15.4a, design note
+  `docs/design/15.4-real-funds-against-their-blocks.md`).
+  - **New module `qrlab.blocks.compare`:** `mix_returns` (the blocks' mix, rebalanced
+    monthly to the shares), `against_blocks` (the *block difference*, the *block tracking
+    error*, the TER beside them), `fit_against_blocks` (beta and correlation) and
+    `years_against_blocks` (complete calendar years); `check_shares` applies the 15.2
+    mapping's rules to one fund.
+  - **In `asset_history`, an own series may give `against`, `ter` and `hedged_to`.** With
+    `against`, the run adds `against_blocks` and `against_blocks_years` (`descriptive`) and
+    `against_blocks_fit` (`in_sample`), each fund over its own months, on nominal returns in
+    the run's currency. Price returns and hedged share classes are refused, since the
+    dividends or the hedge would read as a difference. The comparison is with the blocks,
+    not the fund's index, so it is never called a tracking difference.
+  - **A new example**, `example_asset_history_funds.toml`, on two synthetic funds priced by
+    `scripts/make_example_blocks.py` from the example's own blocks. The existing example
+    files and outputs are unchanged. No new dependency.
 - **Every result names the source of its price and holdings files** (phase 15.3, step
   15.3a, design note `docs/design/15.3-fund-price-sources.md`).
   - **The terms of four more issuers and of the exchanges and price websites** were read

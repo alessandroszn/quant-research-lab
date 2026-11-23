@@ -930,6 +930,65 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("asset_history", "coverage"): TableLabels("Blocks and sources", "Mattoni e fonti"),
     ("asset_history", "growth"): TableLabels("Growth of 1", "Crescita di 1", others=IDX),
     ("asset_history", "returns"): TableLabels("Returns", "Rendimenti", others=P),
+    ("asset_history", "against_blocks"): TableLabels(
+        "Your series against their blocks",
+        "Le tue serie rispetto ai loro mattoni",
+        {
+            "blocks": _l("Blocks and shares", "Mattoni e quote", T),
+            "fund_annualised": _l("Series, annualised", "Serie, annualizzato", P),
+            "blocks_annualised": _l("Blocks, annualised", "Mattoni, annualizzato", P),
+            "block_difference": _l(
+                "Difference from the blocks, a year",
+                "Differenza dai mattoni, all'anno",
+                P,
+                "The series' annualised return minus its blocks': it includes the fund's "
+                "tracking of its index and the index's difference from the blocks, so it is not "
+                "a tracking difference.",
+                "Il rendimento annualizzato della serie meno quello dei suoi mattoni: include lo "
+                "scarto del fondo dal suo indice e quello dell'indice dai mattoni, quindi non è "
+                "una tracking difference.",
+            ),
+            "block_tracking_error": _l(
+                "Tracking error against the blocks",
+                "Tracking error rispetto ai mattoni",
+                P,
+                "The annualised standard deviation of the monthly differences from the blocks.",
+                "La deviazione standard annualizzata delle differenze mensili dai mattoni.",
+            ),
+            "ter": _l("TER", "TER", P),
+            "difference_plus_ter": _l(
+                "Difference plus TER",
+                "Differenza più TER",
+                P,
+                "Zero if the series lost exactly its TER against its blocks.",
+                "Zero se la serie ha perso esattamente il suo TER rispetto ai mattoni.",
+            ),
+        },
+    ),
+    ("asset_history", "against_blocks_years"): TableLabels(
+        "Your series against their blocks, year by year",
+        "Le tue serie rispetto ai loro mattoni, anno per anno",
+        {
+            "year": _l("Year", "Anno", T),
+            "fund": _l("Series", "Serie", P),
+            "blocks": _l("Blocks", "Mattoni", P),
+            "difference": _l("Difference", "Differenza", P),
+        },
+    ),
+    ("asset_history", "against_blocks_fit"): TableLabels(
+        "Beta and correlation with the blocks",
+        "Beta e correlazione con i mattoni",
+        {
+            "correlation": _l("Correlation", "Correlazione", C),
+            "beta": _l(
+                "Beta",
+                "Beta",
+                R,
+                "The slope of the series' monthly returns on its blocks' (an estimate).",
+                "La pendenza dei rendimenti mensili della serie su quelli dei mattoni (una stima).",
+            ),
+        },
+    ),
     ("model_check", "origins"): TableLabels("Every origin", "Ogni origine"),
     ("model_check", "coverage"): TableLabels("Coverage of the bands", "Copertura delle bande"),
     ("model_check", "pit"): TableLabels("PIT histogram", "Istogramma PIT"),

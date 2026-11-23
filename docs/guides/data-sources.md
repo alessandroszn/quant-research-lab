@@ -49,7 +49,10 @@ terms change. (JST, found in the same search, is used: see the table above.)
 
 **Own series** (phase 14.1b): a price file you downloaded by hand, read through a price
 mapping, can be a building block of an `asset_history` run (`[inputs.own_series]`). It stays
-your file: qrlab neither checks nor redistributes it, and every result says so.
+your file: qrlab neither checks nor redistributes it, and every result says so. Since 15.4a,
+`against` compares a fund's own NAV history with the blocks it is mapped to (the *block
+difference* and *block tracking error*, with the TER beside them): a NAV mapping is the
+better input, since exchange prices add the spread and the premium to NAV.
 
 ## Your own files
 

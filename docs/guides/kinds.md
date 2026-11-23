@@ -439,12 +439,15 @@ Seed: not used.
 | `real` | boolean | yes |  | Deflate with the euro-area HICP (returns in euros only). |
 | `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
 | `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
-| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class and kind of returns. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks to compare it with. |
 | `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
 | `own_series.<key>.name_en` | text | yes |  | Name in English. |
 | `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
 | `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
 | `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional: the blocks the fund is mapped to, block = share adding up to 1, to compare its returns with theirs (block difference and block tracking error). |
+| `own_series.<key>.ter` | number | no | fraction; ≥ 0 and < 0.05 | Optional, with against: the fund's TER, a fraction a year, shown beside the difference. |
+| `own_series.<key>.hedged_to` | currency | no |  | Optional: the currency a hedged share class is hedged to; it is then not compared. |
 
 Seed: not used.
 

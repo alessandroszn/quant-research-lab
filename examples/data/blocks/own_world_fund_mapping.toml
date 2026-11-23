@@ -1,0 +1,17 @@
+# Synthetic own series (design note 15.4a): made-up month-end NAVs of a world equity fund that follows developed_equity.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "monthly"
+
+[columns."WORLD"]
+instrument = "WORLD"
+price_type = "nav"

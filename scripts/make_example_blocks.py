@@ -6,6 +6,10 @@ The files have the exact formats of the real sources (Ken French zips, the ECB's
 zip and Data Portal CSVs, the Bundesbank's CSVs, JST's workbook), so the example runs the real
 parsers, but every number is made up: seeded random returns and rates, no real data. A test
 checks that the committed files equal this script's output.
+
+The two synthetic funds of 15.4a (``own_world_fund``, ``own_balanced_fund``) are priced from the
+example's own blocks, built by the library from the files above, minus a yearly cost and plus
+seeded noise, so the example can compare a fund with its blocks.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import io
 import re
 import sys
+import tempfile
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -21,8 +26,10 @@ import numpy as np
 import openpyxl
 import pandas as pd
 
+from qrlab.blocks import block_returns
 from qrlab.core.calendar import target2_calendar
 from qrlab.data.jst import JST_HEADER
+from qrlab.experiments.kinds._blocks import load
 
 __all__ = ["FILES", "OUTPUT", "files", "main"]
 
@@ -42,6 +49,10 @@ FILES = (
     "own_gold.csv",
     "own_gold_mapping.toml",
     "JSTdatasetR6.xlsx",
+    "own_world_fund.csv",
+    "own_world_fund_mapping.toml",
+    "own_balanced_fund.csv",
+    "own_balanced_fund_mapping.toml",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
@@ -173,6 +184,78 @@ def _bundesbank(years: int, months: pd.DatetimeIndex, rates: np.ndarray) -> str:
     return "﻿" + "\n".join([*head, *rows, ""])
 
 
+_FUND_MAPPING = """# Synthetic own series (design note 15.4a): made-up month-end NAVs of {what}.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "monthly"
+
+[columns."{column}"]
+instrument = "{column}"
+price_type = "nav"
+"""
+_FUND_BLOCKS = {  # file name -> (dataset, the kind's input) of the blocks the funds follow
+    "Developed_3_Factors_CSV.zip": "Developed_3_Factors",
+    "eurofxref-hist.zip": "eurofxref-hist",
+    "yc_aaa_spot_9y.csv": "yc_aaa_spot_9y",
+    "yc_aaa_spot_10y.csv": "yc_aaa_spot_10y",
+}
+_WORLD_FROM = "2016-06"  # the world fund's first return month: it starts later than its block
+
+
+def _funds(base: dict[str, bytes]) -> dict[str, bytes]:
+    """Price the two synthetic funds from the example's developed and 10-year bond blocks."""
+    with tempfile.TemporaryDirectory() as tmp:
+        datasets = {}
+        for name, dataset in _FUND_BLOCKS.items():
+            path = Path(tmp) / name
+            path.write_bytes(base[name])
+            datasets[dataset] = load(path, dataset)
+    blocks = block_returns(
+        ["developed_equity", "euro_gov_10y"], datasets, currency="EUR", real=False
+    ).returns
+    rng = np.random.default_rng(_SEED + 2)  # its own stream: the files above do not change
+    world = blocks["developed_equity"].loc[_WORLD_FROM:]
+    world = world - 0.0020 / 12 + rng.normal(0.0, 0.0005, len(world))
+    balanced = 0.6 * blocks["developed_equity"] + 0.4 * blocks["euro_gov_10y"]
+    balanced = balanced - 0.0025 / 12 + rng.normal(0.0, 0.0004, len(balanced))
+    world_what = "a world equity fund that follows developed_equity"
+    balanced_what = "a 60/40 fund of developed_equity and euro_gov_10y"
+    return {
+        "own_world_fund.csv": _navs(world, "WORLD"),
+        "own_world_fund_mapping.toml": _FUND_MAPPING.format(
+            what=world_what, column="WORLD"
+        ).encode(),
+        "own_balanced_fund.csv": _navs(balanced, "BALANCED"),
+        "own_balanced_fund_mapping.toml": _FUND_MAPPING.format(
+            what=balanced_what, column="BALANCED"
+        ).encode(),
+    }
+
+
+def _navs(returns: pd.Series, column: str) -> bytes:
+    """NAVs from 100 on the last TARGET2 day of each month, the month before the first return."""
+    calendar = target2_calendar(range(2014, 2023))
+    months = pd.DatetimeIndex(returns.index)
+    ends = [months[0] - pd.offsets.MonthEnd(1), *months]
+    days = [
+        calendar.business_days((m - pd.offsets.MonthBegin(1)).date(), m.date())[-1] for m in ends
+    ]
+    levels = 100.0 * np.concatenate(([1.0], np.cumprod(1.0 + returns.to_numpy())))
+    lines = [f"Date,{column}"] + [
+        f"{d:%Y-%m-%d},{v:.4f}" for d, v in zip(days, levels, strict=True)
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def files() -> dict[str, bytes]:
     """Return every example file's name and bytes."""
     rng = np.random.default_rng(_SEED)
@@ -201,7 +284,7 @@ def files() -> dict[str, bytes]:
     gold_lines = ["Date,GOLD"] + [
         f"{d:%Y-%m-%d},{v:.2f}" for d, v in zip(gold_days, gold, strict=True)
     ]
-    return {
+    base = {
         "F-F_Research_Data_Factors_CSV.zip": _zip("F-F_Research_Data_Factors.csv", us),
         "Developed_3_Factors_CSV.zip": _zip("Developed_3_Factors.csv", developed),
         "eurofxref-hist.zip": _zip("eurofxref-hist.csv", "\n".join(fx_lines) + "\n"),
@@ -233,6 +316,7 @@ def files() -> dict[str, bytes]:
         "own_gold_mapping.toml": _GOLD_MAPPING.encode(),
         "JSTdatasetR6.xlsx": _jst(np.random.default_rng(_SEED + 1)),  # its own stream
     }
+    return base | _funds(base)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

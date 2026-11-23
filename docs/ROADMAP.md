@@ -562,6 +562,9 @@ note, approved before any code.
 
 ### 15.4 Real funds against their blocks (10–15 h)
 - Tracking difference and error against the blocks; a fund's own history in the lab.
+- Two steps (design note `docs/design/15.4-real-funds-against-their-blocks.md`, approved
+  2026-11-23): 15.4a, a fund against its blocks in `asset_history` (built 2026-11-23);
+  15.4b, a fund continued by its blocks.
 
 **M15 — the owner's real portfolio in the lab next to the alternatives.**
 

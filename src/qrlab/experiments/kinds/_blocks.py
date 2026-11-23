@@ -15,12 +15,14 @@ import pandas as pd
 from qrlab.blocks import (
     BOND_MATURITIES,
     CATALOGUE,
+    MAX_TER,
     NATIVE,
     OWN_ASSET_CLASSES,
     BlockHistory,
     BuildingBlock,
     block,
     check_own_key,
+    check_shares,
     own_block,
     price_returns,
 )
@@ -94,6 +96,7 @@ GROUPS = ("own_series", "own_series_mapping")
 MAX_CANDIDATES = 6
 """The most candidate allocations a lab compares."""
 _OWN_KEYS = {"column", "name_en", "name_it", "asset_class", "returns"}
+_COMPARED_KEYS = {"against", "ter", "hedged_to"}  # asset_history only (15.4a)
 _HICP_LAG_DAYS = 17  # the HICP's availability is recorded but not used: a history is not a backtest
 
 _NOTICE = (
@@ -115,6 +118,13 @@ _OWN_NOTICE = (
     "Own series are the owner's files, downloaded by hand: qrlab neither checks nor "
     "redistributes them."
 )
+_AGAINST_NOTICE = (
+    "Block difference and block tracking error compare an own series with the blocks it is "
+    "mapped to, rebalanced monthly to the stated shares, on nominal returns in the run's "
+    "currency over the months both have: they include the fund's tracking of its index and the "
+    "index's difference from the blocks (another provider and universe, net or gross dividends, "
+    "drifting shares), so they are not a tracking difference."
+)
 _BUNDESBANK_NOTICE = "Source: Deutsche Bundesbank (German curve)."
 _JST_NOTICE = (
     "JST blocks: Jorda-Schularick-Taylor Macrohistory Database, release 6, CC BY-NC-SA 4.0 "
@@ -135,10 +145,22 @@ class Own:
     name_it: str
     asset_class: str
     total: bool
+    against: Mapping[str, float] | None = None
+    ter: float | None = None
+    hedged_to: str | None = None
+
+    @property
+    def against_text(self) -> str:
+        """The blocks and shares as one line, ``developed_equity 0.9 + emerging_equity 0.1``."""
+        return " + ".join(f"{k} {v:g}" for k, v in (self.against or {}).items())
 
 
-def parse_own(parameters: Mapping[str, object]) -> tuple[Own, ...]:
-    """Read ``[parameters.own_series.<key>]`` (absent: none)."""
+def parse_own(parameters: Mapping[str, object], *, compared: bool = False) -> tuple[Own, ...]:
+    """Read ``[parameters.own_series.<key>]`` (absent: none).
+
+    With ``compared`` (``asset_history``), an own series may also give ``against`` (its blocks
+    and shares), ``ter`` and ``hedged_to`` (15.4a).
+    """
     if "own_series" not in parameters:
         return ()
     value = parameters["own_series"]
@@ -150,7 +172,10 @@ def parse_own(parameters: Mapping[str, object]) -> tuple[Own, ...]:
         check_own_key(key)
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
-        require_keys(spec, required=_OWN_KEYS, optional=set(), where=where)
+        optional = _COMPARED_KEYS if compared else set()
+        require_keys(spec, required=_OWN_KEYS, optional=optional, where=where)
+        total = choice(spec, "returns", {"total", "price"}) == "total"
+        against, ter, hedged_to = _comparison(spec, where, total)
         out.append(
             Own(
                 key=key,
@@ -158,10 +183,47 @@ def parse_own(parameters: Mapping[str, object]) -> tuple[Own, ...]:
                 name_en=text(spec, "name_en"),
                 name_it=text(spec, "name_it"),
                 asset_class=choice(spec, "asset_class", set(OWN_ASSET_CLASSES)),
-                total=choice(spec, "returns", {"total", "price"}) == "total",
+                total=total,
+                against=against,
+                ter=ter,
+                hedged_to=hedged_to,
             )
         )
     return tuple(out)
+
+
+def _comparison(
+    spec: Mapping[str, object], where: str, total: bool
+) -> tuple[dict[str, float] | None, float | None, str | None]:
+    """Read and check ``against``, ``ter`` and ``hedged_to`` (design note 15.4)."""
+    hedged_to = None
+    if "hedged_to" in spec:
+        hedged_to = text(spec, "hedged_to")
+        if len(hedged_to) != 3 or not hedged_to.isalpha() or not hedged_to.isupper():
+            raise ValidationError(f"{where} hedged_to must be a currency code like EUR")
+    if "against" not in spec:
+        if "ter" in spec:
+            raise ValidationError(f"{where} ter is shown beside the comparison: give against")
+        return None, None, hedged_to
+    against = check_shares(spec["against"], f"{where} against")
+    if not total:
+        raise ValidationError(
+            f'{where} against needs returns = "total": price returns leave the dividends out, '
+            "and they would read as a difference"
+        )
+    if hedged_to is not None:
+        raise ValidationError(
+            f"{where} is hedged to {hedged_to} and the blocks are not: the hedge would read as "
+            "a difference, so it is not compared with them"
+        )
+    ter = None
+    if "ter" in spec:
+        ter = number(spec, "ter")
+        if not 0.0 <= ter < MAX_TER:
+            raise ValidationError(
+                f"{where} ter must be a fraction a year in [0, {MAX_TER}), got {ter}"
+            )
+    return against, ter, hedged_to
 
 
 def parse_candidates(value: object, names: list[str]) -> dict[str, dict[str, float]]:
@@ -311,6 +373,10 @@ def own_blocks(context: RunContext, own: tuple[Own, ...]) -> tuple[list[Building
             f"The owner's file {path.name}: month-end {kind} returns of {spec.column} "
             f"({price_type.value} in the mapping)"
         )
+        if spec.against:
+            method += f"; compared with {spec.against_text}"
+        if spec.hedged_to:
+            method += f"; hedged to {spec.hedged_to}"
         currency = data.dataset.currency
         assert currency is not None  # a price mapping always declares its currency
         blocks.append(
@@ -356,6 +422,7 @@ def block_notices(
     *,
     own: bool,
     cut_notes: list[str],
+    compared: bool = False,
 ) -> list[str]:
     """Return the notices every building-block run carries (the advice line is the caller's)."""
     notice = [_NOTICE]
@@ -373,6 +440,8 @@ def block_notices(
     if own:
         notice.append(_OWN_NOTICE)
         notice.extend(cut_notes)
+    if compared:
+        notice.append(_AGAINST_NOTICE)
     return notice
 
 
@@ -448,38 +517,79 @@ CANDIDATES_FIELD = s.mapping(
         s.number("weight", "A block's weight.", "Il peso di un blocco.", unit="fraction"),
     ),
 )
-OWN_SERIES_FIELD = s.mapping(
-    "own_series",
+_OWN_FIELDS = (
+    s.text(
+        "column",
+        "The instrument column of the mapping to use.",
+        "La colonna (strumento) della mappatura da usare.",
+    ),
+    s.text("name_en", "Name in English.", "Nome in inglese."),
+    s.text("name_it", "Name in Italian.", "Nome in italiano."),
+    s.choice(
+        "asset_class",
+        "The asset class it stands for.",
+        "La classe di attivo che rappresenta.",
+        OWN_ASSET_CLASSES,
+    ),
+    s.choice(
+        "returns",
+        '"total" if the prices include reinvested income (an accumulating fund, gold), '
+        'else "price".',
+        '"total" se i prezzi includono i proventi reinvestiti (un fondo ad '
+        'accumulazione, l\'oro), altrimenti "price".',
+        ("price", "total"),
+    ),
+)
+_COMPARED_FIELDS = (
+    s.mapping(
+        "against",
+        "Optional: the blocks the fund is mapped to, block = share adding up to 1, to compare "
+        "its returns with theirs (block difference and block tracking error).",
+        "Facoltativo: i mattoni a cui è mappato il fondo, mattone = quota con somma 1, per "
+        "confrontarne i rendimenti (differenza e tracking error rispetto ai mattoni).",
+        FieldKind.TEXT,
+        s.number(
+            "share", "A block's share.", "La quota di un mattone.", minimum=0.0,
+            open_minimum=True, maximum=1.0, unit="fraction",
+        ),
+        required=False,
+    ),
+    s.number(
+        "ter",
+        "Optional, with against: the fund's TER, a fraction a year, shown beside the difference.",
+        "Facoltativo, con against: il TER del fondo, una frazione l'anno, accanto alla "
+        "differenza.",
+        minimum=0.0, maximum=MAX_TER, open_maximum=True, unit="fraction", required=False,
+    ),
+    s.currency(
+        "hedged_to",
+        "Optional: the currency a hedged share class is hedged to; it is then not compared.",
+        "Facoltativo: la valuta di copertura di una classe coperta; allora non è confrontata.",
+        required=False,
+    ),
+)  # fmt: skip
+
+
+def _own_series_field(fields: tuple[Field, ...], en: str, it: str) -> Field:
+    return s.mapping(
+        "own_series",
+        en,
+        it,
+        FieldKind.TEXT,
+        s.table("series", "One own series.", "Una serie tua.", fields),
+        required=False,
+    )
+
+
+OWN_SERIES_FIELD = _own_series_field(
+    _OWN_FIELDS,
     "Per own series key: its column, names, asset class and kind of returns.",
     "Per chiave di serie tua: colonna, nomi, classe di attivo e tipo di rendimenti.",
-    FieldKind.TEXT,
-    s.table(
-        "series",
-        "One own series.",
-        "Una serie tua.",
-        (
-            s.text(
-                "column",
-                "The instrument column of the mapping to use.",
-                "La colonna (strumento) della mappatura da usare.",
-            ),
-            s.text("name_en", "Name in English.", "Nome in inglese."),
-            s.text("name_it", "Name in Italian.", "Nome in italiano."),
-            s.choice(
-                "asset_class",
-                "The asset class it stands for.",
-                "La classe di attivo che rappresenta.",
-                OWN_ASSET_CLASSES,
-            ),
-            s.choice(
-                "returns",
-                '"total" if the prices include reinvested income (an accumulating fund, gold), '
-                'else "price".',
-                '"total" se i prezzi includono i proventi reinvestiti (un fondo ad '
-                'accumulazione, l\'oro), altrimenti "price".',
-                ("price", "total"),
-            ),
-        ),
-    ),
-    required=False,
+)
+OWN_SERIES_COMPARED_FIELD = _own_series_field(
+    (*_OWN_FIELDS, *_COMPARED_FIELDS),
+    "Per own series key: its column, names, asset class, kind of returns and, optionally, "
+    "the blocks to compare it with.",
+    "Per chiave di serie tua: colonna, nomi, classe di attivo, tipo di rendimenti e, "
+    "facoltativi, i mattoni con cui confrontarla.",
 )
