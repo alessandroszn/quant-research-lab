@@ -52,7 +52,9 @@ mapping, can be a building block of an `asset_history` run (`[inputs.own_series]
 your file: qrlab neither checks nor redistributes it, and every result says so. Since 15.4a,
 `against` compares a fund's own NAV history with the blocks it is mapped to (the *block
 difference* and *block tracking error*, with the TER beside them): a NAV mapping is the
-better input, since exchange prices add the spread and the premium to NAV.
+better input, since exchange prices add the spread and the premium to NAV. Since 15.4b,
+`before = "blocks"` continues a fund with at least 36 months of its own backwards by those
+blocks, in `asset_history` and `history_lab`, labelled in every result that uses it.
 
 ## Your own files
 

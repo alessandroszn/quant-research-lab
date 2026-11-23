@@ -1,4 +1,4 @@
-r"""A fund against the blocks it is mapped to (design note 15.4, step 15.4a).
+r"""A fund against the blocks it is mapped to, and continued by them (design note 15.4).
 
 The comparison is with the **blocks**, not with the fund's index, so it measures the fund's
 tracking of its index **plus** the index's difference from the blocks (another provider and
@@ -16,7 +16,10 @@ Conventions:
   differences times :math:`\sqrt{12}`, from 3 months on;
 - calendar years are only complete ones, January to December;
 - beta is the OLS slope of the fund's monthly returns on the mix's, with an intercept, and
-  correlation is Pearson's: both estimates, from 3 months on.
+  correlation is Pearson's: both estimates, from 3 months on;
+- a **splice** (15.4b) continues a fund backwards by its blocks' mix: the mix's months before
+  the fund's first, then the fund's own, with nothing adjusted in the mix's months (no TER, no
+  measured difference), and only from :data:`MIN_OWN_MONTHS` of the fund's own.
 """
 
 from __future__ import annotations
@@ -36,13 +39,16 @@ from qrlab.metrics import annualised_geometric_return, tracking_error
 __all__ = [
     "MAX_TER",
     "MIN_ANNUAL_MONTHS",
+    "MIN_OWN_MONTHS",
     "MIN_SPREAD_MONTHS",
     "BlockComparison",
     "BlockFit",
+    "Splice",
     "against_blocks",
     "check_shares",
     "fit_against_blocks",
     "mix_returns",
+    "splice",
     "years_against_blocks",
 ]
 
@@ -53,6 +59,8 @@ MIN_SPREAD_MONTHS = 3
 """The block tracking error, beta and correlation need three months."""
 MAX_TER = 0.05
 """A TER is a fraction a year in ``[0, MAX_TER)``."""
+MIN_OWN_MONTHS = 36
+"""A fund continued by its blocks needs three years of its own returns."""
 _YEAR_COLUMNS = ["fund", "blocks", "difference"]
 
 
@@ -83,6 +91,28 @@ class BlockFit:
     months: int
     correlation: float | None
     beta: float | None
+
+
+@dataclass(frozen=True)
+class Splice:
+    """A fund's returns continued backwards by its blocks' mix.
+
+    ``returns`` holds the mix's months to ``blocks_to`` and the fund's own from ``own_from``,
+    the month after; it carries the fund's name.
+    """
+
+    returns: pd.Series
+    own_from: pd.Timestamp
+    blocks_to: pd.Timestamp
+
+    def source(self, first: pd.Timestamp, last: pd.Timestamp) -> str:
+        """Return where the months ``first`` to ``last`` come from: fund, blocks or both."""
+        own = self.own_from.to_period("M")
+        if last.to_period("M") < own:
+            return "blocks"
+        if first.to_period("M") >= own:
+            return "fund"
+        return "both"
 
 
 def check_shares(value: object, where: str) -> dict[str, float]:
@@ -182,6 +212,56 @@ def years_against_blocks(fund: pd.Series, mix: pd.Series) -> pd.DataFrame:
     return frame
 
 
+def splice(fund: pd.Series, mix: pd.Series) -> Splice:
+    """Return ``fund`` continued backwards by the months of ``mix`` before its first.
+
+    Parameters
+    ----------
+    fund
+        The fund's own monthly simple returns, named after it, at least
+        :data:`MIN_OWN_MONTHS` of them.
+    mix
+        Its blocks' mix (:func:`mix_returns`) in the same currency and terms, with months
+        before the fund's first and none missing up to it; its months from the fund's first on
+        are not used.
+
+    Raises
+    ------
+    ValidationError
+        For too few own months, a mix that does not start before the fund or stops before it,
+        a gap, a missing value or a label that is not a calendar month end.
+    """
+    f = validate_series(fund, nan_policy=NanPolicy.RAISE, name="fund")
+    m = validate_series(mix, nan_policy=NanPolicy.RAISE, name="mix")
+    name = str(f.name) if f.name is not None else "the fund"
+    if len(f) < MIN_OWN_MONTHS:
+        raise ValidationError(
+            f"{name} has {len(f)} months of its own; a series continued by its blocks needs "
+            f"{MIN_OWN_MONTHS}"
+        )
+    _contiguous(pd.DatetimeIndex(f.index))
+    if m.empty:
+        raise ValidationError("the blocks have no month")
+    _contiguous(pd.DatetimeIndex(m.index))
+    own_from = pd.Timestamp(f.index[0])
+    before = m[pd.DatetimeIndex(m.index) < own_from]
+    if before.empty:
+        raise ValidationError(
+            f"the blocks start in {pd.Timestamp(m.index[0]):%Y-%m}, not before {name}'s first "
+            f"month {own_from:%Y-%m}: there is nothing to continue"
+        )
+    blocks_to = pd.Timestamp(before.index[-1])
+    wanted = own_from - pd.offsets.MonthEnd(1)
+    if blocks_to != wanted:
+        raise ValidationError(
+            f"the blocks have no return for {blocks_to + pd.offsets.MonthEnd(1):%Y-%m}, before "
+            f"{name}'s first month {own_from:%Y-%m}"
+        )
+    returns = pd.concat([before, f]).rename(f.name)
+    returns.index = pd.DatetimeIndex(returns.index, name=f.index.name)
+    return Splice(returns, own_from, blocks_to)
+
+
 def _pair(fund: pd.Series, mix: pd.Series) -> tuple[pd.Series, pd.Series]:
     """Validate two monthly series on the same month ends, contiguous, without gaps."""
     f = validate_series(fund, nan_policy=NanPolicy.RAISE, name="fund")
@@ -189,11 +269,15 @@ def _pair(fund: pd.Series, mix: pd.Series) -> tuple[pd.Series, pd.Series]:
     require_same_index(f, m)
     if f.empty:
         raise ValidationError("no month to compare")
-    index = pd.DatetimeIndex(f.index)
+    _contiguous(pd.DatetimeIndex(f.index))
+    return f, m
+
+
+def _contiguous(index: pd.DatetimeIndex) -> None:
+    """Refuse labels that are not calendar month ends, and missing months."""
     if not (index == index.normalize() + pd.offsets.MonthEnd(0)).all():
         raise ValidationError("returns must be labelled by calendar month end")
     expected = pd.date_range(index[0], index[-1], freq="ME")
     missing = expected.difference(index)
     if len(missing):
         raise ValidationError(f"no return for {missing[0]:%Y-%m}")
-    return f, m

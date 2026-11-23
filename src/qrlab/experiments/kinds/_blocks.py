@@ -20,11 +20,16 @@ from qrlab.blocks import (
     OWN_ASSET_CLASSES,
     BlockHistory,
     BuildingBlock,
+    Splice,
     block,
+    block_returns,
     check_own_key,
     check_shares,
+    mix_returns,
+    needed_datasets,
     own_block,
     price_returns,
+    splice,
 )
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
@@ -63,8 +68,10 @@ __all__ = [
     "INPUT_OF",
     "MAX_CANDIDATES",
     "Own",
+    "against_datasets",
     "block_notices",
     "check_inputs",
+    "check_native",
     "check_terms",
     "input_specs",
     "interpolated_years",
@@ -74,6 +81,8 @@ __all__ = [
     "parse_candidates",
     "parse_own",
     "source_of",
+    "splice_datasets",
+    "splice_own",
 ]
 
 _CURVE = sorted({m for years in BOND_MATURITIES for m in (years - 1, years)})
@@ -97,6 +106,7 @@ MAX_CANDIDATES = 6
 """The most candidate allocations a lab compares."""
 _OWN_KEYS = {"column", "name_en", "name_it", "asset_class", "returns"}
 _COMPARED_KEYS = {"against", "ter", "hedged_to"}  # asset_history only (15.4a)
+_SPLICED_KEYS = {"against", "before"}  # a series continued by its blocks (15.4b)
 _HICP_LAG_DAYS = 17  # the HICP's availability is recorded but not used: a history is not a backtest
 
 _NOTICE = (
@@ -125,6 +135,10 @@ _AGAINST_NOTICE = (
     "index's difference from the blocks (another provider and universe, net or gross dividends, "
     "drifting shares), so they are not a tracking difference."
 )
+_SPLICE_NOTE = (
+    "{key} is the owner's fund from {own_from:%Y-%m} and its blocks ({blocks}) before, to "
+    "{blocks_to:%Y-%m}: the blocks' months carry no fund costs and no measured difference."
+)
 _BUNDESBANK_NOTICE = "Source: Deutsche Bundesbank (German curve)."
 _JST_NOTICE = (
     "JST blocks: Jorda-Schularick-Taylor Macrohistory Database, release 6, CC BY-NC-SA 4.0 "
@@ -148,6 +162,7 @@ class Own:
     against: Mapping[str, float] | None = None
     ter: float | None = None
     hedged_to: str | None = None
+    before: bool = False
 
     @property
     def against_text(self) -> str:
@@ -155,11 +170,15 @@ class Own:
         return " + ".join(f"{k} {v:g}" for k, v in (self.against or {}).items())
 
 
-def parse_own(parameters: Mapping[str, object], *, compared: bool = False) -> tuple[Own, ...]:
+def parse_own(
+    parameters: Mapping[str, object], *, compared: bool = False, spliced: bool = False
+) -> tuple[Own, ...]:
     """Read ``[parameters.own_series.<key>]`` (absent: none).
 
     With ``compared`` (``asset_history``), an own series may also give ``against`` (its blocks
-    and shares), ``ter`` and ``hedged_to`` (15.4a).
+    and shares), ``ter`` and ``hedged_to`` (15.4a). With ``spliced``, it may give ``before =
+    "blocks"`` with ``against``, to be continued backwards by those blocks (15.4b); without
+    ``compared``, ``against`` is read only for that, so it needs ``before``.
     """
     if "own_series" not in parameters:
         return ()
@@ -172,10 +191,22 @@ def parse_own(parameters: Mapping[str, object], *, compared: bool = False) -> tu
         check_own_key(key)
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
-        optional = _COMPARED_KEYS if compared else set()
+        optional = (_COMPARED_KEYS if compared else set()) | (_SPLICED_KEYS if spliced else set())
         require_keys(spec, required=_OWN_KEYS, optional=optional, where=where)
         total = choice(spec, "returns", {"total", "price"}) == "total"
         against, ter, hedged_to = _comparison(spec, where, total)
+        before = "before" in spec
+        if before:
+            choice(spec, "before", {"blocks"})
+            if against is None:
+                raise ValidationError(
+                    f'{where} before = "blocks" continues the series by the blocks of against: '
+                    "give against"
+                )
+        elif against is not None and not compared:
+            raise ValidationError(
+                f'{where} against continues the series by its blocks here: give before = "blocks"'
+            )
         out.append(
             Own(
                 key=key,
@@ -187,6 +218,7 @@ def parse_own(parameters: Mapping[str, object], *, compared: bool = False) -> tu
                 against=against,
                 ter=ter,
                 hedged_to=hedged_to,
+                before=before,
             )
         )
     return tuple(out)
@@ -393,6 +425,83 @@ def own_blocks(context: RunContext, own: tuple[Own, ...]) -> tuple[list[Building
     return blocks, notes
 
 
+def check_native(spec: Own, fund: BuildingBlock, currency: str) -> None:
+    """Refuse, in native currency, an own series whose blocks are in another currency."""
+    if currency != NATIVE:
+        return
+    others = sorted({block(b).currency for b in spec.against or {}} - {fund.currency})
+    if others:
+        raise ValidationError(
+            f"own series {spec.key} is in {fund.currency} and its blocks in {others}: "
+            "compare them in one currency (set currency)"
+        )
+
+
+def against_datasets(own: tuple[Own, ...]) -> list[str]:
+    """Return the source datasets of the blocks that continue an own series."""
+    names = {
+        d for spec in own if spec.before for b in spec.against or {} for d in block(b).datasets
+    }
+    return sorted(names)
+
+
+def splice_datasets(own: tuple[Own, ...], blocks: list[BuildingBlock]) -> list[str]:
+    """Return what the blocks continuing an own series need, in the series' own currency."""
+    names: set[str] = set()
+    for spec, fund in zip(own, blocks, strict=True):
+        if spec.before:
+            names |= set(
+                needed_datasets(list(spec.against or {}), currency=fund.currency, real=False)
+            )
+    return sorted(names)
+
+
+def splice_own(
+    own: tuple[Own, ...],
+    blocks: list[BuildingBlock],
+    datasets: Mapping[str, Dataset],
+    currency: str,
+) -> tuple[list[BuildingBlock], dict[str, Splice], list[str]]:
+    """Continue each own series with ``before`` by its blocks (design note 15.4, step 15.4b).
+
+    The blocks' mix is built in the series' own currency, nominal, so the continued series is
+    then converted and deflated like any own series. Return the blocks to use, the splices by
+    key and their notices; a series without ``before`` is returned unchanged.
+    """
+    out, splices, notes = [], {}, []
+    for spec, fund in zip(own, blocks, strict=True):
+        if not spec.before:
+            out.append(fund)
+            continue
+        assert spec.against is not None  # parse_own requires it
+        check_native(spec, fund, currency)
+        history = block_returns([*spec.against], datasets, currency=fund.currency, real=False)
+        mix = mix_returns(history.returns, spec.against)
+        result = splice(fund.returns(datasets), mix)
+        splices[spec.key] = result
+        out.append(
+            own_block(
+                spec.key,
+                result.returns,
+                name_en=spec.name_en,
+                name_it=spec.name_it,
+                asset_class=spec.asset_class,
+                currency=fund.currency,
+                method=f"{fund.method}; continued by its blocks: blocks to "
+                f"{result.blocks_to:%Y-%m}, the fund from {result.own_from:%Y-%m}",
+            )
+        )
+        notes.append(
+            _SPLICE_NOTE.format(
+                key=spec.key,
+                own_from=result.own_from,
+                blocks=spec.against_text,
+                blocks_to=result.blocks_to,
+            )
+        )
+    return out, splices, notes
+
+
 def interpolated_years(
     history: BlockHistory, datasets: Mapping[str, Dataset]
 ) -> dict[str, list[int]]:
@@ -423,6 +532,7 @@ def block_notices(
     own: bool,
     cut_notes: list[str],
     compared: bool = False,
+    splice_notes: list[str] | None = None,
 ) -> list[str]:
     """Return the notices every building-block run carries (the advice line is the caller's)."""
     notice = [_NOTICE]
@@ -440,6 +550,7 @@ def block_notices(
     if own:
         notice.append(_OWN_NOTICE)
         notice.extend(cut_notes)
+        notice.extend(splice_notes or [])
     if compared:
         notice.append(_AGAINST_NOTICE)
     return notice
@@ -540,6 +651,19 @@ _OWN_FIELDS = (
         ("price", "total"),
     ),
 )
+_SHARE = s.number(
+    "share", "A block's share.", "La quota di un mattone.", minimum=0.0, open_minimum=True,
+    maximum=1.0, unit="fraction",
+)  # fmt: skip
+_BEFORE_FIELD = s.choice(
+    "before",
+    'Optional, with against: "blocks" continues the series before the fund\'s first month by '
+    "those blocks, with no costs; it needs 36 months of the fund's own.",
+    'Facoltativo, con against: "blocks" continua la serie prima del primo mese del fondo con '
+    "quei mattoni, senza costi; servono 36 mesi del fondo.",
+    ("blocks",),
+    required=False,
+)
 _COMPARED_FIELDS = (
     s.mapping(
         "against",
@@ -548,10 +672,7 @@ _COMPARED_FIELDS = (
         "Facoltativo: i mattoni a cui è mappato il fondo, mattone = quota con somma 1, per "
         "confrontarne i rendimenti (differenza e tracking error rispetto ai mattoni).",
         FieldKind.TEXT,
-        s.number(
-            "share", "A block's share.", "La quota di un mattone.", minimum=0.0,
-            open_minimum=True, maximum=1.0, unit="fraction",
-        ),
+        _SHARE,
         required=False,
     ),
     s.number(
@@ -581,15 +702,30 @@ def _own_series_field(fields: tuple[Field, ...], en: str, it: str) -> Field:
     )
 
 
-OWN_SERIES_FIELD = _own_series_field(
-    _OWN_FIELDS,
-    "Per own series key: its column, names, asset class and kind of returns.",
-    "Per chiave di serie tua: colonna, nomi, classe di attivo e tipo di rendimenti.",
-)
 OWN_SERIES_COMPARED_FIELD = _own_series_field(
-    (*_OWN_FIELDS, *_COMPARED_FIELDS),
+    (*_OWN_FIELDS, *_COMPARED_FIELDS, _BEFORE_FIELD),
     "Per own series key: its column, names, asset class, kind of returns and, optionally, "
-    "the blocks to compare it with.",
+    "the blocks to compare it with and to continue it by.",
     "Per chiave di serie tua: colonna, nomi, classe di attivo, tipo di rendimenti e, "
-    "facoltativi, i mattoni con cui confrontarla.",
+    "facoltativi, i mattoni con cui confrontarla e continuarla.",
+)
+OWN_SERIES_SPLICED_FIELD = _own_series_field(
+    (
+        *_OWN_FIELDS,
+        s.mapping(
+            "against",
+            "Optional, with before: the blocks the fund is mapped to, block = share adding up "
+            "to 1, that continue it before its first month.",
+            "Facoltativo, con before: i mattoni a cui è mappato il fondo, mattone = quota con "
+            "somma 1, che lo continuano prima del suo primo mese.",
+            FieldKind.TEXT,
+            _SHARE,
+            required=False,
+        ),
+        _BEFORE_FIELD,
+    ),
+    "Per own series key: its column, names, asset class, kind of returns and, optionally, "
+    "the blocks that continue it before the fund.",
+    "Per chiave di serie tua: colonna, nomi, classe di attivo, tipo di rendimenti e, "
+    "facoltativi, i mattoni che la continuano prima del fondo.",
 )

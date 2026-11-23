@@ -42,11 +42,14 @@ qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
 qrlab.blocks.JST_COUNTRIES  constant mappingproxy
 qrlab.blocks.MAX_TER  constant float = 0.05
 qrlab.blocks.MIN_ANNUAL_MONTHS  constant int = 12
+qrlab.blocks.MIN_OWN_MONTHS  constant int = 36
 qrlab.blocks.MIN_SPREAD_MONTHS  constant int = 3
 qrlab.blocks.NATIVE  constant str = 'native'
 qrlab.blocks.OWN  constant str = "owner's file"
 qrlab.blocks.OWN_ASSET_CLASSES  constant tuple = ['equity', 'government_bond', 'cash', 'gold', 'commodities', 'credit', 'inflation_linked', 'other']
 qrlab.blocks.SHARE_TOLERANCE  constant float = 1e-09
+qrlab.blocks.Splice  class(returns: 'pd.Series', own_from: 'pd.Timestamp', blocks_to: 'pd.Timestamp') -> None
+qrlab.blocks.Splice.source  method(first: 'pd.Timestamp', last: 'pd.Timestamp') -> 'str'
 qrlab.blocks.Suggestion  class(blocks: 'tuple[str, ...]', pick_one: 'bool', text: 'str', reason: 'str') -> None
 qrlab.blocks.Suggestion.agrees  method(typed: 'Mapping[str, float]') -> 'bool | None'
 qrlab.blocks.UNMAPPED  constant str = '(unmapped)'
@@ -74,6 +77,7 @@ qrlab.blocks.own_block  function(key: 'str', returns: 'pd.Series', *, name_en: '
 qrlab.blocks.parse_block_mapping  function(raw: 'Mapping[str, object]') -> 'BlockMapping'
 qrlab.blocks.price_returns  function(prices: 'pd.Series') -> 'tuple[pd.Series, bool]'
 qrlab.blocks.request_inflation  function(blocks: 'Sequence[BuildingBlock]', datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
+qrlab.blocks.splice  function(fund: 'pd.Series', mix: 'pd.Series') -> 'Splice'
 qrlab.blocks.suggest_blocks  function(asset_class: 'str', benchmark: 'str | None', currency: 'str') -> 'Suggestion'
 qrlab.blocks.years_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'pd.DataFrame'
 qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'

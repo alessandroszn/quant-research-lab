@@ -7,7 +7,8 @@ source data (:mod:`qrlab.blocks.series`), and gives the history of chosen blocks
 currency, nominal or real (:mod:`qrlab.blocks.history`). It reads no files and uses no network:
 the experiment kind ``asset_history`` parses the inputs and records their provenance. Since
 15.2, :mod:`qrlab.blocks.mapping` says the funds of a real portfolio in blocks; since 15.4,
-:mod:`qrlab.blocks.compare` compares a fund's own returns with the blocks it is mapped to.
+:mod:`qrlab.blocks.compare` compares a fund's own returns with the blocks it is mapped to and
+continues a fund backwards by them.
 """
 
 from qrlab.blocks.catalogue import (
@@ -24,13 +25,16 @@ from qrlab.blocks.catalogue import (
 from qrlab.blocks.compare import (
     MAX_TER,
     MIN_ANNUAL_MONTHS,
+    MIN_OWN_MONTHS,
     MIN_SPREAD_MONTHS,
     BlockComparison,
     BlockFit,
+    Splice,
     against_blocks,
     check_shares,
     fit_against_blocks,
     mix_returns,
+    splice,
     years_against_blocks,
 )
 from qrlab.blocks.history import (
@@ -82,6 +86,7 @@ __all__ = [
     "JST_COUNTRIES",
     "MAX_TER",
     "MIN_ANNUAL_MONTHS",
+    "MIN_OWN_MONTHS",
     "MIN_SPREAD_MONTHS",
     "NATIVE",
     "OWN",
@@ -94,6 +99,7 @@ __all__ = [
     "BlockMapping",
     "BlockWeights",
     "BuildingBlock",
+    "Splice",
     "Suggestion",
     "against_blocks",
     "block",
@@ -119,6 +125,7 @@ __all__ = [
     "parse_block_mapping",
     "price_returns",
     "request_inflation",
+    "splice",
     "suggest_blocks",
     "years_against_blocks",
     "zero_coupon_returns",
