@@ -6,7 +6,8 @@ the catalogue (:mod:`qrlab.blocks.catalogue`), builds each block's monthly retur
 source data (:mod:`qrlab.blocks.series`), and gives the history of chosen blocks in one
 currency, nominal or real (:mod:`qrlab.blocks.history`). It reads no files and uses no network:
 the experiment kind ``asset_history`` parses the inputs and records their provenance. Since
-15.2, :mod:`qrlab.blocks.mapping` says the funds of a real portfolio in blocks.
+15.2, :mod:`qrlab.blocks.mapping` says the funds of a real portfolio in blocks; since 15.4,
+:mod:`qrlab.blocks.compare` compares a fund's own returns with the blocks it is mapped to.
 """
 
 from qrlab.blocks.catalogue import (
@@ -19,6 +20,18 @@ from qrlab.blocks.catalogue import (
     block,
     check_own_key,
     own_block,
+)
+from qrlab.blocks.compare import (
+    MAX_TER,
+    MIN_ANNUAL_MONTHS,
+    MIN_SPREAD_MONTHS,
+    BlockComparison,
+    BlockFit,
+    against_blocks,
+    check_shares,
+    fit_against_blocks,
+    mix_returns,
+    years_against_blocks,
 )
 from qrlab.blocks.history import (
     FX_DATASET,
@@ -67,16 +80,22 @@ __all__ = [
     "FX_DATASET",
     "HICP_DATASET",
     "JST_COUNTRIES",
+    "MAX_TER",
+    "MIN_ANNUAL_MONTHS",
+    "MIN_SPREAD_MONTHS",
     "NATIVE",
     "OWN",
     "OWN_ASSET_CLASSES",
     "SHARE_TOLERANCE",
     "UNMAPPED",
+    "BlockComparison",
+    "BlockFit",
     "BlockHistory",
     "BlockMapping",
     "BlockWeights",
     "BuildingBlock",
     "Suggestion",
+    "against_blocks",
     "block",
     "block_returns",
     "block_weights",
@@ -84,12 +103,15 @@ __all__ = [
     "cash_left_out",
     "cash_returns",
     "check_own_key",
+    "check_shares",
     "convert_returns",
     "deflate",
+    "fit_against_blocks",
     "fund_left_out",
     "fund_ter",
     "inflation_returns",
     "market_returns",
+    "mix_returns",
     "month_end_observations",
     "monthly_curve_bond_returns",
     "needed_datasets",
@@ -98,5 +120,6 @@ __all__ = [
     "price_returns",
     "request_inflation",
     "suggest_blocks",
+    "years_against_blocks",
     "zero_coupon_returns",
 ]

@@ -29,6 +29,22 @@ give, per key, a price file downloaded by hand and its price mapping, and
 ``[parameters.own_series.<key>]`` its column, names, asset class and whether its prices are
 total returns. Each becomes a block for this run only, after the catalogue blocks.
 
+**An own series against its blocks** (15.4a,
+``docs/design/15.4-real-funds-against-their-blocks.md``): with ``against = { block = share }``
+(the blocks the fund is mapped to, each among ``blocks``) and optionally its ``ter``, the run
+compares the fund's monthly returns with the blocks' mix, rebalanced monthly to the shares, on
+nominal returns in the run's currency over the months the fund and its blocks share (within
+``start`` and ``end``):
+
+- ``against_blocks``: per own series, the window, the annualised returns, the **block
+  difference** and the **block tracking error**, the TER and the difference plus the TER;
+- ``against_blocks_years``: the complete calendar years;
+- ``against_blocks_fit``: beta and correlation, tagged ``in_sample`` (estimates).
+
+They include the fund's tracking of its index and the index's difference from the blocks, so
+they are never called a tracking difference. ``returns = "price"`` and ``hedged_to`` refuse
+``against``.
+
 The inputs, own series, rules and notices are shared with ``history_lab``
 (:mod:`qrlab.experiments.kinds._blocks`).
 """
@@ -41,9 +57,21 @@ from datetime import date
 
 import pandas as pd
 
-from qrlab.blocks import BlockHistory, block_returns, needed_datasets
+from qrlab.blocks import (
+    NATIVE,
+    BlockHistory,
+    BuildingBlock,
+    against_blocks,
+    block,
+    block_returns,
+    fit_against_blocks,
+    mix_returns,
+    needed_datasets,
+    years_against_blocks,
+)
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.provenance import Dataset
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
@@ -78,10 +106,17 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         optional={"start", "end", "own_series"},
         where="[parameters]",
     )
-    own = b.parse_own(parameters)
+    own = b.parse_own(parameters, compared=True)
     currency = text(parameters, "currency")
     real = boolean(parameters, "real")
     chosen = b.check_terms(parameters["blocks"], currency, real, own)
+    ids = {c.id for c in chosen}
+    for spec in own:
+        absent = sorted(set(spec.against or {}) - ids)
+        if absent:
+            raise ValidationError(
+                f"own series {spec.key}: against names {absent}, which are not in blocks"
+            )
     start = day(parameters, "start") if "start" in parameters else None
     end = day(parameters, "end") if "end" in parameters else None
     if start is not None and end is not None and start > end:
@@ -142,6 +177,62 @@ def _coverage(history: BlockHistory, interpolated: Mapping[str, list[int]]) -> p
     return frame
 
 
+def _against(
+    p: _Parameters,
+    datasets: Mapping[str, Dataset],
+    own: list[BuildingBlock],
+) -> dict[str, Tagged]:
+    """Compare each own series that has ``against`` with its blocks (15.4a)."""
+    summary, years, fits = {}, [], {}
+    for spec, fund in zip(p.own, own, strict=True):
+        if not spec.against:
+            continue
+        blocks = [*spec.against]
+        if p.currency == NATIVE:
+            others = sorted({block(b).currency for b in blocks} - {fund.currency})
+            if others:
+                raise ValidationError(
+                    f"own series {spec.key} is in {fund.currency} and its blocks in {others}: "
+                    "compare them in one currency (set currency)"
+                )
+        history = block_returns(
+            blocks, datasets, currency=p.currency, real=False, start=p.start, end=p.end,
+            own=(fund,),
+        )  # fmt: skip
+        mix = mix_returns(history.returns, spec.against)
+        returns = history.returns[spec.key]
+        result = against_blocks(returns, mix, ter=spec.ter)
+        summary[spec.key] = {
+            "blocks": spec.against_text,
+            "first_month": f"{result.first:%Y-%m}",
+            "last_month": f"{result.last:%Y-%m}",
+            "months": result.months,
+            "fund_annualised": result.fund_annualised,
+            "blocks_annualised": result.blocks_annualised,
+            "block_difference": result.block_difference,
+            "block_tracking_error": result.block_tracking_error,
+            "ter": result.ter,
+            "difference_plus_ter": result.difference_plus_ter,
+        }
+        fit = fit_against_blocks(returns, mix)
+        fits[spec.key] = {"months": fit.months, "correlation": fit.correlation, "beta": fit.beta}
+        by_year = years_against_blocks(returns, mix).reset_index()
+        by_year.insert(0, "series", spec.key)
+        years.append(by_year)
+    if not summary:
+        return {}
+    table = pd.DataFrame.from_dict(summary, orient="index")
+    table.index.name = "series"
+    fit_table = pd.DataFrame.from_dict(fits, orient="index")
+    fit_table.index.name = "series"
+    year_table = pd.concat(years, ignore_index=True).set_index("series")
+    return {
+        "against_blocks": Tagged(table, "descriptive"),
+        "against_blocks_years": Tagged(year_table, "descriptive"),
+        "against_blocks_fit": Tagged(fit_table, "in_sample"),
+    }
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
@@ -157,13 +248,18 @@ def _run(context: RunContext) -> ExperimentOutput:
     returns = history.returns
     growth = (1.0 + returns).cumprod()
     interpolated = b.interpolated_years(history, datasets)
-    notice = b.block_notices(history, datasets, interpolated, own=bool(own), cut_notes=cut_notes)
+    compared = _against(p, datasets, own)
+    notice = b.block_notices(
+        history, datasets, interpolated, own=bool(own), cut_notes=cut_notes,
+        compared=bool(compared),
+    )  # fmt: skip
     notice.append(ADVICE)
     tables = {
         "returns": Tagged(returns, "descriptive"),
         "growth": Tagged(growth, "descriptive"),
         "coverage": Tagged(_coverage(history, interpolated), "descriptive"),
         "summary": Tagged(_summary(history), "descriptive"),
+        **compared,
     }
     unit, label = ("year", "%Y") if history.frequency is Frequency.ANNUAL else ("month", "%Y-%m")
     scalars = {
@@ -186,7 +282,7 @@ SCHEMA = KindSchema(
         ),
         b.START_FIELD,
         b.END_FIELD,
-        b.OWN_SERIES_FIELD,
+        b.OWN_SERIES_COMPARED_FIELD,
     ),
 )
 

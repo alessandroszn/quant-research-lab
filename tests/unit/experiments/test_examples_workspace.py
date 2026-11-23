@@ -32,7 +32,11 @@ def test_the_repository_holds_the_examples(tmp_path: Path) -> None:
     assert is_example_source(ROOT)
     assert not is_example_source(tmp_path)
     blocks = {p.name for p in (ROOT / "examples" / "data" / "blocks").iterdir()}
-    own = {"own_gold.csv", "own_gold_mapping.toml"}  # an own series, not a stored dataset
+    own = {  # own series, not stored datasets
+        f"own_{name}{suffix}"
+        for name in ("gold", "world_fund", "balanced_fund")
+        for suffix in (".csv", "_mapping.toml")
+    }
     assert set(BLOCK_FILES.values()) == blocks - own
 
 

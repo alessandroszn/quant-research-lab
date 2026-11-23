@@ -24,6 +24,8 @@ qrlab.backtest.run_backtest  function(returns: 'pd.DataFrame', strategy: 'Strate
 qrlab.backtest.run_backtest_targets  function(returns: 'pd.DataFrame', targets: 'pd.DataFrame', *, execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool', flows: 'pd.Series | None' = None) -> 'BacktestResult'
 qrlab.backtest.summarize_backtest  function(result: 'BacktestResult', *, periods_per_year: 'int') -> 'BacktestSummary'
 qrlab.blocks.BOND_MATURITIES  constant tuple = [2, 5, 10, 20]
+qrlab.blocks.BlockComparison  class(first: 'pd.Timestamp', last: 'pd.Timestamp', months: 'int', fund_annualised: 'float | None', blocks_annualised: 'float | None', block_difference: 'float | None', block_tracking_error: 'float | None', ter: 'float | None', difference_plus_ter: 'float | None') -> None
+qrlab.blocks.BlockFit  class(months: 'int', correlation: 'float | None', beta: 'float | None') -> None
 qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>) -> None
 qrlab.blocks.BlockHistory.frequency  attribute Frequency.MONTHLY
 qrlab.blocks.BlockMapping  class(funds: 'Mapping[str, Mapping[str, float]]', cash: 'Mapping[str, Mapping[str, float]]') -> None
@@ -38,6 +40,9 @@ qrlab.blocks.ESTR_START  constant date
 qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
 qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
 qrlab.blocks.JST_COUNTRIES  constant mappingproxy
+qrlab.blocks.MAX_TER  constant float = 0.05
+qrlab.blocks.MIN_ANNUAL_MONTHS  constant int = 12
+qrlab.blocks.MIN_SPREAD_MONTHS  constant int = 3
 qrlab.blocks.NATIVE  constant str = 'native'
 qrlab.blocks.OWN  constant str = "owner's file"
 qrlab.blocks.OWN_ASSET_CLASSES  constant tuple = ['equity', 'government_bond', 'cash', 'gold', 'commodities', 'credit', 'inflation_linked', 'other']
@@ -45,6 +50,7 @@ qrlab.blocks.SHARE_TOLERANCE  constant float = 1e-09
 qrlab.blocks.Suggestion  class(blocks: 'tuple[str, ...]', pick_one: 'bool', text: 'str', reason: 'str') -> None
 qrlab.blocks.Suggestion.agrees  method(typed: 'Mapping[str, float]') -> 'bool | None'
 qrlab.blocks.UNMAPPED  constant str = '(unmapped)'
+qrlab.blocks.against_blocks  function(fund: 'pd.Series', mix: 'pd.Series', *, ter: 'float | None' = None) -> 'BlockComparison'
 qrlab.blocks.block  function(block_id: 'str') -> 'BuildingBlock'
 qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None, own: 'Sequence[BuildingBlock]' = ()) -> 'BlockHistory'
 qrlab.blocks.block_weights  function(funds: 'Mapping[str, float]', cash: 'Mapping[str, float]', mapping: 'BlockMapping') -> 'BlockWeights'
@@ -52,12 +58,15 @@ qrlab.blocks.bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Se
 qrlab.blocks.cash_left_out  function(currency: 'str', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
 qrlab.blocks.cash_returns  function(eonia: 'pd.Series | None', estr: 'pd.Series | None') -> 'pd.Series'
 qrlab.blocks.check_own_key  function(key: 'str') -> 'None'
+qrlab.blocks.check_shares  function(value: 'object', where: 'str') -> 'dict[str, float]'
 qrlab.blocks.convert_returns  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str') -> 'pd.Series'
 qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 'pd.Series'
+qrlab.blocks.fit_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'BlockFit'
 qrlab.blocks.fund_left_out  function(*, instrument_type: 'str | None', ter: 'float | None', hedged_to: 'str | None', distribution: 'str | None', benchmark: 'str | None', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
 qrlab.blocks.fund_ter  function(values: 'Mapping[str, float]', ters: 'Mapping[str, float | None]', total: 'float') -> 'float | None'
 qrlab.blocks.inflation_returns  function(hicp: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.market_returns  function(factors: 'pd.DataFrame') -> 'pd.Series'
+qrlab.blocks.mix_returns  function(blocks: 'pd.DataFrame', shares: 'Mapping[str, float]') -> 'pd.Series'
 qrlab.blocks.month_end_observations  function(daily: 'pd.DataFrame') -> 'pd.DataFrame'
 qrlab.blocks.monthly_curve_bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = ()) -> 'list[str]'
@@ -66,6 +75,7 @@ qrlab.blocks.parse_block_mapping  function(raw: 'Mapping[str, object]') -> 'Bloc
 qrlab.blocks.price_returns  function(prices: 'pd.Series') -> 'tuple[pd.Series, bool]'
 qrlab.blocks.request_inflation  function(blocks: 'Sequence[BuildingBlock]', datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
 qrlab.blocks.suggest_blocks  function(asset_class: 'str', benchmark: 'str | None', currency: 'str') -> 'Suggestion'
+qrlab.blocks.years_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'pd.DataFrame'
 qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'
 qrlab.checks.ALL_CHECKS  constant tuple
 qrlab.checks.CASH  constant str = 'cash'

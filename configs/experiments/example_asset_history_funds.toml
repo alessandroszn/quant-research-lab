@@ -1,0 +1,51 @@
+# Example experiment: two funds against the blocks they are mapped to (design note 15.4a).
+# Run with: uv run qrlab run configs/experiments/example_asset_history_funds.toml
+# The files are synthetic (scripts/make_example_blocks.py): two made-up funds priced from the
+# example's own blocks, minus a yearly cost, plus noise. No real data.
+# For real data: `qrlab fetch` for the blocks' files, and your fund's NAV file, downloaded by
+# hand from its issuer, with its price mapping (configs/csv_mappings).
+
+[experiment]
+name = "example-asset-history-funds"
+kind = "asset_history"
+hypothesis = "descriptive"
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[inputs.own_series]
+world = "../../examples/data/blocks/own_world_fund.csv"
+balanced = "../../examples/data/blocks/own_balanced_fund.csv"
+
+[inputs.own_series_mapping]
+world = "../../examples/data/blocks/own_world_fund_mapping.toml"
+balanced = "../../examples/data/blocks/own_balanced_fund_mapping.toml"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y"]
+currency = "EUR"
+real = false
+
+[parameters.own_series.world]
+column = "WORLD"
+name_en = "A world equity fund (synthetic)"
+name_it = "Un fondo azionario mondiale (sintetico)"
+asset_class = "equity"
+returns = "total"
+against = { developed_equity = 1.0 }
+ter = 0.0020
+
+[parameters.own_series.balanced]
+column = "BALANCED"
+name_en = "A 60/40 fund (synthetic)"
+name_it = "Un fondo 60/40 (sintetico)"
+asset_class = "other"
+returns = "total"
+against = { developed_equity = 0.6, euro_gov_10y = 0.4 }
+ter = 0.0025
+
+[output]
+directory = "../../results/example-asset-history-funds"
