@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A fund continued by its blocks** (phase 15.4, step 15.4b, design note
+  `docs/design/15.4-real-funds-against-their-blocks.md`).
+  - **New in `qrlab.blocks`:** `splice` returns a fund's monthly returns continued backwards
+    by its blocks' mix, as a `Splice` that says where the blocks end and the fund begins;
+    `MIN_OWN_MONTHS` (36) is how many months of its own a fund needs.
+  - **In `asset_history` and `history_lab`, an own series may give `before = "blocks"`**
+    with `against`. Before the fund's first month the series is its blocks' mix, from it on
+    the fund's own, with nothing adjusted in the blocks' months (no fund costs, no measured
+    difference). The run says so: an `own_from` column in `asset_history`'s `coverage`, a
+    `source` column (`fund`, `blocks` or `both`) in `history_lab`'s `episodes`, and a
+    sentence in the notice. Runs without a splice keep their tables, columns and bytes.
+  - **In `history_lab`, `against` is read only with `before`**; its blocks need their
+    inputs, not a place in `blocks`.
+  - **A new example**, `example_history_lab_funds.toml`: the 60/40 of
+    `example_history_lab.toml` with the synthetic world fund in place of its equity block.
+    No new data file, no new dependency.
 - **A fund against the blocks it is mapped to** (phase 15.4, step 15.4a, design note
   `docs/design/15.4-real-funds-against-their-blocks.md`).
   - **New module `qrlab.blocks.compare`:** `mix_returns` (the blocks' mix, rebalanced

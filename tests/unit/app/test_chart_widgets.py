@@ -32,6 +32,7 @@ CHARTABLE = {
     "example_asset_history_jst.toml": ["growth", "returns"],
     "example_asset_history_funds.toml": ["growth", "returns"],
     "example_history_lab.toml": ["path"],
+    "example_history_lab_funds.toml": ["path"],
     "example_history_lab_jst.toml": ["path"],
     "example_history_lab_plan.toml": ["path"],
     "example_future_lab.toml": ["fan_real"],

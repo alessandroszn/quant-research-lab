@@ -193,7 +193,7 @@ def test_the_comparison_is_checked(tmp_path: Path, old: str, new: str, message: 
         validate_experiment(_config(tmp_path, replace={old: new}), kinds=KINDS)
 
 
-def test_the_history_lab_does_not_take_against() -> None:
+def test_the_plain_reading_does_not_take_against() -> None:
     from qrlab.experiments.kinds._blocks import parse_own
 
     spec = {
@@ -209,7 +209,7 @@ def test_the_history_lab_does_not_take_against() -> None:
         }
     }
     with pytest.raises(ValidationError, match="against"):
-        parse_own(spec)  # history_lab's reading: the key is unknown
+        parse_own(spec)  # neither compared nor spliced: the key is unknown
     assert parse_own(spec, compared=True)[0].against == {"developed_equity": 1.0}
 
 

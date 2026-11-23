@@ -28,6 +28,15 @@ The rolling windows, episodes and drawdowns use real values when ``real`` is tru
 is tagged ``descriptive``: one historical path, nothing estimated. The inputs, own series and
 rules for currency and real terms are ``asset_history``'s (:mod:`qrlab.experiments.kinds._blocks`);
 a JST portfolio uses one country's blocks.
+
+**An own series continued by its blocks** (15.4b,
+``docs/design/15.4-real-funds-against-their-blocks.md``): with ``against = { block = share }``
+and ``before = "blocks"``, a fund's series is its blocks' mix, rebalanced monthly, before the
+fund's first month, and the fund's own from it, so the lab reaches episodes before the fund
+existed. Nothing is adjusted in the blocks' months (no costs, no measured difference); the
+fund needs 36 months of its own. ``episodes`` then has a ``source`` column (``fund``,
+``blocks`` or ``both``) and the notice says where each series' blocks end. The blocks named in
+``against`` need their inputs, not a place in ``blocks``.
 """
 
 from __future__ import annotations
@@ -42,7 +51,7 @@ import pandas as pd
 
 from qrlab.backtest import BacktestSummary, LedgerSummary, summarize_backtest
 from qrlab.backtest.engine import BacktestResult, Policy
-from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import NATIVE, Splice, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
@@ -127,7 +136,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         optional={"start", "end", "horizons", "episodes", "own_series", "plan"},
         where="[parameters]",
     )  # fmt: skip
-    own = b.parse_own(parameters)
+    own = b.parse_own(parameters, spliced=True)
     currency = text(parameters, "currency")
     real = boolean(parameters, "real")
     chosen = b.check_terms(parameters["blocks"], currency, real, own)
@@ -232,7 +241,24 @@ def _episodes(parameters: Mapping[str, object]) -> tuple[str, ...]:
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
+
+
+def _sources(episodes: pd.DataFrame, splices: Mapping[str, Splice]) -> pd.DataFrame:
+    """Add where each covered episode's months come from: the funds, their blocks or both."""
+    sources: list[str | None] = []
+    for first, last, covered in zip(
+        episodes["window_first"], episodes["window_last"], episodes["covered"], strict=True
+    ):
+        if not covered:
+            sources.append(None)
+            continue
+        found = {s.source(pd.Timestamp(first), pd.Timestamp(last)) for s in splices.values()}
+        sources.append(found.pop() if len(found) == 1 else "both")
+    out = episodes.copy()
+    out.insert(list(out.columns).index("covered") + 1, "source", sources)
+    return out
 
 
 def _ledger_row(
@@ -308,10 +334,12 @@ def _run(context: RunContext) -> ExperimentOutput:
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
     needed = needed_datasets(p.blocks, currency=p.currency, real=p.real, own=own)
+    needed = sorted({*needed, *b.splice_datasets(p.own, own)})
     if own:
         currencies = sorted({o.currency for o in own})
         b.missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", _NAME)
     datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    own, splices, splice_notes = b.splice_own(p.own, own, datasets, p.currency)
     start, end = p.start, p.end
     real_history = None
     if p.real:
@@ -376,6 +404,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     lab_returns = real_alive if real_alive is not None else alive
     chosen = [EPISODES[name] for name in p.episodes]
     episodes = episode_table(alive, real_alive, chosen, frequency)
+    if splices:
+        episodes = _sources(episodes, splices)
     block_terms = history.returns if real_history is None else real_history.returns
     trades = pd.DataFrame(
         [(e.executed, e.turnover, e.traded, e.cost, e.tax, e.trades) for e in result.executions],
@@ -433,7 +463,10 @@ def _run(context: RunContext) -> ExperimentOutput:
             tag,
         )
     interpolated = b.interpolated_years(history, datasets)
-    notice = b.block_notices(history, datasets, interpolated, own=bool(own), cut_notes=cut_notes)
+    notice = b.block_notices(
+        history, datasets, interpolated, own=bool(own), cut_notes=cut_notes,
+        splice_notes=splice_notes,
+    )  # fmt: skip
     notice.append(_LAB_NOTICE)
     if p.policy is None:
         notice.append(_BUY_AND_HOLD_NOTICE)
@@ -570,7 +603,7 @@ SCHEMA = KindSchema(
             s.choice("episode", "A named episode.", "Un episodio con nome.", tuple(EPISODES)),
             required=False,
         ),
-        b.OWN_SERIES_FIELD,
+        b.OWN_SERIES_SPLICED_FIELD,
         s.table(
             "plan",
             "Optional: the same flow at the start of every period, and cohorts.",
