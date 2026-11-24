@@ -27,6 +27,22 @@ QuantLib, relative to its value.
 | An implied volatility | volatility | Hull, chapter 15 | 0.235 | 0.234513 | 0.234513 | yes | 1.3e-14 |
 | An index option with a dividend yield | price | Hull, chapter 17 | 51.83 | 51.832957 | 51.832957 | yes | 0.0e+00 |
 | A call with two cash dividends (escrowed) | price | Hull, chapter 15 | 3.67 | 3.671233 | 3.671233 | yes | 1.5e-15 |
+| A two-step tree, European put | price | Hull, chapter 13 (p rounded to 0.6282) | 4.1923 | 4.192654 | — | yes | — |
+| A two-step tree, American put | price | Hull, chapter 13 (p rounded to 0.6282) | 5.0894 | 5.089632 | — | yes | — |
+| An American put, CRR, 5 steps | price | Hull, Example 21.1 | 4.49 | 4.488459 | 4.490501 | yes | 4.5e-04 |
+| An American put, CRR, 30 steps | price | Hull, chapter 21 | 4.263 | 4.263427 | 4.263716 | yes | 6.8e-05 |
+| An American put, CRR, 50 steps | price | Hull, chapter 21 | 4.272 | 4.272021 | 4.272195 | yes | 4.1e-05 |
+| An American put, CRR, 100 steps | price | Hull, chapter 21 | 4.278 | 4.278059 | 4.278146 | yes | 2.0e-05 |
+| An American put with a known dividend, 5 steps | price | Hull, chapter 21 | 4.44 | 4.440360 | — | yes | — |
+
+**The trees.** Hull rounds the two-step tree's probability to 0.6282 before
+multiplying, so his fourth decimal differs from ours, which uses it unrounded; those two
+rows are compared to two decimals. QuantLib's CRR tree uses an additive probability,
+(1 + drift Δt / Δx) / 2, where Hull and we use (e^((r-q)Δt) - d)/(u - d): the two trees
+differ by a term of order Δt, so its column agrees to about 1e-3 at 5 steps and closer
+with more. QuantLib has no tree with given u and d, nor Hull's known-dividend method:
+— marks it. The American trees also converge to QuantLib's finite differences on a
+fine grid in `tests/unit/derivatives/test_against_quantlib.py`.
 
 Every value on this page comes from plain numbers (time in years, continuously
 compounded rates), so the book's cases are reproduced exactly; dated contracts, day

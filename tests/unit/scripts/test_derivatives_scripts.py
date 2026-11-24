@@ -26,10 +26,13 @@ def test_the_committed_page_is_the_generated_one() -> None:
 
 def test_every_published_case_agrees() -> None:
     rows = derivatives_validation.rows(ql)
-    assert len(rows) == len(derivatives_validation.CASES) == 11
+    assert len(rows) == len(derivatives_validation.CASES) == 18
     for row in rows:
         assert row["rounds_to_printed"], row
-        assert float(row["relative_to_quantlib"]) < 1e-12, row  # type: ignore[arg-type]
+        relative = row["relative_to_quantlib"]
+        if relative is not None:
+            assert float(relative) <= float(row["tolerance"]), row  # type: ignore[arg-type]
+    assert sum(row["quantlib"] is None for row in rows) == 3
 
 
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

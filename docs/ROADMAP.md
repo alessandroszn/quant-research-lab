@@ -613,6 +613,8 @@ note, approved before any code.
 
 ### 17.2 Trees and finite differences (12–16 h)
 - Binomial and trinomial trees for American exercise; Crank-Nicolson with barriers.
+- Three steps (design note `docs/design/17.2-trees-and-finite-differences.md`, approved
+  2026-11-24): 17.2a, the trees (built 2026-11-24); 17.2b, Crank-Nicolson; 17.2c, the kind.
 
 ### 17.3 Monte Carlo done properly (12–16 h)
 - Variance reduction, Sobol sequences, pathwise and likelihood-ratio Greeks.

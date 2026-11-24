@@ -5,6 +5,7 @@ QuantLib is a test-only dependency: the library never imports it (``test_archite
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -22,6 +23,7 @@ from qrlab.derivatives import (
     black76_value,
     black_scholes,
     bsm_implied_volatility,
+    tree_value,
 )
 
 ql = pytest.importorskip("QuantLib")
@@ -126,3 +128,48 @@ def test_implied_volatility_agrees_with_quantlib() -> None:
     ours = bsm_implied_volatility(price, OptionType.CALL, spot=100.0, strike=110.0, time=t,
                                   rate=0.03, dividend_yield=0.0)  # fmt: skip
     assert ours == pytest.approx(theirs, rel=1e-8)
+
+
+# Trees (17.2a): American exercise against QuantLib's finite differences on a fine grid ------
+
+
+def _american_quantlib(kind: OptionType, spot: float, strike: float, rate: float, vol: float,
+                       q: float) -> float:  # fmt: skip
+    ql.Settings.instance().evaluationDate = _ql_date(TODAY)
+    counter = ql.Actual365Fixed()
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    option = ql.VanillaOption(
+        ql.PlainVanillaPayoff(ql_kind, strike),
+        ql.AmericanExercise(_ql_date(TODAY), _ql_date(EXPIRY)),
+    )
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(spot)),
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), q, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), rate, counter)),
+        ql.BlackVolTermStructureHandle(
+            ql.BlackConstantVol(_ql_date(TODAY), ql.TARGET(), vol, counter)
+        ),
+    )
+    option.setPricingEngine(ql.FdBlackScholesVanillaEngine(process, 2000, 2000))
+    return float(option.NPV())
+
+
+@pytest.mark.parametrize(
+    ("kind", "spot", "strike", "rate", "vol", "q"),
+    [
+        (OptionType.PUT, 100.0, 100.0, 0.05, 0.25, 0.0),
+        (OptionType.PUT, 90.0, 110.0, 0.03, 0.35, 0.01),
+        (OptionType.CALL, 100.0, 95.0, 0.02, 0.30, 0.06),  # a yield above the rate: exercised
+    ],
+)
+@pytest.mark.parametrize("method", ["binomial", "trinomial"])
+def test_american_trees_agree_with_quantlib(
+    kind: OptionType, spot: float, strike: float, rate: float, vol: float, q: float, method: str
+) -> None:
+    market = Market(TODAY, spot, vol, FlatRate(rate), DividendYield(q), DayCount.ACT_365F)
+    contract = OptionContract(kind, ExerciseStyle.AMERICAN, strike, EXPIRY, "x", "EUR")
+    ours = tree_value(contract, market, method=method, steps=2000)  # type: ignore[arg-type]
+    theirs = _american_quantlib(kind, spot, strike, rate, vol, q)
+    assert ours.price == pytest.approx(theirs, rel=5e-4)
+    european = black_scholes(replace(contract, style=ExerciseStyle.EUROPEAN), market).price
+    assert ours.price >= european - 1e-9
