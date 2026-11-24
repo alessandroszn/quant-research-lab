@@ -111,6 +111,8 @@ ALLOWED: dict[str, set[str]] = {
     "blocks": {"core", "data", "metrics"},
     # The Portfolio Lab's analyses (14.2): blocks held with the backtest engine; construction
     # (14.5b) uses the risk models and the stationary bootstrap directly.
+    # Derivatives pricing (17.1): closed forms and numerical methods on plain numbers.
+    "derivatives": {"core"},
     "lab": {
         "core",
         "stats",
@@ -168,6 +170,21 @@ def test_imports_respect_layering(subpackage: str) -> None:
         if illegal:
             violations.append(f"{module.relative_to(PACKAGE_ROOT)} -> {sorted(illegal)}")
     assert not violations, "Layering violations:\n" + "\n".join(violations)
+
+
+def test_the_library_never_imports_quantlib() -> None:
+    """QuantLib is a test-only cross-check (design note 17.1): no module of qrlab imports it."""
+    offenders = []
+    for module in sorted(PACKAGE_ROOT.rglob("*.py")):
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            if any(name.split(".")[0].lower() == "quantlib" for name in names):
+                offenders.append(str(module.relative_to(PACKAGE_ROOT)))
+    assert not offenders, offenders
 
 
 @pytest.mark.parametrize(

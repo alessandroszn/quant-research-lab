@@ -78,6 +78,7 @@ dev = [
     "types-openpyxl>=3.1.5.20261017",
     "tomli-w>=1.2",
     "arch>=9.0",
+    "quantlib>=1.36",
 ]
 docs = [
     "myst-parser>=4.0",

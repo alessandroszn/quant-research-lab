@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Option pricing: Black-Scholes-Merton, Black-76 and the implied volatility** (phase 17.1,
+  step 17.1a, design note `docs/design/17.1-foundations-and-black-scholes.md`).
+  - **New subpackage `qrlab.derivatives`:**
+    - contracts as data (`OptionContract`, `OptionType`, `ExerciseStyle`) and day counts
+      (`DayCount`, `year_fraction`);
+    - the market: `FlatRate`, `ZeroCurve` (continuously compounded, linear in the rate,
+      with an explicit choice below its first maturity), `DividendYield` and `CashDividends`
+      (the escrowed model);
+    - `bsm_value`, `black76_value` and `bsm_implied_volatility` on plain numbers, and
+      `black_scholes`, `black76` and `implied_volatility` on contracts, with the Greeks in
+      stated units.
+  - **Checked three ways in the tests:** against Hull's worked examples, against QuantLib,
+    and against put-call parity and finite-difference Greeks.
+  - **New test-only dependency: QuantLib** (BSD-3-Clause) in the `dev` group, to cross-check
+    prices against an independent implementation. The library never imports it, and a test
+    of the architecture checks that.
+
 - **A fund continued by its blocks** (phase 15.4, step 15.4b, design note
   `docs/design/15.4-real-funds-against-their-blocks.md`).
   - **New in `qrlab.blocks`:** `splice` returns a fund's monthly returns continued backwards

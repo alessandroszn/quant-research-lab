@@ -605,6 +605,9 @@ note, approved before any code.
 
 ### 17.1 Foundations and Black-Scholes (12–16 h)
 - Option contracts as data; Black-Scholes-Merton, Black-76, the Greeks, implied volatility.
+- Two steps (design note `docs/design/17.1-foundations-and-black-scholes.md`, approved
+  2026-11-24): 17.1a, the library (built 2026-11-24); 17.1b, the kind `option_pricing`, its
+  example, the app's charts and the validation page.
 
 ### 17.2 Trees and finite differences (12–16 h)
 - Binomial and trinomial trees for American exercise; Crank-Nicolson with barriers.
