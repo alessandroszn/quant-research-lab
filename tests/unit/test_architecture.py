@@ -86,6 +86,7 @@ ALLOWED: dict[str, set[str]] = {
     },
     "experiments": {
         "tax",
+        "derivatives",
         "studies",
         "blocks",
         "lab",

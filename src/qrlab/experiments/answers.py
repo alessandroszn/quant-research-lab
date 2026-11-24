@@ -315,6 +315,24 @@ def _worst_rows(frame: pd.DataFrame, value: str, by: str | None) -> list[pd.Seri
     return [g.iloc[int(np.argmin(g["_value"].to_numpy(dtype=float)))] for g in groups if len(g)]
 
 
+def _option_pricing(record: _Record, folder: Path, w: _Writer) -> str | None:
+    contracts = _scalar(record, "contracts")
+    passed, failed = _scalar(record, "checks_passed"), _scalar(record, "checks_failed")
+    if contracts is None or passed is None or failed is None:
+        return None
+    if w.en:
+        lead = f"{w(contracts, K)} contracts valued; "
+        if failed == 0:
+            return f"{lead}all {w(passed, K)} checks are within their tolerance."
+        return (f"{lead}{w(failed, K)} checks are outside their tolerance and "
+                f"{w(passed, K)} within it.")  # fmt: skip
+    lead = f"{w(contracts, K)} contratti valutati; "
+    if failed == 0:
+        return f"{lead}tutti i {w(passed, K)} controlli sono entro la tolleranza."
+    return (f"{lead}{w(failed, K)} controlli sono fuori tolleranza e {w(passed, K)} "
+            "entro.")  # fmt: skip
+
+
 def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     frame = _table(record, folder, "shocks", "candidate", "shock", "nominal_return")
     if frame is None:
@@ -466,6 +484,7 @@ ANSWERS: Mapping[str, _Template] = {
     "asset_history": _asset_history,
     "model_check": _model_check,
     "shock_lab": _shock_lab,
+    "option_pricing": _option_pricing,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "portfolio_report": _portfolio_report,

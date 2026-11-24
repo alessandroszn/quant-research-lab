@@ -28,6 +28,7 @@ _EN = {
     "nav.risk": "Risk and scenarios",
     "nav.projections": "Projections",
     "nav.optimiser": "Optimiser",
+    "nav.options": "Options",
     "nav.assets": "Asset classes",
     "nav.lab": "The past",
     "nav.future": "The future",
@@ -54,6 +55,7 @@ _EN = {
     "nav.shocks.question": "What if equities fall 30 % or rates rise 2 points?",
     "nav.construction.question": "Where does the risk come from, and how could it be built?",
     "nav.optimiser.question": "Portfolio weights by a construction method, in sample.",
+    "nav.options.question": "What is an option worth, and how does its value move?",
     "nav.backtests.question": "Strategies tested on history, and the reproduced studies.",
     "nav.data.question": "The data files of this workspace: source, date and terms.",
     "nav.activity.question": "The analyses running now, and every analysis run so far.",
@@ -242,6 +244,8 @@ _EN = {
     "probabilities.",
     "help.nav.construction": "How candidates spread their risk, and portfolios built under "
     "constraints.",
+    "help.nav.options": "Model values of European options and their Greeks, each checked a "
+    "second way in the run: model values, not quotes.",
     "help.nav.optimiser": "Portfolio optimisation on your returns: its figures are in sample, "
     "so they flatter what comes next.",
     "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
@@ -481,6 +485,7 @@ _IT = {
     "nav.risk": "Rischio e scenari",
     "nav.projections": "Proiezioni",
     "nav.optimiser": "Ottimizzatore",
+    "nav.options": "Opzioni",
     "nav.assets": "Classi di attivo",
     "nav.lab": "Il passato",
     "nav.future": "Il futuro",
@@ -507,6 +512,7 @@ _IT = {
     "nav.shocks.question": "E se le azioni cadono del 30 % o i tassi salgono di 2 punti?",
     "nav.construction.question": "Da dove viene il rischio, e come si potrebbe costruire?",
     "nav.optimiser.question": "Pesi di portafoglio da un metodo di costruzione, in campione.",
+    "nav.options.question": "Quanto vale un'opzione, e come si muove il suo valore?",
     "nav.backtests.question": "Strategie provate sulla storia, e gli studi riprodotti.",
     "nav.data.question": "I file di dati di questo workspace: fonte, data e condizioni d'uso.",
     "nav.activity.question": "Le analisi in corso ora, e tutte quelle eseguite finora.",
@@ -704,6 +710,8 @@ _IT = {
     "probabilità.",
     "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
     "con vincoli.",
+    "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
+    "controllato in un secondo modo nel run: valori di modello, non quotazioni.",
     "help.nav.optimiser": "Ottimizzazione di portafoglio sui tuoi rendimenti: le cifre sono nel "
     "campione, quindi abbelliscono quello che verrà.",
     "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "

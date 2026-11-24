@@ -1,0 +1,69 @@
+# Example experiment: European options on an equity index (design note 17.1).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing.toml
+# Every number is made up: a synthetic index, its volatility, the rate, the dividend yield and
+# the two market prices to invert. No market data, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "A euro equity index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 4200.0
+volatility = 0.18
+day_count = "ACT/365F"
+
+[parameters.rates]
+type = "flat"
+rate = 0.025
+
+[parameters.dividends]
+type = "yield"
+rate = 0.03
+
+[[parameters.contracts]]
+name = "put_3800"
+type = "put"
+strike = 3800
+expiry = 2026-12-18
+
+[[parameters.contracts]]
+name = "call_3800"
+type = "call"
+strike = 3800
+expiry = 2026-12-18
+
+[[parameters.contracts]]
+name = "put_4200"
+type = "put"
+strike = 4200
+expiry = 2026-12-18
+market_price = 300.0
+
+[[parameters.contracts]]
+name = "call_4200"
+type = "call"
+strike = 4200
+expiry = 2026-12-18
+market_price = 250.0
+
+[[parameters.contracts]]
+name = "put_4600"
+type = "put"
+strike = 4600
+expiry = 2026-12-18
+
+[[parameters.contracts]]
+name = "call_4600"
+type = "call"
+strike = 4600
+expiry = 2026-12-18
+
+[output]
+directory = "../../results/example-option-pricing"

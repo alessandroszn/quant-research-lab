@@ -36,6 +36,8 @@ guides/kinds
 guides/desktop-app
 guides/reproducing-studies
 guides/data-sources
+guides/options
+guides/derivatives-validation
 ```
 
 ```{toctree}

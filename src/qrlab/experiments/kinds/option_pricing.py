@@ -1,0 +1,683 @@
+"""Experiment kind ``option_pricing``: European options, their Greeks and their checks (17.1b).
+
+The first kind of Level 17 (``docs/design/17.1-foundations-and-black-scholes.md``). A market (a
+valuation date, a spot or futures price, a volatility, rates, dividends and a day count) and a
+list of European contracts are valued by :mod:`qrlab.derivatives`, with Black-Scholes-Merton
+(``model = "black_scholes"``) or Black-76 on a futures price (``model = "black76"``). It writes:
+
+- ``prices``: per contract, the value and its Greeks in stated units (vega per 1.00 and per
+  point, theta per year and per day, rho per 1.00 of a parallel shift of the rates);
+- ``checks``: each value recomputed by a second route inside the run, with the difference and
+  the tolerance: put-call parity for every call and put with the same strike and expiry, each
+  Greek against a central finite difference, and the implied volatility's round trip;
+- ``profiles``: per contract, the value today, the payoff at expiry, delta, gamma and vega
+  over 41 spots from half to one and a half times the spot;
+- ``implied``: when contracts give a ``market_price``, the volatility that reproduces it, or
+  the reason none does.
+
+Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
+(an implied volatility is an inversion). A model value is not a quote: the notice says which
+model and which assumptions, and that this is not investment advice.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from datetime import date
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from qrlab.core.errors import ValidationError
+from qrlab.derivatives import (
+    CashDividends,
+    DayCount,
+    DividendYield,
+    ExerciseStyle,
+    FlatRate,
+    Market,
+    OptionContract,
+    OptionType,
+    OptionValue,
+    ZeroCurve,
+    black76,
+    black_scholes,
+    bsm_implied_volatility,
+    implied_volatility,
+)
+from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._params import choice, day, number, text
+from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
+from qrlab.experiments.schema import KindSchema
+
+__all__ = ["KIND", "SCHEMA"]
+
+_NAME = "option_pricing"
+_MODELS = {"black_scholes", "black76"}
+_DAY_COUNTS = {d.value: d for d in DayCount}
+_KEY = re.compile(r"[a-z][a-z0-9_]*")
+_GRID = 41  # spots in a profile, from half to one and a half times the spot
+_TOLERANCE = {
+    "parity": 1e-10,
+    "delta": 1e-6,
+    "gamma": 1e-4,
+    "vega": 1e-6,
+    "rho": 1e-6,
+    "theta": 1e-3,
+    "implied volatility": 1e-6,
+}
+"""Relative tolerance of each check; parity is relative to the strike."""
+_FLOOR = 1e-9  # absolute tolerance, times the spot, for Greeks near zero
+_STEP = {"spot": 1e-4, "gamma": 1e-3, "volatility": 1e-4, "rate": 1e-4}
+
+_NOTICE = {
+    "black_scholes": (
+        "Black-Scholes-Merton values of European options: the underlying follows a lognormal "
+        "process with a constant volatility, rates are the stated zero rates held fixed, and "
+        "there are no costs."
+    ),
+    "black76": (
+        "Black-76 values of European options on a futures price: the futures price follows a "
+        "lognormal process with a constant volatility, discounted at the stated zero rate."
+    ),
+}
+_ESCROWED_NOTICE = (
+    "Cash dividends follow the escrowed model: the spot minus their present value is lognormal, "
+    "an approximation (Hull)."
+)
+_CHECKS_NOTICE = (
+    "Each value is checked inside the run by a second route (put-call parity, finite-difference "
+    "Greeks, the implied volatility's round trip); the checks table shows every difference."
+)
+_QUOTE_NOTICE = "A model value is not a market quote."
+
+
+@dataclass(frozen=True)
+class _Contract:
+    name: str
+    contract: OptionContract
+    market_price: float | None
+
+
+@dataclass(frozen=True)
+class _Parameters:
+    model: str
+    market: Market
+    contracts: tuple[_Contract, ...]
+
+
+def _rates(value: object) -> FlatRate | ZeroCurve:
+    if not isinstance(value, dict):
+        raise ValidationError("rates must be a table with a type")
+    kind = choice(value, "type", {"flat", "curve"})
+    if kind == "flat":
+        require_keys(value, required={"type", "rate"}, optional=set(), where="rates")
+        return FlatRate(number(value, "rate"))
+    require_keys(
+        value,
+        required={"type", "maturities", "rates", "below_first"},
+        optional=set(),
+        where="rates",
+    )
+    maturities, rates = value["maturities"], value["rates"]
+    if not all(
+        isinstance(v, list) and all(type(x) in (int, float) for x in v) for v in (maturities, rates)
+    ):
+        raise ValidationError("rates: maturities and rates must be lists of numbers")
+    assert isinstance(maturities, list)
+    assert isinstance(rates, list)
+    below: Literal["refuse", "flat"] = (
+        "flat" if choice(value, "below_first", {"refuse", "flat"}) == "flat" else "refuse"
+    )
+    return ZeroCurve(
+        tuple(float(m) for m in maturities), tuple(float(r) for r in rates), below_first=below
+    )
+
+
+def _dividends(parameters: Mapping[str, object]) -> DividendYield | CashDividends | None:
+    if "dividends" not in parameters:
+        return None
+    value = parameters["dividends"]
+    if not isinstance(value, dict):
+        raise ValidationError("dividends must be a table with a type")
+    kind = choice(value, "type", {"yield", "cash"})
+    if kind == "yield":
+        require_keys(value, required={"type", "rate"}, optional=set(), where="dividends")
+        return DividendYield(number(value, "rate"))
+    require_keys(value, required={"type", "payments"}, optional=set(), where="dividends")
+    payments = value["payments"]
+    if not isinstance(payments, list) or not all(isinstance(p, dict) for p in payments):
+        raise ValidationError("dividends: payments must be a list of tables {date, amount}")
+    out = []
+    for payment in payments:
+        require_keys(payment, required={"date", "amount"}, optional=set(), where="a payment")
+        out.append((day(payment, "date"), number(payment, "amount")))
+    return CashDividends(tuple(out))
+
+
+def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract, ...]:
+    if not isinstance(value, list) or not value:
+        raise ValidationError("contracts must be a non-empty list of tables")
+    out, names = [], set()
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValidationError("each contract must be a table")
+        require_keys(
+            item,
+            required={"name", "type", "strike", "expiry"},
+            optional={"market_price"},
+            where="a contract",
+        )
+        name = text(item, "name")
+        if not _KEY.fullmatch(name):
+            raise ValidationError(
+                f"contract name {name!r}: lower-case letters, digits and underscores, starting "
+                "with a letter"
+            )
+        if name in names:
+            raise ValidationError(f"contract name {name!r} is given twice")
+        names.add(name)
+        option_type = OptionType(choice(item, "type", {"call", "put"}))
+        contract = OptionContract(
+            option_type,
+            ExerciseStyle.EUROPEAN,
+            number(item, "strike"),
+            day(item, "expiry"),
+            underlying,
+            currency,
+        )
+        price = number(item, "market_price") if "market_price" in item else None
+        if price is not None and price <= 0:
+            raise ValidationError(f"contract {name}: market_price must be above zero")
+        out.append(_Contract(name, contract, price))
+    return tuple(out)
+
+
+def _parse(parameters: Mapping[str, object]) -> _Parameters:
+    require_keys(
+        parameters,
+        required={
+            "model",
+            "underlying",
+            "currency",
+            "valuation_date",
+            "spot",
+            "volatility",
+            "day_count",
+            "rates",
+            "contracts",
+        },
+        optional={"dividends"},
+        where="[parameters]",
+    )
+    model = choice(parameters, "model", _MODELS)
+    dividends = _dividends(parameters)
+    if model == "black76" and dividends is not None:
+        raise ValidationError("a futures price carries no dividends: leave them out with black76")
+    market = Market(
+        valuation_date=day(parameters, "valuation_date"),
+        spot=number(parameters, "spot"),
+        volatility=number(parameters, "volatility"),
+        rates=_rates(parameters["rates"]),
+        dividends=dividends,
+        day_count=_DAY_COUNTS[choice(parameters, "day_count", set(_DAY_COUNTS))],
+    )
+    contracts = _contracts(
+        parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
+    )
+    for item in contracts:  # dates and dividends checked now, not at the run
+        _value(model, item.contract, market)
+    return _Parameters(model, market, contracts)
+
+
+def _value(model: str, contract: OptionContract, market: Market) -> OptionValue:
+    if model == "black_scholes":
+        return black_scholes(contract, market)
+    return black76(
+        contract,
+        futures_price=market.spot,
+        volatility=market.volatility,
+        rates=market.rates,
+        valuation_date=market.valuation_date,
+        day_count=market.day_count,
+    )
+
+
+def _prices(p: _Parameters) -> tuple[pd.DataFrame, dict[str, OptionValue]]:
+    values, rows = {}, {}
+    for item in p.contracts:
+        value = _value(p.model, item.contract, p.market)
+        values[item.name] = value
+        rows[item.name] = {
+            "type": item.contract.option_type.value,
+            "strike": item.contract.strike,
+            "expiry": item.contract.expiry.isoformat(),
+            "years": value.time,
+            "price": value.price,
+            "delta": value.delta,
+            "gamma": value.gamma,
+            "vega": value.vega,
+            "vega_per_point": value.vega_per_point,
+            "theta": value.theta,
+            "theta_per_day": value.theta_per_day,
+            "rho": value.rho,
+            "d1": value.d1,
+            "d2": value.d2,
+        }
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "contract"
+    return frame, values
+
+
+def _row(
+    check: str, contract: str, ours: float, other: float, scale: float, floor: float = 0.0
+) -> dict[str, object]:
+    """One check: relative tolerance times ``scale``, plus an absolute ``floor``."""
+    tolerance = _TOLERANCE[check] * scale + floor
+    difference = ours - other
+    return {
+        "check": check,
+        "contract": contract,
+        "value": ours,
+        "second_route": other,
+        "difference": difference,
+        "tolerance": tolerance,
+        "passed": bool(abs(difference) <= tolerance),
+        "note": "",
+    }
+
+
+def _escrowed_forward_gap(p: _Parameters, contract: OptionContract) -> float:
+    """Return c - p by parity: S* e^{-qT} - K e^{-rT}, or e^{-rT}(F - K) for Black-76."""
+    market = p.market
+    t = market.time_to(contract.expiry)
+    discount = market.rates.discount(t)
+    if p.model == "black76":
+        return discount * (market.spot - contract.strike)
+    present = sum(a * market.rates.discount(ti) for ti, a in market.cash_flows(contract.expiry))
+    q = market.dividends.rate if isinstance(market.dividends, DividendYield) else 0.0
+    return (market.spot - present) * math.exp(-q * t) - contract.strike * discount
+
+
+def _parity(p: _Parameters, values: Mapping[str, OptionValue]) -> list[dict[str, object]]:
+    rows = []
+    calls = {
+        (c.contract.strike, c.contract.expiry): c
+        for c in p.contracts
+        if c.contract.option_type is OptionType.CALL
+    }
+    for put in p.contracts:
+        key = (put.contract.strike, put.contract.expiry)
+        if put.contract.option_type is OptionType.PUT and key in calls:
+            call = calls[key]
+            gap = values[call.name].price - values[put.name].price
+            rows.append(
+                _row(
+                    "parity",
+                    f"{call.name} - {put.name}",
+                    gap,
+                    _escrowed_forward_gap(p, call.contract),
+                    max(p.market.spot, put.contract.strike),
+                )
+            )
+    return rows
+
+
+def _central(price: Callable[[float], float], at: float, step: float) -> float:
+    return (price(at + step) - price(at - step)) / (2.0 * step)
+
+
+def _greeks(p: _Parameters, values: Mapping[str, OptionValue]) -> list[dict[str, object]]:
+    rows = []
+    market = p.market
+    spot = market.spot
+    floor = _FLOOR * spot
+    for item in p.contracts:
+        value = values[item.name]
+
+        def price(m: Market, c: OptionContract = item.contract) -> float:
+            return _value(p.model, c, m).price
+
+        def at(**changes: object) -> Market:
+            return replace(market, **changes)  # type: ignore[arg-type]
+
+        h, g = spot * _STEP["spot"], spot * _STEP["gamma"]
+        delta = _central(lambda x: price(at(spot=x)), spot, h)
+        gamma = (price(at(spot=spot + g)) - 2 * value.price + price(at(spot=spot - g))) / g**2
+        vega = _central(lambda v: price(at(volatility=v)), market.volatility, _STEP["volatility"])
+        rho = _central(lambda d: price(at(rates=market.rates.shifted(d))), 0.0, _STEP["rate"])
+        for name, ours, other in (
+            ("delta", value.delta, delta),
+            ("gamma", value.gamma, gamma),
+            ("vega", value.vega, vega),
+            ("rho", value.rho, rho),
+        ):
+            rows.append(_row(name, item.name, ours, other, abs(other), floor))
+        rows.append(_theta(p, item, value, price, at, floor))
+    return rows
+
+
+def _unchecked(check: str, contract: str, value: float, reason: str) -> dict[str, object]:
+    return {
+        "check": check,
+        "contract": contract,
+        "value": value,
+        "second_route": math.nan,
+        "difference": math.nan,
+        "tolerance": math.nan,
+        "passed": None,
+        "note": f"not checked: {reason}",
+    }
+
+
+def _theta(
+    p: _Parameters,
+    item: _Contract,
+    value: OptionValue,
+    price: Callable[[Market], float],
+    at: Callable[..., Market],
+    floor: float,
+) -> dict[str, object]:
+    """Theta against the valuation date moved one day either side, every rate held."""
+    market = p.market
+    if not isinstance(market.rates, FlatRate):
+        return _unchecked(
+            "theta",
+            item.name,
+            value.theta,
+            "on a curve the zero rate moves with the time to expiry, while theta holds it",
+        )
+    try:
+        later = price(at(valuation_date=_shift(market.valuation_date, 1)))
+        earlier = price(at(valuation_date=_shift(market.valuation_date, -1)))
+    except ValidationError as exc:  # a dividend or the expiry one day away
+        return _unchecked("theta", item.name, value.theta, str(exc))
+    theta = (later - earlier) / (2 * market.day_count.day)
+    return _row("theta", item.name, value.theta, theta, abs(theta), floor)
+
+
+def _shift(day_: date, days: int) -> date:
+    return date.fromordinal(day_.toordinal() + days)
+
+
+def _implied_round_trip(
+    p: _Parameters, values: Mapping[str, OptionValue]
+) -> list[dict[str, object]]:
+    rows = []
+    for item in p.contracts:
+        price = values[item.name].price
+        try:
+            sigma = _implied(p, item.contract, price)
+        except ValidationError as exc:
+            rows.append(_unchecked("implied volatility", item.name, math.nan, str(exc)))
+            continue
+        rows.append(
+            _row("implied volatility", item.name, sigma, p.market.volatility, p.market.volatility)
+        )
+    return rows
+
+
+def _implied(p: _Parameters, contract: OptionContract, price: float) -> float:
+    if p.model == "black_scholes":
+        return implied_volatility(price, contract, p.market)
+    # Black-76 is Black-Scholes-Merton with S = F and q = r: a second route by that identity
+    market = p.market
+    t = market.time_to(contract.expiry)
+    r = market.rates.zero_rate(t)
+    return bsm_implied_volatility(
+        price,
+        contract.option_type,
+        spot=market.spot,
+        strike=contract.strike,
+        time=t,
+        rate=r,
+        dividend_yield=r,
+    )
+
+
+def _checks(p: _Parameters, values: Mapping[str, OptionValue]) -> pd.DataFrame:
+    rows = [*_parity(p, values), *_greeks(p, values), *_implied_round_trip(p, values)]
+    frame = pd.DataFrame(rows)
+    frame.index = pd.Index([f"{r['check']}: {r['contract']}" for r in rows], name="id")
+    return frame
+
+
+def _profiles(p: _Parameters) -> pd.DataFrame:
+    spots = np.linspace(0.5 * p.market.spot, 1.5 * p.market.spot, _GRID)
+    rows = []
+    for item in p.contracts:
+        strike = item.contract.strike
+        for spot in spots:
+            value = _value(p.model, item.contract, replace(p.market, spot=float(spot)))
+            intrinsic = (
+                spot - strike if item.contract.option_type is OptionType.CALL else strike - spot
+            )
+            rows.append(
+                {
+                    "spot": float(spot),
+                    "contract": item.name,
+                    "value": value.price,
+                    "payoff_at_expiry": max(float(intrinsic), 0.0),
+                    "delta": value.delta,
+                    "gamma": value.gamma,
+                    "vega": value.vega,
+                }
+            )
+    return pd.DataFrame(rows).set_index("spot")
+
+
+def _implied_table(p: _Parameters) -> pd.DataFrame | None:
+    given = [c for c in p.contracts if c.market_price is not None]
+    if not given:
+        return None
+    rows = {}
+    for item in given:
+        assert item.market_price is not None
+        try:
+            sigma, note = _implied(p, item.contract, item.market_price), ""
+        except ValidationError as exc:
+            sigma, note = math.nan, str(exc)
+        rows[item.name] = {
+            "market_price": item.market_price,
+            "implied_volatility": sigma,
+            "model_price": _value(p.model, item.contract, p.market).price,
+            "note": note,
+        }
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "contract"
+    return frame
+
+
+def _run(context: RunContext) -> ExperimentOutput:
+    p = context.parameters
+    assert isinstance(p, _Parameters)
+    prices, values = _prices(p)
+    checks = _checks(p, values)
+    tag = "descriptive"
+    tables = {
+        "prices": Tagged(prices, tag),
+        "checks": Tagged(checks, tag),
+        "profiles": Tagged(_profiles(p), tag),
+    }
+    implied = _implied_table(p)
+    if implied is not None:
+        tables["implied"] = Tagged(implied, tag)
+    done = checks["passed"].dropna()
+    failed = int((~done.astype(bool)).sum())
+    scalars = {
+        "contracts": Tagged(float(len(p.contracts)), tag),
+        "checks_passed": Tagged(float(done.astype(bool).sum()), tag),
+        "checks_failed": Tagged(float(failed), tag),
+    }
+    notice = [_NOTICE[p.model]]
+    if isinstance(p.market.dividends, CashDividends):
+        notice.append(_ESCROWED_NOTICE)
+    notice.append(_CHECKS_NOTICE)
+    if failed:
+        notice.append(f"{failed} checks failed: see the checks table before using these values.")
+    notice.extend((_QUOTE_NOTICE, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+_RATE = s.number(
+    "rate",
+    "The continuously compounded rate a year.",
+    "Il tasso a capitalizzazione continua all'anno.",
+    unit="fraction",
+)
+
+SCHEMA = KindSchema(
+    inputs=(),
+    parameters=(
+        s.choice(
+            "model",
+            "black_scholes on a spot, or black76 on a futures price.",
+            "black_scholes su uno spot, o black76 su un prezzo futures.",
+            tuple(sorted(_MODELS)),
+        ),
+        s.text("underlying", "The underlying's name.", "Il nome del sottostante."),
+        s.currency(
+            "currency",
+            "The currency of the strikes and the values.",
+            "La valuta degli strike e dei valori.",
+        ),
+        s.day("valuation_date", "The date of the values.", "La data dei valori."),
+        s.number(
+            "spot",
+            "The spot price (the futures price with black76).",
+            "Il prezzo spot (il prezzo futures con black76).",
+            minimum=0.0,
+            open_minimum=True,
+            unit="currency units",
+        ),
+        s.number(
+            "volatility",
+            "The volatility a year.",
+            "La volatilità annua.",
+            minimum=0.0,
+            open_minimum=True,
+            unit="fraction",
+        ),
+        s.choice(
+            "day_count",
+            "How dates become years.",
+            "Come le date diventano anni.",
+            tuple(sorted(_DAY_COUNTS)),
+        ),
+        s.variant(
+            "rates",
+            "The zero rates: one flat rate, or a curve typed by maturity.",
+            "I tassi zero: un tasso unico, o una curva per scadenza.",
+            "type",
+            {
+                "flat": (_RATE,),
+                "curve": (
+                    s.listing(
+                        "maturities",
+                        "Maturities in years, increasing.",
+                        "Scadenze in anni, crescenti.",
+                        s.number("years", "A maturity.", "Una scadenza.", unit="years"),
+                    ),
+                    s.listing(
+                        "rates",
+                        "One continuously compounded zero rate per maturity.",
+                        "Un tasso zero a capitalizzazione continua per scadenza.",
+                        s.number("rate", "A zero rate.", "Un tasso zero.", unit="fraction"),
+                    ),
+                    s.choice(
+                        "below_first",
+                        "Below the first maturity: refuse, or hold the first rate flat.",
+                        "Sotto la prima scadenza: rifiuta, o usa il primo tasso costante.",
+                        ("flat", "refuse"),
+                    ),
+                ),
+            },
+        ),
+        s.variant(
+            "dividends",
+            "Optional: a continuous yield, or cash amounts on dates (escrowed).",
+            "Facoltativo: un rendimento continuo, o importi in date (modello escrowed).",
+            "type",
+            {
+                "yield": (_RATE,),
+                "cash": (
+                    s.records(
+                        "payments",
+                        "One dividend per date.",
+                        "Un dividendo per data.",
+                        (
+                            s.day("date", "The payment date.", "La data di pagamento."),
+                            s.number(
+                                "amount",
+                                "The amount.",
+                                "L'importo.",
+                                minimum=0.0,
+                                unit="currency units",
+                            ),
+                        ),
+                    ),
+                ),
+            },
+            required=False,
+        ),
+        s.records(
+            "contracts",
+            "The European options to value.",
+            "Le opzioni europee da valutare.",
+            (
+                s.text(
+                    "name",
+                    "A short key: lower-case letters, digits, underscores.",
+                    "Una chiave breve: minuscole, cifre, trattini bassi.",
+                ),
+                s.choice("type", "Call or put.", "Call o put.", ("call", "put")),
+                s.number(
+                    "strike",
+                    "The strike.",
+                    "Lo strike.",
+                    minimum=0.0,
+                    open_minimum=True,
+                    unit="currency units",
+                ),
+                s.day("expiry", "The expiry date.", "La data di scadenza."),
+                s.number(
+                    "market_price",
+                    "Optional: a price to invert into a volatility.",
+                    "Facoltativo: un prezzo da cui ricavare la volatilità.",
+                    minimum=0.0,
+                    open_minimum=True,
+                    unit="currency units",
+                    required=False,
+                ),
+            ),
+        ),
+    ),
+)
+
+KIND = ExperimentKind(
+    name=_NAME,
+    description="European options: Black-Scholes or Black-76 values, Greeks and their checks",
+    inputs=(),
+    needs_seed=False,
+    parameters=(
+        "model",
+        "underlying",
+        "currency",
+        "valuation_date",
+        "spot",
+        "volatility",
+        "day_count",
+        "rates",
+        "contracts",
+    ),
+    parse=_parse,
+    run=_run,
+    optional_parameters=("dividends",),
+    schema=SCHEMA,
+)

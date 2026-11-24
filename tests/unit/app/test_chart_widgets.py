@@ -48,6 +48,8 @@ CHARTABLE = {
     "example_construction_lab.toml": [],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
+    "example_option_pricing.toml": [],  # profiles over the spot: charts come in 17.1c
+    "example_option_pricing_futures.toml": [],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],
