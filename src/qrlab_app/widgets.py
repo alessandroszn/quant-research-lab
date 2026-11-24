@@ -279,6 +279,9 @@ class ResultsPanel(QWidget):
             grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
             grid.resizeColumnsToContents()
             chart = ChartModel.from_frame(table.frame)
+            long = view.chart is not None and view.chart.by is not None
+            if chart is None and long and view.chart is not None and table.name == view.chart.table:
+                chart = ChartModel.from_long_frame(table.frame)  # its long main table (17.1c)
             widget: QWidget = grid
             if chart is not None:
                 views = QTabWidget()
@@ -351,6 +354,12 @@ class ResultsPanel(QWidget):
             names[column] = label.text(language) if label else column
         first = column_label(view.kind, plan.table, plan.lines[0])
         marks = None if plan.markers is None else column_label(view.kind, plan.table, plan.markers)
+        x_unit = None
+        if plan.by is not None:  # a numeric axis: the index's own label and unit (17.1c)
+            index = str(table.frame.index.name)
+            x_label = column_label(view.kind, plan.table, index)
+            names[index] = x_label.text(language) if x_label else index
+            x_unit = None if x_label is None else x_label.unit
         return ChartModel.from_plan(
             table.frame,
             plan,
@@ -358,6 +367,7 @@ class ResultsPanel(QWidget):
             unit=None if first is None else first.unit,
             markers_label="" if marks is None else marks.text(language),
             references=[(r.axis, r.text(language), value) for r, value in plan.references],
+            x_unit=x_unit,
         )
 
     def output_name(self) -> str:

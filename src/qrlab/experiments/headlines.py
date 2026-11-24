@@ -108,6 +108,7 @@ class MainChart:
     references: tuple[Reference, ...] = ()
     markers: str | None = None
     flip: tuple[str, ...] = ()
+    by: str | None = None  # a long table's grouping column: one line per group (17.1c)
 
 
 _FAN = (Band("{name}_p25", "{name}_p75"), Band("{name}_p5", "{name}_p95"))
@@ -128,8 +129,9 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "backtest": MainChart("values", r"(gross|net)"),
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart("var_backtest", r"return|var", markers="exceedance", flip=("var",)),
+    "option_pricing": MainChart("profiles", r"value|payoff_at_expiry", by="contract"),
 }
-"""Kind -> its main chart; kinds without a dated table have none."""
+"""Kind -> its main chart; kinds without a dated or long table have none."""
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,7 @@ class ChartPlan:
     references: tuple[tuple[Reference, object], ...]  # with the run's value
     markers: str | None
     flip: tuple[str, ...]
+    by: str | None = None
 
 
 _Record = Mapping[str, Any]
@@ -404,7 +407,8 @@ def chart_plan(kind: str, frame: pd.DataFrame, record: Mapping[str, Any]) -> Cha
             references.append((reference, value))
     markers = chart.markers if chart.markers in present else None
     flip = tuple(c for c in chart.flip if c in lines)
-    return ChartPlan(chart.table, tuple(lines), bands, tuple(references), markers, flip)
+    return ChartPlan(chart.table, tuple(lines), bands, tuple(references), markers, flip,
+                     chart.by)  # fmt: skip
 
 
 def _reference_value(reference: Reference, record: Mapping[str, Any]) -> object:
