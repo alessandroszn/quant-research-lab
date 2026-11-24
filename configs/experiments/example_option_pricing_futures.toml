@@ -1,0 +1,47 @@
+# Example experiment: European options on a futures price, Black-76 (design note 17.1).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_futures.toml
+# Every number is made up: a synthetic oil futures price, its volatility and a zero curve typed
+# by hand. No market data, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-futures"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black76"
+underlying = "An oil futures contract (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 70.0
+volatility = 0.32
+day_count = "ACT/365F"
+
+[parameters.rates]
+type = "curve"
+maturities = [0.25, 0.5, 1.0, 2.0]
+rates = [0.040, 0.039, 0.037, 0.035]
+below_first = "flat"
+
+[[parameters.contracts]]
+name = "put_65_jun"
+type = "put"
+strike = 65
+expiry = 2026-06-16
+
+[[parameters.contracts]]
+name = "call_65_jun"
+type = "call"
+strike = 65
+expiry = 2026-06-16
+
+[[parameters.contracts]]
+name = "call_80_dec"
+type = "call"
+strike = 80
+expiry = 2026-12-15
+
+[output]
+directory = "../../results/example-option-pricing-futures"

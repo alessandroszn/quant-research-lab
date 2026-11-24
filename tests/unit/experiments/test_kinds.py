@@ -334,6 +334,7 @@ def test_cli_runs_every_example(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert "portfolio_report" in capsys.readouterr().out
     assert {
         "asset_history",
+        "option_pricing",
         "backtest",
         "construction_lab",
         "future_lab",

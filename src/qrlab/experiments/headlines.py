@@ -276,6 +276,11 @@ def _headline(label: Label, value: object, tag: str) -> Headline:
 HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     "future_lab": (_scalars_matching(r".+_p_goal"),),
     "projection": (_scalar("p_goal"), _scalar("terminal_mean_real"), _scalar("p_depleted")),
+    "option_pricing": (
+        _scalar("contracts"),
+        _scalar("checks_passed"),
+        _scalar("checks_failed"),
+    ),
     "history_lab": (
         _scalar("net_annualised_return"),
         _scalar("net_real_annualised_return"),

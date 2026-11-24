@@ -88,6 +88,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.shocks", ("shock_lab",)),  # what-if shocks (14.5a)
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
     ("nav.optimiser", ("optimisation",)),
+    ("nav.options", ("option_pricing",)),  # option pricing (17.1)
     (
         "nav.backtests",
         (
@@ -116,7 +117,7 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
             "nav.construction",
         ),
     ),
-    ("nav.group.research", ("nav.optimiser", "nav.backtests")),
+    ("nav.group.research", ("nav.optimiser", "nav.options", "nav.backtests")),
     ("nav.group.other", ("nav.data", "nav.activity", "nav.settings")),
 )
 """The side bar: group heading (none for Home) -> its pages, in order (design note 14.6b)."""
@@ -135,6 +136,7 @@ NAV_ICONS: dict[str, str] = {
     "nav.shocks": "bolt",
     "nav.construction": "adjustments",
     "nav.optimiser": "chart-dots",
+    "nav.options": "payoff",
     "nav.backtests": "microscope",
     "nav.data": "database",
     "nav.activity": "activity",

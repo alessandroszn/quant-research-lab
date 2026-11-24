@@ -826,6 +826,52 @@ Seed: required.
    :no-index:
 ```
 
+### `option_pricing`
+
+*European options: Black-Scholes or Black-76 values, Greeks and their checks.*
+
+**Inputs**
+
+- none
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `model` | choice | yes | `black76`, `black_scholes` | black_scholes on a spot, or black76 on a futures price. |
+| `underlying` | text | yes |  | The underlying's name. |
+| `currency` | currency | yes |  | The currency of the strikes and the values. |
+| `valuation_date` | date | yes |  | The date of the values. |
+| `spot` | number | yes | currency units; > 0 | The spot price (the futures price with black76). |
+| `volatility` | number | yes | fraction; > 0 | The volatility a year. |
+| `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
+| `rates` | variant | yes |  | The zero rates: one flat rate, or a curve typed by maturity. |
+| `rates.type` | choice | yes | `flat`, `curve` | Selects the fields below. |
+| `rates(type = flat).rate` | number | yes | fraction | The continuously compounded rate a year. |
+| `rates(type = curve).maturities` | list of number | yes |  | Maturities in years, increasing. |
+| `rates(type = curve).rates` | list of number | yes |  | One continuously compounded zero rate per maturity. |
+| `rates(type = curve).below_first` | choice | yes | `flat`, `refuse` | Below the first maturity: refuse, or hold the first rate flat. |
+| `dividends` | variant | no |  | Optional: a continuous yield, or cash amounts on dates (escrowed). |
+| `dividends.type` | choice | yes | `yield`, `cash` | Selects the fields below. |
+| `dividends(type = yield).rate` | number | yes | fraction | The continuously compounded rate a year. |
+| `dividends(type = cash).payments` | records | yes |  | One dividend per date. |
+| `dividends(type = cash).payments[].date` | date | yes |  | The payment date. |
+| `dividends(type = cash).payments[].amount` | number | yes | currency units; ≥ 0 | The amount. |
+| `contracts` | records | yes |  | The European options to value. |
+| `contracts[].name` | text | yes |  | A short key: lower-case letters, digits, underscores. |
+| `contracts[].type` | choice | yes | `call`, `put` | Call or put. |
+| `contracts[].strike` | number | yes | currency units; > 0 | The strike. |
+| `contracts[].expiry` | date | yes |  | The expiry date. |
+| `contracts[].market_price` | number | no | currency units; > 0 | Optional: a price to invert into a volatility. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.option_pricing
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

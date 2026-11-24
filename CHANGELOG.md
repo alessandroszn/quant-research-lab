@@ -8,6 +8,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Option pricing as an analysis: the kind `option_pricing`** (phase 17.1, step 17.1b,
+  design note `docs/design/17.1-foundations-and-black-scholes.md`).
+  - **What it values:** European options on a spot (Black-Scholes-Merton) or a futures price
+    (Black-76), with a flat rate or a typed zero curve, and a dividend yield or cash dividends.
+  - **What it writes:**
+    - `prices`: the values and the Greeks in stated units;
+    - `checks`: every value recomputed a second way in the run (put-call parity,
+      finite-difference Greeks, the implied volatility's round trip), with the difference
+      and the tolerance;
+    - `profiles`: value, payoff at expiry, delta, gamma and vega across the spot;
+    - `implied`: market prices inverted into volatilities;
+    - and the sentence "6 contracts valued; all 39 checks are within their tolerance".
+  - **Two examples,** `example_option_pricing.toml` (an index option chain) and
+    `example_option_pricing_futures.toml` (Black-76 on a zero curve), on made-up numbers.
+  - **In the app:** an *Options* screen under *Advanced research*, with its form, its guided
+    questions and its own icon.
+  - **To show:**
+    - a guide, `docs/guides/options.md`, with two figures drawn from the example's run by
+      `scripts/options_figures.py`;
+    - a validation page, `docs/guides/derivatives-validation.md`, written by
+      `scripts/derivatives_validation.py`: eleven of Hull's printed values against ours and
+      QuantLib's.
+
+    Every case rounds to the printed digits and is within 1e-12 of QuantLib.
+
 - **Option pricing: Black-Scholes-Merton, Black-76 and the implied volatility** (phase 17.1,
   step 17.1a, design note `docs/design/17.1-foundations-and-black-scholes.md`).
   - **New subpackage `qrlab.derivatives`:**

@@ -993,6 +993,114 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("model_check", "coverage"): TableLabels("Coverage of the bands", "Copertura delle bande"),
     ("model_check", "pit"): TableLabels("PIT histogram", "Istogramma PIT"),
     ("model_check", "scores"): TableLabels("Scores", "Punteggi"),
+    ("option_pricing", "prices"): TableLabels(
+        "Values and Greeks",
+        "Valori e greche",
+        {
+            "contract": _l("Contract", "Contratto", T),
+            "type": _l("Call or put", "Call o put", T),
+            "strike": _l("Strike", "Strike", M),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "years": _l("Years to expiry", "Anni alla scadenza", Y),
+            "price": _l(
+                "Model value",
+                "Valore del modello",
+                M,
+                "A model value, not a quote.",
+                "Un valore di modello, non una quotazione.",
+            ),
+            "delta": _l(
+                "Delta",
+                "Delta",
+                N,
+                "Change in value per unit of the underlying.",
+                "Variazione del valore per unità del sottostante.",
+            ),
+            "gamma": _l(
+                "Gamma",
+                "Gamma",
+                N,
+                "Change in delta per unit of the underlying.",
+                "Variazione del delta per unità del sottostante.",
+            ),
+            "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
+            "vega_per_point": _l(
+                "Vega (per point of volatility)", "Vega (per punto di volatilità)", M
+            ),
+            "theta": _l(
+                "Theta (a year)",
+                "Theta (all'anno)",
+                M,
+                "Change in value as the valuation date moves on, spot, volatility and rates held.",
+                "Variazione del valore col passare del tempo, a spot, volatilità e tassi fermi.",
+            ),
+            "theta_per_day": _l("Theta (a day)", "Theta (al giorno)", M),
+            "rho": _l(
+                "Rho (per 1.00 of rates)",
+                "Rho (per 1,00 di tassi)",
+                M,
+                "Change in value for a parallel shift of the zero rates.",
+                "Variazione del valore per uno spostamento parallelo dei tassi zero.",
+            ),
+            "d1": _l("d1", "d1", N),
+            "d2": _l("d2", "d2", N),
+        },
+    ),
+    ("option_pricing", "checks"): TableLabels(
+        "Each value checked a second way",
+        "Ogni valore controllato in un secondo modo",
+        {
+            "id": _l("Check", "Controllo", T),
+            "check": _l("What is checked", "Cosa si controlla", T),
+            "contract": _l("Contract", "Contratto", T),
+            "value": _l("Value", "Valore", N),
+            "second_route": _l(
+                "Second route",
+                "Secondo calcolo",
+                N,
+                "Put-call parity, a central finite difference or the implied "
+                "volatility's round trip.",
+                "Parità put-call, una differenza finita centrata o il ritorno "
+                "dalla volatilità implicita.",
+            ),
+            "difference": _l("Difference", "Differenza", N),
+            "tolerance": _l("Tolerance", "Tolleranza", N),
+            "passed": _l("Within the tolerance", "Entro la tolleranza", B),
+        },
+    ),
+    ("option_pricing", "profiles"): TableLabels(
+        "Value and Greeks across the spot",
+        "Valore e greche al variare dello spot",
+        {
+            "spot": _l("Spot", "Spot", M),
+            "contract": _l("Contract", "Contratto", T),
+            "value": _l("Model value today", "Valore di modello oggi", M),
+            "payoff_at_expiry": _l("Payoff at expiry", "Valore a scadenza", M),
+            "delta": _l("Delta", "Delta", N),
+            "gamma": _l("Gamma", "Gamma", N),
+            "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
+        },
+    ),
+    ("option_pricing", "implied"): TableLabels(
+        "Implied volatilities",
+        "Volatilità implicite",
+        {
+            "contract": _l("Contract", "Contratto", T),
+            "market_price": _l("Price given", "Prezzo dato", M),
+            "implied_volatility": _l(
+                "Implied volatility",
+                "Volatilità implicita",
+                P,
+                "The volatility at which the model gives the price.",
+                "La volatilità a cui il modello dà il prezzo.",
+            ),
+            "model_price": _l(
+                "Model value at the stated volatility",
+                "Valore di modello alla volatilità indicata",
+                M,
+            ),
+        },
+    ),
     ("shock_lab", "shocks"): TableLabels("Shocks", "Shock"),
     ("shock_lab", "contributions"): TableLabels("Block by block", "Mattone per mattone"),
     ("shock_lab", "coverage"): TableLabels("What each shock touched", "Cosa ha toccato ogni shock"),
@@ -1583,6 +1691,9 @@ def table_title(kind: str, table: str, language: str) -> str | None:
 
 
 SCALARS: Mapping[str, Label] = {
+    "contracts": _l("Contracts valued", "Contratti valutati", K),
+    "checks_passed": _l("Checks within their tolerance", "Controlli entro la tolleranza", K),
+    "checks_failed": _l("Checks outside their tolerance", "Controlli fuori tolleranza", K),
     "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
     "dsr_best_variant": _l("Best variant", "Variante migliore", T),
     "dsr_probability": _l("Deflated Sharpe: probability", "Sharpe deflazionato: probabilità", P),
@@ -1923,6 +2034,18 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "'non respinto' non vuol dire 'ben calibrato'.",
         ),
         _SURVIVORS,
+    ),
+    "option_pricing": (
+        Note(
+            "Model values of European options on stated inputs: not quotes, not forecasts.",
+            "Valori di modello di opzioni europee su dati indicati: non quotazioni, non "
+            "previsioni.",
+        ),
+        Note(
+            "Every value is checked a second way; the checks table shows each difference.",
+            "Ogni valore è controllato in un secondo modo; la tabella dei controlli mostra ogni "
+            "differenza.",
+        ),
     ),
     "shock_lab": (
         Note(

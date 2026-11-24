@@ -254,6 +254,13 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
             "equity e inflation come frazioni, rates_bp in punti base.",
         ),
     ),
+    "option_pricing": (
+        _q("model", F, "Model", "Modello"),
+        _q("spot", F, "Price of the underlying", "Prezzo del sottostante"),
+        _q("volatility", PCT, "Volatility a year", "Volatilità annua"),
+        _q("valuation_date", F, "Date of the values", "Data dei valori"),
+        _q("contracts", F, "Options to value", "Opzioni da valutare"),
+    ),
     "projection": (
         _q("plan.initial_wealth", F, "Starting amount", "Capitale iniziale"),
         _q("plan.currency", F, "Currency", "Valuta"),
