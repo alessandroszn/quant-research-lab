@@ -13,6 +13,7 @@ qrlab.checks
 qrlab.cli
 qrlab.core
 qrlab.data
+qrlab.derivatives
 qrlab.experiments
 qrlab.experiments.kinds
 qrlab.experiments.portfolios
