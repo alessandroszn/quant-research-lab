@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The app's charts over the spot** (phase 17.1, step 17.1c, design note
+  `docs/design/17.1-foundations-and-black-scholes.md`).
+  - **A numeric x axis** beside the dates, with the same toolbar, cursor, readout and copied
+    data. `ChartModel.from_long` turns a long table (a row per spot and contract) into one
+    line per contract and column, only regrouping the cells.
+  - **The results page of an `option_pricing` run** opens on the value today and the payoff
+    at expiry across the spot: one colour per contract, the payoff dashed, the first two
+    contracts shown and the others one tick box away.
+  - **The `profiles` table's own chart** in the details gives delta, gamma and vega the same
+    way.
+
 - **Option pricing as an analysis: the kind `option_pricing`** (phase 17.1, step 17.1b,
   design note `docs/design/17.1-foundations-and-black-scholes.md`).
   - **What it values:** European options on a spot (Black-Scholes-Merton) or a futures price

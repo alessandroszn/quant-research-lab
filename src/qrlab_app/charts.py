@@ -6,6 +6,11 @@ least one numeric column. The check is on the index's text, so row numbers are n
 for dates.
 
 Nothing is computed: the chart draws each numeric column's values as they are in the file.
+
+Since 17.1c a chart may run over a **numeric axis** instead of dates: a long table, one row per
+x value and per group (``profiles`` of ``option_pricing``: a row per spot and contract), is
+drawn with :meth:`ChartModel.from_long` as one line per group and column. Every group must have
+the same x values, strictly increasing; the cells are only regrouped, never computed.
 A kind's main chart (design 14.6b, R8) is built with :meth:`ChartModel.from_plan` from the
 library's :class:`~qrlab.experiments.headlines.ChartPlan`: its lines, the bands around them, the
 run's reference lines, marked rows and lines drawn with their sign changed, all declared there.
@@ -32,6 +37,7 @@ MAX_LINES = 8
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _MINUS = "\N{MINUS SIGN}"  # before a line drawn with its sign changed
+_JOIN = " \N{MIDDLE DOT} "  # between a group and a column in a long table's line names
 _DASH = "\N{EN DASH}"  # between a band's edges
 
 Edges = tuple[tuple[float, ...], tuple[float, ...]]
@@ -54,6 +60,86 @@ class ChartModel:
     markers: tuple[bool, ...] = ()  # one per date: marked on the first line
     markers_label: str = ""
     unit: Unit | None = None  # how the values are written (money, percent, …)
+    numbers: tuple[float, ...] = ()  # the x values of a numeric axis (dates is then empty)
+    x_name: str = ""  # the numeric axis's name, for the readout and the copied data
+    x_unit: Unit | None = None  # how the x values are written
+    groups: tuple[int, ...] = ()  # a long table's group of each line: one colour per group
+    dashed: tuple[str, ...] = ()  # lines drawn dashed (a group's second column and after)
+
+    @property
+    def numeric(self) -> bool:
+        """Return whether the chart runs over numbers rather than dates."""
+        return bool(self.numbers)
+
+    @classmethod
+    def from_long(
+        cls,
+        frame: pd.DataFrame,
+        by: str,
+        columns: Sequence[str],
+        names: Mapping[str, str],
+        *,
+        x_name: str,
+        x_unit: Unit | None = None,
+        unit: Unit | None = None,
+    ) -> ChartModel | None:
+        """Return one line per value of ``by`` and per column, over the numeric index.
+
+        ``names`` labels the columns (a column without a label keeps its name). ``None`` when
+        the index is not numbers, a group has fewer than two rows, its x values are not
+        strictly increasing, or the groups do not share them.
+        """
+        if by not in frame.columns or not pd.api.types.is_numeric_dtype(frame.index):
+            return None
+        groups = list(dict.fromkeys(str(g) for g in frame[by]))
+        grid: tuple[float, ...] | None = None
+        series: dict[str, tuple[float, ...]] = {}
+        order: list[str] = []
+        colours: list[int] = []
+        dashed: list[str] = []
+        for number, group in enumerate(groups):
+            rows = frame[frame[by].astype(str) == group]
+            xs = tuple(float(x) for x in rows.index)
+            if len(xs) < 2 or any(b <= a for a, b in itertools.pairwise(xs)):
+                return None
+            if grid is None:
+                grid = xs
+            elif xs != grid:
+                return None
+            for position, column in enumerate(columns):
+                name = f"{group}{_JOIN}{names.get(column, column)}"
+                series[name] = tuple(float(v) for v in rows[column])
+                order.append(name)
+                colours.append(number)
+                if position:
+                    dashed.append(name)
+        if grid is None or not order:
+            return None
+        return cls((), tuple(order), series, unit=unit, numbers=grid, x_name=x_name,
+                   x_unit=x_unit, groups=tuple(colours), dashed=tuple(dashed))  # fmt: skip
+
+    @classmethod
+    def from_long_frame(cls, frame: pd.DataFrame) -> ChartModel | None:
+        """Return a long table's chart: its one text column groups, its numbers are lines.
+
+        For the results' details: any table with a numeric index, exactly one column of text
+        and at least one numeric column. ``None`` otherwise.
+        """
+        text = [str(c) for c in frame.columns if not pd.api.types.is_numeric_dtype(frame[c])]
+        numeric = [
+            str(c)
+            for c in frame.columns
+            if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c])
+        ]
+        if len(text) != 1 or not numeric:
+            return None
+        return cls.from_long(
+            frame,
+            text[0],
+            numeric,
+            {},
+            x_name="" if frame.index.name is None else str(frame.index.name),
+        )
 
     @classmethod
     def from_frame(cls, frame: pd.DataFrame) -> ChartModel | None:
@@ -94,12 +180,17 @@ class ChartModel:
         unit: Unit | None,
         markers_label: str,
         references: Sequence[tuple[str, str, object]],
+        x_unit: Unit | None = None,
     ) -> ChartModel | None:
         """Return a kind's main chart as its plan declares it; ``names`` labels the lines.
 
         A line in the plan's ``flip`` is drawn with its sign changed and its label starts with
         a minus sign, so what is drawn is what is said.
         """
+        if plan.by is not None:  # a long table over a numeric axis (17.1c)
+            x_label = names.get(str(frame.index.name), str(frame.index.name))
+            return cls.from_long(frame, plan.by, plan.lines, names, x_name=x_label,
+                                 x_unit=x_unit, unit=unit)  # fmt: skip
         base = cls.from_frame(frame[list(plan.lines)])
         if base is None:
             return None
@@ -136,7 +227,13 @@ class ChartModel:
 
     @property
     def shown_at_first(self) -> tuple[str, ...]:
-        """Return the columns drawn when the chart opens (at most :data:`MAX_LINES`)."""
+        """Return the columns drawn when the chart opens (at most :data:`MAX_LINES`).
+
+        A long table's chart opens on its first two groups, so it stays readable.
+        """
+        if self.groups:
+            first = tuple(c for c, g in zip(self.columns, self.groups, strict=True) if g < 2)
+            return first[:MAX_LINES]
         return self.columns[:MAX_LINES]
 
     def nearest(self, when: date) -> int:
@@ -144,9 +241,24 @@ class ChartModel:
         gaps = [abs((day - when).days) for day in self.dates]
         return gaps.index(min(gaps))
 
+    def nearest_x(self, x: float) -> int:
+        """Return the position of the x value nearest ``x`` (the earlier one on a tie)."""
+        gaps = [abs(value - x) for value in self.numbers]
+        return gaps.index(min(gaps))
+
+    def x_text(self, x: float, language: str) -> str:
+        """Return an x value of a numeric axis as the chart writes it."""
+        if self.x_unit is None:
+            return cell_text(x, language)
+        return format_value(x, self.x_unit, language)
+
     def readout(self, position: int, columns: Sequence[str], language: str) -> str:
         """Return the date at ``position`` and each of ``columns``' values, in ``language``."""
-        parts = [date_text(self.dates[position], language)]
+        if self.numeric:
+            where = self.x_text(self.numbers[position], language)
+            parts = [f"{self.x_name} {where}".strip()]
+        else:
+            parts = [date_text(self.dates[position], language)]
         for name in columns:
             value = self.series[name][position]
             text = self.value_text(value, language)  # NaN shows as the app's missing mark
@@ -162,8 +274,11 @@ class ChartModel:
 
     def table_text(self, columns: Sequence[str]) -> str:
         """Return the dates and ``columns`` as drawn, tab-separated, for the clipboard."""
-        lines = ["\t".join(["date", *columns])]
-        for position, day in enumerate(self.dates):
+        lines = ["\t".join([self.x_name if self.numeric else "date", *columns])]
+        xs = (
+            [repr(x) for x in self.numbers] if self.numeric else [d.isoformat() for d in self.dates]
+        )
+        for position, x in enumerate(xs):
             values = [repr(self.series[name][position]) for name in columns]
-            lines.append("\t".join([day.isoformat(), *values]))
+            lines.append("\t".join([x, *values]))
         return "\n".join(lines) + "\n"

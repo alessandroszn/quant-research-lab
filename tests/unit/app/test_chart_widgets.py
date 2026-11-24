@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from matplotlib import dates as mdates
@@ -19,6 +20,7 @@ from qrlab.experiments import run_experiment
 from qrlab.experiments.answers import ANSWERS
 from qrlab.experiments.headlines import chart_plan
 from qrlab.experiments.kinds import KINDS
+from qrlab.experiments.labels import Unit
 from qrlab_app.chart_widgets import COLOURS, ChartView
 from qrlab_app.charts import MAX_LINES, ChartModel
 from qrlab_app.viewmodels import ResultView, TableView, load_result
@@ -48,8 +50,8 @@ CHARTABLE = {
     "example_construction_lab.toml": [],
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
-    "example_option_pricing.toml": [],  # profiles over the spot: charts come in 17.1c
-    "example_option_pricing_futures.toml": [],
+    "example_option_pricing.toml": ["profiles"],  # over the spot (17.1c)
+    "example_option_pricing_futures.toml": ["profiles"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],
@@ -84,7 +86,13 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
     result = run_experiment(_localise(name, tmp_path), kinds=KINDS, overwrite=False)
     assert result.succeeded, result.record["error"]
     view = load_result(result.output_dir)
-    charts = sorted(t.name for t in view.tables if ChartModel.from_frame(t.frame) is not None)
+    long = view.chart.table if view.chart is not None and view.chart.by is not None else None
+    charts = sorted(
+        t.name
+        for t in view.tables
+        if ChartModel.from_frame(t.frame) is not None
+        or (t.name == long and ChartModel.from_long_frame(t.frame) is not None)
+    )
     assert charts == expected
     # Every example of a kind with a sentence gets one (design note 14.6b, R9).
     assert view.kind in ANSWERS
@@ -247,3 +255,77 @@ def test_the_toolbar_in_words(qapp: QApplication) -> None:
     copied = QApplication.clipboard().text()
     assert copied.splitlines()[0] == "date	a_p50	b_p50"
     assert copied.splitlines()[2] == "1937-12-31	4.0	3.5"
+
+
+def _numeric() -> ChartModel:
+    frame = pd.DataFrame(
+        {"contract": ["call"] * 3 + ["put"] * 3, "value": [2.0, 6.0, 12.5, 11.0, 5.0, 1.5]},
+        index=pd.Index([90.0, 100.0, 110.0] * 2, name="spot"),
+    )
+    chart = ChartModel.from_long(frame, "contract", ("value",), {"value": "Value"},
+                                 x_name="Spot", x_unit=Unit.MONEY, unit=Unit.MONEY)  # fmt: skip
+    assert chart is not None
+    return chart
+
+
+def test_a_chart_over_a_numeric_axis(qapp: QApplication) -> None:
+    view = ChartView(_numeric(), "en")
+    view.resize(800, 500)
+    view.draw()
+    view.canvas.draw()  # type: ignore[no-untyped-call]  # the transforms need a drawn canvas
+    assert np.asarray(view.lines["call · Value"].get_xdata(), dtype=float).tolist() == [
+        90.0,
+        100.0,
+        110.0,
+    ]
+    assert view.axes.get_xlabel() == "Spot"
+    call, put = view.lines["call · Value"], view.lines["put · Value"]
+    assert (call.get_color(), put.get_color()) == (COLOURS[0], COLOURS[1])
+    x, y = view.axes.transData.transform((101.0, 6.0))
+    event = MouseEvent("motion_notify_event", view.canvas, x, y)
+    view.canvas.callbacks.process("motion_notify_event", event)
+    assert view.readout.text() == "Spot 100.00  ·  call · Value: 6.00  ·  put · Value: 5.00"
+    assert view.marker is not None
+    assert np.asarray(view.marker.get_xdata(), dtype=float).tolist() == [100.0, 100.0]
+    view.copy_data()
+    assert QApplication.clipboard().text().startswith("Spot\tcall · Value\tput · Value\n90.0")
+    view.close()
+
+
+def test_the_option_pricing_main_chart(qapp: QApplication, tmp_path: Path) -> None:
+    result = run_experiment(_localise("example_option_pricing.toml", tmp_path), kinds=KINDS,
+                            overwrite=False)  # fmt: skip
+    assert result.succeeded, result.record["error"]
+    view = load_result(result.output_dir)
+    assert view.chart is not None
+    assert view.chart.lines == ("value", "payoff_at_expiry")
+    assert view.chart.by == "contract"
+    panel = ResultsPanel("en", lambda path: None)
+    panel.show_result(view)
+    chart = panel.main_chart
+    assert chart is not None
+    assert chart.chart.numeric
+    assert chart.chart.x_name == "Spot"
+    assert chart.chart.columns[:2] == (
+        "put_3800 · Model value today",
+        "put_3800 · Payoff at expiry",
+    )
+    assert len(chart.chart.columns) == 12
+    assert len(chart.chart.numbers) == 41
+    panel.close()
+
+
+def test_a_long_chart_without_names_or_units(qapp: QApplication) -> None:
+    frame = pd.DataFrame(
+        {"contract": ["a", "a", "b", "b"], "delta": [0.1, 0.2, -0.9, -0.8]}, index=[1.0, 2.0] * 2
+    )
+    chart = ChartModel.from_long_frame(frame)
+    assert chart is not None
+    assert chart.x_name == ""
+    assert chart.readout(0, ["a · delta"], "it") == "1  ·  a · delta: 0,1"
+    view = ChartView(chart, "it")
+    view.resize(600, 400)
+    view.draw()
+    view.canvas.draw()  # type: ignore[no-untyped-call]
+    assert view.axes.get_xlabel() == ""
+    view.close()

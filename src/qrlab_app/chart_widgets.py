@@ -1,5 +1,8 @@
 """Interactive charts of dated tables, on Matplotlib's Qt canvas (design note 12.3b).
 
+Since 17.1c the x axis may also be numbers (an option's value across the spot): the same
+toolbar, cursor and readout work on it.
+
 The chart draws each numeric column of a dated table as it is written: nothing is computed.
 A small toolbar in words (design 14.6b, R8) zooms, pans, shows the whole chart again, saves an
 image and copies the data; a vertical line follows the cursor and the readout below gives the
@@ -131,10 +134,14 @@ class ChartView(QWidget):
         if self.drawn:
             return
         chart, axes = self.chart, self.axes
-        days = mdates.date2num(chart.dates)  # Matplotlib's day numbers, for the date axis
+        # Matplotlib's day numbers for a date axis, the values themselves for a numeric one
+        days = list(chart.numbers) if chart.numeric else mdates.date2num(chart.dates)
         for row, name in enumerate(chart.columns):
-            colour = COLOURS[row % len(COLOURS)]
-            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=1.4, color=colour)
+            group = chart.groups[row] if chart.groups else row  # one colour per group (17.1c)
+            colour = COLOURS[group % len(COLOURS)]
+            style = "--" if name in chart.dashed else "-"
+            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=1.4, color=colour,
+                                linestyle=style)  # fmt: skip
             self.fills[name] = [
                 axes.fill_between(days, low, high, color=colour, alpha=alpha, linewidth=0)
                 for (low, high), alpha in zip(chart.bands.get(name, ()), _BAND_ALPHA, strict=False)
@@ -142,14 +149,21 @@ class ChartView(QWidget):
             item = self.choices.item(row)
             self._show_line(name, line, item.checkState() == Qt.CheckState.Checked)
         self._references(days)
-        locator = mdates.AutoDateLocator()
-        axes.xaxis.set_major_locator(locator)
-        axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+        if chart.numeric:
+            axes.xaxis.set_major_formatter(
+                FuncFormatter(lambda value, _: chart.x_text(float(value), self.language))
+            )
+            if chart.x_name:
+                axes.set_xlabel(chart.x_name, color=self.colours.text_secondary)
+        else:
+            locator = mdates.AutoDateLocator()
+            axes.xaxis.set_major_locator(locator)
+            axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
         axes.yaxis.set_major_formatter(
             FuncFormatter(lambda value, _: chart.value_text(float(value), self.language))
         )
         axes.grid(alpha=0.3, color=self.colours.text)
-        first = float(mdates.date2num(chart.dates[0]))
+        first = chart.numbers[0] if chart.numeric else float(mdates.date2num(chart.dates[0]))
         self.marker = axes.axvline(first, color="0.4", linewidth=0.8, visible=False)
         self._legend()
         self.canvas.mpl_connect("motion_notify_event", self._moved)
@@ -165,7 +179,7 @@ class ChartView(QWidget):
     def _references(self, days: object) -> None:
         """Draw the run's reference lines and the marked rows, as the plan declares them."""
         chart, axes, muted = self.chart, self.axes, self.colours.text_secondary
-        for axis, label, value in chart.references:
+        for axis, label, value in () if chart.numeric else chart.references:
             if axis == "y" and isinstance(value, int | float) and not isinstance(value, bool):
                 ref = axes.axhline(float(value), color=muted, linestyle="--", linewidth=1.0)
             else:
@@ -180,7 +194,7 @@ class ChartView(QWidget):
             first = chart.series[chart.columns[0]]
             marked = [i for i, on in enumerate(chart.markers) if on]
             (points,) = axes.plot(
-                [mdates.date2num(chart.dates[i]) for i in marked],
+                [days[i] for i in marked],  # type: ignore[index]
                 [first[i] for i in marked],
                 linestyle="none", marker="o", markersize=4, color=_MARK,
                 label=chart.markers_label,
@@ -212,6 +226,17 @@ class ChartView(QWidget):
         self.readout.setText(self.chart.readout(position, self.shown(), self.language))
         self.canvas.draw_idle()
 
+    def point_at_x(self, x: float) -> None:
+        """Move the cursor line to the x value nearest ``x`` on a numeric axis."""
+        self.draw()
+        assert self.marker is not None  # set by draw
+        position = self.chart.nearest_x(x)
+        where = self.chart.numbers[position]
+        self.marker.set_xdata([where, where])
+        self.marker.set_visible(True)
+        self.readout.setText(self.chart.readout(position, self.shown(), self.language))
+        self.canvas.draw_idle()
+
     def shown(self) -> list[str]:
         """Return the columns whose lines are shown, in the table's order."""
         return [name for name in self.chart.columns if self.lines[name].get_visible()]
@@ -220,7 +245,10 @@ class ChartView(QWidget):
     def _moved(self, event: MouseEvent) -> None:
         if event.inaxes is not self.axes or event.xdata is None:
             return
-        self.point_at(mdates.num2date(event.xdata).date())
+        if self.chart.numeric:
+            self.point_at_x(float(event.xdata))
+        else:
+            self.point_at(mdates.num2date(event.xdata).date())
 
     def _toggled(self, item: QListWidgetItem) -> None:
         self.draw()

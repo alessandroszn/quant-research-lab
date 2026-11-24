@@ -61,7 +61,9 @@ payments = [{ date = 2026-03-16, amount = 0.9 }, { date = 2026-09-15, amount = 1
 ```
 
 The same analysis is a form in the desktop app, on the *Options* screen under *Advanced
-research*.
+research*. Its results page opens on a chart of each contract's value today and payoff at
+expiry across the spot, with a cursor that reads the values at any spot. The `profiles` table's
+own chart gives delta, gamma and vega the same way.
 
 ## What a run writes
 
