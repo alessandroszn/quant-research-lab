@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Binomial and trinomial trees, European and American** (phase 17.2, step 17.2a, design note
+  `docs/design/17.2-trees-and-finite-differences.md`).
+  - **New module `qrlab.derivatives.lattice`:** `binomial_lattice` (stated up and down
+    factors), `crr_value` (Cox-Ross-Rubinstein) and `trinomial_value` (Hull's), with American
+    exercise, the early-exercise boundary, Greeks from the tree, and cash dividends by Hull's
+    known-dividend method. `tree_value` values a dated contract, with vega and rho by bumps.
+  - **Checked three ways:**
+    - Hull's two-step tree, his American put at 5, 30, 50 and 100 steps, and his put with a
+      known dividend;
+    - QuantLib's finite differences on a fine grid, within 5e-4;
+    - the identities: an American call without dividends equals the European one, American
+      is at least European, and the errors shrink like 1/N, measured.
+  - **The validation page** has Hull's seven tree cases.
+
 - **The app's charts over the spot** (phase 17.1, step 17.1c, design note
   `docs/design/17.1-foundations-and-black-scholes.md`).
   - **A numeric x axis** beside the dates, with the same toolbar, cursor, readout and copied

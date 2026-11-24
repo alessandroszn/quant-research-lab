@@ -254,10 +254,15 @@ qrlab.derivatives.FlatRate.discount  method(time: 'float') -> 'float'
 qrlab.derivatives.FlatRate.shifted  method(shift: 'float') -> 'FlatRate'
 qrlab.derivatives.FlatRate.zero_rate  method(time: 'float') -> 'float'
 qrlab.derivatives.MAX_VOLATILITY  constant float = 5.0
+qrlab.derivatives.MIN_STEPS  constant int = 2
 qrlab.derivatives.MIN_VOLATILITY  constant float = 0.0001
 qrlab.derivatives.Market  class(valuation_date: 'date', spot: 'float', volatility: 'float', rates: 'FlatRate | ZeroCurve', dividends: 'Dividends', day_count: 'DayCount') -> None
 qrlab.derivatives.Market.cash_flows  method(expiry: 'date') -> 'Sequence[tuple[float, float]]'
 qrlab.derivatives.Market.time_to  method(day: 'date') -> 'float'
+qrlab.derivatives.NumericalValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', vega: 'float', rho: 'float', time: 'float', method: 'str', steps: 'int', days_per_year: 'int', boundary: 'tuple[tuple[float, float], ...]' = ()) -> None
+qrlab.derivatives.NumericalValue.boundary  attribute tuple = []
+qrlab.derivatives.NumericalValue.theta_per_day  property
+qrlab.derivatives.NumericalValue.vega_per_point  property
 qrlab.derivatives.OptionContract  class(option_type: 'OptionType', style: 'ExerciseStyle', strike: 'float', expiry: 'date', underlying: 'str', currency: 'str') -> None
 qrlab.derivatives.OptionType  enum
 qrlab.derivatives.OptionType.CALL  member = 'call'
@@ -265,16 +270,22 @@ qrlab.derivatives.OptionType.PUT  member = 'put'
 qrlab.derivatives.OptionValue  class(price: 'float', delta: 'float', gamma: 'float', vega: 'float', theta: 'float', rho: 'float', d1: 'float', d2: 'float', time: 'float', days_per_year: 'int | None' = None) -> None
 qrlab.derivatives.OptionValue.theta_per_day  property
 qrlab.derivatives.OptionValue.vega_per_point  property
+qrlab.derivatives.TreeValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', steps: 'int', boundary: 'tuple[tuple[float, float], ...]' = ()) -> None
+qrlab.derivatives.TreeValue.boundary  attribute tuple = []
 qrlab.derivatives.ZeroCurve  class(maturities: 'tuple[float, ...]', rates: 'tuple[float, ...]', below_first: 'BelowFirst') -> None
 qrlab.derivatives.ZeroCurve.discount  method(time: 'float') -> 'float'
 qrlab.derivatives.ZeroCurve.shifted  method(shift: 'float') -> 'ZeroCurve'
 qrlab.derivatives.ZeroCurve.zero_rate  method(time: 'float') -> 'float'
+qrlab.derivatives.binomial_lattice  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', up: 'float', down: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.black76  function(contract: 'OptionContract', *, futures_price: 'float', volatility: 'float', rates: 'FlatRate | ZeroCurve', valuation_date: 'date', day_count: 'DayCount') -> 'OptionValue'
 qrlab.derivatives.black76_value  function(option_type: 'OptionType', *, forward: 'float', strike: 'float', time: 'float', rate: 'float', volatility: 'float') -> 'OptionValue'
 qrlab.derivatives.black_scholes  function(contract: 'OptionContract', market: 'Market') -> 'OptionValue'
 qrlab.derivatives.bsm_implied_volatility  function(price: 'float', option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float') -> 'float'
 qrlab.derivatives.bsm_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'OptionValue'
+qrlab.derivatives.crr_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.implied_volatility  function(price: 'float', contract: 'OptionContract', market: 'Market') -> 'float'
+qrlab.derivatives.tree_value  function(contract: 'OptionContract', market: 'Market', *, method: 'Method', steps: 'int') -> 'NumericalValue'
+qrlab.derivatives.trinomial_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.year_fraction  function(start: 'date', end: 'date', day_count: 'DayCount') -> 'float'
 qrlab.experiments.ExperimentConfig  class(path: 'Path', name: 'str', kind: 'str', hypothesis: 'str', seed: 'int | None', inputs: 'Mapping[str, Path]', given_inputs: 'Mapping[str, str]', parameters: 'Mapping[str, object]', output_dir: 'Path', raw: 'Mapping[str, object]', hash: 'str', input_groups: 'frozenset[str]' = frozenset()) -> None
 qrlab.experiments.ExperimentConfig.input_groups  attribute frozenset = []
