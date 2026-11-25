@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import derivatives_validation
@@ -65,7 +66,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     assert greeks.startswith(PNG)
     assert greeks == options_figures.greeks_figure(run)
     committed = ROOT / "docs/_static/options"
-    assert sorted(p.name for p in committed.iterdir()) == sorted(options_figures.FIGURES)
+    expected = options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+    assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
 def test_the_figures_command(run: Path, tmp_path: Path) -> None:
@@ -82,3 +84,34 @@ def test_a_run_without_the_contracts_is_refused(run: Path, tmp_path: Path) -> No
     profiles[profiles["contract"] != "put_4200"].to_csv(other / "profiles.csv", index=False)
     with pytest.raises(ValueError, match="no profile for"):
         options_figures.value_figure(other)
+
+
+def _run_example(folder: Path, name: str) -> Path:
+    source = ROOT / f"configs/experiments/{name}.toml"
+    text = source.read_text(encoding="utf-8")
+    start = text.index('directory = "')
+    end = text.index('"', start + len('directory = "'))
+    text = text[:start] + f'directory = "{(folder / name).as_posix()}"' + text[end + 1 :]
+    config = folder / f"{name}.toml"
+    config.write_text(text, encoding="utf-8")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    return folder / name
+
+
+def test_the_numerical_figures(run: Path, tmp_path: Path) -> None:
+    grid = _run_example(tmp_path, "example_option_pricing_american")
+    tree = _run_example(tmp_path, "example_option_pricing_trees")
+    draws: list[Callable[[], bytes]] = [
+        lambda: options_figures.convergence_figure(grid, tree),
+        lambda: options_figures.boundary_figure(grid),
+        lambda: options_figures.american_figure(grid),
+    ]
+    for draw in draws:
+        first = draw()
+        assert first.startswith(PNG)
+        assert first == draw()
+    out = tmp_path / "all"
+    assert options_figures.main([str(run), str(out), str(grid), str(tree)]) == 0
+    expected = options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+    assert sorted(p.name for p in out.iterdir()) == sorted(expected)

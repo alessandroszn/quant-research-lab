@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **American and barrier options in `option_pricing`** (phase 17.2, step 17.2c, design note
+  `docs/design/17.2-trees-and-finite-differences.md`).
+  - **New optional keys:**
+    - `method` (`binomial`, `trinomial` or `crank_nicolson`), with `steps` or
+      `[parameters.grid]`;
+    - in a contract, `style = "american"` and, on the grid, `barrier`.
+
+    Without them a run is the closed forms', as before.
+  - **New tables:** `convergence` (the value as the steps grow, beside the closed form) and
+    `exercise_boundary` (the critical spot over time).
+  - **The checks:** a European value against the closed form; an American one against the
+    other method and against its European value. Each is within a tolerance measured on the
+    method's own values: three times its largest change from a quarter to twice the steps.
+  - **Two examples** on Hull's American put, `example_option_pricing_american.toml` (on the
+    grid, with a down-and-out call) and `example_option_pricing_trees.toml` (on a tree).
+  - **In the app:** the results' details chart `convergence` and `exercise_boundary` over a
+    numeric axis (`LONG_CHARTS`, `ChartModel.for_table`).
+  - **In the guide:** three figures (the convergence, the boundary, American against European).
+
 - **Crank-Nicolson and barrier options** (phase 17.2, step 17.2b, design note
   `docs/design/17.2-trees-and-finite-differences.md`).
   - **New module `qrlab.derivatives.pde`:** `crank_nicolson` on the Black-Scholes equation in

@@ -107,9 +107,67 @@ in the money it can lie below.
 gamma is the same. Gamma is highest a little below the strike and falls on both sides: the
 value bends most where the option is closest to at the money.
 
+## American options, barriers and numerical methods
+
+With `method`, the same analysis values **American** options (`style = "american"`) and,
+on the grid, **barrier** options, by the numerical methods of 17.2:
+
+```toml
+[parameters]
+method = "crank_nicolson"        # or "binomial" / "trinomial" with steps = 200
+
+[parameters.grid]
+spot_steps = 100
+time_steps = 100
+
+[[parameters.contracts]]
+name = "put_american"
+type = "put"
+style = "american"
+strike = 50
+expiry = 2026-06-01
+
+[[parameters.contracts]]
+name = "call_down_and_out_45"
+type = "call"
+strike = 50
+expiry = 2026-06-01
+barrier = { type = "down_and_out", level = 45 }
+```
+
+The examples `example_option_pricing_american.toml` (on the grid) and
+`example_option_pricing_trees.toml` (on a tree) value Hull's American put. Besides `prices`,
+`checks` and `profiles`, a numerical run writes `convergence`, the value as the steps grow,
+and for American options `exercise_boundary`. The app draws both.
+
+![The European put's value as the steps grow](../_static/options/convergence.png)
+
+**A numerical value's error is part of the answer.** The tree's value jumps about at few
+steps (the saw-tooth: the strike falls between the tree's nodes differently as the steps
+change) before it settles. The grid's value rises smoothly, at second order. Both approach
+Black-Scholes.
+
+So every check's tolerance is measured on the method's own values: three times the largest
+change between consecutive rungs from a quarter to twice the chosen steps. It is not a fixed
+hope. On 312 European cases, a single doubling of the steps under-estimated the error. The
+band of four rungs covered it everywhere, at most 73 % of the tolerance on the trees and 24 %
+on the grid.
+
+![American and European puts](../_static/options/american-and-european.png)
+
+**The American put is worth more than the European one: the early-exercise premium.** Deep in
+the money it lies on its payoff, where exercising now beats waiting. The European put lies
+below its payoff there, as section *The value and its payoff* explains.
+
+![The American put's early-exercise boundary](../_static/options/exercise-boundary.png)
+
+**Below the critical spot, the put is exercised at once.** The boundary rises towards the
+strike as expiry nears, but reaches it only at expiry: close to it, it moves like
+K(1 − σ√(τ ln(1/τ))). On a grid of 100 spot steps it moves in the grid's steps.
+
 ## The checks
 
-**Every run checks its own values** in the `checks` table:
+**Every run checks its own values** in the `checks` table. With the closed forms:
 
 - **put-call parity:** c − p = S e^(−qT) − K e^(−rT) for every call and put with the same
   strike and expiry (e^(−rT)(F − K) under Black-76);
@@ -119,7 +177,14 @@ value bends most where the option is closest to at the money.
 - **the implied volatility's round trip:** the volatility recovered from the model's own
   price.
 
-A check that cannot run says why, and a failed check is said in the notice.
+With a numerical method:
+
+- **European:** the value against the closed form (Black-Scholes, or the barrier formula);
+- **American:** the value against the other method (a tree against the grid, the grid against
+  a binomial tree), and against its European value, which it must not be below.
+
+A check that cannot run says why: an American barrier option has no second method. A failed
+check is said in the notice.
 
 **The library is also checked against published values and against QuantLib:** see
 [Derivatives: validation](derivatives-validation.md).

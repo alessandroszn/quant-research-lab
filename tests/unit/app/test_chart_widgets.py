@@ -52,6 +52,8 @@ CHARTABLE = {
     "example_optimisation.toml": [],
     "example_option_pricing.toml": ["profiles"],  # over the spot (17.1c)
     "example_option_pricing_futures.toml": ["profiles"],
+    "example_option_pricing_american.toml": ["convergence", "exercise_boundary", "profiles"],
+    "example_option_pricing_trees.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],
@@ -86,12 +88,8 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
     result = run_experiment(_localise(name, tmp_path), kinds=KINDS, overwrite=False)
     assert result.succeeded, result.record["error"]
     view = load_result(result.output_dir)
-    long = view.chart.table if view.chart is not None and view.chart.by is not None else None
     charts = sorted(
-        t.name
-        for t in view.tables
-        if ChartModel.from_frame(t.frame) is not None
-        or (t.name == long and ChartModel.from_long_frame(t.frame) is not None)
+        t.name for t in view.tables if ChartModel.for_table(view.kind, t.name, t.frame) is not None
     )
     assert charts == expected
     # Every example of a kind with a sentence gets one (design note 14.6b, R9).

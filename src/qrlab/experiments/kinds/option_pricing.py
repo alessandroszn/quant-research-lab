@@ -15,6 +15,15 @@ list of European contracts are valued by :mod:`qrlab.derivatives`, with Black-Sc
 - ``implied``: when contracts give a ``market_price``, the volatility that reproduces it, or
   the reason none does.
 
+**Numerical methods** (17.2c, ``docs/design/17.2-trees-and-finite-differences.md``): with
+``method = "binomial"`` or ``"trinomial"`` and ``steps``, or ``method = "crank_nicolson"`` and
+``[parameters.grid]``, contracts may be American (``style = "american"``) and, on the grid,
+carry a barrier. The run then writes ``prices`` with the method and its steps, ``checks``
+against the closed form or a second method within the method's measured error, ``profiles``
+(value, payoff, delta, gamma), ``convergence`` (the value as the steps grow) and, for
+American contracts, ``exercise_boundary`` (:mod:`qrlab.experiments.kinds._numerical_options`).
+Without ``method`` the run is the closed forms', as before.
+
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
 model and which assumptions, and that this is not investment advice.
@@ -34,6 +43,8 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    Barrier,
+    BarrierKind,
     CashDividends,
     DayCount,
     DividendYield,
@@ -51,8 +62,9 @@ from qrlab.derivatives import (
 )
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _numerical_options as numerical
 from qrlab.experiments.kinds._frames import ADVICE
-from qrlab.experiments.kinds._params import choice, day, number, text
+from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import KindSchema
 
@@ -60,6 +72,7 @@ __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "option_pricing"
 _MODELS = {"black_scholes", "black76"}
+_METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson"}
 _DAY_COUNTS = {d.value: d for d in DayCount}
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
 _GRID = 41  # spots in a profile, from half to one and a half times the spot
@@ -110,6 +123,7 @@ class _Parameters:
     model: str
     market: Market
     contracts: tuple[_Contract, ...]
+    method: numerical.Method | None = None  # None: the closed forms (17.1)
 
 
 def _rates(value: object) -> FlatRate | ZeroCurve:
@@ -171,7 +185,7 @@ def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract
         require_keys(
             item,
             required={"name", "type", "strike", "expiry"},
-            optional={"market_price"},
+            optional={"market_price", "style", "barrier"},
             where="a contract",
         )
         name = text(item, "name")
@@ -184,19 +198,52 @@ def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract
             raise ValidationError(f"contract name {name!r} is given twice")
         names.add(name)
         option_type = OptionType(choice(item, "type", {"call", "put"}))
+        style = ExerciseStyle.EUROPEAN
+        if "style" in item:
+            style = ExerciseStyle(choice(item, "style", {"european", "american"}))
         contract = OptionContract(
             option_type,
-            ExerciseStyle.EUROPEAN,
+            style,
             number(item, "strike"),
             day(item, "expiry"),
             underlying,
             currency,
+            _barrier(item),
         )
         price = number(item, "market_price") if "market_price" in item else None
         if price is not None and price <= 0:
             raise ValidationError(f"contract {name}: market_price must be above zero")
         out.append(_Contract(name, contract, price))
     return tuple(out)
+
+
+def _barrier(item: Mapping[str, object]) -> Barrier | None:
+    if "barrier" not in item:
+        return None
+    spec = table(item, "barrier", required={"type", "level"}, optional=set())
+    kinds = {k.value: k for k in BarrierKind}
+    return Barrier(kinds[choice(spec, "type", set(kinds))], number(spec, "level"))
+
+
+def _method(parameters: Mapping[str, object]) -> numerical.Method | None:
+    name = choice(parameters, "method", _METHODS) if "method" in parameters else "closed_form"
+    has_steps, has_grid = "steps" in parameters, "grid" in parameters
+    if name in ("binomial", "trinomial"):
+        if not has_steps or has_grid:
+            raise ValidationError(f'method = "{name}" needs steps, and no grid')
+        return numerical.Method(name, whole(parameters, "steps", minimum=2))
+    if name == "crank_nicolson":
+        if not has_grid or has_steps:
+            raise ValidationError(
+                'method = "crank_nicolson" needs [parameters.grid] with spot_steps and '
+                "time_steps, and no steps"
+            )
+        grid = table(parameters, "grid", required={"spot_steps", "time_steps"}, optional=set())
+        return numerical.Method(name, whole(grid, "spot_steps", minimum=4),
+                                whole(grid, "time_steps", minimum=2))  # fmt: skip
+    if has_steps or has_grid:
+        raise ValidationError("steps and grid belong to a numerical method: set method")
+    return None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -213,10 +260,14 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "rates",
             "contracts",
         },
-        optional={"dividends"},
+        optional={"dividends", "method", "steps", "grid"},
         where="[parameters]",
     )
     model = choice(parameters, "model", _MODELS)
+    method = _method(parameters)
+    if method is not None and model != "black_scholes":
+        raise ValidationError("the numerical methods value options on a spot: model = "
+                              '"black_scholes"')  # fmt: skip
     dividends = _dividends(parameters)
     if model == "black76" and dividends is not None:
         raise ValidationError("a futures price carries no dividends: leave them out with black76")
@@ -232,8 +283,24 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
     )
     for item in contracts:  # dates and dividends checked now, not at the run
-        _value(model, item.contract, market)
-    return _Parameters(model, market, contracts)
+        if method is None:
+            if item.contract.style is ExerciseStyle.AMERICAN:
+                raise ValidationError(
+                    f"contract {item.name}: American exercise needs a tree or a grid: set method"
+                )
+            if item.contract.barrier is not None:
+                raise ValidationError(
+                    f'contract {item.name}: a barrier needs method = "crank_nicolson"'
+                )
+            _value(model, item.contract, market)
+            continue
+        if item.market_price is not None:
+            raise ValidationError(
+                f"contract {item.name}: market_price is inverted with the closed forms only"
+            )
+        numerical.check_method(method, item.contract)
+        numerical.value(method, item.contract, market)
+    return _Parameters(model, market, contracts, method)
 
 
 def _value(model: str, contract: OptionContract, market: Market) -> OptionValue:
@@ -494,9 +561,69 @@ def _implied_table(p: _Parameters) -> pd.DataFrame | None:
     return frame
 
 
+def _numerical_run(p: _Parameters, method: numerical.Method) -> ExperimentOutput:
+    """Run with a tree or a grid (17.2c)."""
+    contracts = [(c.name, c.contract) for c in p.contracts]
+    values = {name: numerical.value(method, contract, p.market) for name, contract in contracts}
+    rows = {}
+    for name, contract in contracts:
+        value = values[name]
+        barrier = contract.barrier
+        rows[name] = {
+            "type": contract.option_type.value,
+            "style": contract.style.value,
+            "barrier": "" if barrier is None else barrier.kind.value,
+            "barrier_level": math.nan if barrier is None else barrier.level,
+            "strike": contract.strike,
+            "expiry": contract.expiry.isoformat(),
+            "years": value.time,
+            "price": value.price,
+            "delta": value.delta,
+            "gamma": value.gamma,
+            "vega": value.vega,
+            "vega_per_point": value.vega_per_point,
+            "theta": value.theta,
+            "theta_per_day": value.theta_per_day,
+            "rho": value.rho,
+            "method": value.method,
+            "steps": value.steps,
+        }
+        if method.time_steps is not None:
+            rows[name]["time_steps"] = method.time_steps
+    prices = pd.DataFrame.from_dict(rows, orient="index")
+    prices.index.name = "contract"
+    checks = numerical.checks(method, contracts, p.market, values)
+    tag = "descriptive"
+    tables = {
+        "prices": Tagged(prices, tag),
+        "checks": Tagged(checks, tag),
+        "profiles": Tagged(numerical.profiles_table(method, contracts, p.market, _GRID), tag),
+        "convergence": Tagged(numerical.convergence_table(method, contracts, p.market), tag),
+    }
+    boundary = numerical.boundary_table(values)
+    if boundary is not None:
+        tables["exercise_boundary"] = Tagged(boundary, tag)
+    done = checks["passed"].dropna()
+    failed = int((~done.astype(bool)).sum())
+    scalars = {
+        "contracts": Tagged(float(len(contracts)), tag),
+        "checks_passed": Tagged(float(done.astype(bool).sum()), tag),
+        "checks_failed": Tagged(float(failed), tag),
+    }
+    notice = [numerical.notice(method, contracts)]
+    if isinstance(p.market.dividends, CashDividends):
+        notice.append(_ESCROWED_NOTICE)
+    if failed:
+        notice.append(f"{failed} checks failed: see the checks table before using these values.")
+    notice.extend((_QUOTE_NOTICE, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
+    if p.method is not None:
+        return _numerical_run(p, p.method)
     prices, values = _prices(p)
     checks = _checks(p, values)
     tag = "descriptive"
@@ -646,6 +773,36 @@ SCHEMA = KindSchema(
                     unit="currency units",
                 ),
                 s.day("expiry", "The expiry date.", "La data di scadenza."),
+                s.choice(
+                    "style",
+                    "Optional: european (the default) or american; american needs a method.",
+                    "Facoltativo: european (predefinito) o american; american richiede un metodo.",
+                    ("american", "european"),
+                    required=False,
+                ),
+                s.table(
+                    "barrier",
+                    "Optional, with crank_nicolson: a barrier monitored continuously, no rebate.",
+                    "Facoltativo, con crank_nicolson: una barriera monitorata in continuo, "
+                    "senza rebate.",
+                    (
+                        s.choice(
+                            "type",
+                            "Down or up, in or out.",
+                            "Sotto o sopra, in o out.",
+                            tuple(sorted(k.value for k in BarrierKind)),
+                        ),
+                        s.number(
+                            "level",
+                            "The barrier.",
+                            "La barriera.",
+                            minimum=0.0,
+                            open_minimum=True,
+                            unit="currency units",
+                        ),
+                    ),
+                    required=False,
+                ),
                 s.number(
                     "market_price",
                     "Optional: a price to invert into a volatility.",
@@ -657,12 +814,44 @@ SCHEMA = KindSchema(
                 ),
             ),
         ),
+        s.choice(
+            "method",
+            "Optional: closed_form (the default), binomial, trinomial or crank_nicolson.",
+            "Facoltativo: closed_form (predefinito), binomial, trinomial o crank_nicolson.",
+            tuple(sorted(_METHODS)),
+            required=False,
+        ),
+        s.integer(
+            "steps",
+            "With a tree: its steps.",
+            "Con un albero: i suoi passi.",
+            minimum=2,
+            unit="steps",
+            required=False,
+        ),
+        s.table(
+            "grid",
+            "With crank_nicolson: the grid's steps in the spot and in time.",
+            "Con crank_nicolson: i passi della griglia nello spot e nel tempo.",
+            (
+                s.integer(
+                    "spot_steps", "Steps in the spot.", "Passi nello spot.", minimum=4, unit="steps"
+                ),
+                s.integer(
+                    "time_steps", "Steps in time.", "Passi nel tempo.", minimum=2, unit="steps"
+                ),
+            ),
+            required=False,
+        ),
     ),
 )
 
 KIND = ExperimentKind(
     name=_NAME,
-    description="European options: Black-Scholes or Black-76 values, Greeks and their checks",
+    description=(
+        "Options: Black-Scholes or Black-76, trees and Crank-Nicolson; values, Greeks and "
+        "their checks"
+    ),
     inputs=(),
     needs_seed=False,
     parameters=(
@@ -678,6 +867,6 @@ KIND = ExperimentKind(
     ),
     parse=_parse,
     run=_run,
-    optional_parameters=("dividends",),
+    optional_parameters=("dividends", "method", "steps", "grid"),
     schema=SCHEMA,
 )
