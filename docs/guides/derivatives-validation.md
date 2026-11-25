@@ -61,3 +61,28 @@ Every value on this page comes from plain numbers (time in years, continuously
 compounded rates), so the book's cases are reproduced exactly; dated contracts, day
 counts, rate curves and cash dividends are checked against QuantLib's dated engines in
 `tests/unit/derivatives/test_against_quantlib.py`.
+
+## Monte Carlo
+
+A Monte Carlo value is an estimate (design note 17.3), so it is checked differently.
+The option is the textbook one: spot and strike 100, one year, rate 5 %, volatility
+20 %, and our seed is 17. Two things must hold:
+
+- the closed form lies in our estimate's **99.99 % interval**: normal for
+  pseudo-random numbers, Student-t with 15 degrees of freedom for 16 scramblings of
+  Sobol points;
+- our **standard error** is within 5 % of the error estimate of QuantLib's
+  `MCEuropeanEngine` at the same paths (with antithetic pairs, QuantLib counts the
+  pairs).
+
+QuantLib draws other numbers, so its estimate differs from ours by about their combined
+error. Its low-discrepancy engine gives no error estimate: — marks it.
+
+| Case | Closed form | Ours | Standard error | Within 99.99 % | QuantLib | Its error | Errors' ratio |
+|---|---:|---:|---:|:---:|---:|---:|---:|
+| A call, pseudo-random, 65,536 paths | 10.450584 | 10.467411 | 5.78e-02 | yes | 10.427700 | 5.73e-02 | 1.008 |
+| A call, pseudo-random, antithetic, 65,536 paths | 10.450584 | 10.467027 | 4.04e-02 | yes | 10.428037 | 4.07e-02 | 0.995 |
+| A call, Sobol, 16 x 65,536, control variate | 10.450584 | 10.450575 | 1.53e-05 | yes | — | — | — |
+| A put, pseudo-random, 65,536 paths | 5.573526 | 5.563778 | 3.36e-02 | yes | 5.552633 | 3.38e-02 | 0.993 |
+| A put, pseudo-random, antithetic, 65,536 paths | 5.573526 | 5.589775 | 2.58e-02 | yes | 5.555715 | 2.59e-02 | 0.995 |
+| A put, Sobol, 16 x 65,536, control variate | 5.573526 | 5.573518 | 1.53e-05 | yes | — | — | — |

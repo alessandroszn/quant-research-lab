@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Monte Carlo done properly** (phase 17.3, step 17.3a, design note
+  `docs/design/17.3-monte-carlo.md`).
+  - **New module `qrlab.derivatives.monte_carlo`:**
+    - numbers: pseudo-random normals from a seeded generator, and scrambled Sobol points as
+      randomised QMC (`pseudo_normals`, `sobol_normals`); `contract_seed` gives each contract
+      a stream from the run's seed and its name;
+    - paths: exact geometric Brownian motion on any time grid, following the curve, with
+      escrowed cash dividends and the Brownian bridge (`brownian_paths`, `gbm_paths`);
+    - estimators with honest standard errors: plain, antithetic (on the pairs), a control
+      variate, both (`sample_estimate`, `control_variate`);
+    - Greeks on the same paths: pathwise delta, vega, theta and rho, the mixed gamma, and the
+      likelihood-ratio delta, gamma and vega (`european_estimators`);
+    - `monte_carlo_value`, returning a `MonteCarloValue` whose every number is an `Estimate`:
+      value, standard error, interval and the variance ratio measured against plain
+      pseudo-random numbers.
+  - **Tested against the note's exact values:** the plain standard error, the control
+    variate's and the antithetic pairs' variance ratios (6.88 and 2.00 on the call), the
+    estimators' variances, the bridge's covariance; Sobol's error measured falling about as
+    N^(-1.05).
+  - **QuantLib's `MCEuropeanEngine`** checks our standard errors (within 5 %), and the
+    validation page gains six Monte Carlo rows.
+
 - **American and barrier options in `option_pricing`** (phase 17.2, step 17.2c, design note
   `docs/design/17.2-trees-and-finite-differences.md`).
   - **New optional keys:**

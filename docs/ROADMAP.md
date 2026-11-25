@@ -619,6 +619,8 @@ note, approved before any code.
 
 ### 17.3 Monte Carlo done properly (12–16 h)
 - Variance reduction, Sobol sequences, pathwise and likelihood-ratio Greeks.
+- Two steps (design note `docs/design/17.3-monte-carlo.md`, approved 2026-11-25): 17.3a, the
+  library (built 2026-11-25); 17.3b, the kind.
 
 ### 17.4 Exotic options (12–18 h)
 - Barriers three ways, Asian, lookback, digital and compound options.
