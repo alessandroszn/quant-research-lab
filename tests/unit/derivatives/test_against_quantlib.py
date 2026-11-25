@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 
 from qrlab.derivatives import (
+    Barrier,
+    BarrierKind,
     CashDividends,
     DayCount,
     DividendYield,
@@ -20,9 +22,11 @@ from qrlab.derivatives import (
     Market,
     OptionContract,
     OptionType,
+    barrier_value,
     black76_value,
     black_scholes,
     bsm_implied_volatility,
+    pde_value,
     tree_value,
 )
 
@@ -173,3 +177,90 @@ def test_american_trees_agree_with_quantlib(
     assert ours.price == pytest.approx(theirs, rel=5e-4)
     european = black_scholes(replace(contract, style=ExerciseStyle.EUROPEAN), market).price
     assert ours.price >= european - 1e-9
+
+
+# Barriers and the grid (17.2b) ------------------------------------------------------------
+
+_QL_BARRIER = {
+    BarrierKind.DOWN_AND_OUT: "DownOut",
+    BarrierKind.UP_AND_OUT: "UpOut",
+    BarrierKind.DOWN_AND_IN: "DownIn",
+    BarrierKind.UP_AND_IN: "UpIn",
+}
+
+
+def _process(spot: float, rate: float, vol: float, q: float) -> Any:
+    ql.Settings.instance().evaluationDate = _ql_date(TODAY)
+    counter = ql.Actual365Fixed()
+    return ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(spot)),
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), q, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), rate, counter)),
+        ql.BlackVolTermStructureHandle(
+            ql.BlackConstantVol(_ql_date(TODAY), ql.TARGET(), vol, counter)
+        ),
+    )
+
+
+def _barrier_option(kind: BarrierKind, option: OptionType, strike: float, level: float,
+                    rebate: float) -> Any:  # fmt: skip
+    ql_kind = ql.Option.Call if option is OptionType.CALL else ql.Option.Put
+    return ql.BarrierOption(getattr(ql.Barrier, _QL_BARRIER[kind]), level, rebate,
+                            ql.PlainVanillaPayoff(ql_kind, strike),
+                            ql.EuropeanExercise(_ql_date(EXPIRY)))  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(BarrierKind))
+@pytest.mark.parametrize("option", [OptionType.CALL, OptionType.PUT])
+@pytest.mark.parametrize("strike", [90.0, 110.0])
+def test_the_barrier_formula_agrees_with_quantlib(
+    kind: BarrierKind, option: OptionType, strike: float
+) -> None:
+    level = 95.0 if kind.down else 105.0
+    t = (EXPIRY - TODAY).days / 365
+    ours = barrier_value(option, kind, spot=100.0, strike=strike, barrier=level, time=t,
+                         rate=0.05, dividend_yield=0.02, volatility=0.3, rebate=2.0)  # fmt: skip
+    theirs = _barrier_option(kind, option, strike, level, 2.0)
+    theirs.setPricingEngine(ql.AnalyticBarrierEngine(_process(100.0, 0.05, 0.3, 0.02)))
+    assert ours == pytest.approx(theirs.NPV(), rel=1e-10)
+
+
+@pytest.mark.parametrize(
+    ("kind", "option", "strike"),
+    [
+        (BarrierKind.DOWN_AND_OUT, OptionType.CALL, 100.0),
+        (BarrierKind.UP_AND_OUT, OptionType.PUT, 100.0),
+        (BarrierKind.DOWN_AND_IN, OptionType.PUT, 100.0),
+    ],
+)
+def test_barriers_on_the_grid_agree_with_quantlibs_grid(
+    kind: BarrierKind, option: OptionType, strike: float
+) -> None:
+    level = 90.0 if kind.down else 110.0
+    market = Market(TODAY, 100.0, 0.3, FlatRate(0.05), DividendYield(0.02), DayCount.ACT_365F)
+    contract = OptionContract(option, ExerciseStyle.EUROPEAN, strike, EXPIRY, "x", "EUR",
+                              Barrier(kind, level))  # fmt: skip
+    ours = pde_value(contract, market, spot_steps=800, time_steps=800)
+    theirs = _barrier_option(kind, option, strike, level, 0.0)
+    theirs.setPricingEngine(
+        ql.FdBlackScholesBarrierEngine(_process(100.0, 0.05, 0.3, 0.02), 800, 800)
+    )
+    assert ours.price == pytest.approx(theirs.NPV(), abs=2e-3)
+
+
+@pytest.mark.parametrize(
+    ("kind", "spot", "strike", "rate", "vol", "q"),
+    [
+        (OptionType.PUT, 100.0, 100.0, 0.05, 0.25, 0.0),
+        (OptionType.CALL, 100.0, 95.0, 0.02, 0.30, 0.06),
+    ],
+)
+def test_american_options_on_the_grid_agree_with_quantlib(
+    kind: OptionType, spot: float, strike: float, rate: float, vol: float, q: float
+) -> None:
+    market = Market(TODAY, spot, vol, FlatRate(rate), DividendYield(q), DayCount.ACT_365F)
+    contract = OptionContract(kind, ExerciseStyle.AMERICAN, strike, EXPIRY, "x", "EUR")
+    ours = pde_value(contract, market, spot_steps=800, time_steps=800)
+    assert ours.price == pytest.approx(
+        _american_quantlib(kind, spot, strike, rate, vol, q), rel=5e-4
+    )

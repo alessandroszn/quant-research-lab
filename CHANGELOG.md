@@ -8,6 +8,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Crank-Nicolson and barrier options** (phase 17.2, step 17.2b, design note
+  `docs/design/17.2-trees-and-finite-differences.md`).
+  - **New module `qrlab.derivatives.pde`:** `crank_nicolson` on the Black-Scholes equation in
+    log-spot, with:
+    - a Rannacher start;
+    - American exercise solved exactly by policy iteration;
+    - knock-out barriers as the grid's edge, and knock-ins by in-out parity;
+    - cash dividends by the escrowed model;
+    - the early-exercise boundary.
+
+    `pde_value` values a dated contract, with vega and rho by bumps.
+  - **New module `qrlab.derivatives.barriers`:** `barrier_value`, Reiner and Rubinstein's
+    formulas as Haug writes them, with a rebate; and `Barrier`, `BarrierKind` and an optional
+    `barrier` on `OptionContract`. The closed forms and the trees refuse a barrier.
+  - **Checked three ways:**
+    - Haug's table of 24 barrier values;
+    - QuantLib's analytic barrier engine (to 1e-10) and its finite-difference grids, for
+      barriers and American options;
+    - the identities: second-order convergence measured (the error falls by 4.00 at every
+      halving), in + out = vanilla, an American call without dividends equals the European
+      one, and the grid agrees with the trees.
+  - **The validation page** has Haug's eight barrier kinds.
+
 - **Binomial and trinomial trees, European and American** (phase 17.2, step 17.2a, design note
   `docs/design/17.2-trees-and-finite-differences.md`).
   - **New module `qrlab.derivatives.lattice`:** `binomial_lattice` (stated up and down

@@ -34,6 +34,19 @@ QuantLib, relative to its value.
 | An American put, CRR, 50 steps | price | Hull, chapter 21 | 4.272 | 4.272021 | 4.272195 | yes | 4.1e-05 |
 | An American put, CRR, 100 steps | price | Hull, chapter 21 | 4.278 | 4.278059 | 4.278146 | yes | 2.0e-05 |
 | An American put with a known dividend, 5 steps | price | Hull, chapter 21 | 4.44 | 4.440360 | — | yes | — |
+| A down-and-out call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.7924 | 6.792437 | 6.792437 | yes | 2.1e-15 |
+| An up-and-out call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 2.3580 | 2.358020 | 2.358020 | yes | 4.7e-15 |
+| A down-and-in call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 4.0109 | 4.010942 | 4.010942 | yes | 0.0e+00 |
+| An up-and-in call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 8.4482 | 8.448206 | 8.448206 | yes | 4.2e-16 |
+| A down-and-out put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 2.2947 | 2.294750 | 2.294750 | yes | 2.9e-15 |
+| An up-and-out put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 5.4932 | 5.493228 | 5.493228 | yes | 4.9e-16 |
+| A down-and-in put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.5677 | 6.567705 | 6.567705 | yes | 2.2e-15 |
+| An up-and-in put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 3.3721 | 3.372075 | 3.372075 | yes | 9.2e-16 |
+
+**The barriers.** Haug's table: spot and strike 100, rebate 3, half a year, rate 8 %,
+cost of carry 4 % (a dividend yield of 4 %), volatility 25 %; the formula is Reiner and
+Rubinstein's, as Haug writes it, and QuantLib's is its analytic barrier engine. The
+finite-difference grid is checked against both in the tests.
 
 **The trees.** Hull rounds the two-step tree's probability to 0.6282 before
 multiplying, so his fourth decimal differs from ours, which uses it unrounded; those two

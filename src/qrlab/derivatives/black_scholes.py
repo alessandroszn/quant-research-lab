@@ -274,7 +274,16 @@ class _Inputs:
     flows: tuple[tuple[float, float, float], ...]  # (time, amount, zero rate)
 
 
+def _no_barrier(contract: OptionContract) -> None:
+    if contract.barrier is not None:
+        raise ValidationError(
+            "a barrier option is valued by Crank-Nicolson (pde_value), not by the closed forms "
+            "of a vanilla option"
+        )
+
+
 def _inputs(contract: OptionContract, market: Market) -> _Inputs:
+    _no_barrier(contract)
     if contract.style is ExerciseStyle.AMERICAN:
         raise ValidationError(
             "American exercise needs the trees of 17.2: Black-Scholes values European options"
@@ -329,6 +338,7 @@ def black76(
     day_count: DayCount,
 ) -> OptionValue:
     """Return Black's value and Greeks of a European option on a futures price."""
+    _no_barrier(contract)
     if contract.style is ExerciseStyle.AMERICAN:
         raise ValidationError("American exercise needs the trees of 17.2")
     t = (contract.expiry - valuation_date).days / day_count.days_per_year
