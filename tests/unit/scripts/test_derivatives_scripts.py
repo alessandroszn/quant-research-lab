@@ -26,7 +26,7 @@ def test_the_committed_page_is_the_generated_one() -> None:
 
 def test_every_published_case_agrees() -> None:
     rows = derivatives_validation.rows(ql)
-    assert len(rows) == len(derivatives_validation.CASES) == 18
+    assert len(rows) == len(derivatives_validation.CASES) == 26
     for row in rows:
         assert row["rounds_to_printed"], row
         relative = row["relative_to_quantlib"]

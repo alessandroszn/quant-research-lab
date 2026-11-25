@@ -16,7 +16,15 @@ from enum import Enum
 from qrlab.core.errors import CurrencyError, ValidationError
 from qrlab.core.money import Currency
 
-__all__ = ["DayCount", "ExerciseStyle", "OptionContract", "OptionType", "year_fraction"]
+__all__ = [
+    "Barrier",
+    "BarrierKind",
+    "DayCount",
+    "ExerciseStyle",
+    "OptionContract",
+    "OptionType",
+    "year_fraction",
+]
 
 
 class OptionType(Enum):
@@ -31,6 +39,38 @@ class ExerciseStyle(Enum):
 
     EUROPEAN = "european"
     AMERICAN = "american"
+
+
+class BarrierKind(Enum):
+    """Where a barrier is and what touching it does: knock the option out, or in."""
+
+    DOWN_AND_OUT = "down_and_out"
+    UP_AND_OUT = "up_and_out"
+    DOWN_AND_IN = "down_and_in"
+    UP_AND_IN = "up_and_in"
+
+    @property
+    def down(self) -> bool:
+        """Return whether the barrier is below the spot."""
+        return self in (BarrierKind.DOWN_AND_OUT, BarrierKind.DOWN_AND_IN)
+
+    @property
+    def knock_out(self) -> bool:
+        """Return whether touching the barrier ends the option."""
+        return self in (BarrierKind.DOWN_AND_OUT, BarrierKind.UP_AND_OUT)
+
+
+@dataclass(frozen=True)
+class Barrier:
+    """A barrier monitored continuously, with no rebate (design note 17.2)."""
+
+    kind: BarrierKind
+    level: float
+
+    def __post_init__(self) -> None:
+        """Check the level."""
+        if not (math.isfinite(self.level) and self.level > 0):
+            raise ValidationError(f"the barrier level must be above zero, got {self.level}")
 
 
 class DayCount(Enum):
@@ -76,6 +116,8 @@ class OptionContract:
         The underlying's name, for the outputs.
     currency
         The ISO 4217 code of the strike and the premium.
+    barrier
+        Optional (17.2): a barrier, valued by Crank-Nicolson.
     """
 
     option_type: OptionType
@@ -84,6 +126,7 @@ class OptionContract:
     expiry: date
     underlying: str
     currency: str
+    barrier: Barrier | None = None
 
     def __post_init__(self) -> None:
         """Check the strike, the names and the currency."""

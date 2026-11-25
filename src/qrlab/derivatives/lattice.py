@@ -88,6 +88,7 @@ class NumericalValue:
     steps: int
     days_per_year: int
     boundary: tuple[tuple[float, float], ...] = ()
+    time_steps: int | None = None  # a grid's time steps (``steps`` is then its spot steps)
 
     @property
     def vega_per_point(self) -> float:
@@ -337,6 +338,10 @@ def tree_value(contract: OptionContract, market: Market, *, method: Method,
     """
     if method not in _METHODS:
         raise ValidationError(f'method must be "binomial" or "trinomial", got {method!r}')
+    if contract.barrier is not None:
+        raise ValidationError(
+            "a barrier on a tree is biased by nodes off the barrier: use Crank-Nicolson"
+        )
     engine = _METHODS[method]
     t = market.time_to(contract.expiry)
     if t <= 0:

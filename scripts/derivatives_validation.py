@@ -19,9 +19,11 @@ from pathlib import Path
 from typing import Any
 
 from qrlab.derivatives import (
+    BarrierKind,
     ExerciseStyle,
     OptionType,
     OptionValue,
+    barrier_value,
     binomial_lattice,
     black76_value,
     bsm_implied_volatility,
@@ -98,6 +100,47 @@ def _ql_crr(ql: Any, steps: int) -> float:
     return float(option.NPV())
 
 
+_HAUG = {"spot": 100.0, "strike": 100.0, "time": 0.5, "rate": 0.08, "dividend_yield": 0.04,
+         "volatility": 0.25, "rebate": 3.0}  # fmt: skip
+
+
+def _haug(kind: BarrierKind, option: OptionType) -> float:
+    level = 95.0 if kind.down else 105.0
+    return barrier_value(option, kind, barrier=level, **_HAUG)
+
+
+def _ql_haug(ql: Any, kind: BarrierKind, option: OptionType) -> float:
+    """QuantLib's analytic barrier engine on Haug's table, 180/360 years."""
+    today = ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual360()
+    names = {BarrierKind.DOWN_AND_OUT: "DownOut", BarrierKind.UP_AND_OUT: "UpOut",
+             BarrierKind.DOWN_AND_IN: "DownIn", BarrierKind.UP_AND_IN: "UpIn"}  # fmt: skip
+    ql_kind = ql.Option.Call if option is CALL else ql.Option.Put
+    level = 95.0 if kind.down else 105.0
+    deal = ql.BarrierOption(getattr(ql.Barrier, names[kind]), level, 3.0,
+                            ql.PlainVanillaPayoff(ql_kind, 100.0),
+                            ql.EuropeanExercise(today + 180))  # fmt: skip
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(100.0)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, 0.04, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, 0.08, counter)),
+        ql.BlackVolTermStructureHandle(ql.BlackConstantVol(today, ql.TARGET(), 0.25, counter)),
+    )
+    deal.setPricingEngine(ql.AnalyticBarrierEngine(process))
+    return float(deal.NPV())
+
+
+def _haug_case(kind: BarrierKind, option: OptionType, printed: float) -> Case:
+    words = kind.value.replace("_", "-")
+    article = "An" if words.startswith("up") else "A"
+    name = f"{article} {words} {'call' if option is CALL else 'put'}, barrier "
+    name += "95" if kind.down else "105"
+    return Case(name, "price", "Haug, standard barrier options (rebate 3)", printed, 4,
+                lambda: _haug(kind, option), lambda ql: _ql_haug(ql, kind, option),
+                tolerance=1e-10)  # fmt: skip
+
+
 _GREEKS = (49.0, 50.0, 20 / 52, 0.05, 0.20)
 
 CASES: tuple[Case, ...] = (
@@ -153,6 +196,14 @@ CASES: tuple[Case, ...] = (
          lambda: _crr(100), lambda ql: _ql_crr(ql, 100), tolerance=1e-3),
     Case("An American put with a known dividend, 5 steps", "price", "Hull, chapter 21", 4.44,
          2, lambda: _crr(5, spot=52.0), None),
+    _haug_case(BarrierKind.DOWN_AND_OUT, CALL, 6.7924),
+    _haug_case(BarrierKind.UP_AND_OUT, CALL, 2.3580),
+    _haug_case(BarrierKind.DOWN_AND_IN, CALL, 4.0109),
+    _haug_case(BarrierKind.UP_AND_IN, CALL, 8.4482),
+    _haug_case(BarrierKind.DOWN_AND_OUT, PUT, 2.2947),
+    _haug_case(BarrierKind.UP_AND_OUT, PUT, 5.4932),
+    _haug_case(BarrierKind.DOWN_AND_IN, PUT, 6.5677),
+    _haug_case(BarrierKind.UP_AND_IN, PUT, 3.3721),
 )  # fmt: skip
 """The published cases; ``decimals`` is how many the book prints."""
 
@@ -208,6 +259,11 @@ def page(ql: Any) -> str:
             f"{_cell(row['relative_to_quantlib'], '.1e')} |"
         )
     lines += [
+        "",
+        "**The barriers.** Haug's table: spot and strike 100, rebate 3, half a year, rate 8 %,",
+        "cost of carry 4 % (a dividend yield of 4 %), volatility 25 %; the formula is Reiner and",
+        "Rubinstein's, as Haug writes it, and QuantLib's is its analytic barrier engine. The",
+        "finite-difference grid is checked against both in the tests.",
         "",
         "**The trees.** Hull rounds the two-step tree's probability to 0.6282 before",
         "multiplying, so his fourth decimal differs from ours, which uses it unrounded; those two",
