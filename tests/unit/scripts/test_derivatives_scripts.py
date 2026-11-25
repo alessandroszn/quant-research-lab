@@ -36,6 +36,17 @@ def test_every_published_case_agrees() -> None:
     assert sum(row["quantlib"] is None for row in rows) == 3
 
 
+def test_every_monte_carlo_case_agrees() -> None:
+    rows = derivatives_validation.monte_carlo_rows(ql)
+    assert len(rows) == len(derivatives_validation.MONTE_CARLO_CASES) == 6
+    for row in rows:
+        assert row["covered"], row
+        ratio = row["error_ratio"]
+        if ratio is not None:
+            assert 0.95 <= float(ratio) <= 1.05, row  # type: ignore[arg-type]
+    assert sum(row["quantlib"] is None for row in rows) == 2
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)

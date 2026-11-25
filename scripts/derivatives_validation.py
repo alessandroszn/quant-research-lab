@@ -7,6 +7,9 @@ side, the printed value, ours (:mod:`qrlab.derivatives`) and QuantLib's (a test-
 dependency, its Black formula and Black calculator), with the two differences. QuantLib is
 imported here, in a script, never in the library. A test checks that the committed page is
 the generated one and that every case agrees.
+
+The Monte Carlo cases (17.3) have no printed value: each is the textbook option against its
+closed form, with our standard error beside QuantLib's ``MCEuropeanEngine``.
 """
 
 from __future__ import annotations
@@ -15,12 +18,17 @@ import math
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from qrlab.derivatives import (
     BarrierKind,
+    DayCount,
     ExerciseStyle,
+    FlatRate,
+    Market,
+    OptionContract,
     OptionType,
     OptionValue,
     barrier_value,
@@ -29,9 +37,20 @@ from qrlab.derivatives import (
     bsm_implied_volatility,
     bsm_value,
     crr_value,
+    monte_carlo_value,
 )
+from qrlab.derivatives.monte_carlo import Generator
 
-__all__ = ["CASES", "OUTPUT", "Case", "page", "rows"]
+__all__ = [
+    "CASES",
+    "MONTE_CARLO_CASES",
+    "OUTPUT",
+    "Case",
+    "MonteCarloCase",
+    "monte_carlo_rows",
+    "page",
+    "rows",
+]
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/guides/derivatives-validation.md"
@@ -208,6 +227,84 @@ CASES: tuple[Case, ...] = (
 """The published cases; ``decimals`` is how many the book prints."""
 
 
+@dataclass(frozen=True)
+class MonteCarloCase:
+    """One Monte Carlo value of the textbook option, and QuantLib's engine for it."""
+
+    name: str
+    option_type: OptionType
+    generator: Generator
+    paths: int
+    antithetic: bool
+    control_variate: bool
+    replications: int | None
+    quantlib: bool  # False: QuantLib's engine gives no error estimate
+
+
+MONTE_CARLO_SEED = 17
+_TEXTBOOK = {"spot": 100.0, "strike": 100.0, "time": 1.0, "rate": 0.05, "dividend_yield": 0.0,
+             "volatility": 0.20}  # fmt: skip
+_MC_TODAY, _MC_EXPIRY = date(2026, 1, 2), date(2027, 1, 2)  # 365 days: one year, ACT/365F
+
+MONTE_CARLO_CASES: tuple[MonteCarloCase, ...] = tuple(
+    case
+    for option, word in ((CALL, "call"), (PUT, "put"))
+    for case in (
+        MonteCarloCase(f"A {word}, pseudo-random, 65,536 paths", option, "pseudo", 65_536,
+                       False, False, None, True),
+        MonteCarloCase(f"A {word}, pseudo-random, antithetic, 65,536 paths", option, "pseudo",
+                       65_536, True, False, None, True),
+        MonteCarloCase(f"A {word}, Sobol, 16 x 65,536, control variate", option, "sobol",
+                       65_536, False, True, 16, False),
+    )
+)  # fmt: skip
+"""The Monte Carlo cases: S = K = 100, one year, r = 5 %, sigma = 20 %."""
+
+
+def _ql_monte_carlo(ql: Any, case: MonteCarloCase) -> tuple[float, float]:
+    """QuantLib's MCEuropeanEngine on the textbook option: its value and error estimate."""
+    today = ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    kind = ql.Option.Call if case.option_type is CALL else ql.Option.Put
+    option = ql.VanillaOption(ql.PlainVanillaPayoff(kind, 100.0),
+                              ql.EuropeanExercise(today + 365))  # fmt: skip
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(100.0)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, 0.0, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, 0.05, counter)),
+        ql.BlackVolTermStructureHandle(ql.BlackConstantVol(today, ql.TARGET(), 0.20, counter)),
+    )
+    samples = case.paths // 2 if case.antithetic else case.paths  # QuantLib counts pairs
+    option.setPricingEngine(ql.MCEuropeanEngine(process, "pseudorandom", timeSteps=1,
+                                                requiredSamples=samples, seed=42,
+                                                antitheticVariate=case.antithetic))  # fmt: skip
+    return float(option.NPV()), float(option.errorEstimate())
+
+
+def monte_carlo_rows(ql: Any) -> list[dict[str, object]]:
+    """Return one row per Monte Carlo case: the closed form, ours with its error, QuantLib's."""
+    market = Market(_MC_TODAY, 100.0, 0.20, FlatRate(0.05), None, DayCount.ACT_365F)
+    out = []
+    for case in MONTE_CARLO_CASES:
+        contract = OptionContract(case.option_type, ExerciseStyle.EUROPEAN, 100.0, _MC_EXPIRY,
+                                  "Textbook stock", "USD")  # fmt: skip
+        ours = monte_carlo_value(contract, market, paths=case.paths, generator=case.generator,
+                                 antithetic=case.antithetic,
+                                 control_variate=case.control_variate,
+                                 replications=case.replications,
+                                 seed=MONTE_CARLO_SEED).price  # fmt: skip
+        exact = bsm_value(case.option_type, **_TEXTBOOK).price
+        theirs, error = _ql_monte_carlo(ql, case) if case.quantlib else (None, None)
+        out.append({
+            "case": case.name, "closed_form": exact, "ours": ours.value,
+            "standard_error": ours.standard_error, "covered": ours.covers(exact, 0.9999),
+            "quantlib": theirs, "quantlib_error": error,
+            "error_ratio": None if error is None else ours.standard_error / error,
+        })  # fmt: skip
+    return out
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out = []
@@ -279,7 +376,34 @@ def page(ql: Any) -> str:
         "counts, rate curves and cash dividends are checked against QuantLib's dated engines in",
         "`tests/unit/derivatives/test_against_quantlib.py`.",
         "",
+        "## Monte Carlo",
+        "",
+        "A Monte Carlo value is an estimate (design note 17.3), so it is checked differently.",
+        "The option is the textbook one: spot and strike 100, one year, rate 5 %, volatility",
+        f"20 %, and our seed is {MONTE_CARLO_SEED}. Two things must hold:",
+        "",
+        "- the closed form lies in our estimate's **99.99 % interval**: normal for",
+        "  pseudo-random numbers, Student-t with 15 degrees of freedom for 16 scramblings of",
+        "  Sobol points;",
+        "- our **standard error** is within 5 % of the error estimate of QuantLib's",
+        "  `MCEuropeanEngine` at the same paths (with antithetic pairs, QuantLib counts the",
+        "  pairs).",
+        "",
+        "QuantLib draws other numbers, so its estimate differs from ours by about their combined",
+        "error. Its low-discrepancy engine gives no error estimate: \u2014 marks it.",
+        "",
+        "| Case | Closed form | Ours | Standard error | Within 99.99 % | QuantLib |"
+        " Its error | Errors' ratio |",
+        "|---|---:|---:|---:|:---:|---:|---:|---:|",
     ]
+    for row in monte_carlo_rows(ql):
+        lines.append(
+            f"| {row['case']} | {float(row['closed_form']):.6f} | "  # type: ignore[arg-type]
+            f"{float(row['ours']):.6f} | {float(row['standard_error']):.2e} | "  # type: ignore[arg-type]
+            f"{'yes' if row['covered'] else 'no'} | {_cell(row['quantlib'], '.6f')} | "
+            f"{_cell(row['quantlib_error'], '.2e')} | {_cell(row['error_ratio'], '.3f')} |"
+        )
+    lines.append("")
     return "\n".join(lines)
 
 

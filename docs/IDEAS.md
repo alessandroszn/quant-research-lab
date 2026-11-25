@@ -99,3 +99,4 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | A USD cash block | 15.2 blocks | US T-bills (the Ken French risk-free rate) as a block, so USD cash keeps its currency risk instead of being mapped to euro cash. |
 | Mappings that follow the index over time | 15.2 blocks | A mapping is one split typed today; a dated series of splits (from factsheets) would let a fund's history be said in blocks period by period. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
+| American options by Monte Carlo | 17.3 Monte Carlo | Longstaff and Schwartz's (2001) regression of the continuation value on the paths, with a low-biased and a high-biased (Andersen-Broadie dual) estimate around the price; the trees and the grid value American options today. |

@@ -5,6 +5,7 @@ QuantLib is a test-only dependency: the library never imports it (``test_archite
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -26,6 +27,7 @@ from qrlab.derivatives import (
     black76_value,
     black_scholes,
     bsm_implied_volatility,
+    monte_carlo_value,
     pde_value,
     tree_value,
 )
@@ -264,3 +266,30 @@ def test_american_options_on_the_grid_agree_with_quantlib(
     assert ours.price == pytest.approx(
         _american_quantlib(kind, spot, strike, rate, vol, q), rel=5e-4
     )
+
+
+@pytest.mark.parametrize("antithetic", [False, True])
+@pytest.mark.parametrize(
+    ("kind", "spot", "strike", "rate", "vol", "q"),
+    [CASES[0], CASES[1], CASES[3]],
+)
+def test_monte_carlo_and_its_error_agree_with_quantlib(
+    kind: OptionType, spot: float, strike: float, rate: float, vol: float, q: float,
+    antithetic: bool,
+) -> None:  # fmt: skip
+    """QuantLib's MCEuropeanEngine draws other numbers: its error estimate is ours."""
+    market = Market(TODAY, spot, vol, FlatRate(rate), DividendYield(q), DayCount.ACT_365F)
+    contract = OptionContract(kind, ExerciseStyle.EUROPEAN, strike, EXPIRY, "x", "EUR")
+    paths = 131_072
+    ours = monte_carlo_value(contract, market, paths=paths, generator="pseudo",
+                             antithetic=antithetic, control_variate=False, replications=None,
+                             seed=3)  # fmt: skip
+    option = _quantlib(kind, spot, strike, rate, vol, q)
+    option.setPricingEngine(ql.MCEuropeanEngine(
+        _process(spot, rate, vol, q), "pseudorandom", timeSteps=1,
+        requiredSamples=paths // 2 if antithetic else paths, seed=42,
+        antitheticVariate=antithetic,
+    ))  # fmt: skip
+    theirs, error = float(option.NPV()), float(option.errorEstimate())
+    assert ours.price.standard_error == pytest.approx(error, rel=0.05)
+    assert abs(ours.price.value - theirs) < 4 * math.hypot(ours.price.standard_error, error)
