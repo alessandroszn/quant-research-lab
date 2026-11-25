@@ -1,0 +1,52 @@
+# Example experiment: American options on a Cox-Ross-Rubinstein tree (design note 17.2).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_trees.toml
+# Hull's American put (spot 50, strike 50, rate 10 %, volatility 40 %, about five months),
+# next to its European twin and an American call that early exercise never pays for (no
+# dividends). The same contracts as example_option_pricing_american.toml, on a tree: its
+# convergence table shows the tree's saw-tooth. Made-up market, no quote. A model value is not
+# a price.
+
+[experiment]
+name = "example-option-pricing-trees"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "Hull's stock (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 50.0
+volatility = 0.40
+day_count = "ACT/365F"
+method = "binomial"
+steps = 200
+
+[parameters.rates]
+type = "flat"
+rate = 0.10
+
+[[parameters.contracts]]
+name = "put_american"
+type = "put"
+style = "american"
+strike = 50
+expiry = 2026-06-01
+
+[[parameters.contracts]]
+name = "put_european"
+type = "put"
+strike = 50
+expiry = 2026-06-01
+
+[[parameters.contracts]]
+name = "call_american"
+type = "call"
+style = "american"
+strike = 50
+expiry = 2026-06-01
+
+[output]
+directory = "../../results/example-option-pricing-trees"

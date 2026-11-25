@@ -108,3 +108,19 @@ def test_a_long_chart_opens_on_its_first_two_groups() -> None:
     chart = ChartModel.from_long_frame(frame)
     assert chart is not None
     assert chart.shown_at_first == ("a · value", "b · value")
+
+
+def test_a_table_is_charted_only_as_its_kind_declares() -> None:
+    long = _long().rename_axis("spot")
+    chart = ChartModel.for_table("option_pricing", "profiles", long)
+    assert chart is not None
+    assert chart.x_name == "spot"
+    assert chart.columns == ("call · value", "call · payoff_at_expiry", "put · value",
+                             "put · payoff_at_expiry")  # fmt: skip
+    assert ChartModel.for_table("history_lab", "rolling", long) is None  # not declared
+    assert ChartModel.for_table("option_pricing", "profiles", long.drop(columns="contract")) is None
+    empty = long.assign(value=float("nan"), payoff_at_expiry=float("nan"))
+    assert ChartModel.for_table("option_pricing", "profiles", empty) is None
+    unnamed = ChartModel.for_table("option_pricing", "profiles", long.rename_axis(None))
+    assert unnamed is not None
+    assert unnamed.x_name == ""

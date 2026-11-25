@@ -278,10 +278,7 @@ class ResultsPanel(QWidget):
             grid = QTableView()
             grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
             grid.resizeColumnsToContents()
-            chart = ChartModel.from_frame(table.frame)
-            long = view.chart is not None and view.chart.by is not None
-            if chart is None and long and view.chart is not None and table.name == view.chart.table:
-                chart = ChartModel.from_long_frame(table.frame)  # its long main table (17.1c)
+            chart = ChartModel.for_table(view.kind, table.name, table.frame)
             widget: QWidget = grid
             if chart is not None:
                 views = QTabWidget()

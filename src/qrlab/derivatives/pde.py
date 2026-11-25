@@ -252,7 +252,8 @@ def _solve(option_type: OptionType, exercise: ExerciseStyle, escrowed: float, st
             if exercised.any():
                 spots = s[1:-1][exercised] + extra
                 critical = np.max(spots) if not call else np.min(spots)
-                boundary.append((time - tau_new, float(critical)))
+                when = max(round(time - tau_new, 12), 0.0)  # no -1e-15 from the sum
+                boundary.append((when, float(critical)))
         else:
             inside = np.asarray(solve_banded((1, 1), band, rhs), dtype=float)
         return np.concatenate([[low_new], inside, [high_new]])

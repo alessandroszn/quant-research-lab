@@ -1,8 +1,13 @@
 """Draw the options guide's figures from an ``option_pricing`` run (design note 17.1).
 
-Usage, from the repository root, after running the example:
-``uv run qrlab run configs/experiments/example_option_pricing.toml``
-``uv run python scripts/options_figures.py results/example-option-pricing docs/_static/options``
+Usage, from the repository root, after running the examples:
+``uv run qrlab run configs/experiments/example_option_pricing.toml`` (and ``_american``,
+``_trees``), then
+``uv run python scripts/options_figures.py results/example-option-pricing docs/_static/options
+results/example-option-pricing-american results/example-option-pricing-trees``
+
+The last two folders are optional: with them, the three figures of the numerical methods
+(17.2c) are drawn too.
 
 The figures are drawn only from the run's ``profiles.csv``, so they show exactly what the run
 wrote. The PNG files are deterministic: the same table gives the same bytes.
@@ -22,9 +27,19 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-__all__ = ["FIGURES", "greeks_figure", "main", "value_figure"]
+__all__ = [
+    "FIGURES",
+    "NUMERICAL_FIGURES",
+    "american_figure",
+    "boundary_figure",
+    "convergence_figure",
+    "greeks_figure",
+    "main",
+    "value_figure",
+]
 
 FIGURES = ("value-and-payoff.png", "delta-and-gamma.png")
+NUMERICAL_FIGURES = ("convergence.png", "exercise-boundary.png", "american-and-european.png")
 _CONTRACTS = ("call_4200", "put_4200")
 _NAMES = {"call_4200": "Call, strike 4,200", "put_4200": "Put, strike 4,200"}
 
@@ -80,16 +95,79 @@ def greeks_figure(folder: Path) -> bytes:
     return _png(figure)
 
 
+def convergence_figure(grid_run: Path, tree_run: Path) -> bytes:
+    """Draw the European put's value as the steps grow: the tree, the grid, the closed form."""
+    figure, axis = plt.subplots(figsize=(9.0, 3.8))
+    exact = None
+    for run, label, marker in ((tree_run, "Binomial tree (CRR)", "o"),
+                               (grid_run, "Crank-Nicolson grid", "s")):  # fmt: skip
+        table = pd.read_csv(run / "convergence.csv")
+        rows = table[table["contract"] == "put_european"]
+        axis.plot(rows["steps"], rows["value"], marker=marker, label=label, linewidth=1.5)
+        exact = float(rows["reference"].iloc[0])
+    assert exact is not None
+    axis.axhline(exact, color="0.3", linestyle="--", linewidth=1.0, label="Black-Scholes")
+    axis.set_xscale("log", base=2)
+    axis.set_xlabel("Steps (spot steps for the grid)")
+    axis.set_ylabel("Value of the European put")
+    axis.grid(alpha=0.3)
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def boundary_figure(grid_run: Path) -> bytes:
+    """Draw the American put's early-exercise boundary over time."""
+    table = pd.read_csv(grid_run / "exercise_boundary.csv")
+    rows = table[table["contract"] == "put_american"].dropna()
+    figure, axis = plt.subplots(figsize=(9.0, 3.6))
+    axis.plot(rows["years"], rows["critical_spot"], linewidth=2, label="Critical spot")
+    axis.axhline(50.0, color="0.3", linestyle="--", linewidth=1.0, label="Strike")
+    axis.fill_between(rows["years"], 0, rows["critical_spot"], alpha=0.12,
+                      label="Exercise now")  # fmt: skip
+    axis.set_ylim(bottom=float(rows["critical_spot"].min()) * 0.9, top=52.0)
+    axis.set_xlabel("Years from today")
+    axis.set_ylabel("Spot")
+    axis.grid(alpha=0.3)
+    axis.legend(frameon=False, loc="lower right")
+    figure.tight_layout()
+    return _png(figure)
+
+
+def american_figure(grid_run: Path) -> bytes:
+    """Draw the American and the European put across the spot, with the payoff."""
+    table = pd.read_csv(grid_run / "profiles.csv")
+    american = table[table["contract"] == "put_american"]
+    european = table[table["contract"] == "put_european"]
+    figure, axis = plt.subplots(figsize=(9.0, 3.8))
+    axis.plot(american["spot"], american["value"], linewidth=2, label="American put")
+    axis.plot(european["spot"], european["value"], linewidth=2, label="European put")
+    axis.plot(american["spot"], american["payoff_at_expiry"], linestyle="--", linewidth=1.2,
+              color="0.3", label="Payoff")  # fmt: skip
+    axis.set_xlabel("Spot")
+    axis.set_ylabel("USD")
+    axis.grid(alpha=0.3)
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write the figures from the run's folder into the output folder."""
+    """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 2:
-        print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER", file=sys.stderr)
+    if len(args) not in (2, 4):
+        print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN]",
+              file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
     (out / FIGURES[0]).write_bytes(value_figure(run))
     (out / FIGURES[1]).write_bytes(greeks_figure(run))
+    if len(args) == 4:
+        grid, tree = Path(args[2]), Path(args[3])
+        (out / NUMERICAL_FIGURES[0]).write_bytes(convergence_figure(grid, tree))
+        (out / NUMERICAL_FIGURES[1]).write_bytes(boundary_figure(grid))
+        (out / NUMERICAL_FIGURES[2]).write_bytes(american_figure(grid))
     return 0
 
 

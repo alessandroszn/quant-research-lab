@@ -26,7 +26,7 @@ from datetime import date
 
 import pandas as pd
 
-from qrlab.experiments.headlines import ChartPlan
+from qrlab.experiments.headlines import LONG_CHARTS, ChartPlan
 from qrlab.experiments.labels import Unit, format_value
 from qrlab_app.display import cell_text, date_text
 
@@ -117,6 +117,23 @@ class ChartModel:
             return None
         return cls((), tuple(order), series, unit=unit, numbers=grid, x_name=x_name,
                    x_unit=x_unit, groups=tuple(colours), dashed=tuple(dashed))  # fmt: skip
+
+    @classmethod
+    def for_table(cls, kind: str, table: str, frame: pd.DataFrame) -> ChartModel | None:
+        """Return a results table's own chart: dated, or a long table its kind declares.
+
+        A long table (:data:`~qrlab.experiments.headlines.LONG_CHARTS`) draws its declared
+        columns that it has and that are not all missing, one line per group.
+        """
+        chart = cls.from_frame(frame)
+        if chart is not None or (kind, table) not in LONG_CHARTS:
+            return chart
+        by, declared = LONG_CHARTS[(kind, table)]
+        columns = [c for c in declared if c in frame.columns and frame[c].notna().any()]
+        if by not in frame.columns or not columns:
+            return None
+        x_name = "" if frame.index.name is None else str(frame.index.name)
+        return cls.from_long(frame, by, columns, {}, x_name=x_name)
 
     @classmethod
     def from_long_frame(cls, frame: pd.DataFrame) -> ChartModel | None:

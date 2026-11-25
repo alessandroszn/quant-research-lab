@@ -828,7 +828,7 @@ Seed: required.
 
 ### `option_pricing`
 
-*European options: Black-Scholes or Black-76 values, Greeks and their checks.*
+*Options: Black-Scholes or Black-76, trees and Crank-Nicolson; values, Greeks and their checks.*
 
 **Inputs**
 
@@ -862,7 +862,16 @@ Seed: required.
 | `contracts[].type` | choice | yes | `call`, `put` | Call or put. |
 | `contracts[].strike` | number | yes | currency units; > 0 | The strike. |
 | `contracts[].expiry` | date | yes |  | The expiry date. |
+| `contracts[].style` | choice | no | `american`, `european` | Optional: european (the default) or american; american needs a method. |
+| `contracts[].barrier` | table | no |  | Optional, with crank_nicolson: a barrier monitored continuously, no rebate. |
+| `contracts[].barrier.type` | choice | yes | `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | Down or up, in or out. |
+| `contracts[].barrier.level` | number | yes | currency units; > 0 | The barrier. |
 | `contracts[].market_price` | number | no | currency units; > 0 | Optional: a price to invert into a volatility. |
+| `method` | choice | no | `binomial`, `closed_form`, `crank_nicolson`, `trinomial` | Optional: closed_form (the default), binomial, trinomial or crank_nicolson. |
+| `steps` | integer | no | steps; ≥ 2 | With a tree: its steps. |
+| `grid` | table | no |  | With crank_nicolson: the grid's steps in the spot and in time. |
+| `grid.spot_steps` | integer | yes | steps; ≥ 4 | Steps in the spot. |
+| `grid.time_steps` | integer | yes | steps; ≥ 2 | Steps in time. |
 
 Seed: not used.
 

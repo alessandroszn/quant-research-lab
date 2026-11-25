@@ -611,11 +611,11 @@ note, approved before any code.
   17.1c, the app's charts on a numeric axis (the spot), which the app's charts lacked (built
   2026-11-24).
 
-### 17.2 Trees and finite differences (12–16 h)
+### 17.2 Trees and finite differences (12–16 h) — built
 - Binomial and trinomial trees for American exercise; Crank-Nicolson with barriers.
 - Three steps (design note `docs/design/17.2-trees-and-finite-differences.md`, approved
   2026-11-24): 17.2a, the trees (built 2026-11-24); 17.2b, Crank-Nicolson (built 2026-11-25); 17.2c,
-  the kind.
+  the kind (built 2026-11-25).
 
 ### 17.3 Monte Carlo done properly (12–16 h)
 - Variance reduction, Sobol sequences, pathwise and likelihood-ratio Greeks.
