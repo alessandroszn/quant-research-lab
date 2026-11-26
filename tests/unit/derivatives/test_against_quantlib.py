@@ -25,9 +25,12 @@ from qrlab.derivatives import (
     Market,
     OptionContract,
     OptionType,
+    SsviParameters,
+    SviSlice,
     asset_or_nothing_value,
     barrier_value,
     bivariate_normal,
+    black76_implied_volatility,
     black76_value,
     black_scholes,
     bsm_implied_volatility,
@@ -38,6 +41,7 @@ from qrlab.derivatives import (
     lookback_value,
     monte_carlo_value,
     pde_value,
+    ssvi_slice,
     tree_value,
 )
 
@@ -429,3 +433,42 @@ def test_our_bivariate_normal_agrees_with_quantlibs_precise_one() -> None:
         for a in (-4.0, -1.3, 0.0, 0.4, 2.7):
             for b in (-3.1, -0.6, 0.0, 1.1, 3.9):
                 assert bivariate_normal(a, b, rho) == pytest.approx(precise(a, b), abs=1e-14)
+
+
+# --- 17.5a: SVI slices and Black-76's implied volatility --------------------------------------
+
+_SVI_SLICES = (
+    SviSlice(time=1.0, a=-0.0410, b=0.1331, m=0.3586, rho=0.3060, sigma=0.4153),  # Vogt's
+    ssvi_slice(1.0, 0.04, SsviParameters(rho=-0.6, eta=1.0, gamma=0.4)),  # hand example 2
+    ssvi_slice(0.25, 0.0121, SsviParameters(rho=0.3, eta=1.2, gamma=0.5)),
+)
+
+
+@pytest.mark.parametrize("piece", _SVI_SLICES)
+def test_svi_slices_agree_with_quantlibs_svi_smile_section(piece: SviSlice) -> None:
+    """QuantLib's parameters are in the order (a, b, sigma, rho, m)."""
+    forward = 103.0
+    section = ql.SviSmileSection(piece.time, forward,
+                                 [piece.a, piece.b, piece.sigma, piece.rho, piece.m])  # fmt: skip
+    for strike in np.linspace(40.0, 260.0, 45):
+        ours = float(piece.implied_volatility(math.log(strike / forward)))
+        assert ours == pytest.approx(section.volatility(float(strike)), abs=1e-14)
+        assert piece.time * ours**2 == pytest.approx(section.variance(float(strike)), abs=1e-14)
+
+
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+@pytest.mark.parametrize(("strike", "time", "vol"), [(70.0, 0.1, 0.45), (100.0, 1.0, 0.2),
+                                                     (150.0, 3.0, 0.31)])  # fmt: skip
+def test_black76_implied_volatility_agrees_with_quantlib(
+    kind: OptionType, strike: float, time: float, vol: float
+) -> None:
+    forward, discount = 104.0, math.exp(-0.025 * time)
+    price = black76_value(kind, forward=forward, strike=strike, time=time, rate=0.025,
+                          volatility=vol).price  # fmt: skip
+    ql_type = {OptionType.CALL: ql.Option.Call, OptionType.PUT: ql.Option.Put}[kind]
+    theirs = ql.blackFormulaImpliedStdDev(ql_type, strike, forward, price, discount, 0.0, 0.3,
+                                          1e-14, 200) / math.sqrt(time)  # fmt: skip
+    ours = black76_implied_volatility(price, kind, forward=forward, strike=strike, time=time,
+                                      discount=discount)  # fmt: skip
+    assert ours == pytest.approx(theirs, abs=1e-10)
+    assert ours == pytest.approx(vol, abs=1e-10)

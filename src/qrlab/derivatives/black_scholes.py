@@ -3,7 +3,8 @@ r"""Black-Scholes-Merton, Black-76 and the implied volatility (design note 17.1)
 Two layers:
 
 - **the formulas**, on plain numbers (:func:`bsm_value`, :func:`black76_value`,
-  :func:`bsm_implied_volatility`): time in years, continuously compounded rates;
+  :func:`bsm_implied_volatility`, :func:`black76_implied_volatility`): time in years,
+  continuously compounded rates;
 - **the contracts** (:func:`black_scholes`, :func:`black76`, :func:`implied_volatility`): an
   :class:`~qrlab.derivatives.OptionContract` valued in a :class:`~qrlab.derivatives.Market`,
   with dates, a day count, a rate curve and dividends.
@@ -53,6 +54,7 @@ __all__ = [
     "MIN_VOLATILITY",
     "OptionValue",
     "black76",
+    "black76_implied_volatility",
     "black76_value",
     "black_scholes",
     "bsm_implied_volatility",
@@ -269,6 +271,42 @@ def bsm_implied_volatility(
             f"{MAX_VOLATILITY:g} give"
         )
     return float(brentq(gap, MIN_VOLATILITY, MAX_VOLATILITY, xtol=1e-15, rtol=1e-15, maxiter=500))
+
+
+def black76_implied_volatility(
+    price: float,
+    option_type: OptionType,
+    *,
+    forward: float,
+    strike: float,
+    time: float,
+    discount: float,
+) -> float:
+    r"""Return the volatility at which Black-76 on ``forward`` gives ``price`` (note 17.5a).
+
+    The quote's own forward and discount factor :math:`D` (from put-call parity, say) replace
+    the spot, the rate and the dividends: Black-76 is Black-Scholes-Merton on the forward with
+    :math:`q = r = -\ln D / T`, so the search is :func:`bsm_implied_volatility`'s. A price
+    outside :math:`D\max(F - K, 0) < c < DF` (a put: :math:`D\max(K - F, 0) < p < DK`) is
+    refused naming the bounds.
+    """
+    target = finite(price, "price")
+    f = _positive(forward, "forward")
+    k = _positive(strike, "strike")
+    t = _positive(time, "time")
+    d = _positive(discount, "discount")
+    if option_type is OptionType.CALL:
+        lower, upper, side = d * max(f - k, 0.0), d * f, "D max(F - K, 0) and D F"
+    else:
+        lower, upper, side = d * max(k - f, 0.0), d * k, "D max(K - F, 0) and D K"
+    if not lower < target < upper:
+        raise ValidationError(
+            f"a price of {target:g} is not strictly between {side} ({lower:.6g} and "
+            f"{upper:.6g}, on a forward of {f:g}): no volatility gives it"
+        )
+    rate = -math.log(d) / t
+    return bsm_implied_volatility(target, option_type, spot=f, strike=k, time=t, rate=rate,
+                                  dividend_yield=rate)  # fmt: skip
 
 
 @dataclass(frozen=True)

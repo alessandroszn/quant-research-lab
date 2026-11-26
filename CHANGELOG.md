@@ -8,6 +8,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Volatility surfaces: SVI, SSVI and their static arbitrage** (phase 17.5, step 17.5a,
+  design note `docs/design/17.5-volatility-surfaces.md`), in a new module
+  `qrlab.derivatives.surface`.
+  - **The slices:** raw SVI with its derivatives in closed form (`SviSlice`); SSVI with the
+    modified power law, under the conditions that keep it free of static arbitrage
+    (`SsviParameters`, `ssvi_slice`).
+  - **The checks:**
+    - `butterfly_check`: Gatheral and Jacquier's g on a stated grid, refined, with the wings
+      exact;
+    - `calendar_check`: consecutive slices on the grid, with their crossings, and the wings'
+      asymptotes exact;
+    - `check_surface`: both, over a surface.
+  - **The surface** (`VolSurface`): linear in total variance between expiries, the first
+    slice scaled before it, refused after the last; `variance_derivatives` gives w, its
+    derivatives in k and T, and g, for Dupire in 17.5b.
+  - **The fits:**
+    - `fit_svi`: the quasi-explicit method, the inner problem solved exactly over its active
+      constraints;
+    - `fit_ssvi`: theta from each expiry's quotes, (rho, eta, gamma) jointly.
+  - **From quotes:** forwards and discount factors by put-call parity (`parity_forward`), and
+    `black76_implied_volatility` on the quote's own forward and discount factor.
+  - **Synthetic quotes** from an SSVI surface with seeded noise and a bid-ask spread
+    (`synthetic_quotes`), labelled as such.
+  - **The validation page** gains a section *Volatility surfaces*: three SVI slices against
+    QuantLib's `SviSmileSection`, with their butterfly checks.
+  - **No data source:** no option quotes with clear free terms were found (the data-sources
+    guide records the search), so none is fetched.
+
 - **Exotic options in `option_pricing`** (phase 17.4, step 17.4c, design note
   `docs/design/17.4-exotic-options.md`).
   - **New keys:** a contract's `payoff` (digital, Asian, lookback, compound) and a barrier's

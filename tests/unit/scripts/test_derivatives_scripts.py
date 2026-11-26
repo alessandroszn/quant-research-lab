@@ -65,6 +65,15 @@ def test_the_barriers_watched_on_dates() -> None:
     assert bgk_errors[0] > bgk_errors[1] > 0  # it falls as the dates grow
 
 
+def test_every_svi_slice_agrees() -> None:
+    rows = derivatives_validation.svi_rows(ql)
+    assert len(rows) == len(derivatives_validation.SVI_SLICES) == 3
+    for row in rows:
+        assert float(row["largest_gap"]) < 1e-14  # type: ignore[arg-type]
+    assert [row["passed"] for row in rows] == [False, True, True]
+    assert float(rows[0]["minimum"]) < 0 < float(rows[1]["minimum"])  # type: ignore[arg-type]
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)
