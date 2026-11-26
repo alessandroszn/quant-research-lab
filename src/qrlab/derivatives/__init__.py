@@ -53,6 +53,7 @@ from qrlab.derivatives.exotic_monte_carlo import (
     bridge_extreme,
     bridge_survival,
     exotic_monte_carlo_value,
+    path_dimensions,
 )
 from qrlab.derivatives.exotics import (
     BGK_BETA,
@@ -179,6 +180,7 @@ __all__ = [
     "kemna_vorst_value",
     "lookback_value",
     "monte_carlo_value",
+    "path_dimensions",
     "pde_value",
     "pseudo_normals",
     "require_vanilla",

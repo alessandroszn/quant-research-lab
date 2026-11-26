@@ -1,0 +1,95 @@
+# Example experiment: exotic options by Monte Carlo (design note 17.4).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_exotics_mc.toml
+# On the textbook market (spot 100, rate 5 %, volatility 20 %, one year): an arithmetic Asian
+# call with the geometric average as control; a down-and-out call watched monthly, weekly,
+# daily and continuously, with Broadie-Glasserman-Kou's approximation beside the exact
+# estimate; a lookback; a cash digital, whose delta is the likelihood ratio's; a compound
+# call. Every number has its standard error. Made-up market, no quote. A model value is not a
+# price.
+
+[experiment]
+name = "example-option-pricing-exotics-mc"
+kind = "option_pricing"
+hypothesis = "descriptive"
+seed = 17
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "Textbook stock (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 100.0
+volatility = 0.20
+day_count = "ACT/365F"
+method = "monte_carlo"
+
+[parameters.monte_carlo]
+paths = 16384
+generator = "pseudo"
+antithetic = true
+control_variate = true
+
+[parameters.rates]
+type = "flat"
+rate = 0.05
+
+[[parameters.contracts]]
+name = "asian_arithmetic"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "asian", average = "arithmetic", fixings = 12 }
+
+[[parameters.contracts]]
+name = "down_and_out_monthly"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, monitoring = 12 }
+
+[[parameters.contracts]]
+name = "down_and_out_weekly"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, monitoring = 52 }
+
+[[parameters.contracts]]
+name = "down_and_out_daily"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, monitoring = 252 }
+
+[[parameters.contracts]]
+name = "down_and_out_continuous"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, monitoring = "continuous" }
+
+[[parameters.contracts]]
+name = "lookback_fixed"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "lookback", strike = "fixed", extreme = 100 }
+
+[[parameters.contracts]]
+name = "cash_digital"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "digital", pays = "cash", amount = 10 }
+
+[[parameters.contracts]]
+name = "call_on_call"
+type = "call"
+strike = 5
+expiry = 2026-07-03
+payoff = { kind = "compound", underlying_type = "call", underlying_strike = 100, underlying_expiry = 2027-01-02 }
+
+[output]
+directory = "../../results/example-option-pricing-exotics-mc"

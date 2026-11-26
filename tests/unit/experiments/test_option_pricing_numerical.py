@@ -220,13 +220,14 @@ def test_the_tree_config_is_checked(tmp_path: Path, old: str, new: str, message:
         validate_experiment(_config(tmp_path, TREES, "bad", **{old: new}), kinds=KINDS)
 
 
-def test_a_closed_form_barrier_is_refused(tmp_path: Path) -> None:
+def test_a_closed_form_barrier_among_vanilla_options_is_refused(tmp_path: Path) -> None:
+    # 17.4c values a barrier in closed form, but a run is exotic or vanilla, not both.
     text = (ROOT / "configs/experiments/example_option_pricing.toml").read_text(encoding="utf-8")
     text = text.replace('name = "put_3800"', 'name = "put_3800"\nbarrier = { type = '
                         '"down_and_out", level = 3000 }', 1)  # fmt: skip
     path = tmp_path / "barrier.toml"
     path.write_text(text.replace('"../../', f'"{ROOT.as_posix()}/'), encoding="utf-8")
-    with pytest.raises(ValidationError, match='a barrier needs method = "crank_nicolson"'):
+    with pytest.raises(ValidationError, match="call_3800 is a vanilla option"):
         validate_experiment(path, kinds=KINDS)
 
 

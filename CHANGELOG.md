@@ -8,6 +8,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Exotic options in `option_pricing`** (phase 17.4, step 17.4c, design note
+  `docs/design/17.4-exotic-options.md`).
+  - **New keys:** a contract's `payoff` (digital, Asian, lookback, compound) and a barrier's
+    `rebate` and `monitoring` (`"continuous"` or a number of dates). A floating-strike
+    lookback has no `strike`: its running extreme is the strike.
+  - **The method matrix:**
+    - the closed forms and Monte Carlo value every exotic payoff they can;
+    - Crank-Nicolson takes digitals beside continuous barriers;
+    - trees refuse exotics;
+    - a run values exotic contracts or vanilla ones, not both.
+  - **Checks, a second route for every value:**
+    - in closed form, each payoff's identities (in + out, the digital parities, the Asian
+      and compound parities, the lookback and compound bounds);
+    - by Monte Carlo, the exact closed form within the 99.99 % band, the continuous value as
+      a bound for a payoff watched on dates, and BGK beside, shown but not passed or failed.
+  - **Monte Carlo tables:** `variance_reduction` sets the arithmetic Asian's geometric control
+    beside the terminal price, about 1,300 against 3. `profiles` gives the estimate and delta
+    on 11 spots with the closed form beside.
+  - **Two examples:** `example_option_pricing_exotics.toml` (closed forms) and
+    `example_option_pricing_exotics_mc.toml` (Monte Carlo).
+  - **The options guide** gains a section *Exotic options* with three figures.
+  - **In the library:** `path_dimensions` and `exotic_monte_carlo_value(...,
+    terminal_control=...)`.
+
 - **Exotic options by Monte Carlo and on the grid** (phase 17.4, step 17.4b, design note
   `docs/design/17.4-exotic-options.md`).
   - **New module `qrlab.derivatives.exotic_monte_carlo`:** `exotic_monte_carlo_value` values

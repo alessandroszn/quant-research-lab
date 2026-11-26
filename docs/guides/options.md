@@ -243,6 +243,87 @@ moves almost exactly with the control, which then removes nearly all its varianc
 times below the pathwise one. The `greeks` table gives each estimator's variance per path, so
 the comparison is the run's own.
 
+## Exotic options
+
+A contract may carry an exotic `payoff`, and a barrier its `rebate` and `monitoring` (design
+note 17.4):
+
+```toml
+[[parameters.contracts]]
+name = "asian_call"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "asian", average = "arithmetic", fixings = 12 }
+
+[[parameters.contracts]]
+name = "down_and_out_weekly"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, monitoring = 52, rebate = 0 }
+
+[[parameters.contracts]]
+name = "lookback_floating"
+type = "call"
+expiry = 2027-01-02
+payoff = { kind = "lookback", strike = "floating", extreme = 95 }
+```
+
+The payoffs are `digital` (`pays = "cash"` with an `amount`, or `"asset"`), `asian`
+(`geometric` or `arithmetic`, on equally spaced `fixings`), `lookback` (`fixed` or `floating`
+strike, with the running `extreme` seen so far) and `compound` (an option on a call or a put,
+with its strike and expiry). A floating-strike lookback has no `strike`: its running extreme is
+the strike. Without `monitoring` a path is watched continuously. A run values exotic
+contracts or vanilla ones, not both.
+
+**Which method values which payoff:**
+
+| Payoff | Closed form | Trees | Crank-Nicolson | Monte Carlo |
+|---|---|---|---|---|
+| barrier, continuous | yes | — | yes, no rebate | yes (the Brownian bridge) |
+| barrier, on dates | an approximation (BGK) | — | — | yes, exact |
+| digital | yes | — | yes | yes |
+| Asian, geometric | yes | — | — | yes |
+| Asian, arithmetic | — | — | — | yes (geometric control) |
+| lookback, continuous | yes | — | — | yes (the Brownian bridge) |
+| lookback, on dates | — | — | — | yes, exact |
+| compound | yes | — | — | yes (two stages) |
+
+A cell with — is refused when the run is checked, naming the methods that can. The examples
+are `example_option_pricing_exotics.toml` (every payoff in closed form, each parity with both
+its sides) and `example_option_pricing_exotics_mc.toml` (by Monte Carlo, on the textbook
+market).
+
+![The down-and-out call watched on dates](../_static/options/monitoring-matters.png)
+
+**Watched on dates, a knock-out is worth more.** Fewer dates can see the barrier. The
+down-and-out call with its barrier at 90 is worth 8.67 watched continuously, and 9.55, 9.18
+and 8.90 watched monthly, weekly and daily. Broadie, Glasserman and Kou's shift of the
+barrier closes the gap here, within the estimates' error. It is an approximation, though, and
+the validation page shows a case where it is off by 22 standard errors: an up-and-out call
+struck below its barrier, watched on 12 dates. So a barrier watched on dates by the closed form
+is labelled an approximation, and Monte Carlo, which watches the dates themselves, is the
+exact value.
+
+![The arithmetic Asian's controls](../_static/options/geometric-control.png)
+
+**The right control is worth a thousand times the paths.** An arithmetic Asian option has no
+closed form, but the geometric average on the same fixings has one, and the two move almost
+together (a correlation of 0.9996). With the geometric payoff as control, the variance ratio
+is about 1,300; with the terminal price, 17.3's control, it is 3. On Sobol points with the
+geometric control it is about 27,000.
+
+![A cash digital across the spot](../_static/options/digital-across-spot.png)
+
+**A payoff that jumps needs the likelihood ratio.** A digital's pathwise delta is zero on every
+path, since its payoff is flat on either side of the strike. The likelihood ratio
+differentiates the density instead, and lies on the closed form's delta across the spot. The
+same holds for a barrier watched on dates. Payoffs that are continuous in the spot (Asian,
+lookback, compound, a continuous barrier) take central bumps on the same numbers. By Monte
+Carlo an exotic run gives delta and vega, each with its error; gamma, theta and rho are not
+estimated.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:
@@ -266,6 +347,21 @@ By Monte Carlo:
 - **the price and every Greek, by both estimators,** against the closed form;
 - **the band:** a check passes when the closed form lies in the estimate's 99.99 % interval.
   The band is fixed before the run, never tuned to it.
+
+With exotic payoffs:
+
+- **in closed form,** each payoff's identities:
+  - in + out = vanilla for a barrier pair without a rebate;
+  - the digital parities, and asset − K × cash = the vanilla call;
+  - a geometric Asian pair's call − put = D(T)(E[G] − K), with E[G] exact;
+  - a lookback at least the vanilla option;
+  - a compound pair's call − put = X − K e^(−rT₁), and each compound within its bound;
+- **by Monte Carlo:**
+  - each estimate against the exact closed form, in the same 99.99 % band;
+  - watched on dates, a knock-out at least the continuous one, a knock-in and a lookback at
+    most; BGK beside, shown but not passed or failed;
+  - an arithmetic Asian's simulated control and average against their exact means, and its
+    call at least the geometric call.
 
 By chance alone, one check in 10,000 fails. Over the examples' 36 checks that is 0.4 %, and
 the notice says it.

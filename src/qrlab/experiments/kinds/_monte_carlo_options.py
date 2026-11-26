@@ -112,8 +112,6 @@ def check_contract(name: str, contract: OptionContract, market: Market) -> None:
             f"contract {name}: American exercise needs a tree or a grid; Monte Carlo values "
             "European options"
         )
-    if contract.barrier is not None:
-        raise ValidationError(f'contract {name}: a barrier needs method = "crank_nicolson"')
     black_scholes(contract, market)
 
 

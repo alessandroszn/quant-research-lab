@@ -31,6 +31,12 @@ and the run needs ``[experiment] seed``. It writes ``prices``, ``checks`` (again
 form, on a 99.99 % band), ``greeks``, ``variance_reduction``, ``convergence`` and ``profiles``
 (:mod:`qrlab.experiments.kinds._monte_carlo_options`).
 
+**Exotic options** (17.4c, ``docs/design/17.4-exotic-options.md``): a contract may carry a
+``payoff`` (digital, Asian, lookback, compound) and a barrier its ``rebate`` and
+``monitoring``. The closed forms and Monte Carlo value them in
+:mod:`qrlab.experiments.kinds._exotic_options`, with the payoffs' own checks; the grid values
+continuous barriers and digitals. A run values exotic contracts or vanilla ones, not both.
+
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
 model and which assumptions, and that this is not investment advice.
@@ -50,7 +56,6 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
-    Barrier,
     BarrierKind,
     CashDividends,
     DayCount,
@@ -68,6 +73,7 @@ from qrlab.derivatives import (
     implied_volatility,
 )
 from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds import _exotic_options as exotic
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
@@ -193,8 +199,8 @@ def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract
             raise ValidationError("each contract must be a table")
         require_keys(
             item,
-            required={"name", "type", "strike", "expiry"},
-            optional={"market_price", "style", "barrier"},
+            required={"name", "type", "expiry"},
+            optional={"strike", "market_price", "style", "barrier", "payoff"},
             where="a contract",
         )
         name = text(item, "name")
@@ -210,28 +216,36 @@ def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract
         style = ExerciseStyle.EUROPEAN
         if "style" in item:
             style = ExerciseStyle(choice(item, "style", {"european", "american"}))
-        contract = OptionContract(
-            option_type,
-            style,
-            number(item, "strike"),
-            day(item, "expiry"),
-            underlying,
-            currency,
-            _barrier(item),
-        )
+        payoff, implied = exotic.payoff(item)
+        if implied is not None:  # a floating lookback: its running extreme is the strike
+            if "strike" in item:
+                raise ValidationError(
+                    f"contract {name}: a floating-strike lookback has no strike; its running "
+                    "extreme is payoff.extreme"
+                )
+            strike = implied
+        elif "strike" not in item:
+            raise ValidationError(f"contract {name}: strike is required")
+        else:
+            strike = number(item, "strike")
+        try:
+            contract = OptionContract(
+                option_type,
+                style,
+                strike,
+                day(item, "expiry"),
+                underlying,
+                currency,
+                exotic.barrier(item),
+                payoff,
+            )
+        except ValidationError as exc:
+            raise ValidationError(f"contract {name}: {exc}") from None
         price = number(item, "market_price") if "market_price" in item else None
         if price is not None and price <= 0:
             raise ValidationError(f"contract {name}: market_price must be above zero")
         out.append(_Contract(name, contract, price))
     return tuple(out)
-
-
-def _barrier(item: Mapping[str, object]) -> Barrier | None:
-    if "barrier" not in item:
-        return None
-    spec = table(item, "barrier", required={"type", "level"}, optional=set())
-    kinds = {k.value: k for k in BarrierKind}
-    return Barrier(kinds[choice(spec, "type", set(kinds))], number(spec, "level"))
 
 
 def _method(parameters: Mapping[str, object]) -> numerical.Method | None:
@@ -303,6 +317,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     contracts = _contracts(
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
     )
+    if method is None and any(exotic.is_exotic(c.contract) for c in contracts):
+        _check_exotic(model, market, contracts, simulated)
+        return _Parameters(model, market, contracts, method, simulated)
     for item in contracts:  # dates and dividends checked now, not at the run
         if simulated is not None:
             if item.market_price is not None:
@@ -316,19 +333,39 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
                 raise ValidationError(
                     f"contract {item.name}: American exercise needs a tree or a grid: set method"
                 )
-            if item.contract.barrier is not None:
-                raise ValidationError(
-                    f'contract {item.name}: a barrier needs method = "crank_nicolson"'
-                )
             _value(model, item.contract, market)
             continue
         if item.market_price is not None:
             raise ValidationError(
                 f"contract {item.name}: market_price is inverted with the closed forms only"
             )
-        numerical.check_method(method, item.contract)
-        numerical.value(method, item.contract, market)
+        try:
+            numerical.check_method(method, item.contract)
+            numerical.value(method, item.contract, market)
+        except ValidationError as exc:
+            raise ValidationError(f"contract {item.name}: {exc}") from None
     return _Parameters(model, market, contracts, method, simulated)
+
+
+def _check_exotic(model: str, market: Market, contracts: tuple[_Contract, ...],
+                  simulated: monte_carlo.Settings | None) -> None:  # fmt: skip
+    """Refuse what the closed forms or Monte Carlo cannot value among exotic contracts."""
+    if model != "black_scholes":
+        raise ValidationError('exotic options are valued on a spot: model = "black_scholes"')
+    for item in contracts:
+        if not exotic.is_exotic(item.contract):
+            raise ValidationError(
+                f"contract {item.name} is a vanilla option: a run values exotic contracts or "
+                "vanilla ones, not both; give it a run of its own"
+            )
+        if item.market_price is not None:
+            raise ValidationError(
+                f"contract {item.name}: market_price is inverted for vanilla options only"
+            )
+        if simulated is None:
+            exotic.check_closed_form(item.name, item.contract, market)
+        else:
+            exotic.check_monte_carlo(item.name, item.contract, market, simulated)
 
 
 def _value(model: str, contract: OptionContract, market: Market) -> OptionValue:
@@ -684,9 +721,62 @@ def _monte_carlo_run(p: _Parameters, settings: monte_carlo.Settings,
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 
 
+def _summary(checks: pd.DataFrame, count: int) -> tuple[dict[str, Tagged], int]:
+    done = checks["passed"].dropna()
+    failed = int((~done.astype(bool)).sum())
+    tag = "descriptive"
+    return {
+        "contracts": Tagged(float(count), tag),
+        "checks_passed": Tagged(float(done.astype(bool).sum()), tag),
+        "checks_failed": Tagged(float(failed), tag),
+    }, failed
+
+
+def _exotic_run(p: _Parameters, seed: int | None) -> ExperimentOutput:
+    """Run exotic contracts by the closed forms or by Monte Carlo (17.4c)."""
+    contracts = [(c.name, c.contract) for c in p.contracts]
+    tag = "descriptive"
+    settings = p.monte_carlo
+    if settings is None:
+        values = exotic.closed_form_values(contracts, p.market)
+        checks = exotic.closed_form_checks(contracts, p.market, values)
+        tables = {
+            "prices": Tagged(exotic.closed_form_prices(contracts, values), tag),
+            "checks": Tagged(checks, tag),
+            "profiles": Tagged(exotic.closed_form_profiles(contracts, p.market, _GRID), tag),
+        }
+    else:
+        assert seed is not None  # the runner requires it (seed_needed)
+        found = exotic.monte_carlo_values(settings, contracts, p.market, seed)
+        checks = exotic.monte_carlo_checks(contracts, p.market, found)
+        tables = {
+            "prices": Tagged(exotic.monte_carlo_prices(settings, contracts, p.market, found), tag),
+            "checks": Tagged(checks, tag),
+            "variance_reduction": Tagged(
+                exotic.monte_carlo_variance(settings, contracts, p.market, seed), tag
+            ),
+            "convergence": Tagged(
+                exotic.monte_carlo_convergence(settings, contracts, p.market, seed), tag
+            ),
+            "profiles": Tagged(
+                exotic.monte_carlo_profiles(settings, contracts, p.market, seed), tag
+            ),
+        }
+    scalars, failed = _summary(checks, len(contracts))
+    notice = [exotic.notice(contracts, settings, int(checks["passed"].notna().sum()))]
+    if isinstance(p.market.dividends, CashDividends):
+        notice.append(_ESCROWED_NOTICE)
+    if failed:
+        notice.append(f"{failed} checks failed: see the checks table before using these values.")
+    notice.extend((_QUOTE_NOTICE, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
+    if p.method is None and any(exotic.is_exotic(c.contract) for c in p.contracts):
+        return _exotic_run(p, context.seed)
     if p.monte_carlo is not None:
         assert context.seed is not None  # the runner requires it (seed_needed)
         return _monte_carlo_run(p, p.monte_carlo, context.seed)
@@ -726,6 +816,82 @@ _RATE = s.number(
     "Il tasso a capitalizzazione continua all'anno.",
     unit="fraction",
 )
+_MONITORING = s.number(
+    "monitoring",
+    'Optional: "continuous" (the default) or the number of equally spaced dates up to expiry.',
+    'Facoltativo: "continuous" (predefinito) o il numero di date equispaziate fino alla scadenza.',
+    minimum=1,
+    unit="dates",
+    required=False,
+    also=("continuous",),
+)
+_PAYOFFS = {
+    "digital": (
+        s.choice("pays", "cash or the asset.", "contanti o il titolo.", ("asset", "cash")),
+        s.number(
+            "amount",
+            "With cash: the amount paid.",
+            "Con cash: l'importo pagato.",
+            minimum=0.0,
+            open_minimum=True,
+            unit="currency units",
+            required=False,
+        ),
+    ),
+    "asian": (
+        s.choice(
+            "average",
+            "The average paid on.",
+            "La media su cui paga.",
+            ("arithmetic", "geometric"),
+        ),
+        s.integer(
+            "fixings",
+            "Equally spaced fixings, the last at expiry.",
+            "Fixing equispaziati, l'ultimo a scadenza.",
+            minimum=1,
+            unit="fixings",
+        ),
+    ),
+    "lookback": (
+        s.choice(
+            "strike",
+            "fixed (paid on the extreme) or floating (the extreme is the strike).",
+            "fixed (paga sull'estremo) o floating (l'estremo è lo strike).",
+            ("fixed", "floating"),
+        ),
+        s.number(
+            "extreme",
+            "The running maximum (fixed call, floating put) or minimum seen so far.",
+            "Il massimo (call fisso, put variabile) o minimo osservato finora.",
+            minimum=0.0,
+            open_minimum=True,
+            unit="currency units",
+        ),
+        _MONITORING,
+    ),
+    "compound": (
+        s.choice(
+            "underlying_type",
+            "The underlying option: call or put.",
+            "L'opzione sottostante: call o put.",
+            ("call", "put"),
+        ),
+        s.number(
+            "underlying_strike",
+            "The underlying option's strike.",
+            "Lo strike dell'opzione sottostante.",
+            minimum=0.0,
+            open_minimum=True,
+            unit="currency units",
+        ),
+        s.day(
+            "underlying_expiry",
+            "The underlying option's expiry, after the contract's.",
+            "La scadenza dell'opzione sottostante, dopo quella del contratto.",
+        ),
+    ),
+}
 
 SCHEMA = KindSchema(
     inputs=(),
@@ -823,8 +989,8 @@ SCHEMA = KindSchema(
         ),
         s.records(
             "contracts",
-            "The European options to value.",
-            "Le opzioni europee da valutare.",
+            "The options to value, vanilla or exotic.",
+            "Le opzioni da valutare, vanilla o esotiche.",
             (
                 s.text(
                     "name",
@@ -834,11 +1000,13 @@ SCHEMA = KindSchema(
                 s.choice("type", "Call or put.", "Call o put.", ("call", "put")),
                 s.number(
                     "strike",
-                    "The strike.",
-                    "Lo strike.",
+                    "The strike (a compound option's own); none for a floating-strike lookback.",
+                    "Lo strike (quello della composta); nessuno per un lookback a strike "
+                    "variabile.",
                     minimum=0.0,
                     open_minimum=True,
                     unit="currency units",
+                    required=False,
                 ),
                 s.day("expiry", "The expiry date.", "La data di scadenza."),
                 s.choice(
@@ -850,9 +1018,10 @@ SCHEMA = KindSchema(
                 ),
                 s.table(
                     "barrier",
-                    "Optional, with crank_nicolson: a barrier monitored continuously, no rebate.",
-                    "Facoltativo, con crank_nicolson: una barriera monitorata in continuo, "
-                    "senza rebate.",
+                    "Optional: a barrier, with its rebate and monitoring (the grid: continuous, "
+                    "no rebate; trees: none).",
+                    "Facoltativo: una barriera, con rebate e monitoraggio (la griglia: continuo, "
+                    "senza rebate; gli alberi: nessuna).",
                     (
                         s.choice(
                             "type",
@@ -868,7 +1037,26 @@ SCHEMA = KindSchema(
                             open_minimum=True,
                             unit="currency units",
                         ),
+                        s.number(
+                            "rebate",
+                            "Optional: paid at the hit (knock-out) or at expiry if never hit "
+                            "(knock-in); 0 by default.",
+                            "Facoltativo: pagato al tocco (knock-out) o a scadenza se mai "
+                            "toccata (knock-in); 0 se assente.",
+                            minimum=0.0,
+                            unit="currency units",
+                            required=False,
+                        ),
+                        _MONITORING,
                     ),
+                    required=False,
+                ),
+                s.variant(
+                    "payoff",
+                    "Optional: an exotic payoff; none is the vanilla option.",
+                    "Facoltativo: un payoff esotico; nessuno è l'opzione vanilla.",
+                    "kind",
+                    _PAYOFFS,
                     required=False,
                 ),
                 s.number(
