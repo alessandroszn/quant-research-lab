@@ -28,6 +28,7 @@ import pandas as pd
 from qrlab.experiments.labels import Label, Unit, column_label, format_value, scalar_label
 
 __all__ = [
+    "LOG_AXES",
     "LONG_CHARTS",
     "MAIN_CHARTS",
     "MAX_HEADLINES",
@@ -121,11 +122,15 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         "contract",
         ("value", "payoff_at_expiry", "delta", "gamma", "vega"),
     ),
-    ("option_pricing", "convergence"): ("contract", ("value", "reference")),
+    ("option_pricing", "convergence"): ("contract", ("value", "reference", "lower", "upper")),
     ("option_pricing", "exercise_boundary"): ("contract", ("critical_spot",)),
 }
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
+
+LOG_AXES: frozenset[tuple[str, str]] = frozenset({("option_pricing", "convergence")})
+"""(kind, table) whose long chart runs over a logarithmic x axis (17.3b): steps and paths
+that double."""
 
 MAIN_CHARTS: Mapping[str, MainChart] = {
     "future_lab": MainChart("fan_real", r"(?P<name>.+)_p50", _FAN, (_GOAL,)),

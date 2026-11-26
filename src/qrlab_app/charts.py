@@ -21,12 +21,12 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import pandas as pd
 
-from qrlab.experiments.headlines import LONG_CHARTS, ChartPlan
+from qrlab.experiments.headlines import LOG_AXES, LONG_CHARTS, ChartPlan
 from qrlab.experiments.labels import Unit, format_value
 from qrlab_app.display import cell_text, date_text
 
@@ -65,6 +65,7 @@ class ChartModel:
     x_unit: Unit | None = None  # how the x values are written
     groups: tuple[int, ...] = ()  # a long table's group of each line: one colour per group
     dashed: tuple[str, ...] = ()  # lines drawn dashed (a group's second column and after)
+    log_x: bool = False  # a logarithmic numeric axis (17.3b: steps and paths that double)
 
     @property
     def numeric(self) -> bool:
@@ -133,7 +134,10 @@ class ChartModel:
         if by not in frame.columns or not columns:
             return None
         x_name = "" if frame.index.name is None else str(frame.index.name)
-        return cls.from_long(frame, by, columns, {}, x_name=x_name)
+        chart = cls.from_long(frame, by, columns, {}, x_name=x_name)
+        if chart is None or (kind, table) not in LOG_AXES:
+            return chart
+        return replace(chart, log_x=True)
 
     @classmethod
     def from_long_frame(cls, frame: pd.DataFrame) -> ChartModel | None:

@@ -24,6 +24,13 @@ against the closed form or a second method within the method's measured error, `
 American contracts, ``exercise_boundary`` (:mod:`qrlab.experiments.kinds._numerical_options`).
 Without ``method`` the run is the closed forms', as before.
 
+**Monte Carlo** (17.3b, ``docs/design/17.3-monte-carlo.md``): with ``method = "monte_carlo"``
+and ``[parameters.monte_carlo]`` (paths, generator, antithetic, control_variate and, with
+Sobol, replications), European contracts are estimated with a standard error on every number,
+and the run needs ``[experiment] seed``. It writes ``prices``, ``checks`` (against the closed
+form, on a 99.99 % band), ``greeks``, ``variance_reduction``, ``convergence`` and ``profiles``
+(:mod:`qrlab.experiments.kinds._monte_carlo_options`).
+
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
 model and which assumptions, and that this is not investment advice.
@@ -62,6 +69,7 @@ from qrlab.derivatives import (
 )
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
@@ -72,7 +80,7 @@ __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "option_pricing"
 _MODELS = {"black_scholes", "black76"}
-_METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson"}
+_METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson", "monte_carlo"}
 _DAY_COUNTS = {d.value: d for d in DayCount}
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
 _GRID = 41  # spots in a profile, from half to one and a half times the spot
@@ -123,7 +131,8 @@ class _Parameters:
     model: str
     market: Market
     contracts: tuple[_Contract, ...]
-    method: numerical.Method | None = None  # None: the closed forms (17.1)
+    method: numerical.Method | None = None  # None: the closed forms (17.1) or Monte Carlo
+    monte_carlo: monte_carlo.Settings | None = None  # with method = "monte_carlo" (17.3b)
 
 
 def _rates(value: object) -> FlatRate | ZeroCurve:
@@ -242,8 +251,19 @@ def _method(parameters: Mapping[str, object]) -> numerical.Method | None:
         return numerical.Method(name, whole(grid, "spot_steps", minimum=4),
                                 whole(grid, "time_steps", minimum=2))  # fmt: skip
     if has_steps or has_grid:
+        if name == "monte_carlo":
+            raise ValidationError("steps and grid belong to a tree or a grid, not to monte_carlo")
         raise ValidationError("steps and grid belong to a numerical method: set method")
     return None
+
+
+def _monte_carlo(parameters: Mapping[str, object]) -> monte_carlo.Settings | None:
+    wanted = parameters.get("method") == "monte_carlo"
+    if wanted != ("monte_carlo" in parameters):
+        raise ValidationError(
+            'method = "monte_carlo" needs [parameters.monte_carlo], and the table needs that method'
+        )
+    return monte_carlo.parse(parameters) if wanted else None
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -260,12 +280,13 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "rates",
             "contracts",
         },
-        optional={"dividends", "method", "steps", "grid"},
+        optional={"dividends", "method", "steps", "grid", "monte_carlo"},
         where="[parameters]",
     )
     model = choice(parameters, "model", _MODELS)
     method = _method(parameters)
-    if method is not None and model != "black_scholes":
+    simulated = _monte_carlo(parameters)
+    if (method is not None or simulated is not None) and model != "black_scholes":
         raise ValidationError("the numerical methods value options on a spot: model = "
                               '"black_scholes"')  # fmt: skip
     dividends = _dividends(parameters)
@@ -283,6 +304,13 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
     )
     for item in contracts:  # dates and dividends checked now, not at the run
+        if simulated is not None:
+            if item.market_price is not None:
+                raise ValidationError(
+                    f"contract {item.name}: market_price is inverted with the closed forms only"
+                )
+            monte_carlo.check_contract(item.name, item.contract, market)
+            continue
         if method is None:
             if item.contract.style is ExerciseStyle.AMERICAN:
                 raise ValidationError(
@@ -300,7 +328,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             )
         numerical.check_method(method, item.contract)
         numerical.value(method, item.contract, market)
-    return _Parameters(model, market, contracts, method)
+    return _Parameters(model, market, contracts, method, simulated)
 
 
 def _value(model: str, contract: OptionContract, market: Market) -> OptionValue:
@@ -619,9 +647,49 @@ def _numerical_run(p: _Parameters, method: numerical.Method) -> ExperimentOutput
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 
 
+def _monte_carlo_run(p: _Parameters, settings: monte_carlo.Settings,
+                     seed: int) -> ExperimentOutput:  # fmt: skip
+    """Run by Monte Carlo (17.3b)."""
+    contracts = [(c.name, c.contract) for c in p.contracts]
+    found = monte_carlo.values(settings, contracts, p.market, seed)
+    checks = monte_carlo.checks(contracts, p.market, found)
+    tag = "descriptive"
+    tables = {
+        "prices": Tagged(monte_carlo.prices_table(settings, contracts, found), tag),
+        "checks": Tagged(checks, tag),
+        "greeks": Tagged(monte_carlo.greeks_table(contracts, p.market, found, settings), tag),
+        "variance_reduction": Tagged(
+            monte_carlo.variance_table(settings, contracts, p.market, seed), tag
+        ),
+        "convergence": Tagged(
+            monte_carlo.convergence_table(settings, contracts, p.market, seed), tag
+        ),
+        "profiles": Tagged(
+            monte_carlo.profiles_table(settings, contracts, p.market, seed, _GRID), tag
+        ),
+    }
+    done = checks["passed"]
+    failed = int((~done.astype(bool)).sum())
+    scalars = {
+        "contracts": Tagged(float(len(contracts)), tag),
+        "checks_passed": Tagged(float(done.astype(bool).sum()), tag),
+        "checks_failed": Tagged(float(failed), tag),
+    }
+    notice = [monte_carlo.notice(settings, len(checks))]
+    if isinstance(p.market.dividends, CashDividends):
+        notice.append(_ESCROWED_NOTICE)
+    if failed:
+        notice.append(f"{failed} checks failed: see the checks table before using these values.")
+    notice.extend((_QUOTE_NOTICE, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
+    if p.monte_carlo is not None:
+        assert context.seed is not None  # the runner requires it (seed_needed)
+        return _monte_carlo_run(p, p.monte_carlo, context.seed)
     if p.method is not None:
         return _numerical_run(p, p.method)
     prices, values = _prices(p)
@@ -816,8 +884,10 @@ SCHEMA = KindSchema(
         ),
         s.choice(
             "method",
-            "Optional: closed_form (the default), binomial, trinomial or crank_nicolson.",
-            "Facoltativo: closed_form (predefinito), binomial, trinomial o crank_nicolson.",
+            "Optional: closed_form (the default), binomial, trinomial, crank_nicolson or "
+            "monte_carlo.",
+            "Facoltativo: closed_form (predefinito), binomial, trinomial, crank_nicolson o "
+            "monte_carlo.",
             tuple(sorted(_METHODS)),
             required=False,
         ),
@@ -843,14 +913,52 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        s.table(
+            "monte_carlo",
+            "With monte_carlo: the paths, the numbers and the variance reduction, all stated.",
+            "Con monte_carlo: i percorsi, i numeri e la riduzione della varianza, tutti indicati.",
+            (
+                s.integer(
+                    "paths",
+                    "Paths per value (per scrambling with Sobol, a power of two).",
+                    "Percorsi per valore (per ripetizione con Sobol, una potenza di due).",
+                    minimum=1024,
+                    unit="paths",
+                ),
+                s.choice(
+                    "generator",
+                    "pseudo (random numbers) or sobol (scrambled Sobol points).",
+                    "pseudo (numeri casuali) o sobol (punti di Sobol rimescolati).",
+                    ("pseudo", "sobol"),
+                ),
+                s.boolean(
+                    "antithetic", "Antithetic pairs (Z and -Z).", "Coppie antitetiche (Z e -Z)."
+                ),
+                s.boolean(
+                    "control_variate",
+                    "The discounted terminal price as a control variate.",
+                    "Il prezzo finale scontato come variabile di controllo.",
+                ),
+                s.integer(
+                    "replications",
+                    "With sobol: independent scramblings, at least 8; their spread is the error.",
+                    "Con sobol: ripetizioni indipendenti, almeno 8; la loro dispersione è "
+                    "l'errore.",
+                    minimum=8,
+                    unit="scramblings",
+                    required=False,
+                ),
+            ),
+            required=False,
+        ),
     ),
 )
 
 KIND = ExperimentKind(
     name=_NAME,
     description=(
-        "Options: Black-Scholes or Black-76, trees and Crank-Nicolson; values, Greeks and "
-        "their checks"
+        "Options: Black-Scholes or Black-76, trees, Crank-Nicolson and Monte Carlo; values, "
+        "Greeks and their checks"
     ),
     inputs=(),
     needs_seed=False,
@@ -867,6 +975,8 @@ KIND = ExperimentKind(
     ),
     parse=_parse,
     run=_run,
-    optional_parameters=("dividends", "method", "steps", "grid"),
+    optional_parameters=("dividends", "method", "steps", "grid", "monte_carlo"),
     schema=SCHEMA,
+    seed_needed=lambda parameters: getattr(parameters, "monte_carlo", None) is not None,
+    seed_when="with method = monte_carlo",
 )

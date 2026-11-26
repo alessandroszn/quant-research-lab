@@ -98,7 +98,7 @@ def main(
             print(f"  parameters: {', '.join(kind.parameters)}")
             if kind.optional_parameters:
                 print(f"  optional parameters: {', '.join(kind.optional_parameters)}")
-            print(f"  seed: {'required' if kind.needs_seed else 'not used'}")
+            print(f"  seed: {kind.seed_words}")
         return OK
     try:
         if args.command == "validate":

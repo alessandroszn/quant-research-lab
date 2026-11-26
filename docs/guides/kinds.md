@@ -828,7 +828,7 @@ Seed: required.
 
 ### `option_pricing`
 
-*Options: Black-Scholes or Black-76, trees and Crank-Nicolson; values, Greeks and their checks.*
+*Options: Black-Scholes or Black-76, trees, Crank-Nicolson and Monte Carlo; values, Greeks and their checks.*
 
 **Inputs**
 
@@ -867,13 +867,19 @@ Seed: required.
 | `contracts[].barrier.type` | choice | yes | `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | Down or up, in or out. |
 | `contracts[].barrier.level` | number | yes | currency units; > 0 | The barrier. |
 | `contracts[].market_price` | number | no | currency units; > 0 | Optional: a price to invert into a volatility. |
-| `method` | choice | no | `binomial`, `closed_form`, `crank_nicolson`, `trinomial` | Optional: closed_form (the default), binomial, trinomial or crank_nicolson. |
+| `method` | choice | no | `binomial`, `closed_form`, `crank_nicolson`, `monte_carlo`, `trinomial` | Optional: closed_form (the default), binomial, trinomial, crank_nicolson or monte_carlo. |
 | `steps` | integer | no | steps; ≥ 2 | With a tree: its steps. |
 | `grid` | table | no |  | With crank_nicolson: the grid's steps in the spot and in time. |
 | `grid.spot_steps` | integer | yes | steps; ≥ 4 | Steps in the spot. |
 | `grid.time_steps` | integer | yes | steps; ≥ 2 | Steps in time. |
+| `monte_carlo` | table | no |  | With monte_carlo: the paths, the numbers and the variance reduction, all stated. |
+| `monte_carlo.paths` | integer | yes | paths; ≥ 1024 | Paths per value (per scrambling with Sobol, a power of two). |
+| `monte_carlo.generator` | choice | yes | `pseudo`, `sobol` | pseudo (random numbers) or sobol (scrambled Sobol points). |
+| `monte_carlo.antithetic` | boolean | yes |  | Antithetic pairs (Z and -Z). |
+| `monte_carlo.control_variate` | boolean | yes |  | The discounted terminal price as a control variate. |
+| `monte_carlo.replications` | integer | no | scramblings; ≥ 8 | With sobol: independent scramblings, at least 8; their spread is the error. |
 
-Seed: not used.
+Seed: required with method = monte_carlo, refused otherwise.
 
 ```{eval-rst}
 .. automodule:: qrlab.experiments.kinds.option_pricing

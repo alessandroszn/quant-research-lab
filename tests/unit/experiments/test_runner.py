@@ -196,6 +196,41 @@ def test_tables_must_be_tables_and_seed_rules(tmp_path: Path) -> None:
         load_config(tmp_path / "missing.toml")
 
 
+def test_a_seed_needed_with_some_parameters_only(tmp_path: Path) -> None:
+    """Design note 17.3: a negative scale draws random numbers here, so it needs a seed."""
+
+    def parse(parameters: Mapping[str, object]) -> float:
+        return float(parameters["scale"])  # type: ignore[arg-type]
+
+    sometimes = ExperimentKind("sometimes", "a seed for a negative scale", ("data",), False,
+                               ("scale",), parse, _run, seed_needed=lambda p: float(p) < 0,  # type: ignore[arg-type]
+                               seed_when="with a negative scale")  # fmt: skip
+    assert sometimes.seed_words == "required with a negative scale, refused otherwise"
+    kinds = {"sometimes": sometimes}
+
+    def config(scale: str, seed: bool) -> Path:
+        path = _write(tmp_path)
+        text = path.read_text(encoding="utf-8").replace('kind = "scale"', 'kind = "sometimes"')
+        text = text.replace("scale = 2.0", f"scale = {scale}")
+        if seed:
+            text = text.replace('kind = "sometimes"', 'kind = "sometimes"\nseed = 3')
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    validate_experiment(config("2.0", seed=False), kinds=kinds)
+    validate_experiment(config("-2.0", seed=True), kinds=kinds)
+    with pytest.raises(ValidationError, match="with a negative scale uses random numbers"):
+        validate_experiment(config("-2.0", seed=False), kinds=kinds)
+    with pytest.raises(ValidationError, match="only with a negative scale: remove"):
+        validate_experiment(config("2.0", seed=True), kinds=kinds)
+    with pytest.raises(ValidationError, match="seed_needed goes with"):
+        ExperimentKind("both", "", (), True, (), parse, _run, seed_needed=lambda p: True,
+                       seed_when="always")  # fmt: skip
+    with pytest.raises(ValidationError, match="seed_needed goes with"):
+        ExperimentKind("silent", "", (), False, (), parse, _run, seed_needed=lambda p: True)
+    assert SCALE.seed_words == "not used"
+
+
 def test_kind_output_rules(tmp_path: Path) -> None:
     def bad_table(context: RunContext) -> ExperimentOutput:
         return ExperimentOutput(tables={"x": Tagged(1.0, "descriptive")})

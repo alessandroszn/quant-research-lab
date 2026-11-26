@@ -134,6 +134,7 @@ def test_config_template_lists_every_key(tmp_path: Path) -> None:
     for name in kind.parameters:
         assert f"# {name} = FILL-IN" in text
     assert "seed = 1" in config_template(KINDS["projection"])
+    assert "# seed = 1  # with method = monte_carlo" in config_template(KINDS["option_pricing"])
 
 
 def test_list_runs_skips_staging_and_replaced_folders(tmp_path: Path) -> None:

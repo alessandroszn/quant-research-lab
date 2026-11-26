@@ -221,6 +221,8 @@ def config_template(
     ]
     if kind.needs_seed:
         lines.append("seed = 1")
+    elif kind.seed_needed is not None:
+        lines.append(f"# seed = 1  # {kind.seed_when}")
     lines += ["", "[inputs]"]
     lines += [input_line(name, False) for name in kind.inputs]
     lines += [input_line(name, True) for name in kind.optional_inputs]

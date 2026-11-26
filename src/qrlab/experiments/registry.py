@@ -83,3 +83,23 @@ class ExperimentKind:
     schema: KindSchema | None = None
     """What the kind accepts, as data (design note 12.1): checked at validation after
     ``parse``, and the source of the guide and the app's form."""
+    seed_needed: Callable[[object], bool] | None = None
+    """For a kind that draws random numbers with some parameters only (design note 17.3):
+    called at validation with the parsed parameters, it says whether ``[experiment] seed`` is
+    required (true) or refused (false). ``needs_seed`` is then false."""
+    seed_when: str = ""
+    """With ``seed_needed``: when the seed is needed, in words (``with method = ...``)."""
+
+    def __post_init__(self) -> None:
+        """Check that a conditional seed is not also an unconditional one."""
+        if self.seed_needed is not None and (self.needs_seed or not self.seed_when):
+            raise ValidationError(
+                f"kind {self.name}: seed_needed goes with needs_seed = False and a seed_when"
+            )
+
+    @property
+    def seed_words(self) -> str:
+        """Return whether the kind uses a seed, in words for the guide and the CLI."""
+        if self.seed_needed is not None:
+            return f"required {self.seed_when}, refused otherwise"
+        return "required" if self.needs_seed else "not used"

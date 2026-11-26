@@ -303,6 +303,7 @@ qrlab.derivatives.black_scholes  function(contract: 'OptionContract', market: 'M
 qrlab.derivatives.brownian_paths  function(times: 'np.ndarray', normals: 'np.ndarray', *, bridge: 'bool') -> 'np.ndarray'
 qrlab.derivatives.bsm_implied_volatility  function(price: 'float', option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float') -> 'float'
 qrlab.derivatives.bsm_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'OptionValue'
+qrlab.derivatives.check_settings  function(paths: 'object', generator: 'str', antithetic: 'bool', replications: 'int | None') -> 'int'
 qrlab.derivatives.contract_seed  function(seed: 'int', name: 'str') -> 'np.random.SeedSequence'
 qrlab.derivatives.control_variate  function(values: 'np.ndarray', control: 'np.ndarray', control_mean: 'float') -> 'tuple[np.ndarray, float, float]'
 qrlab.derivatives.crank_nicolson  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', spot_steps: 'int', time_steps: 'int', barrier: 'tuple[BarrierKind, float] | None' = None, cash: 'Cash' = (), width: 'float' = 5.0) -> 'GridValue'
@@ -320,10 +321,12 @@ qrlab.derivatives.trinomial_value  function(option_type: 'OptionType', exercise:
 qrlab.derivatives.year_fraction  function(start: 'date', end: 'date', day_count: 'DayCount') -> 'float'
 qrlab.experiments.ExperimentConfig  class(path: 'Path', name: 'str', kind: 'str', hypothesis: 'str', seed: 'int | None', inputs: 'Mapping[str, Path]', given_inputs: 'Mapping[str, str]', parameters: 'Mapping[str, object]', output_dir: 'Path', raw: 'Mapping[str, object]', hash: 'str', input_groups: 'frozenset[str]' = frozenset()) -> None
 qrlab.experiments.ExperimentConfig.input_groups  attribute frozenset = []
-qrlab.experiments.ExperimentKind  class(name: 'str', description: 'str', inputs: 'tuple[str, ...]', needs_seed: 'bool', parameters: 'tuple[str, ...]', parse: 'Callable[[Mapping[str, object]], object]', run: 'Callable[[RunContext], ExperimentOutput]', optional_inputs: 'tuple[str, ...]' = (), input_groups: 'tuple[str, ...]' = (), optional_parameters: 'tuple[str, ...]' = (), check_inputs: 'Callable[[object, frozenset[str]], None] | None' = None, schema: 'KindSchema | None' = None) -> None
+qrlab.experiments.ExperimentKind  class(name: 'str', description: 'str', inputs: 'tuple[str, ...]', needs_seed: 'bool', parameters: 'tuple[str, ...]', parse: 'Callable[[Mapping[str, object]], object]', run: 'Callable[[RunContext], ExperimentOutput]', optional_inputs: 'tuple[str, ...]' = (), input_groups: 'tuple[str, ...]' = (), optional_parameters: 'tuple[str, ...]' = (), check_inputs: 'Callable[[object, frozenset[str]], None] | None' = None, schema: 'KindSchema | None' = None, seed_needed: 'Callable[[object], bool] | None' = None, seed_when: 'str' = '') -> None
 qrlab.experiments.ExperimentKind.input_groups  attribute tuple = []
 qrlab.experiments.ExperimentKind.optional_inputs  attribute tuple = []
 qrlab.experiments.ExperimentKind.optional_parameters  attribute tuple = []
+qrlab.experiments.ExperimentKind.seed_when  attribute str = ''
+qrlab.experiments.ExperimentKind.seed_words  property
 qrlab.experiments.ExperimentOutput  class(tables: 'Mapping[str, Tagged]' = <factory>, scalars: 'Mapping[str, Tagged]' = <factory>, figures: 'Mapping[str, bytes]' = <factory>, report_html: 'str | None' = None, notice: 'str | None' = None) -> None
 qrlab.experiments.Field  class(key: 'str', kind: 'FieldKind', help: 'Help', required: 'bool' = True, unit: 'str | None' = None, choices: 'tuple[str, ...]' = (), minimum: 'float | None' = None, maximum: 'float | None' = None, open_minimum: 'bool' = False, open_maximum: 'bool' = False, item: 'Field | None' = None, fields: 'tuple[Field, ...]' = (), key_kind: 'FieldKind | None' = None, selector: 'str | None' = None, variants: 'Mapping[str, tuple[Field, ...]]' = <factory>, allow_empty: 'bool' = False, also: 'tuple[str, ...]' = (), allow_inf: 'bool' = False) -> None
 qrlab.experiments.Field.allow_empty  attribute bool = False

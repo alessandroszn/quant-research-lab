@@ -77,7 +77,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     assert greeks.startswith(PNG)
     assert greeks == options_figures.greeks_figure(run)
     committed = ROOT / "docs/_static/options"
-    expected = options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+    expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+                + options_figures.MONTE_CARLO_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -125,4 +126,26 @@ def test_the_numerical_figures(run: Path, tmp_path: Path) -> None:
     out = tmp_path / "all"
     assert options_figures.main([str(run), str(out), str(grid), str(tree)]) == 0
     expected = options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+    assert sorted(p.name for p in out.iterdir()) == sorted(expected)
+
+
+def test_the_monte_carlo_figures(run: Path, tmp_path: Path) -> None:
+    grid = _run_example(tmp_path, "example_option_pricing_american")
+    tree = _run_example(tmp_path, "example_option_pricing_trees")
+    pseudo = _run_example(tmp_path, "example_option_pricing_monte_carlo")
+    sobol = _run_example(tmp_path, "example_option_pricing_sobol")
+    draws: list[Callable[[], bytes]] = [
+        lambda: options_figures.monte_carlo_error_figure(pseudo, sobol),
+        lambda: options_figures.variance_figure(pseudo),
+        lambda: options_figures.estimators_figure(pseudo, sobol),
+    ]
+    for draw in draws:
+        first = draw()
+        assert first.startswith(PNG)
+        assert first == draw()
+    out = tmp_path / "all"
+    args = [str(run), str(out), str(grid), str(tree), str(pseudo), str(sobol)]
+    assert options_figures.main(args) == 0
+    expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
+                + options_figures.MONTE_CARLO_FIGURES)  # fmt: skip
     assert sorted(p.name for p in out.iterdir()) == sorted(expected)

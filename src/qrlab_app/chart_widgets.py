@@ -150,6 +150,8 @@ class ChartView(QWidget):
             self._show_line(name, line, item.checkState() == Qt.CheckState.Checked)
         self._references(days)
         if chart.numeric:
+            if chart.log_x:
+                axes.set_xscale("log", base=2)
             axes.xaxis.set_major_formatter(
                 FuncFormatter(lambda value, _: chart.x_text(float(value), self.language))
             )

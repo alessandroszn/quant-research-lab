@@ -1056,6 +1056,93 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "I passi di un albero, o quelli di una griglia nello spot.",
             ),
             "time_steps": _l("Time steps", "Passi nel tempo", K),
+            "price_standard_error": _l(
+                "Standard error of the value",
+                "Errore standard del valore",
+                M,
+                "A Monte Carlo value is an estimate: its standard error says how far it may be.",
+                "Un valore Monte Carlo è una stima: l'errore standard dice quanto può scostarsi.",
+            ),
+            "price_lower": _l("Value: 95 % interval, low", "Valore: intervallo al 95 %, basso", M),
+            "price_upper": _l("Value: 95 % interval, high", "Valore: intervallo al 95 %, alto", M),
+            "delta_standard_error": _l("Standard error of delta", "Errore standard del delta", N),
+            "gamma_standard_error": _l("Standard error of gamma", "Errore standard del gamma", N),
+            "vega_standard_error": _l("Standard error of vega", "Errore standard del vega", M),
+            "theta_standard_error": _l("Standard error of theta", "Errore standard del theta", M),
+            "rho_standard_error": _l("Standard error of rho", "Errore standard del rho", M),
+            "generator": _l(
+                "Numbers",
+                "Numeri",
+                T,
+                "pseudo: pseudo-random numbers; sobol: scrambled Sobol points.",
+                "pseudo: numeri pseudo-casuali; sobol: punti di Sobol rimescolati.",
+            ),
+            "paths": _l(
+                "Paths", "Percorsi", K, "Per scrambling with Sobol.", "Per ripetizione con Sobol."
+            ),
+            "replications": _l("Sobol scramblings", "Ripetizioni di Sobol", K),
+            "antithetic": _l("Antithetic pairs", "Coppie antitetiche", B),
+            "control_variate": _l("Control variate", "Variabile di controllo", B),
+        },
+    ),
+    ("option_pricing", "greeks"): TableLabels(
+        "Each Greek by each estimator",
+        "Ogni greca con ogni stimatore",
+        {
+            "id": _l("Greek and estimator", "Greca e stimatore", T),
+            "contract": _l("Contract", "Contratto", T),
+            "greek": _l("Greek", "Greca", T),
+            "estimator": _l(
+                "Estimator",
+                "Stimatore",
+                T,
+                "Pathwise (mixed for gamma) or likelihood ratio, on the same paths.",
+                "Pathwise (misto per gamma) o likelihood ratio, sugli stessi percorsi.",
+            ),
+            "estimate": _l("Estimate", "Stima", N),
+            "standard_error": _l("Standard error", "Errore standard", N),
+            "closed_form": _l("Closed form", "Formula chiusa", N),
+            "distance": _l(
+                "Distance (standard errors)",
+                "Distanza (errori standard)",
+                N,
+                "The estimate minus the closed form, in standard errors.",
+                "La stima meno la formula chiusa, in errori standard.",
+            ),
+            "variance_per_path": _l(
+                "Variance per path",
+                "Varianza per percorso",
+                N,
+                "The estimator's variance for one path: the lower, the fewer paths it needs.",
+                "La varianza dello stimatore per un percorso: più è bassa, meno percorsi servono.",
+            ),
+        },
+    ),
+    ("option_pricing", "variance_reduction"): TableLabels(
+        "What each technique saves",
+        "Cosa risparmia ogni tecnica",
+        {
+            "technique": _l("Technique", "Tecnica", T),
+            "contract": _l("Contract", "Contratto", T),
+            "generator": _l("Numbers", "Numeri", T),
+            "antithetic": _l("Antithetic pairs", "Coppie antitetiche", B),
+            "control_variate": _l("Control variate", "Variabile di controllo", B),
+            "paths": _l(
+                "Paths", "Percorsi", K, "Per scrambling with Sobol.", "Per ripetizione con Sobol."
+            ),
+            "replications": _l("Sobol scramblings", "Ripetizioni di Sobol", K),
+            "value": _l("Estimate", "Stima", M),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "variance_ratio": _l(
+                "Variance ratio",
+                "Rapporto di varianza",
+                N,
+                "Plain pseudo-random variance over this one's at the same numbers: how many "
+                "times fewer paths it needs.",
+                "La varianza dei numeri pseudo-casuali semplici su quella di questa tecnica, a "
+                "parità di numeri: quante volte meno percorsi le servono.",
+            ),
+            "closed_form": _l("Closed form", "Formula chiusa", M),
         },
     ),
     ("option_pricing", "convergence"): TableLabels(
@@ -1063,6 +1150,12 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Il valore al crescere dei passi",
         {
             "steps": _l("Steps", "Passi", K),
+            "paths": _l(
+                "Paths", "Percorsi", K, "Per scrambling with Sobol.", "Per ripetizione con Sobol."
+            ),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "lower": _l("95 % interval, low", "Intervallo al 95 %, basso", M),
+            "upper": _l("95 % interval, high", "Intervallo al 95 %, alto", M),
             "contract": _l("Contract", "Contratto", T),
             "time_steps": _l("Time steps", "Passi nel tempo", K),
             "value": _l("Value at these steps", "Valore a questi passi", M),
@@ -1124,6 +1217,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "delta": _l("Delta", "Delta", N),
             "gamma": _l("Gamma", "Gamma", N),
             "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
+            "standard_error": _l("Standard error of the value", "Errore standard del valore", M),
         },
     ),
     ("option_pricing", "implied"): TableLabels(

@@ -1,0 +1,61 @@
+# Example experiment: European options by Monte Carlo, pseudo-random numbers (design note 17.3).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_monte_carlo.toml
+# The textbook option (spot 100, rate 5 %, volatility 20 %, one year), at and out of the money,
+# estimated with antithetic pairs and a control variate. Every number has its standard error,
+# and each is checked against Black-Scholes. Made-up market, no quote. A model value is not a
+# price.
+
+[experiment]
+name = "example-option-pricing-monte-carlo"
+kind = "option_pricing"
+hypothesis = "descriptive"
+seed = 17
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "Textbook stock (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 100.0
+volatility = 0.20
+day_count = "ACT/365F"
+method = "monte_carlo"
+
+[parameters.monte_carlo]
+paths = 65536
+generator = "pseudo"
+antithetic = true
+control_variate = true
+
+[parameters.rates]
+type = "flat"
+rate = 0.05
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_100"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "call_110"
+type = "call"
+strike = 110
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_90"
+type = "put"
+strike = 90
+expiry = 2027-01-02
+
+[output]
+directory = "../../results/example-option-pricing-monte-carlo"
