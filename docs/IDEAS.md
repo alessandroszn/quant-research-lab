@@ -104,3 +104,4 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Seasoned and average-strike Asian options | 17.4 exotics | Fixings already past (their average carried into the formula) and the average as the strike; the 17.4 Asians start today and pay on the average price. |
 | American exotics | 17.4 exotics | American digitals and lookbacks, on the grid; 17.4 values European exotics only (and 17.2's American barriers). |
 | Discrete lookbacks in closed form | 17.4a exotics | Broadie, Glasserman and Kou's (1999) shift of the extreme; 17.4a refuses a lookback watched on dates and leaves it to Monte Carlo, where it is exact. |
+| A knock-out's rebate at the hit by Monte Carlo, watched continuously | 17.4b exotics | The bridge gives the probability of a hit between dates, but the rebate is discounted from the hit's time; the first-passage time of the bridge would give it. 17.4b refuses it and names the closed form. |

@@ -426,7 +426,7 @@ def test_contracts_monte_carlo_does_not_value() -> None:
         monte_carlo_value(american, market, paths=4_096, generator="pseudo", antithetic=False,
                           control_variate=False, replications=None, seed=1)  # fmt: skip
     barrier = _contract(barrier=Barrier(BarrierKind.DOWN_AND_OUT, 80.0))
-    with pytest.raises(ValidationError, match="Crank-Nicolson"):
+    with pytest.raises(ValidationError, match="exotic_monte_carlo_value"):
         monte_carlo_value(barrier, market, paths=4_096, generator="pseudo", antithetic=False,
                           control_variate=False, replications=None, seed=1)  # fmt: skip
     expired = _contract(expiry=TODAY)

@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Exotic options by Monte Carlo and on the grid** (phase 17.4, step 17.4b, design note
+  `docs/design/17.4-exotic-options.md`).
+  - **New module `qrlab.derivatives.exotic_monte_carlo`:** `exotic_monte_carlo_value` values
+    every exotic payoff of 17.4a on 17.3's numbers, each value with its standard error:
+    - continuous barriers and lookbacks by the Brownian bridge (`bridge_survival`,
+      `bridge_extreme`), without bias;
+    - barriers and lookbacks watched on dates, exactly, a knock-out's rebate paid on the date
+      of the hit;
+    - arithmetic Asian options with the geometric average as control;
+    - compound options in two stages.
+
+    Delta and vega come by bumps on common random numbers, or by the likelihood ratio for a
+    payoff that jumps (a digital, a barrier watched on dates).
+  - **Crank-Nicolson values digital options:** the cell that holds the strike is averaged.
+    For a digital, the vega bump keeps the grid's nodes fixed.
+  - **The validation page** gains BGK against exact Monte Carlo for barriers watched on
+    dates. BGK is within the error for a down-and-out call, and 22 standard errors off for an
+    up-and-out call struck below its barrier, at 12 dates.
+
 - **Exotic options in closed form** (phase 17.4, step 17.4a, design note
   `docs/design/17.4-exotic-options.md`).
   - **Contracts:** an optional `payoff` on `OptionContract`, one of:

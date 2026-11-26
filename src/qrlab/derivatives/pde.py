@@ -22,7 +22,10 @@ on a uniform grid of ``spot_steps`` intervals in x and ``time_steps`` in :math:`
 - **knock-in options** are the vanilla option minus the knock-out (in-out parity), each on
   its own grid with the same steps; for European options only;
 - **cash dividends** follow the escrowed model of 17.1: the grid is on the spot minus their
-  present value, and exercise sees the full price.
+  present value, and exercise sees the full price;
+- **digital options** (17.4b), European: the payoff jumps at the strike, so the node whose
+  cell holds the strike takes the payoff's average over its cell (Pooley, Vetzal and Forsyth
+  2003), and with the Rannacher start the error falls at second order.
 
 Delta and gamma come from the grid around the spot (:math:`V_S = V_x/S`,
 :math:`V_{SS} = (V_{xx} - V_x)/S^2`), theta from the last time step, per year.
@@ -40,6 +43,8 @@ from scipy.linalg import solve_banded
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives.contracts import (
     BarrierKind,
+    Digital,
+    DigitalKind,
     ExerciseStyle,
     OptionContract,
     OptionType,
@@ -94,6 +99,25 @@ def _payoff(option_type: OptionType, spots: np.ndarray, strike: float) -> np.nda
     return np.maximum(strike - spots, 0.0)
 
 
+def _digital_payoff(option_type: OptionType, digital: Digital, x: np.ndarray, dx: float,
+                    strike: float) -> np.ndarray:  # fmt: skip
+    """Return a digital's payoff at the nodes, the cell that holds the strike averaged."""
+    k = math.log(strike)
+    call = option_type is OptionType.CALL
+    paid = digital.amount if digital.kind is DigitalKind.CASH else np.exp(x)
+    values = np.asarray(np.where((x > k) if call else (x < k), paid, 0.0), dtype=float)
+    lo, hi = x - dx / 2, x + dx / 2
+    cell = int(np.argmax((lo <= k) & (k < hi))) if np.any((lo <= k) & (k < hi)) else -1
+    if cell >= 0:
+        a, b = (k, hi[cell]) if call else (lo[cell], k)
+        if digital.kind is DigitalKind.CASH:
+            assert digital.amount is not None
+            values[cell] = digital.amount * (b - a) / dx
+        else:
+            values[cell] = (math.exp(b) - math.exp(a)) / dx
+    return values
+
+
 def crank_nicolson(
     option_type: OptionType,
     exercise: ExerciseStyle,
@@ -109,6 +133,7 @@ def crank_nicolson(
     barrier: tuple[BarrierKind, float] | None = None,
     cash: Cash = (),
     width: float = 5.0,
+    digital: Digital | None = None,
 ) -> GridValue:
     """Return an option's value on a Crank-Nicolson grid (see the module note).
 
@@ -129,6 +154,8 @@ def crank_nicolson(
         Cash dividends as (time, amount), the escrowed model.
     width
         The grid's half-width in standard deviations, when no barrier bounds it.
+    digital
+        Optional (17.4b): a digital payoff in place of the vanilla one; European, no barrier.
     """
     for name, value in (("spot", spot), ("strike", strike), ("time", time),
                         ("volatility", volatility), ("width", width)):  # fmt: skip
@@ -139,6 +166,11 @@ def crank_nicolson(
         raise ValidationError(f"a grid needs at least {MIN_SPOT_STEPS} spot steps")
     if time_steps < MIN_TIME_STEPS:
         raise ValidationError(f"a grid needs at least {MIN_TIME_STEPS} time steps")
+    if digital is not None:
+        if exercise is ExerciseStyle.AMERICAN:
+            raise ValidationError("a digital option on the grid is European: American is out")
+        if barrier is not None:
+            raise ValidationError("a barrier on a digital option is out of scope (17.4)")
     if barrier is not None:
         kind, level = barrier
         if not (math.isfinite(level) and level > 0):
@@ -173,7 +205,7 @@ def crank_nicolson(
     if escrowed <= 0:
         raise ValidationError("the spot minus the dividends' present value must be above zero")
     return _solve(option_type, exercise, escrowed, strike, time, r, q, volatility, spot_steps,
-                  time_steps, barrier, cash, width)  # fmt: skip
+                  time_steps, barrier, cash, width, digital)  # fmt: skip
 
 
 def _grid(x0: float, half: float, steps: int,
@@ -197,8 +229,8 @@ def _grid(x0: float, half: float, steps: int,
 
 def _solve(option_type: OptionType, exercise: ExerciseStyle, escrowed: float, strike: float,
            time: float, r: float, q: float, sigma: float, spot_steps: int, time_steps: int,
-           barrier: tuple[BarrierKind, float] | None, cash: Cash,
-           width: float) -> GridValue:  # fmt: skip
+           barrier: tuple[BarrierKind, float] | None, cash: Cash, width: float,
+           digital: Digital | None = None) -> GridValue:  # fmt: skip
     x, i0 = _grid(math.log(escrowed), width * sigma * math.sqrt(time), spot_steps, barrier)
     dx = float(x[1] - x[0])
     s = np.exp(x)
@@ -213,7 +245,8 @@ def _solve(option_type: OptionType, exercise: ExerciseStyle, escrowed: float, st
     low_out = barrier is not None and barrier[0].down
     high_out = barrier is not None and not barrier[0].down
     call = option_type is OptionType.CALL
-    values = _payoff(option_type, s, strike)
+    values = (_payoff(option_type, s, strike) if digital is None
+              else _digital_payoff(option_type, digital, x, dx, strike))  # fmt: skip
     if low_out:
         values[0] = 0.0
     if high_out:
@@ -227,6 +260,16 @@ def _solve(option_type: OptionType, exercise: ExerciseStyle, escrowed: float, st
         t = time - tau
         extra = _remaining(cash, r, t)
         lo, hi = float(s[0]), float(s[-1])
+        if digital is not None:  # an edge in the money pays the cash or the asset, discounted
+
+            def edge(spot: float) -> float:
+                if (spot > strike) != call:
+                    return 0.0
+                if digital.amount is not None:
+                    return digital.amount * math.exp(-r * tau)
+                return spot * math.exp(-q * tau)
+
+            return edge(lo), edge(hi)
         if call:
             low = 0.0
             high = hi * math.exp(-q * tau) - strike * math.exp(-r * tau)
@@ -313,9 +356,14 @@ def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
     """Return a dated contract's value on a Crank-Nicolson grid.
 
     The rate is the curve's zero rate at expiry, held constant, and cash dividends are
-    discounted at it; vega and rho are central bumps on the same grid.
+    discounted at it; vega and rho are central bumps on the same grid. For a digital option
+    the vega bump keeps the grid's nodes where they are (its width scaled by the volatility's
+    ratio): moving them would move the strike within its cell, and the bump would measure
+    that.
     """
-    require_vanilla(contract, "the grid")
+    digital = contract.payoff if isinstance(contract.payoff, Digital) else None
+    if digital is None:
+        require_vanilla(contract, "the grid")
     if contract.barrier is not None and contract.barrier.rebate > 0:
         raise ValidationError("a rebate needs the closed form or Monte Carlo: the grid has none")
     if contract.barrier is not None and contract.barrier.monitoring != "continuous":
@@ -334,11 +382,13 @@ def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
                                                      contract.barrier.level)  # fmt: skip
 
     def value(sigma: float, shift: float) -> GridValue:
+        width = 5.0 if digital is None else 5.0 * market.volatility / sigma
         return crank_nicolson(contract.option_type, contract.style, spot=market.spot,
                               strike=contract.strike, time=t,
                               rate=market.rates.zero_rate(t) + shift, dividend_yield=q,
                               volatility=sigma, spot_steps=spot_steps, time_steps=time_steps,
-                              barrier=barrier, cash=cash)  # fmt: skip
+                              barrier=barrier, cash=cash, digital=digital,
+                              width=width)  # fmt: skip
 
     base = value(market.volatility, 0.0)
     vega = (value(market.volatility + _BUMP, 0.0).price

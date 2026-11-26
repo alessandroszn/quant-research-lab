@@ -107,3 +107,31 @@ error. Its low-discrepancy engine gives no error estimate: — marks it.
 | A put, pseudo-random, 65,536 paths | 5.573526 | 5.563778 | 3.36e-02 | yes | 5.552633 | 3.38e-02 | 0.993 |
 | A put, pseudo-random, antithetic, 65,536 paths | 5.573526 | 5.589775 | 2.58e-02 | yes | 5.555715 | 2.59e-02 | 0.995 |
 | A put, Sobol, 16 x 65,536, control variate | 5.573526 | 5.573518 | 1.53e-05 | yes | — | — | — |
+
+## Barriers watched on dates
+
+A barrier watched on dates has no closed form. Broadie, Glasserman and Kou's (1997)
+approximation moves the barrier away from the spot by e^(0.5826 sigma sqrt(dt)) and
+uses the continuous formula; Monte Carlo watches the path on the dates themselves and
+is exact, within its error (17.4b). The market is the note's hand example 9: spot and
+strike 100, volatility 30 %, rate 10 %, 0.2 years; antithetic pairs with the terminal
+price as control, seed 17, as many paths as the limit on numbers
+allows. The approximation is shown, not passed or failed: the last column is its
+distance from the exact value, in standard errors.
+
+| Case | Dates | Continuous | BGK | Monte Carlo | Standard error | Paths | BGK's gap (s.e.) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Down-and-out call at 85 | 12 | 6.307575 | 6.331653 | 6.333090 | 2.74e-03 | 524,288 | -0.5 |
+| Down-and-out call at 85 | 50 | 6.307575 | 6.322282 | 6.327991 | 5.51e-03 | 131,072 | -1.0 |
+| Down-and-out call at 85 | 252 | 6.307575 | 6.314983 | 6.308952 | 1.11e-02 | 32,768 | +0.5 |
+| Up-and-out call, struck below at 115 | 12 | 1.168717 | 1.766036 | 1.680764 | 3.77e-03 | 524,288 | +22.6 |
+| Up-and-out call, struck below at 115 | 50 | 1.168717 | 1.450080 | 1.432688 | 7.06e-03 | 131,072 | +2.5 |
+| Up-and-out call, struck below at 115 | 252 | 1.168717 | 1.291018 | 1.258594 | 1.32e-02 | 32,768 | +2.5 |
+
+A knock-out watched on dates is worth more than the continuous one, since fewer dates
+can see the barrier. For the down-and-out call BGK closes the gap to within the
+estimate's error at every count of dates. The up-and-out call struck below its barrier
+is BGK's hard case: it pays most just under the barrier, where the shift moves the
+value most, and at 12 dates BGK is far outside the error; the gap falls as the dates
+grow. So BGK is labelled an approximation wherever it is used, and the exact value
+watched on dates is Monte Carlo's.

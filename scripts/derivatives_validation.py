@@ -9,7 +9,9 @@ imported here, in a script, never in the library. A test checks that the committ
 the generated one and that every case agrees.
 
 The Monte Carlo cases (17.3) have no printed value: each is the textbook option against its
-closed form, with our standard error beside QuantLib's ``MCEuropeanEngine``.
+closed form, with our standard error beside QuantLib's ``MCEuropeanEngine``. The barriers
+watched on dates (17.4b) set Broadie, Glasserman and Kou's approximation beside the exact
+Monte Carlo value.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from qrlab.derivatives import (
+    Barrier,
     BarrierKind,
     DayCount,
     ExerciseStyle,
@@ -41,6 +44,8 @@ from qrlab.derivatives import (
     cash_or_nothing_value,
     compound_value,
     crr_value,
+    exotic_monte_carlo_value,
+    exotic_value,
     geometric_asian_value,
     kemna_vorst_value,
     lookback_value,
@@ -54,6 +59,7 @@ __all__ = [
     "OUTPUT",
     "Case",
     "MonteCarloCase",
+    "discrete_barrier_rows",
     "monte_carlo_rows",
     "page",
     "rows",
@@ -426,6 +432,43 @@ def monte_carlo_rows(ql: Any) -> list[dict[str, object]]:
     return out
 
 
+DISCRETE_BARRIERS: tuple[tuple[str, OptionType, float, BarrierKind, float, int, int], ...] = (
+    ("Down-and-out call", CALL, 100.0, BarrierKind.DOWN_AND_OUT, 85.0, 12, 524_288),
+    ("Down-and-out call", CALL, 100.0, BarrierKind.DOWN_AND_OUT, 85.0, 50, 131_072),
+    ("Down-and-out call", CALL, 100.0, BarrierKind.DOWN_AND_OUT, 85.0, 252, 32_768),
+    ("Up-and-out call, struck below", CALL, 100.0, BarrierKind.UP_AND_OUT, 115.0, 12, 524_288),
+    ("Up-and-out call, struck below", CALL, 100.0, BarrierKind.UP_AND_OUT, 115.0, 50, 131_072),
+    ("Up-and-out call, struck below", CALL, 100.0, BarrierKind.UP_AND_OUT, 115.0, 252, 32_768),
+)  # fmt: skip
+"""Hand example 9's market (S = 100, sigma = 30 %, r = 10 %, 73 days: 0.2 years): name, type,
+strike, barrier, level, dates and paths (as many as the limit on numbers allows)."""
+_DISCRETE_EXPIRY = date(2026, 3, 16)
+
+
+def discrete_barrier_rows() -> list[dict[str, object]]:
+    """Return one row per barrier watched on dates: continuous, BGK, exact Monte Carlo."""
+    market = Market(_MC_TODAY, 100.0, 0.30, FlatRate(0.10), None, DayCount.ACT_365F)
+    out = []
+    for name, option, strike, kind, level, dates, paths in DISCRETE_BARRIERS:
+        watched, continuous = (
+            OptionContract(option, ExerciseStyle.EUROPEAN, strike, _DISCRETE_EXPIRY,
+                           "Textbook stock", "USD", barrier=barrier)
+            for barrier in (Barrier(kind, level, monitoring=dates), Barrier(kind, level))
+        )  # fmt: skip
+        exact = exotic_monte_carlo_value(watched, market, paths=paths, generator="pseudo",
+                                         antithetic=True, control_variate=True,
+                                         replications=None,
+                                         seed=MONTE_CARLO_SEED).price  # fmt: skip
+        bgk = exotic_value(watched, market).price
+        out.append({
+            "case": f"{name} at {level:g}", "dates": dates,
+            "continuous": exotic_value(continuous, market).price, "bgk": bgk,
+            "monte_carlo": exact.value, "standard_error": exact.standard_error,
+            "paths": paths, "gap": (bgk - exact.value) / exact.standard_error,
+        })  # fmt: skip
+    return out
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -539,7 +582,41 @@ def page(ql: Any) -> str:
             f"{'yes' if row['covered'] else 'no'} | {_cell(row['quantlib'], '.6f')} | "
             f"{_cell(row['quantlib_error'], '.2e')} | {_cell(row['error_ratio'], '.3f')} |"
         )
-    lines.append("")
+    lines += [
+        "",
+        "## Barriers watched on dates",
+        "",
+        "A barrier watched on dates has no closed form. Broadie, Glasserman and Kou's (1997)",
+        "approximation moves the barrier away from the spot by e^(0.5826 sigma sqrt(dt)) and",
+        "uses the continuous formula; Monte Carlo watches the path on the dates themselves and",
+        "is exact, within its error (17.4b). The market is the note's hand example 9: spot and",
+        "strike 100, volatility 30 %, rate 10 %, 0.2 years; antithetic pairs with the terminal",
+        f"price as control, seed {MONTE_CARLO_SEED}, as many paths as the limit on numbers",
+        "allows. The approximation is shown, not passed or failed: the last column is its",
+        "distance from the exact value, in standard errors.",
+        "",
+        "| Case | Dates | Continuous | BGK | Monte Carlo | Standard error | Paths |"
+        " BGK's gap (s.e.) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in discrete_barrier_rows():
+        lines.append(
+            f"| {row['case']} | {row['dates']} | {float(row['continuous']):.6f} | "  # type: ignore[arg-type]
+            f"{float(row['bgk']):.6f} | {float(row['monte_carlo']):.6f} | "  # type: ignore[arg-type]
+            f"{float(row['standard_error']):.2e} | {int(row['paths']):,} | "  # type: ignore[call-overload, arg-type]
+            f"{float(row['gap']):+.1f} |"  # type: ignore[arg-type]
+        )
+    lines += [
+        "",
+        "A knock-out watched on dates is worth more than the continuous one, since fewer dates",
+        "can see the barrier. For the down-and-out call BGK closes the gap to within the",
+        "estimate's error at every count of dates. The up-and-out call struck below its barrier",
+        "is BGK's hard case: it pays most just under the barrier, where the shift moves the",
+        "value most, and at 12 dates BGK is far outside the error; the gap falls as the dates",
+        "grow. So BGK is labelled an approximation wherever it is used, and the exact value",
+        "watched on dates is Monte Carlo's.",
+        "",
+    ]
     return "\n".join(lines)
 
 

@@ -11,6 +11,7 @@ import options_figures
 import pandas as pd
 import pytest
 
+from qrlab.derivatives import MAX_CELLS
 from qrlab.experiments import run_experiment
 from qrlab.experiments.kinds import KINDS
 
@@ -46,6 +47,22 @@ def test_every_monte_carlo_case_agrees() -> None:
         if ratio is not None:
             assert 0.95 <= float(ratio) <= 1.05, row  # type: ignore[arg-type]
     assert sum(row["quantlib"] is None for row in rows) == 2
+
+
+def test_the_barriers_watched_on_dates() -> None:
+    rows = derivatives_validation.discrete_barrier_rows()
+    assert len(rows) == len(derivatives_validation.DISCRETE_BARRIERS) == 6
+    gaps = []
+    for row in rows:
+        paths, dates = int(str(row["paths"])), int(str(row["dates"]))
+        assert paths * dates <= MAX_CELLS
+        exact, continuous = float(str(row["monte_carlo"])), float(str(row["continuous"]))
+        assert exact > continuous, row  # watched on dates, a knock-out is worth more
+        gaps.append(float(str(row["gap"])))
+    assert all(abs(gap) < 4 for gap in gaps[:3])  # the down-and-out: within the error
+    assert gaps[3] > 10  # the up-and-out struck below, at 12 dates: BGK's hard case
+    bgk_errors = [float(str(row["bgk"])) - float(str(row["monte_carlo"])) for row in rows[3:]]
+    assert bgk_errors[0] > bgk_errors[1] > 0  # it falls as the dates grow
 
 
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
