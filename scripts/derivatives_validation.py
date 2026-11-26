@@ -27,16 +27,23 @@ from qrlab.derivatives import (
     DayCount,
     ExerciseStyle,
     FlatRate,
+    LookbackStrike,
     Market,
     OptionContract,
     OptionType,
     OptionValue,
+    asset_or_nothing_value,
     barrier_value,
     binomial_lattice,
     black76_value,
     bsm_implied_volatility,
     bsm_value,
+    cash_or_nothing_value,
+    compound_value,
     crr_value,
+    geometric_asian_value,
+    kemna_vorst_value,
+    lookback_value,
     monte_carlo_value,
 )
 from qrlab.derivatives.monte_carlo import Generator
@@ -64,7 +71,7 @@ class Case:
     name: str
     quantity: str
     source: str
-    printed: float
+    printed: float | None  # None: no printed value confirmed against the book
     decimals: int  # the printed value's decimals
     ours: Callable[[], float]
     quantlib: Callable[[Any], float] | None  # None: QuantLib has no such method
@@ -150,6 +157,99 @@ def _ql_haug(ql: Any, kind: BarrierKind, option: OptionType) -> float:
     return float(deal.NPV())
 
 
+_DIGITAL_CASH = {"spot": 100.0, "strike": 80.0, "time": 0.75, "rate": 0.06,
+                 "dividend_yield": 0.06, "volatility": 0.35}  # fmt: skip
+_DIGITAL_ASSET = {"spot": 70.0, "strike": 65.0, "time": 0.5, "rate": 0.07,
+                  "dividend_yield": 0.05, "volatility": 0.27}  # fmt: skip
+_KV = {"spot": 80.0, "strike": 85.0, "time": 0.25, "rate": 0.05, "dividend_yield": -0.03,
+       "volatility": 0.20}  # fmt: skip
+_LOOKBACK_FLOATING = {"spot": 120.0, "time": 0.5, "rate": 0.10, "dividend_yield": 0.04,
+                      "volatility": 0.30}  # fmt: skip
+_LOOKBACK_FIXED = {"spot": 100.0, "time": 0.5, "rate": 0.10, "dividend_yield": 0.0,
+                   "volatility": 0.30}  # fmt: skip
+_GESKE = {"spot": 500.0, "strike": 50.0, "underlying_strike": 520.0, "time": 0.25,
+          "underlying_time": 0.5, "rate": 0.08, "dividend_yield": 0.03,
+          "volatility": 0.35}  # fmt: skip
+_MONTHS = [30 * i for i in range(1, 13)]  # Actual/360: twelve fixings of 30 days
+
+
+def _ql360(ql: Any, spot: float, rate: float, q: float, vol: float) -> tuple[Any, Any]:
+    """QuantLib's process on Actual/360 (whole days for 0.25, 0.5, 0.75 and 1 year)."""
+    today = ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual360()
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(spot)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, q, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, rate, counter)),
+        ql.BlackVolTermStructureHandle(ql.BlackConstantVol(today, ql.TARGET(), vol, counter)),
+    )
+    return today, process
+
+
+def _ql_digital(ql: Any, kind: str) -> float:
+    args = _DIGITAL_CASH if kind == "cash" else _DIGITAL_ASSET
+    today, process = _ql360(ql, args["spot"], args["rate"], args["dividend_yield"],
+                            args["volatility"])  # fmt: skip
+    payoff = (ql.CashOrNothingPayoff(ql.Option.Put, args["strike"], 10.0) if kind == "cash"
+              else ql.AssetOrNothingPayoff(ql.Option.Put, args["strike"]))  # fmt: skip
+    option = ql.VanillaOption(payoff, ql.EuropeanExercise(today + round(args["time"] * 360)))
+    option.setPricingEngine(ql.AnalyticEuropeanEngine(process))
+    return float(option.NPV())
+
+
+def _ql_kemna_vorst(ql: Any) -> float:
+    today, process = _ql360(ql, 80.0, 0.05, -0.03, 0.20)
+    option = ql.ContinuousAveragingAsianOption(ql.Average.Geometric,
+                                               ql.PlainVanillaPayoff(ql.Option.Put, 85.0),
+                                               ql.EuropeanExercise(today + 90))  # fmt: skip
+    option.setPricingEngine(ql.AnalyticContinuousGeometricAveragePriceAsianEngine(process))
+    return float(option.NPV())
+
+
+def _discrete_asian() -> float:
+    return geometric_asian_value(CALL, spot=100.0, strike=100.0,
+                                 times=[d / 360 for d in _MONTHS], expiry=1.0,
+                                 discount=lambda t: math.exp(-0.05 * t), dividend_yield=0.0,
+                                 volatility=0.20)  # fmt: skip
+
+
+def _ql_discrete_asian(ql: Any) -> float:
+    today, process = _ql360(ql, 100.0, 0.05, 0.0, 0.20)
+    dates = [today + d for d in _MONTHS]
+    option = ql.DiscreteAveragingAsianOption(ql.Average.Geometric, 1.0, 0, dates,
+                                             ql.PlainVanillaPayoff(ql.Option.Call, 100.0),
+                                             ql.EuropeanExercise(dates[-1]))  # fmt: skip
+    option.setPricingEngine(ql.AnalyticDiscreteGeometricAveragePriceAsianEngine(process))
+    return float(option.NPV())
+
+
+def _ql_lookback(ql: Any, kind: str) -> float:
+    args = _LOOKBACK_FLOATING if kind == "floating" else _LOOKBACK_FIXED
+    today, process = _ql360(ql, args["spot"], args["rate"], args["dividend_yield"],
+                            args["volatility"])  # fmt: skip
+    exercise = ql.EuropeanExercise(today + 180)
+    if kind == "floating":
+        option = ql.ContinuousFloatingLookbackOption(100.0, ql.FloatingTypePayoff(ql.Option.Call),
+                                                     exercise)  # fmt: skip
+        option.setPricingEngine(ql.AnalyticContinuousFloatingLookbackEngine(process))
+    else:
+        payoff = ql.PlainVanillaPayoff(ql.Option.Call, 105.0)
+        option = ql.ContinuousFixedLookbackOption(100.0, payoff, exercise)
+        option.setPricingEngine(ql.AnalyticContinuousFixedLookbackEngine(process))
+    return float(option.NPV())
+
+
+def _ql_geske(ql: Any) -> float:
+    today, process = _ql360(ql, 500.0, 0.08, 0.03, 0.35)
+    option = ql.CompoundOption(ql.PlainVanillaPayoff(ql.Option.Put, 50.0),
+                               ql.EuropeanExercise(today + 90),
+                               ql.PlainVanillaPayoff(ql.Option.Call, 520.0),
+                               ql.EuropeanExercise(today + 180))  # fmt: skip
+    option.setPricingEngine(ql.AnalyticCompoundOptionEngine(process))
+    return float(option.NPV())
+
+
 def _haug_case(kind: BarrierKind, option: OptionType, printed: float) -> Case:
     words = kind.value.replace("_", "-")
     article = "An" if words.startswith("up") else "A"
@@ -223,6 +323,27 @@ CASES: tuple[Case, ...] = (
     _haug_case(BarrierKind.UP_AND_OUT, PUT, 5.4932),
     _haug_case(BarrierKind.DOWN_AND_IN, PUT, 6.5677),
     _haug_case(BarrierKind.UP_AND_IN, PUT, 3.3721),
+    Case("A cash-or-nothing put (cash 10)", "price", "Haug, digital options", 2.6710, 4,
+         lambda: cash_or_nothing_value(PUT, amount=10.0, **_DIGITAL_CASH),
+         lambda ql: _ql_digital(ql, "cash")),
+    Case("An asset-or-nothing put", "price", "Haug, digital options", 20.2069, 4,
+         lambda: asset_or_nothing_value(PUT, **_DIGITAL_ASSET),
+         lambda ql: _ql_digital(ql, "asset")),
+    Case("A continuous geometric Asian put", "price", "Haug, Kemna and Vorst", 4.6922, 4,
+         lambda: kemna_vorst_value(PUT, **_KV), lambda ql: _ql_kemna_vorst(ql)),
+    Case("A discrete geometric Asian call, 12 fixings", "price", "QuantLib only", None, 6,
+         _discrete_asian, lambda ql: _ql_discrete_asian(ql), tolerance=1e-12),
+    Case("A floating-strike lookback call", "price", "QuantLib only (see below)", None, 6,
+         lambda: lookback_value(CALL, LookbackStrike.FLOATING, extreme=100.0, strike=None,
+                                **_LOOKBACK_FLOATING),
+         lambda ql: _ql_lookback(ql, "floating"), tolerance=1e-10),
+    Case("A fixed-strike lookback call", "price", "QuantLib only (see below)", None, 6,
+         lambda: lookback_value(CALL, LookbackStrike.FIXED, extreme=100.0, strike=105.0,
+                                **_LOOKBACK_FIXED),
+         lambda ql: _ql_lookback(ql, "fixed"), tolerance=1e-10),
+    Case("A put on a call (Geske)", "price", "Haug, compound options (see below)", 21.1965, 4,
+         lambda: compound_value(PUT, CALL, **_GESKE), lambda ql: _ql_geske(ql), compare=2,
+         tolerance=1e-5),
 )  # fmt: skip
 """The published cases; ``decimals`` is how many the book prints."""
 
@@ -307,7 +428,7 @@ def monte_carlo_rows(ql: Any) -> list[dict[str, object]]:
 
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
-    out = []
+    out: list[dict[str, object]] = []
     for case in CASES:
         ours = case.ours()
         theirs = None if case.quantlib is None else float(case.quantlib(ql))
@@ -316,7 +437,8 @@ def rows(ql: Any) -> list[dict[str, object]]:
             "case": case.name, "quantity": case.quantity, "source": case.source,
             "printed": case.printed, "decimals": case.decimals, "ours": ours,
             "quantlib": theirs, "tolerance": case.tolerance,
-            "rounds_to_printed": round(ours, digits) == round(case.printed, digits),
+            "rounds_to_printed": None if case.printed is None
+            else round(ours, digits) == round(case.printed, digits),
             "relative_to_quantlib": None if theirs is None else abs(ours - theirs) / abs(theirs),
         })  # fmt: skip
     return out
@@ -350,9 +472,9 @@ def page(ql: Any) -> str:
         decimals = int(row["decimals"])  # type: ignore[call-overload]
         lines.append(
             f"| {row['case']} | {row['quantity']} | {row['source']} | "
-            f"{float(row['printed']):.{decimals}f} | {float(row['ours']):.6f} | "  # type: ignore[arg-type]
+            f"{_cell(row['printed'], f'.{decimals}f')} | {float(row['ours']):.6f} | "  # type: ignore[arg-type]
             f"{_cell(row['quantlib'], '.6f')} | "
-            f"{'yes' if row['rounds_to_printed'] else 'no'} | "
+            f"{_YES_NO.get(row['rounds_to_printed'], _DASH)} | "
             f"{_cell(row['relative_to_quantlib'], '.1e')} |"
         )
     lines += [
@@ -370,6 +492,20 @@ def page(ql: Any) -> str:
         "with more. QuantLib has no tree with given u and d, nor Hull's known-dividend method:",
         "\u2014 marks it. The American trees also converge to QuantLib's finite differences on a",
         "fine grid in `tests/unit/derivatives/test_against_quantlib.py`.",
+        "",
+        "**The exotic options (17.4a).** The digitals and the continuous geometric Asian are",
+        "Haug's examples, matched to every printed digit. The discrete geometric Asian has no",
+        "printed value: QuantLib's engine is its check. Two cases need a word:",
+        "",
+        "- **Geske's put on a call** is 21.196350 by our formula and by an independent",
+        "  quadrature (to 1e-14, in the tests). Haug prints 21.1965 and QuantLib gives",
+        "  21.196483, because both use a less precise bivariate normal: QuantLib's compound",
+        "  engine uses Drezner's (1978), off by about 1e-7, times a spot of 500. The row is",
+        "  compared to two decimals and to QuantLib within 1e-5.",
+        "- **The lookbacks** show no printed value. The inputs recalled from Haug's examples",
+        "  give values that QuantLib matches to 1e-10, but not the values recalled as printed:",
+        "  inputs or values were misremembered, so no printed value is claimed until it is",
+        "  checked against the book. \u2014 marks it.",
         "",
         "Every value on this page comes from plain numbers (time in years, continuously",
         "compounded rates), so the book's cases are reproduced exactly; dated contracts, day",
@@ -405,6 +541,10 @@ def page(ql: Any) -> str:
         )
     lines.append("")
     return "\n".join(lines)
+
+
+_YES_NO: dict[object, str] = {True: "yes", False: "no"}
+_DASH = "\u2014"
 
 
 def _cell(value: object, spec: str) -> str:

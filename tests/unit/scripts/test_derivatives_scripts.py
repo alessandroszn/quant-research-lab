@@ -27,13 +27,14 @@ def test_the_committed_page_is_the_generated_one() -> None:
 
 def test_every_published_case_agrees() -> None:
     rows = derivatives_validation.rows(ql)
-    assert len(rows) == len(derivatives_validation.CASES) == 26
+    assert len(rows) == len(derivatives_validation.CASES) == 33
     for row in rows:
-        assert row["rounds_to_printed"], row
+        assert row["rounds_to_printed"] is not False, row
         relative = row["relative_to_quantlib"]
         if relative is not None:
             assert float(relative) <= float(row["tolerance"]), row  # type: ignore[arg-type]
     assert sum(row["quantlib"] is None for row in rows) == 3
+    assert sum(row["printed"] is None for row in rows) == 3  # 17.4a: QuantLib only
 
 
 def test_every_monte_carlo_case_agrees() -> None:

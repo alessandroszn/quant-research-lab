@@ -42,6 +42,13 @@ QuantLib, relative to its value.
 | An up-and-out put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 5.4932 | 5.493228 | 5.493228 | yes | 4.9e-16 |
 | A down-and-in put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.5677 | 6.567705 | 6.567705 | yes | 2.2e-15 |
 | An up-and-in put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 3.3721 | 3.372075 | 3.372075 | yes | 9.2e-16 |
+| A cash-or-nothing put (cash 10) | price | Haug, digital options | 2.6710 | 2.671046 | 2.671046 | yes | 3.3e-16 |
+| An asset-or-nothing put | price | Haug, digital options | 20.2069 | 20.206947 | 20.206947 | yes | 7.0e-16 |
+| A continuous geometric Asian put | price | Haug, Kemna and Vorst | 4.6922 | 4.692221 | 4.692221 | yes | 2.7e-15 |
+| A discrete geometric Asian call, 12 fixings | price | QuantLib only | — | 5.940200 | 5.940200 | — | 1.5e-16 |
+| A floating-strike lookback call | price | QuantLib only (see below) | — | 26.284160 | 26.284160 | — | 1.2e-15 |
+| A fixed-strike lookback call | price | QuantLib only (see below) | — | 15.851199 | 15.851199 | — | 4.5e-16 |
+| A put on a call (Geske) | price | Haug, compound options (see below) | 21.1965 | 21.196350 | 21.196483 | yes | 6.3e-06 |
 
 **The barriers.** Haug's table: spot and strike 100, rebate 3, half a year, rate 8 %,
 cost of carry 4 % (a dividend yield of 4 %), volatility 25 %; the formula is Reiner and
@@ -56,6 +63,20 @@ differ by a term of order Δt, so its column agrees to about 1e-3 at 5 steps and
 with more. QuantLib has no tree with given u and d, nor Hull's known-dividend method:
 — marks it. The American trees also converge to QuantLib's finite differences on a
 fine grid in `tests/unit/derivatives/test_against_quantlib.py`.
+
+**The exotic options (17.4a).** The digitals and the continuous geometric Asian are
+Haug's examples, matched to every printed digit. The discrete geometric Asian has no
+printed value: QuantLib's engine is its check. Two cases need a word:
+
+- **Geske's put on a call** is 21.196350 by our formula and by an independent
+  quadrature (to 1e-14, in the tests). Haug prints 21.1965 and QuantLib gives
+  21.196483, because both use a less precise bivariate normal: QuantLib's compound
+  engine uses Drezner's (1978), off by about 1e-7, times a spot of 500. The row is
+  compared to two decimals and to QuantLib within 1e-5.
+- **The lookbacks** show no printed value. The inputs recalled from Haug's examples
+  give values that QuantLib matches to 1e-10, but not the values recalled as printed:
+  inputs or values were misremembered, so no printed value is claimed until it is
+  checked against the book. — marks it.
 
 Every value on this page comes from plain numbers (time in years, continuously
 compounded rates), so the book's cases are reproduced exactly; dated contracts, day

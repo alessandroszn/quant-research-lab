@@ -4,6 +4,10 @@ A contract says what is owned: a call or a put, its exercise style, strike, expi
 the underlying's name and currency. The market it is valued in is
 :class:`qrlab.derivatives.Market`. Time between two dates is a year fraction under a stated
 :class:`DayCount`, never a silent default.
+
+Exotic payoffs (design note 17.4) are data too: a :class:`Barrier` with its rebate and
+monitoring, and a contract's optional ``payoff``, one of :class:`Digital`, :class:`Asian`,
+:class:`Lookback` and :class:`Compound`. Without a payoff the contract is the vanilla option.
 """
 
 from __future__ import annotations
@@ -12,19 +16,42 @@ import math
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
+from typing import Literal
 
 from qrlab.core.errors import CurrencyError, ValidationError
 from qrlab.core.money import Currency
 
 __all__ = [
+    "Asian",
+    "Average",
     "Barrier",
     "BarrierKind",
+    "Compound",
     "DayCount",
+    "Digital",
+    "DigitalKind",
     "ExerciseStyle",
+    "Lookback",
+    "LookbackStrike",
+    "Monitoring",
     "OptionContract",
     "OptionType",
+    "Payoff",
+    "require_vanilla",
     "year_fraction",
 ]
+
+Monitoring = int | Literal["continuous"]
+"""How a path is watched: continuously, or on this many equally spaced dates up to expiry."""
+
+
+def _monitoring(value: object) -> None:
+    if value == "continuous":
+        return
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValidationError(
+            f'monitoring must be "continuous" or a number of dates (1 or more), got {value!r}'
+        )
 
 
 class OptionType(Enum):
@@ -62,15 +89,127 @@ class BarrierKind(Enum):
 
 @dataclass(frozen=True)
 class Barrier:
-    """A barrier monitored continuously, with no rebate (design note 17.2)."""
+    """A barrier (design notes 17.2 and 17.4).
+
+    ``rebate`` is paid at the hit for a knock-out, at expiry for a knock-in that is never hit.
+    ``monitoring`` is ``"continuous"`` or the number of equally spaced dates up to expiry.
+    """
 
     kind: BarrierKind
     level: float
+    rebate: float = 0.0
+    monitoring: Monitoring = "continuous"
 
     def __post_init__(self) -> None:
-        """Check the level."""
+        """Check the level, the rebate and the monitoring."""
         if not (math.isfinite(self.level) and self.level > 0):
             raise ValidationError(f"the barrier level must be above zero, got {self.level}")
+        if not (math.isfinite(self.rebate) and self.rebate >= 0):
+            raise ValidationError(f"the rebate must be zero or more, got {self.rebate}")
+        _monitoring(self.monitoring)
+
+
+class DigitalKind(Enum):
+    """What a digital option pays when it ends in the money."""
+
+    CASH = "cash"
+    ASSET = "asset"
+
+
+@dataclass(frozen=True)
+class Digital:
+    """A digital payoff: a fixed ``amount`` (cash-or-nothing), or the asset (asset-or-nothing)."""
+
+    kind: DigitalKind
+    amount: float | None = None
+
+    def __post_init__(self) -> None:
+        """Check the amount: required and above zero for cash, absent for the asset."""
+        if self.kind is DigitalKind.ASSET:
+            if self.amount is not None:
+                raise ValidationError("an asset-or-nothing option pays the asset: no amount")
+            return
+        if self.amount is None or not (math.isfinite(self.amount) and self.amount > 0):
+            raise ValidationError(
+                f"a cash-or-nothing option needs an amount above zero, got {self.amount}"
+            )
+
+
+class Average(Enum):
+    """The average an Asian option pays on."""
+
+    GEOMETRIC = "geometric"
+    ARITHMETIC = "arithmetic"
+
+
+@dataclass(frozen=True)
+class Asian:
+    """An average-price payoff on ``fixings`` equally spaced dates, the last at expiry."""
+
+    average: Average
+    fixings: int
+
+    def __post_init__(self) -> None:
+        """Check that there is at least one fixing."""
+        count: object = self.fixings
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise ValidationError(f"an Asian option needs one fixing or more, got {self.fixings!r}")
+
+
+class LookbackStrike(Enum):
+    """A fixed strike (paid on the extreme) or a floating one (the extreme is the strike)."""
+
+    FIXED = "fixed"
+    FLOATING = "floating"
+
+
+@dataclass(frozen=True)
+class Lookback:
+    """A lookback payoff on the path's maximum (a fixed call, a floating put) or minimum.
+
+    A fixed strike needs ``extreme``, the running maximum (call) or minimum (put) observed so
+    far. A floating strike's running extreme is the contract's own strike, so it has none here.
+    """
+
+    strike: LookbackStrike
+    extreme: float | None = None
+    monitoring: Monitoring = "continuous"
+
+    def __post_init__(self) -> None:
+        """Check the running extreme and the monitoring."""
+        if self.strike is LookbackStrike.FLOATING:
+            if self.extreme is not None:
+                raise ValidationError(
+                    "a floating-strike lookback's running extreme is its strike: give no extreme"
+                )
+        elif self.extreme is None or not (math.isfinite(self.extreme) and self.extreme > 0):
+            raise ValidationError(
+                f"a fixed-strike lookback needs its running extreme above zero, got {self.extreme}"
+            )
+        _monitoring(self.monitoring)
+
+
+@dataclass(frozen=True)
+class Compound:
+    """An option on a vanilla option, which expires after the compound option.
+
+    The underlying is ``underlying_type`` struck at ``underlying_strike``, expiring at
+    ``underlying_expiry``.
+    """
+
+    underlying_type: OptionType
+    underlying_strike: float
+    underlying_expiry: date
+
+    def __post_init__(self) -> None:
+        """Check the underlying's strike."""
+        if not (math.isfinite(self.underlying_strike) and self.underlying_strike > 0):
+            raise ValidationError(
+                f"the underlying's strike must be above zero, got {self.underlying_strike}"
+            )
+
+
+Payoff = Digital | Asian | Lookback | Compound
 
 
 class DayCount(Enum):
@@ -117,7 +256,10 @@ class OptionContract:
     currency
         The ISO 4217 code of the strike and the premium.
     barrier
-        Optional (17.2): a barrier, valued by Crank-Nicolson.
+        Optional (17.2): a barrier, with its rebate and monitoring (17.4).
+    payoff
+        Optional (17.4): an exotic payoff; none is the vanilla option. A floating-strike
+        lookback's strike is its running extreme.
     """
 
     option_type: OptionType
@@ -127,9 +269,10 @@ class OptionContract:
     underlying: str
     currency: str
     barrier: Barrier | None = None
+    payoff: Payoff | None = None
 
     def __post_init__(self) -> None:
-        """Check the strike, the names and the currency."""
+        """Check the strike, the names, the currency and the payoff."""
         if not (math.isfinite(self.strike) and self.strike > 0):
             raise ValidationError(f"strike must be above zero, got {self.strike}")
         if not self.underlying.strip():
@@ -140,3 +283,21 @@ class OptionContract:
             raise ValidationError(
                 f"currency must be an ISO 4217 code like EUR, got {self.currency!r}"
             ) from None
+        if self.payoff is None:
+            return
+        if self.style is ExerciseStyle.AMERICAN:
+            raise ValidationError("an exotic payoff is European here: American exotics are out")
+        if self.barrier is not None:
+            raise ValidationError("a barrier on an exotic payoff is out of scope (17.4)")
+        if isinstance(self.payoff, Compound) and self.payoff.underlying_expiry <= self.expiry:
+            raise ValidationError(
+                f"a compound option's underlying must expire after it ({self.expiry}), got "
+                f"{self.payoff.underlying_expiry}"
+            )
+
+
+def require_vanilla(contract: OptionContract, method: str) -> None:
+    """Refuse an exotic payoff in a method that values vanilla payoffs only (17.4)."""
+    if contract.payoff is not None:
+        name = type(contract.payoff).__name__.lower()
+        raise ValidationError(f"a {name} payoff is valued by exotic_value, not by {method}")

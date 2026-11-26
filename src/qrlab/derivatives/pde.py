@@ -38,7 +38,13 @@ import numpy as np
 from scipy.linalg import solve_banded
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.contracts import BarrierKind, ExerciseStyle, OptionContract, OptionType
+from qrlab.derivatives.contracts import (
+    BarrierKind,
+    ExerciseStyle,
+    OptionContract,
+    OptionType,
+    require_vanilla,
+)
 from qrlab.derivatives.lattice import NumericalValue
 from qrlab.derivatives.market import DividendYield, Market, finite
 
@@ -309,6 +315,14 @@ def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
     The rate is the curve's zero rate at expiry, held constant, and cash dividends are
     discounted at it; vega and rho are central bumps on the same grid.
     """
+    require_vanilla(contract, "the grid")
+    if contract.barrier is not None and contract.barrier.rebate > 0:
+        raise ValidationError("a rebate needs the closed form or Monte Carlo: the grid has none")
+    if contract.barrier is not None and contract.barrier.monitoring != "continuous":
+        raise ValidationError(
+            "the grid monitors a barrier continuously: a barrier watched on dates needs the "
+            "closed form (BGK) or Monte Carlo"
+        )
     t = market.time_to(contract.expiry)
     if t <= 0:
         raise ValidationError(

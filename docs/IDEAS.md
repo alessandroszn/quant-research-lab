@@ -100,3 +100,7 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Mappings that follow the index over time | 15.2 blocks | A mapping is one split typed today; a dated series of splits (from factsheets) would let a fund's history be said in blocks period by period. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
 | American options by Monte Carlo | 17.3 Monte Carlo | Longstaff and Schwartz's (2001) regression of the continuation value on the paths, with a low-biased and a high-biased (Andersen-Broadie dual) estimate around the price; the trees and the grid value American options today. |
+| Double and partial-time barriers | 17.4 exotics | Two barriers at once (Ikeda-Kunitomo), or a barrier watched over part of the life (Heynen-Kat); QuantLib has engines for both to check against. |
+| Seasoned and average-strike Asian options | 17.4 exotics | Fixings already past (their average carried into the formula) and the average as the strike; the 17.4 Asians start today and pay on the average price. |
+| American exotics | 17.4 exotics | American digitals and lookbacks, on the grid; 17.4 values European exotics only (and 17.2's American barriers). |
+| Discrete lookbacks in closed form | 17.4a exotics | Broadie, Glasserman and Kou's (1999) shift of the extreme; 17.4a refuses a lookback watched on dates and leaves it to Monte Carlo, where it is exact. |
