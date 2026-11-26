@@ -1083,6 +1083,54 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "replications": _l("Sobol scramblings", "Ripetizioni di Sobol", K),
             "antithetic": _l("Antithetic pairs", "Coppie antitetiche", B),
             "control_variate": _l("Control variate", "Variabile di controllo", B),
+            "payoff": _l("Payoff", "Payoff", T),
+            "approximation": _l(
+                "Approximation",
+                "Approssimazione",
+                B,
+                "True for a barrier watched on dates: Broadie, Glasserman and Kou's shift.",
+                "Vero per una barriera osservata su date: lo spostamento di Broadie, "
+                "Glasserman e Kou.",
+            ),
+            "dates": _l(
+                "Monitoring dates",
+                "Date di osservazione",
+                K,
+                "Empty when the path is watched continuously.",
+                "Vuoto quando il percorso è osservato in continuo.",
+            ),
+            "greeks": _l(
+                "Greeks by",
+                "Greche con",
+                T,
+                "bump: central bumps on the same numbers; likelihood_ratio: for a payoff that "
+                "jumps.",
+                "bump: variazioni centrate sugli stessi numeri; likelihood_ratio: per un payoff "
+                "che salta.",
+            ),
+            "closed_form": _l("Closed form", "Formula chiusa", M),
+            "closed_form_kind": _l(
+                "Closed form is",
+                "La formula chiusa è",
+                T,
+                "exact, BGK approximation, or none.",
+                "esatta, approssimazione BGK, o assente.",
+            ),
+            "continuous": _l(
+                "Watched continuously",
+                "Osservata in continuo",
+                M,
+                "The same contract watched continuously, in closed form.",
+                "Lo stesso contratto osservato in continuo, in formula chiusa.",
+            ),
+            "control": _l(
+                "Control",
+                "Controllo",
+                T,
+                "terminal: the discounted terminal price; geometric: the geometric average's "
+                "payoff.",
+                "terminal: il prezzo finale scontato; geometric: il payoff della media geometrica.",
+            ),
         },
     ),
     ("option_pricing", "greeks"): TableLabels(
@@ -1143,6 +1191,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "parità di numeri: quante volte meno percorsi le servono.",
             ),
             "closed_form": _l("Closed form", "Formula chiusa", M),
+            "control": _l("Control", "Controllo", T),
         },
     ),
     ("option_pricing", "convergence"): TableLabels(
@@ -1218,6 +1267,9 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "gamma": _l("Gamma", "Gamma", N),
             "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
             "standard_error": _l("Standard error of the value", "Errore standard del valore", M),
+            "delta_standard_error": _l("Standard error of delta", "Errore standard del delta", N),
+            "closed_form": _l("Closed form", "Formula chiusa", M),
+            "closed_form_delta": _l("Closed form's delta", "Delta della formula chiusa", N),
         },
     ),
     ("option_pricing", "implied"): TableLabels(

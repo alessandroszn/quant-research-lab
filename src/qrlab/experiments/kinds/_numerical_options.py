@@ -20,6 +20,10 @@ The closed forms of 17.1 stay in :mod:`qrlab.experiments.kinds.option_pricing`; 
   against the closed form (Black-Scholes, or the barrier formula); an American one against
   the other method (a tree against the grid, the grid against a CRR tree) and against its
   European value, which it must not be below.
+
+**Exotics on the grid** (17.4c): Crank-Nicolson values continuous barriers without a rebate
+and digital options (:func:`qrlab.derivatives.crank_nicolson`'s ``digital``); a digital is
+checked against its closed form, :func:`qrlab.derivatives.exotic_value`. Trees value neither.
 """
 
 from __future__ import annotations
@@ -35,6 +39,8 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    Digital,
+    DigitalKind,
     DividendYield,
     ExerciseStyle,
     Market,
@@ -46,6 +52,7 @@ from qrlab.derivatives import (
     bsm_value,
     crank_nicolson,
     crr_value,
+    exotic_value,
     pde_value,
     tree_value,
     trinomial_value,
@@ -127,10 +134,12 @@ def plain(method: Method, contract: OptionContract, market: Market,
     }  # fmt: skip
     if method.name == "crank_nicolson":
         assert method.time_steps is not None
+        digital = contract.payoff if isinstance(contract.payoff, Digital) else None
         grid = crank_nicolson(
             contract.option_type, contract.style, spot_steps=method.steps,
             time_steps=method.time_steps,
-            barrier=None if barrier is None else (barrier.kind, barrier.level), **args,
+            barrier=None if barrier is None else (barrier.kind, barrier.level), digital=digital,
+            **args,
         )  # fmt: skip
         return grid.price, grid.delta, grid.gamma
     engine = crr_value if method.name == "binomial" else trinomial_value
@@ -142,6 +151,8 @@ def reference(contract: OptionContract, market: Market) -> float | None:
     """Return the closed form of a European contract (Black-Scholes or the barrier formula)."""
     if contract.style is ExerciseStyle.AMERICAN:
         return None
+    if contract.payoff is not None:
+        return exotic_value(contract, market).price
     if contract.barrier is None:
         return black_scholes(contract, market).price
     t, r, q, _ = _inputs(contract, market)
@@ -156,6 +167,16 @@ def _european(contract: OptionContract, market: Market) -> float:
     return reference(replace(contract, style=ExerciseStyle.EUROPEAN), market)  # type: ignore[return-value]
 
 
+def _at_expiry(contract: OptionContract, spot: float) -> float:
+    """Return the payoff at a terminal price: the vanilla one, or a digital's."""
+    call = contract.option_type is OptionType.CALL
+    if isinstance(contract.payoff, Digital):
+        itm = spot > contract.strike if call else spot < contract.strike
+        paid = contract.payoff.amount if contract.payoff.kind is DigitalKind.CASH else spot
+        return float(paid) if itm and paid is not None else 0.0
+    return max(spot - contract.strike if call else contract.strike - spot, 0.0)
+
+
 def profiles_table(method: Method, contracts: Sequence[tuple[str, OptionContract]],
                    market: Market, grid: int) -> pd.DataFrame:  # fmt: skip
     """Return value, payoff, delta and gamma across the spot, one row per spot and contract."""
@@ -164,10 +185,8 @@ def profiles_table(method: Method, contracts: Sequence[tuple[str, OptionContract
     for name, contract in contracts:
         for spot in spots:
             price, delta, gamma = plain(method, contract, market, float(spot))
-            intrinsic = (spot - contract.strike if contract.option_type is OptionType.CALL
-                         else contract.strike - spot)  # fmt: skip
             rows.append({"spot": float(spot), "contract": name, "value": price,
-                         "payoff_at_expiry": max(float(intrinsic), 0.0), "delta": delta,
+                         "payoff_at_expiry": _at_expiry(contract, float(spot)), "delta": delta,
                          "gamma": gamma})  # fmt: skip
     return pd.DataFrame(rows).set_index("spot")
 
@@ -236,9 +255,10 @@ def checks(method: Method, contracts: Sequence[tuple[str, OptionContract]], mark
         error = _measured(method, contract, market, price)
         exact = reference(contract, market)
         if exact is not None:
-            rows.append(_row("closed form", name, price, exact, error + floor,
-                             "Black-Scholes" if contract.barrier is None
-                             else "the barrier formula (Reiner-Rubinstein)"))  # fmt: skip
+            note = ("the digital formula (Reiner-Rubinstein)" if contract.payoff is not None
+                    else "Black-Scholes" if contract.barrier is None
+                    else "the barrier formula (Reiner-Rubinstein)")  # fmt: skip
+            rows.append(_row("closed form", name, price, exact, error + floor, note))
             continue
         european = _european(contract, market)
         rows.append({**_row("early exercise", name, price, european, error + floor),
@@ -278,10 +298,31 @@ def notice(method: Method, contracts: Sequence[tuple[str, OptionContract]]) -> s
     ]
     if any(c.barrier is not None for _, c in contracts):
         parts.append("Barriers are monitored continuously, with no rebate.")
+    if any(c.payoff is not None for _, c in contracts):
+        parts.append("A digital's payoff is averaged over the cell that holds its strike.")
     return " ".join(parts)
 
 
 def check_method(method: Method, contract: OptionContract) -> None:
-    """Refuse a contract the method cannot value."""
+    """Refuse a contract the method cannot value (17.4's matrix)."""
     if contract.barrier is not None and method.name != "crank_nicolson":
-        raise ValidationError('a barrier needs method = "crank_nicolson"')
+        raise ValidationError(
+            'a barrier needs method = "crank_nicolson", the closed form or Monte Carlo'
+        )
+    if contract.payoff is None:
+        return
+    if method.name != "crank_nicolson":
+        raise ValidationError(
+            f"a {describe_payoff(contract)} payoff is not valued by a tree: use the closed "
+            "form, crank_nicolson (digitals) or monte_carlo"
+        )
+    if not isinstance(contract.payoff, Digital):
+        raise ValidationError(
+            f"a {describe_payoff(contract)} payoff is not valued on the grid (digitals only): "
+            "use the closed form or monte_carlo"
+        )
+
+
+def describe_payoff(contract: OptionContract) -> str:
+    """Return the payoff's family: digital, asian, lookback or compound."""
+    return type(contract.payoff).__name__.lower()

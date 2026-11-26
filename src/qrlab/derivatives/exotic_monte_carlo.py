@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.special import ndtr
@@ -75,6 +75,7 @@ __all__ = [
     "bridge_extreme",
     "bridge_survival",
     "exotic_monte_carlo_value",
+    "path_dimensions",
 ]
 
 _SPOT_BUMP = 1e-4  # relative
@@ -156,6 +157,7 @@ class _Plan:
     uniforms: bool
     control: str
     control_mean: float
+    control_key: str = "control"  # the per-path array the control is
 
 
 def _sign(option_type: OptionType) -> float:
@@ -202,8 +204,9 @@ def _asian(contract: OptionContract, payoff: Asian, market: Market, t: float,
         geometric = np.exp(x.mean(axis=1))
         paid = average if arithmetic else geometric
         out = {"price": d * np.maximum(phi * (paid - strike), 0.0), "average": average}
+        out["terminal"] = d * np.exp(x[:, -1])
         out["control"] = (d * np.maximum(phi * (geometric - strike), 0.0) if arithmetic
-                          else d * np.exp(x[:, -1]))  # fmt: skip
+                          else out["terminal"])  # fmt: skip
         return out
 
     if arithmetic:
@@ -345,6 +348,29 @@ def _plan(contract: OptionContract, market: Market, t: float) -> _Plan:
     return _barrier(contract, market, t, q)
 
 
+def _checked_plan(contract: OptionContract, market: Market) -> tuple[_Plan, float, int]:
+    """Return the contract's plan, its years to expiry and the normals a path draws."""
+    if contract.style is ExerciseStyle.AMERICAN:
+        raise ValidationError("American exercise needs a tree or a grid, not Monte Carlo")
+    t = market.time_to(contract.expiry)
+    if t <= 0:
+        raise ValidationError(
+            f"the expiry {contract.expiry} must be after the valuation date {market.valuation_date}"
+        )
+    plan = _plan(contract, market, t)
+    steps = plan.times.size
+    return plan, t, 2 * steps if plan.uniforms else steps
+
+
+def path_dimensions(contract: OptionContract, market: Market) -> int:
+    """Return the normals one path of ``contract`` draws, refusing what Monte Carlo cannot value.
+
+    A path draws one normal per date (one for continuous monitoring, the bridge being exact
+    on one interval) and, for a lookback watched continuously, one more per interval.
+    """
+    return _checked_plan(contract, market)[2]
+
+
 # The dated value ----------------------------------------------------------------------------
 
 
@@ -383,6 +409,7 @@ def exotic_monte_carlo_value(
     control_variate: bool,
     replications: int | None,
     seed: int | np.random.SeedSequence,
+    terminal_control: bool = False,
 ) -> ExoticMonteCarloValue:
     """Return a dated exotic contract's Monte Carlo value, delta and vega (see the module).
 
@@ -396,17 +423,17 @@ def exotic_monte_carlo_value(
     control_variate
         Apply the payoff's control (see :class:`ExoticMonteCarloValue`) to the price and to
         both Greeks, each with its own coefficient.
+    terminal_control
+        Take the discounted terminal price as the control even where the payoff has its own
+        (the arithmetic Asian's geometric average): the comparison of 17.4c's
+        ``variance_reduction`` table. Off, each payoff takes its own.
     """
-    if contract.style is ExerciseStyle.AMERICAN:
-        raise ValidationError("American exercise needs a tree or a grid, not Monte Carlo")
-    t = market.time_to(contract.expiry)
-    if t <= 0:
-        raise ValidationError(
-            f"the expiry {contract.expiry} must be after the valuation date {market.valuation_date}"
-        )
-    plan = _plan(contract, market, t)
+    plan, t, dimensions = _checked_plan(contract, market)
+    if terminal_control and plan.control != "terminal":
+        q = market.dividends.rate if isinstance(market.dividends, DividendYield) else 0.0
+        plan = replace(plan, control="terminal", control_mean=plan.spot * math.exp(-q * t),
+                       control_key="terminal")  # fmt: skip
     steps = plan.times.size
-    dimensions = 2 * steps if plan.uniforms else steps
     count = check_settings(paths, generator, antithetic, replications, dimensions)
     sigma = market.volatility
     drawn = paths // 2 if antithetic else paths
@@ -424,6 +451,7 @@ def exotic_monte_carlo_value(
         w = brownian_paths(plan.times, normals[:, :steps], bridge=generator == "sobol")
         u = np.asarray(ndtr(normals[:, steps:]), dtype=float) if plan.uniforms else None
         per_path = _per_path(plan, w, u, sigma)
+        per_path["control"] = per_path[plan.control_key]
         control = per_path["control"] if control_variate else None
         for key in keys:
             mean, error, correlation = sample_estimate(

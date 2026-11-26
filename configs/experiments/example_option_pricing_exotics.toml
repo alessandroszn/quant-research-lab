@@ -1,0 +1,112 @@
+# Example experiment: exotic options in closed form (design note 17.4).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_exotics.toml
+# On the textbook market (spot 100, rate 5 %, volatility 20 %, one year): a pair of digitals
+# of each kind, a continuous barrier pair, a geometric Asian pair, both lookbacks and a
+# compound pair. Every parity has both its sides, so the checks table tests each identity.
+# Made-up market, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-exotics"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "Textbook stock (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 100.0
+volatility = 0.20
+day_count = "ACT/365F"
+
+[parameters.rates]
+type = "flat"
+rate = 0.05
+
+[[parameters.contracts]]
+name = "cash_call"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "digital", pays = "cash", amount = 10 }
+
+[[parameters.contracts]]
+name = "cash_put"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "digital", pays = "cash", amount = 10 }
+
+[[parameters.contracts]]
+name = "asset_call"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "digital", pays = "asset" }
+
+[[parameters.contracts]]
+name = "asset_put"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "digital", pays = "asset" }
+
+[[parameters.contracts]]
+name = "down_and_out"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90 }
+
+[[parameters.contracts]]
+name = "down_and_in"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_in", level = 90 }
+
+[[parameters.contracts]]
+name = "asian_call"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "asian", average = "geometric", fixings = 12 }
+
+[[parameters.contracts]]
+name = "asian_put"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "asian", average = "geometric", fixings = 12 }
+
+[[parameters.contracts]]
+name = "lookback_fixed"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+payoff = { kind = "lookback", strike = "fixed", extreme = 100 }
+
+[[parameters.contracts]]
+name = "lookback_floating"
+type = "call"
+expiry = 2027-01-02
+payoff = { kind = "lookback", strike = "floating", extreme = 95 }
+
+[[parameters.contracts]]
+name = "call_on_call"
+type = "call"
+strike = 5
+expiry = 2026-07-03
+payoff = { kind = "compound", underlying_type = "call", underlying_strike = 100, underlying_expiry = 2027-01-02 }
+
+[[parameters.contracts]]
+name = "put_on_call"
+type = "put"
+strike = 5
+expiry = 2026-07-03
+payoff = { kind = "compound", underlying_type = "call", underlying_strike = 100, underlying_expiry = 2027-01-02 }
+
+[output]
+directory = "../../results/example-option-pricing-exotics"

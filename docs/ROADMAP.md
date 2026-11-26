@@ -622,11 +622,11 @@ note, approved before any code.
 - Two steps (design note `docs/design/17.3-monte-carlo.md`, approved 2026-11-25): 17.3a, the
   library (built 2026-11-25); 17.3b, the kind (built 2026-11-26).
 
-### 17.4 Exotic options (12–18 h)
+### 17.4 Exotic options (12–18 h) — built
 - Barriers three ways, Asian, lookback, digital and compound options.
 - Three steps (design note `docs/design/17.4-exotic-options.md`, approved 2026-11-26): 17.4a,
   the closed forms (built 2026-11-26); 17.4b, Monte Carlo and the grid (built 2026-11-26);
-  17.4c, the kind.
+  17.4c, the kind (built 2026-11-26).
 
 ### 17.5 Volatility surfaces and local volatility (10–16 h)
 - SVI with arbitrage checks; Dupire's local volatility.

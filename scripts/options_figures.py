@@ -5,10 +5,12 @@ Usage, from the repository root, after running the examples:
 ``_trees``, ``_monte_carlo``, ``_sobol``), then
 ``uv run python scripts/options_figures.py results/example-option-pricing docs/_static/options
 results/example-option-pricing-american results/example-option-pricing-trees
-results/example-option-pricing-monte-carlo results/example-option-pricing-sobol``
+results/example-option-pricing-monte-carlo results/example-option-pricing-sobol
+results/example-option-pricing-exotics-mc``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
-(17.2c) are drawn too; with the last two as well, the three of Monte Carlo (17.3b).
+(17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the last,
+the three of the exotic options (17.4c).
 
 The figures are drawn only from the run's ``profiles.csv``, so they show exactly what the run
 wrote. The PNG files are deterministic: the same table gives the same bytes.
@@ -30,15 +32,19 @@ import pandas as pd
 from matplotlib.figure import Figure
 
 __all__ = [
+    "EXOTIC_FIGURES",
     "FIGURES",
     "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
     "american_figure",
     "boundary_figure",
+    "control_figure",
     "convergence_figure",
+    "digital_figure",
     "estimators_figure",
     "greeks_figure",
     "main",
+    "monitoring_figure",
     "monte_carlo_error_figure",
     "value_figure",
     "variance_figure",
@@ -48,6 +54,18 @@ FIGURES = ("value-and-payoff.png", "delta-and-gamma.png")
 NUMERICAL_FIGURES = ("convergence.png", "exercise-boundary.png", "american-and-european.png")
 MONTE_CARLO_FIGURES = ("monte-carlo-error.png", "variance-reduction.png",
                        "pathwise-and-likelihood.png")  # fmt: skip
+EXOTIC_FIGURES = ("monitoring-matters.png", "geometric-control.png", "digital-across-spot.png")
+_BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
+_DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
+_SHORT = {
+    "pseudo-random": "pseudo-random,\nplain",
+    "pseudo-random, antithetic": "antithetic",
+    "pseudo-random, control": "geometric\ncontrol",
+    "pseudo-random, control (terminal price)": "terminal price\nas control",
+    "pseudo-random, antithetic and control": "antithetic and\ngeometric control",
+    "Sobol": "Sobol",
+    "Sobol, control": "Sobol and\ngeometric control",
+}  # the arithmetic Asian's techniques, as the control figure names them
 _EXACT_SD = 14.719404  # the textbook call's discounted payoff, standard deviation (note 17.3)
 _CONTRACTS = ("call_4200", "put_4200")
 _NAMES = {"call_4200": "Call, strike 4,200", "put_4200": "Put, strike 4,200"}
@@ -235,12 +253,83 @@ def estimators_figure(pseudo_run: Path, sobol_run: Path) -> bytes:
     return _png(figure)
 
 
+def monitoring_figure(exotic_run: Path) -> bytes:
+    """Draw the down-and-out call watched on 12, 52 and 252 dates: exact, BGK, continuous."""
+    prices = pd.read_csv(exotic_run / "prices.csv", index_col=0)
+    rows = prices.loc[list(_DOWN_AND_OUT)]
+    dates = np.asarray(rows["dates"], dtype=float)
+    figure, axis = plt.subplots(figsize=(9.0, 4.0))
+    axis.errorbar(dates, rows["price"], yerr=_BAND * rows["price_standard_error"], fmt="o",
+                  capsize=4, linewidth=1.5,
+                  label="Monte Carlo on the dates, exact (99.99 % interval)")  # fmt: skip
+    axis.plot(dates, rows["closed_form"], marker="x", linestyle="", markersize=9,
+              label="Broadie-Glasserman-Kou, an approximation")  # fmt: skip
+    continuous = float(prices["closed_form"]["down_and_out_continuous"])
+    axis.axhline(continuous, color="0.3", linestyle="--", linewidth=1.0,
+                 label="Watched continuously (closed form)")  # fmt: skip
+    axis.set_xscale("log")
+    axis.minorticks_off()
+    axis.set_xticks(dates)
+    axis.set_xticklabels([f"{int(d)}" for d in dates])
+    axis.set_xlabel("Monitoring dates in the year (monthly, weekly, daily)")
+    axis.set_ylabel("Down-and-out call, barrier 90")
+    axis.grid(alpha=0.3, which="both")
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def control_figure(exotic_run: Path) -> bytes:
+    """Draw the arithmetic Asian's variance ratio by technique, the two controls side by side."""
+    table = pd.read_csv(exotic_run / "variance_reduction.csv")
+    rows = table[table["contract"] == "asian_arithmetic"].set_index("technique")
+    rows = rows[rows["variance_ratio"].notna()]
+    techniques = list(rows.index)
+    colours = ["#c0504d" if rows.loc[t, "control"] == "geometric" else "#4f81bd"
+               for t in techniques]  # fmt: skip
+    figure, axis = plt.subplots(figsize=(9.0, 4.2))
+    axis.bar(np.arange(len(techniques)), rows["variance_ratio"], color=colours)
+    axis.set_yscale("log")
+    axis.set_xticks(np.arange(len(techniques)))
+    axis.set_xticklabels([_SHORT.get(t, t) for t in techniques], fontsize=8)
+    axis.set_ylabel("Variance ratio (times fewer paths)")
+    axis.axhline(1.0, color="0.3", linewidth=0.8)
+    axis.grid(alpha=0.3, axis="y", which="both")
+    axis.set_title("Arithmetic Asian call, 12 fixings: red bars use the geometric average",
+                   fontsize=10)  # fmt: skip
+    figure.tight_layout()
+    return _png(figure)
+
+
+def digital_figure(exotic_run: Path) -> bytes:
+    """Draw the cash digital across the spot: value and delta, Monte Carlo and the closed form."""
+    table = pd.read_csv(exotic_run / "profiles.csv")
+    rows = table[table["contract"] == "cash_digital"]
+    figure, axes = plt.subplots(1, 2, figsize=(9.0, 3.8))
+    spot = np.asarray(rows["spot"], dtype=float)
+    for axis, value, error, exact, name in (
+        (axes[0], "value", "standard_error", "closed_form", "Value today"),
+        (axes[1], "delta", "delta_standard_error", "closed_form_delta",
+         "Delta (likelihood ratio)"),
+    ):  # fmt: skip
+        axis.plot(spot, rows[exact], color="0.3", linewidth=1.0, label="Closed form")
+        axis.errorbar(spot, rows[value], yerr=_BAND * rows[error], fmt="o", markersize=4,
+                      capsize=3, label="Monte Carlo (99.99 % interval)")  # fmt: skip
+        axis.set_xlabel("Spot")
+        axis.set_title(name, fontsize=10)
+        axis.grid(alpha=0.3)
+    axes[0].set_ylabel("Cash digital call, strike 100, pays 10")
+    axes[0].legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6):
+    if len(args) not in (2, 4, 6, 7):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
-              "[MONTE_CARLO_RUN SOBOL_RUN]]", file=sys.stderr)  # fmt: skip
+              "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN]]]", file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -251,11 +340,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / NUMERICAL_FIGURES[0]).write_bytes(convergence_figure(grid, tree))
         (out / NUMERICAL_FIGURES[1]).write_bytes(boundary_figure(grid))
         (out / NUMERICAL_FIGURES[2]).write_bytes(american_figure(grid))
-    if len(args) == 6:
+    if len(args) >= 6:
         pseudo, sobol = Path(args[4]), Path(args[5])
         (out / MONTE_CARLO_FIGURES[0]).write_bytes(monte_carlo_error_figure(pseudo, sobol))
         (out / MONTE_CARLO_FIGURES[1]).write_bytes(variance_figure(pseudo))
         (out / MONTE_CARLO_FIGURES[2]).write_bytes(estimators_figure(pseudo, sobol))
+    if len(args) == 7:
+        exotic = Path(args[6])
+        (out / EXOTIC_FIGURES[0]).write_bytes(monitoring_figure(exotic))
+        (out / EXOTIC_FIGURES[1]).write_bytes(control_figure(exotic))
+        (out / EXOTIC_FIGURES[2]).write_bytes(digital_figure(exotic))
     return 0
 
 

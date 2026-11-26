@@ -857,15 +857,29 @@ Seed: required.
 | `dividends(type = cash).payments` | records | yes |  | One dividend per date. |
 | `dividends(type = cash).payments[].date` | date | yes |  | The payment date. |
 | `dividends(type = cash).payments[].amount` | number | yes | currency units; ≥ 0 | The amount. |
-| `contracts` | records | yes |  | The European options to value. |
+| `contracts` | records | yes |  | The options to value, vanilla or exotic. |
 | `contracts[].name` | text | yes |  | A short key: lower-case letters, digits, underscores. |
 | `contracts[].type` | choice | yes | `call`, `put` | Call or put. |
-| `contracts[].strike` | number | yes | currency units; > 0 | The strike. |
+| `contracts[].strike` | number | no | currency units; > 0 | The strike (a compound option's own); none for a floating-strike lookback. |
 | `contracts[].expiry` | date | yes |  | The expiry date. |
 | `contracts[].style` | choice | no | `american`, `european` | Optional: european (the default) or american; american needs a method. |
-| `contracts[].barrier` | table | no |  | Optional, with crank_nicolson: a barrier monitored continuously, no rebate. |
+| `contracts[].barrier` | table | no |  | Optional: a barrier, with its rebate and monitoring (the grid: continuous, no rebate; trees: none). |
 | `contracts[].barrier.type` | choice | yes | `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | Down or up, in or out. |
 | `contracts[].barrier.level` | number | yes | currency units; > 0 | The barrier. |
+| `contracts[].barrier.rebate` | number | no | currency units; ≥ 0 | Optional: paid at the hit (knock-out) or at expiry if never hit (knock-in); 0 by default. |
+| `contracts[].barrier.monitoring` | number | no | dates; ≥ 1 | Optional: "continuous" (the default) or the number of equally spaced dates up to expiry. |
+| `contracts[].payoff` | variant | no |  | Optional: an exotic payoff; none is the vanilla option. |
+| `contracts[].payoff.kind` | choice | yes | `digital`, `asian`, `lookback`, `compound` | Selects the fields below. |
+| `contracts[].payoff(kind = digital).pays` | choice | yes | `asset`, `cash` | cash or the asset. |
+| `contracts[].payoff(kind = digital).amount` | number | no | currency units; > 0 | With cash: the amount paid. |
+| `contracts[].payoff(kind = asian).average` | choice | yes | `arithmetic`, `geometric` | The average paid on. |
+| `contracts[].payoff(kind = asian).fixings` | integer | yes | fixings; ≥ 1 | Equally spaced fixings, the last at expiry. |
+| `contracts[].payoff(kind = lookback).strike` | choice | yes | `fixed`, `floating` | fixed (paid on the extreme) or floating (the extreme is the strike). |
+| `contracts[].payoff(kind = lookback).extreme` | number | yes | currency units; > 0 | The running maximum (fixed call, floating put) or minimum seen so far. |
+| `contracts[].payoff(kind = lookback).monitoring` | number | no | dates; ≥ 1 | Optional: "continuous" (the default) or the number of equally spaced dates up to expiry. |
+| `contracts[].payoff(kind = compound).underlying_type` | choice | yes | `call`, `put` | The underlying option: call or put. |
+| `contracts[].payoff(kind = compound).underlying_strike` | number | yes | currency units; > 0 | The underlying option's strike. |
+| `contracts[].payoff(kind = compound).underlying_expiry` | date | yes |  | The underlying option's expiry, after the contract's. |
 | `contracts[].market_price` | number | no | currency units; > 0 | Optional: a price to invert into a volatility. |
 | `method` | choice | no | `binomial`, `closed_form`, `crank_nicolson`, `monte_carlo`, `trinomial` | Optional: closed_form (the default), binomial, trinomial, crank_nicolson or monte_carlo. |
 | `steps` | integer | no | steps; ≥ 2 | With a tree: its steps. |

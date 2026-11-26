@@ -294,7 +294,7 @@ def test_settings() -> None:
                 "strike = 100\nexpiry": 'strike = 100\nbarrier = { type = "down_and_out", '
                 "level = 80 }\nexpiry"
             },
-            "crank_nicolson",
+            "vanilla ones, not both",  # 17.4c: Monte Carlo values the barrier, not the mix
         ),
         (
             {"strike = 100\nexpiry": "strike = 100\nmarket_price = 10.0\nexpiry"},
