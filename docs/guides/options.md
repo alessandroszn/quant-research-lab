@@ -165,6 +165,84 @@ below its payoff there, as section *The value and its payoff* explains.
 strike as expiry nears, but reaches it only at expiry: close to it, it moves like
 K(1 − σ√(τ ln(1/τ))). On a grid of 100 spot steps it moves in the grid's steps.
 
+## Monte Carlo
+
+With `method = "monte_carlo"`, the same contracts are estimated by simulation (design note
+17.3). Every technique is stated, none is a default, and the run needs a seed:
+
+```toml
+[experiment]
+seed = 17
+
+[parameters]
+method = "monte_carlo"
+
+[parameters.monte_carlo]
+paths = 16384            # per scrambling with Sobol: a power of two
+generator = "sobol"      # or "pseudo"
+replications = 16        # Sobol only: independent scramblings
+antithetic = false
+control_variate = true
+```
+
+**A Monte Carlo value is an estimate, so every number has its standard error.** The prices
+table gives each value and each Greek with its own, and the price's 95 % interval. Each
+contract draws its own numbers from the seed and its name, so adding a contract changes no
+other value.
+
+The examples `example_option_pricing_monte_carlo.toml` (pseudo-random, with antithetic pairs
+and a control variate) and `example_option_pricing_sobol.toml` (16 scramblings of Sobol
+points, with the control) value the textbook call and put: spot and strike 100, one year,
+rate 5 %, volatility 20 %. Besides `prices`, `checks` and `profiles`, a Monte Carlo run writes:
+
+- `convergence`: the estimate and its 95 % band as the paths double;
+- `variance_reduction`: the price six ways;
+- `greeks`: each Greek by each estimator.
+
+![The standard error against the numbers drawn](../_static/options/monte-carlo-error.png)
+
+**Pseudo-random numbers fall as 1/√N; Sobol points fall faster.** The dashed line is the
+plain estimator's exact error, 14.72/√N for the call. Antithetic pairs and the control put
+the pseudo-random line about five times lower, at the same slope. On Sobol points the error
+falls about as N^(−1.05).
+
+A single scrambling of Sobol points has no error estimate. So the run draws several
+independent scramblings, and their spread gives the standard error (Student-t, with one
+degree of freedom fewer than the scramblings).
+
+![What each technique saves](../_static/options/variance-reduction.png)
+
+**What each technique saves is measured on the run, not assumed.** The variance ratio is how
+many times fewer paths a technique needs than plain pseudo-random numbers, at the same count
+of numbers. On the call:
+
+| Technique | Variance ratio |
+|---|---|
+| antithetic pairs | about 2 |
+| the control variate (the discounted terminal price) | about 7 |
+| both | about 28 |
+| Sobol, 16 × 4,096 points | about 8,000 |
+
+On the put struck at 90, far less of the payoff moves with the terminal price, so the control
+saves less. On Sobol points it even costs a little. A measured table shows that; an assumed
+one would not.
+
+![Pathwise against likelihood ratio](../_static/options/pathwise-and-likelihood.png)
+
+**Two ways to a Greek, on the same paths.**
+
+- **Pathwise** differentiates each path's payoff. Gamma uses the mixed estimator, which
+  applies the likelihood ratio to the pathwise delta, because the payoff's kink has no second
+  derivative.
+- **The likelihood ratio** differentiates the density instead. It needs no derivative of the
+  payoff, which digital options will need (17.4).
+
+Plain, the likelihood ratio needs 6 to 13 times the paths. The variance reduction changes
+the ranking for delta. With antithetic pairs and the control, a pair's likelihood-ratio delta
+moves almost exactly with the control, which then removes nearly all its variance, about ten
+times below the pathwise one. The `greeks` table gives each estimator's variance per path, so
+the comparison is the run's own.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:
@@ -182,6 +260,15 @@ With a numerical method:
 - **European:** the value against the closed form (Black-Scholes, or the barrier formula);
 - **American:** the value against the other method (a tree against the grid, the grid against
   a binomial tree), and against its European value, which it must not be below.
+
+By Monte Carlo:
+
+- **the price and every Greek, by both estimators,** against the closed form;
+- **the band:** a check passes when the closed form lies in the estimate's 99.99 % interval.
+  The band is fixed before the run, never tuned to it.
+
+By chance alone, one check in 10,000 fails. Over the examples' 36 checks that is 0.4 %, and
+the notice says it.
 
 A check that cannot run says why: an American barrier option has no second method. A failed
 check is said in the notice.

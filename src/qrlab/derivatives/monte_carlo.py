@@ -61,6 +61,7 @@ __all__ = [
     "Generator",
     "MonteCarloValue",
     "brownian_paths",
+    "check_settings",
     "contract_seed",
     "control_variate",
     "european_estimators",
@@ -410,7 +411,10 @@ _KEYS = ("price", "delta", "gamma", "vega", "theta", "rho")
 _RATIO = ("delta", "gamma", "vega")
 
 
-def _checked(paths: object, generator: str, antithetic: bool, replications: int | None) -> int:
+def check_settings(
+    paths: object, generator: str, antithetic: bool, replications: int | None
+) -> int:
+    """Refuse what :func:`monte_carlo_value` cannot use; return the scramblings (1: pseudo)."""
     if generator not in ("pseudo", "sobol"):
         raise ValidationError(f'generator must be "pseudo" or "sobol", got {generator!r}')
     if isinstance(paths, bool) or not isinstance(paths, int) or paths < MIN_PATHS:
@@ -485,7 +489,7 @@ def monte_carlo_value(
             "a barrier option is valued by Crank-Nicolson (pde_value); Monte Carlo barriers "
             "come with 17.4"
         )
-    count = _checked(paths, generator, antithetic, replications)
+    count = check_settings(paths, generator, antithetic, replications)
     t = market.time_to(contract.expiry)
     if t <= 0:
         raise ValidationError(

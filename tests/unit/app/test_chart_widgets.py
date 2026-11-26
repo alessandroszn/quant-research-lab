@@ -54,6 +54,8 @@ CHARTABLE = {
     "example_option_pricing_futures.toml": ["profiles"],
     "example_option_pricing_american.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_option_pricing_trees.toml": ["convergence", "exercise_boundary", "profiles"],
+    "example_option_pricing_monte_carlo.toml": ["convergence", "profiles"],
+    "example_option_pricing_sobol.toml": ["convergence", "profiles"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],
@@ -287,6 +289,14 @@ def test_a_chart_over_a_numeric_axis(qapp: QApplication) -> None:
     assert np.asarray(view.marker.get_xdata(), dtype=float).tolist() == [100.0, 100.0]
     view.copy_data()
     assert QApplication.clipboard().text().startswith("Spot\tcall · Value\tput · Value\n90.0")
+    view.close()
+
+
+def test_a_chart_over_a_log_axis(qapp: QApplication) -> None:
+    view = ChartView(replace(_numeric(), log_x=True), "en")
+    view.resize(800, 500)
+    view.draw()
+    assert view.axes.get_xscale() == "log"
     view.close()
 
 

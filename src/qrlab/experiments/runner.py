@@ -101,9 +101,19 @@ def validate_experiment(
             raise ValidationError(f"input {name}: {path} does not exist")
     if kind.needs_seed and config.seed is None:
         raise ValidationError(f"{kind.name} uses random numbers: [experiment] seed is required")
-    if not kind.needs_seed and config.seed is not None:
+    if kind.seed_needed is None and not kind.needs_seed and config.seed is not None:
         raise ValidationError(f"{kind.name} uses no random numbers: remove [experiment] seed")
     parameters = kind.parse(config.parameters)
+    if kind.seed_needed is not None:  # a seed for some parameters only (design note 17.3)
+        needed = kind.seed_needed(parameters)
+        if needed and config.seed is None:
+            raise ValidationError(
+                f"{kind.name} {kind.seed_when} uses random numbers: [experiment] seed is required"
+            )
+        if not needed and config.seed is not None:
+            raise ValidationError(
+                f"{kind.name} uses random numbers only {kind.seed_when}: remove [experiment] seed"
+            )
     if kind.check_inputs is not None:
         kind.check_inputs(parameters, frozenset(config.inputs))
     if kind.schema is not None:  # after parse, whose messages stay the first (design 12.1)

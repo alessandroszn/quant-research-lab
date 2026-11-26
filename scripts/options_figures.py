@@ -2,12 +2,13 @@
 
 Usage, from the repository root, after running the examples:
 ``uv run qrlab run configs/experiments/example_option_pricing.toml`` (and ``_american``,
-``_trees``), then
+``_trees``, ``_monte_carlo``, ``_sobol``), then
 ``uv run python scripts/options_figures.py results/example-option-pricing docs/_static/options
-results/example-option-pricing-american results/example-option-pricing-trees``
+results/example-option-pricing-american results/example-option-pricing-trees
+results/example-option-pricing-monte-carlo results/example-option-pricing-sobol``
 
-The last two folders are optional: with them, the three figures of the numerical methods
-(17.2c) are drawn too.
+The last folders are optional: with the next two, the three figures of the numerical methods
+(17.2c) are drawn too; with the last two as well, the three of Monte Carlo (17.3b).
 
 The figures are drawn only from the run's ``profiles.csv``, so they show exactly what the run
 wrote. The PNG files are deterministic: the same table gives the same bytes.
@@ -21,6 +22,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib as mpl
+import numpy as np
 
 mpl.use("Agg")  # before pyplot is imported: no display is ever needed
 import matplotlib.pyplot as plt
@@ -29,17 +31,24 @@ from matplotlib.figure import Figure
 
 __all__ = [
     "FIGURES",
+    "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
     "american_figure",
     "boundary_figure",
     "convergence_figure",
+    "estimators_figure",
     "greeks_figure",
     "main",
+    "monte_carlo_error_figure",
     "value_figure",
+    "variance_figure",
 ]
 
 FIGURES = ("value-and-payoff.png", "delta-and-gamma.png")
 NUMERICAL_FIGURES = ("convergence.png", "exercise-boundary.png", "american-and-european.png")
+MONTE_CARLO_FIGURES = ("monte-carlo-error.png", "variance-reduction.png",
+                       "pathwise-and-likelihood.png")  # fmt: skip
+_EXACT_SD = 14.719404  # the textbook call's discounted payoff, standard deviation (note 17.3)
 _CONTRACTS = ("call_4200", "put_4200")
 _NAMES = {"call_4200": "Call, strike 4,200", "put_4200": "Put, strike 4,200"}
 
@@ -152,22 +161,101 @@ def american_figure(grid_run: Path) -> bytes:
     return _png(figure)
 
 
+def monte_carlo_error_figure(pseudo_run: Path, sobol_run: Path) -> bytes:
+    """Draw the textbook call's standard error against the numbers drawn, on log-log axes."""
+    figure, axis = plt.subplots(figsize=(9.0, 4.0))
+    pseudo = pd.read_csv(pseudo_run / "convergence.csv")
+    pseudo = pseudo[pseudo["contract"] == "call_100"]
+    sobol = pd.read_csv(sobol_run / "convergence.csv")
+    sobol = sobol[sobol["contract"] == "call_100"]
+    scramblings = int(pd.read_csv(sobol_run / "prices.csv")["replications"].iloc[0])
+    numbers = np.asarray(pseudo["paths"], dtype=float)
+    axis.plot(numbers, _EXACT_SD / np.sqrt(numbers), color="0.3", linestyle="--", linewidth=1.0,
+              label="Pseudo-random, plain: exact, 1/\u221aN")  # fmt: skip
+    axis.plot(numbers, pseudo["standard_error"], marker="o", linewidth=1.5,
+              label="Pseudo-random, antithetic and control")  # fmt: skip
+    axis.plot(np.asarray(sobol["paths"], dtype=float) * scramblings, sobol["standard_error"],
+              marker="s", linewidth=1.5,
+              label=f"Sobol, {scramblings} scramblings, control")  # fmt: skip
+    axis.set_xscale("log", base=2)
+    axis.set_yscale("log")
+    axis.set_xlabel("Numbers drawn (paths, times the scramblings)")
+    axis.set_ylabel("Standard error of the call")
+    axis.grid(alpha=0.3, which="both")
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def variance_figure(pseudo_run: Path) -> bytes:
+    """Draw what each technique saves: the variance ratios of ``variance_reduction``."""
+    table = pd.read_csv(pseudo_run / "variance_reduction.csv")
+    figure, axis = plt.subplots(figsize=(9.0, 4.2))
+    techniques = list(dict.fromkeys(table["technique"]))
+    width = 0.38
+    for offset, (name, label) in zip((-width / 2, width / 2),
+                                     (("call_100", "Call, strike 100"),
+                                      ("put_90", "Put, strike 90")), strict=True):  # fmt: skip
+        rows = table[table["contract"] == name].set_index("technique")
+        axis.bar(np.arange(len(techniques)) + offset, rows.loc[techniques, "variance_ratio"],
+                 width, label=label)  # fmt: skip
+    axis.set_yscale("log")
+    axis.set_xticks(np.arange(len(techniques)))
+    axis.set_xticklabels([t.replace(", ", ",\n") for t in techniques], fontsize=8)
+    axis.set_ylabel("Variance ratio (times fewer paths)")
+    axis.axhline(1.0, color="0.3", linewidth=0.8)
+    axis.grid(alpha=0.3, axis="y", which="both")
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def estimators_figure(pseudo_run: Path, sobol_run: Path) -> bytes:
+    """Draw how many times the paths the likelihood ratio needs against pathwise, per Greek."""
+    figure, axes = plt.subplots(1, 2, figsize=(9.0, 3.8), sharey=True)
+    greeks = ("delta", "gamma", "vega")
+    for axis, run, title in ((axes[0], sobol_run, "Sobol, with the control"),
+                             (axes[1], pseudo_run,
+                              "Pseudo-random, antithetic and control")):  # fmt: skip
+        table = pd.read_csv(run / "greeks.csv")
+        rows = table[table["contract"] == "call_100"]
+        ratios = []
+        for greek in greeks:
+            mine = rows[rows["greek"] == greek].set_index("estimator")["variance_per_path"]
+            ratios.append(float(mine["likelihood ratio"]) / float(mine.drop("likelihood ratio")
+                                                                  .iloc[0]))  # fmt: skip
+        colours = ["#c0504d" if r > 1 else "#4f81bd" for r in ratios]
+        axis.bar(greeks, ratios, color=colours)
+        axis.axhline(1.0, color="0.3", linewidth=0.8)
+        axis.set_yscale("log")
+        axis.set_title(title, fontsize=10)
+        axis.grid(alpha=0.3, axis="y", which="both")
+    axes[0].set_ylabel("Likelihood ratio's variance over pathwise")
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4):
-        print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN]",
-              file=sys.stderr)  # fmt: skip
+    if len(args) not in (2, 4, 6):
+        print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
+              "[MONTE_CARLO_RUN SOBOL_RUN]]", file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
     (out / FIGURES[0]).write_bytes(value_figure(run))
     (out / FIGURES[1]).write_bytes(greeks_figure(run))
-    if len(args) == 4:
+    if len(args) >= 4:
         grid, tree = Path(args[2]), Path(args[3])
         (out / NUMERICAL_FIGURES[0]).write_bytes(convergence_figure(grid, tree))
         (out / NUMERICAL_FIGURES[1]).write_bytes(boundary_figure(grid))
         (out / NUMERICAL_FIGURES[2]).write_bytes(american_figure(grid))
+    if len(args) == 6:
+        pseudo, sobol = Path(args[4]), Path(args[5])
+        (out / MONTE_CARLO_FIGURES[0]).write_bytes(monte_carlo_error_figure(pseudo, sobol))
+        (out / MONTE_CARLO_FIGURES[1]).write_bytes(variance_figure(pseudo))
+        (out / MONTE_CARLO_FIGURES[2]).write_bytes(estimators_figure(pseudo, sobol))
     return 0
 
 

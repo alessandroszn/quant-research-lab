@@ -119,7 +119,7 @@ def _section(kind: ExperimentKind) -> str:
         "|---|---|---|---|---|",
         *_rows(schema.parameters, ""),
         "",
-        f"Seed: {'required' if kind.needs_seed else 'not used'}.",
+        f"Seed: {kind.seed_words}.",
         "",
         "```{eval-rst}",
         f".. automodule:: {kind.run.__module__}",

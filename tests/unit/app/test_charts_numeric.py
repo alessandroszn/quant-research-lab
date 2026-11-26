@@ -124,3 +124,24 @@ def test_a_table_is_charted_only_as_its_kind_declares() -> None:
     unnamed = ChartModel.for_table("option_pricing", "profiles", long.rename_axis(None))
     assert unnamed is not None
     assert unnamed.x_name == ""
+
+
+def test_a_convergence_chart_runs_over_a_log_axis() -> None:
+    """17.3b: paths and steps double, so ``convergence`` is drawn on a logarithmic x axis."""
+    frame = pd.DataFrame(
+        {"contract": ["call"] * 3, "value": [10.6, 10.5, 10.45], "reference": [10.45] * 3,
+         "lower": [10.1, 10.2, 10.3], "upper": [11.1, 10.8, 10.6]},
+        index=pd.Index([1024, 2048, 4096], name="paths"),
+    )  # fmt: skip
+    chart = ChartModel.for_table("option_pricing", "convergence", frame)
+    assert chart is not None
+    assert chart.log_x
+    assert chart.columns == ("call · value", "call · reference", "call · lower", "call · upper")
+    assert chart.dashed == ("call · reference", "call · lower", "call · upper")
+    trees = frame.drop(columns=["lower", "upper"]).rename_axis("steps")
+    tree_chart = ChartModel.for_table("option_pricing", "convergence", trees)
+    assert tree_chart is not None
+    assert tree_chart.log_x
+    profiles = ChartModel.for_table("option_pricing", "profiles", _long().rename_axis("spot"))
+    assert profiles is not None
+    assert not profiles.log_x

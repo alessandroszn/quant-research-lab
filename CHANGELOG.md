@@ -8,6 +8,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Monte Carlo in `option_pricing`** (phase 17.3, step 17.3b, design note
+  `docs/design/17.3-monte-carlo.md`).
+  - **New keys:** `method = "monte_carlo"` with `[parameters.monte_carlo]`:
+    - `paths` and `generator` (`pseudo` or `sobol`);
+    - `antithetic` and `control_variate`;
+    - with Sobol, `replications`.
+
+    All are required with the method, and the run needs `[experiment] seed`.
+  - **Tables:**
+    - `prices`: every value and Greek with its standard error;
+    - `checks`: on a fixed 99.99 % band against the closed form;
+    - `greeks`: pathwise against likelihood ratio;
+    - `variance_reduction`: six techniques at the same count of numbers;
+    - `convergence`: with its 95 % band;
+    - `profiles`: with the value's standard error.
+  - **Two examples:** `example_option_pricing_monte_carlo.toml` and
+    `example_option_pricing_sobol.toml`.
+  - **A seed for some parameters only:** `ExperimentKind` gains `seed_needed` and
+    `seed_when`. The runner requires the seed when the parsed parameters need it, and refuses
+    it otherwise. The CLI, the kinds guide and the new-config template say so.
+  - **In the app:** `convergence` is drawn over a logarithmic axis (`LOG_AXES`,
+    `ChartModel.log_x`), for trees and grids too.
+  - **In the guide:** a *Monte Carlo* section with three figures.
+
 - **Monte Carlo done properly** (phase 17.3, step 17.3a, design note
   `docs/design/17.3-monte-carlo.md`).
   - **New module `qrlab.derivatives.monte_carlo`:**
