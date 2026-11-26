@@ -9,7 +9,8 @@ Crank-Nicolson with barriers, and :mod:`qrlab.derivatives.barriers` the barrier 
 (17.2); :mod:`qrlab.derivatives.monte_carlo` Monte Carlo with its standard errors, variance
 reduction, Sobol points and pathwise and likelihood-ratio Greeks (17.3);
 :mod:`qrlab.derivatives.exotics` digital, Asian, lookback and compound options and barriers
-watched on dates, in closed form (17.4). The tests check every value
+watched on dates, in closed form, and :mod:`qrlab.derivatives.exotic_monte_carlo` the same
+payoffs by Monte Carlo, with the Brownian bridge (17.4). The tests check every value
 against published ones (Hull; Haug), against QuantLib (a test-only dependency, never imported
 here) and against the model's identities (put-call parity, finite-difference Greeks).
 
@@ -46,6 +47,12 @@ from qrlab.derivatives.contracts import (
     Payoff,
     require_vanilla,
     year_fraction,
+)
+from qrlab.derivatives.exotic_monte_carlo import (
+    ExoticMonteCarloValue,
+    bridge_extreme,
+    bridge_survival,
+    exotic_monte_carlo_value,
 )
 from qrlab.derivatives.exotics import (
     BGK_BETA,
@@ -126,6 +133,7 @@ __all__ = [
     "DividendYield",
     "Estimate",
     "ExerciseStyle",
+    "ExoticMonteCarloValue",
     "ExoticValue",
     "FlatRate",
     "GridValue",
@@ -149,6 +157,8 @@ __all__ = [
     "black76",
     "black76_value",
     "black_scholes",
+    "bridge_extreme",
+    "bridge_survival",
     "brownian_paths",
     "bsm_implied_volatility",
     "bsm_value",
@@ -161,6 +171,7 @@ __all__ = [
     "crank_nicolson",
     "crr_value",
     "european_estimators",
+    "exotic_monte_carlo_value",
     "exotic_value",
     "gbm_paths",
     "geometric_asian_value",

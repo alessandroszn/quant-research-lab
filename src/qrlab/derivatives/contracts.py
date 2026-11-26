@@ -300,4 +300,7 @@ def require_vanilla(contract: OptionContract, method: str) -> None:
     """Refuse an exotic payoff in a method that values vanilla payoffs only (17.4)."""
     if contract.payoff is not None:
         name = type(contract.payoff).__name__.lower()
-        raise ValidationError(f"a {name} payoff is valued by exotic_value, not by {method}")
+        raise ValidationError(
+            f"a {name} payoff is valued by exotic_value or exotic_monte_carlo_value, not by "
+            f"{method}"
+        )

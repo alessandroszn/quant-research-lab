@@ -468,7 +468,8 @@ def test_other_methods_refuse_what_they_cannot_value() -> None:
     with pytest.raises(ValidationError, match="exotic_value"):
         tree_value(digital, market, method="binomial", steps=50)
     with pytest.raises(ValidationError, match="exotic_value"):
-        pde_value(digital, market, spot_steps=50, time_steps=50)
+        pde_value(_contract(payoff=Asian(Average.GEOMETRIC, 4)), market, spot_steps=50,
+                  time_steps=50)  # fmt: skip
     with pytest.raises(ValidationError, match="exotic_value"):
         monte_carlo_value(digital, market, paths=4096, generator="pseudo", antithetic=False,
                           control_variate=False, replications=None, seed=1)  # fmt: skip

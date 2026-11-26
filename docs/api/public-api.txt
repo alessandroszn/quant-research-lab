@@ -271,6 +271,7 @@ qrlab.derivatives.Estimate.quantile  method(level: 'float') -> 'float'
 qrlab.derivatives.ExerciseStyle  enum
 qrlab.derivatives.ExerciseStyle.EUROPEAN  member = 'european'
 qrlab.derivatives.ExerciseStyle.AMERICAN  member = 'american'
+qrlab.derivatives.ExoticMonteCarloValue  class(price: 'Estimate', delta: 'Estimate', vega: 'Estimate', time: 'float', paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', days_per_year: 'int', control: 'str', control_mean: 'float', control_correlation: 'float | None' = None, diagnostics: 'Mapping[str, Estimate]' = <factory>) -> None
 qrlab.derivatives.ExoticValue  class(price: 'float', delta: 'float', gamma: 'float', vega: 'float', theta: 'float', rho: 'float', time: 'float', days_per_year: 'int', approximation: 'bool') -> None
 qrlab.derivatives.ExoticValue.theta_per_day  property
 qrlab.derivatives.ExoticValue.vega_per_point  property
@@ -325,18 +326,21 @@ qrlab.derivatives.bivariate_normal  function(a: 'float', b: 'float', rho: 'float
 qrlab.derivatives.black76  function(contract: 'OptionContract', *, futures_price: 'float', volatility: 'float', rates: 'FlatRate | ZeroCurve', valuation_date: 'date', day_count: 'DayCount') -> 'OptionValue'
 qrlab.derivatives.black76_value  function(option_type: 'OptionType', *, forward: 'float', strike: 'float', time: 'float', rate: 'float', volatility: 'float') -> 'OptionValue'
 qrlab.derivatives.black_scholes  function(contract: 'OptionContract', market: 'Market') -> 'OptionValue'
+qrlab.derivatives.bridge_extreme  function(start: 'np.ndarray', end: 'np.ndarray', variance: 'float', uniforms: 'np.ndarray', *, maximum: 'bool') -> 'np.ndarray'
+qrlab.derivatives.bridge_survival  function(start: 'np.ndarray', end: 'np.ndarray', level: 'float', variance: 'float', *, down: 'bool') -> 'np.ndarray'
 qrlab.derivatives.brownian_paths  function(times: 'np.ndarray', normals: 'np.ndarray', *, bridge: 'bool') -> 'np.ndarray'
 qrlab.derivatives.bsm_implied_volatility  function(price: 'float', option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float') -> 'float'
 qrlab.derivatives.bsm_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'OptionValue'
 qrlab.derivatives.cash_or_nothing_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', amount: 'float') -> 'float'
-qrlab.derivatives.check_settings  function(paths: 'object', generator: 'str', antithetic: 'bool', replications: 'int | None') -> 'int'
+qrlab.derivatives.check_settings  function(paths: 'object', generator: 'str', antithetic: 'bool', replications: 'int | None', dimensions: 'int' = 1) -> 'int'
 qrlab.derivatives.compound_critical_spot  function(underlying_type: 'OptionType', *, strike: 'float', underlying_strike: 'float', time: 'float', underlying_time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float | None'
 qrlab.derivatives.compound_value  function(option_type: 'OptionType', underlying_type: 'OptionType', *, spot: 'float', strike: 'float', underlying_strike: 'float', time: 'float', underlying_time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.contract_seed  function(seed: 'int', name: 'str') -> 'np.random.SeedSequence'
 qrlab.derivatives.control_variate  function(values: 'np.ndarray', control: 'np.ndarray', control_mean: 'float') -> 'tuple[np.ndarray, float, float]'
-qrlab.derivatives.crank_nicolson  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', spot_steps: 'int', time_steps: 'int', barrier: 'tuple[BarrierKind, float] | None' = None, cash: 'Cash' = (), width: 'float' = 5.0) -> 'GridValue'
+qrlab.derivatives.crank_nicolson  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', spot_steps: 'int', time_steps: 'int', barrier: 'tuple[BarrierKind, float] | None' = None, cash: 'Cash' = (), width: 'float' = 5.0, digital: 'Digital | None' = None) -> 'GridValue'
 qrlab.derivatives.crr_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.european_estimators  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', accrual: 'float' = 0.0, duration: 'float' = 0.0) -> 'dict[str, np.ndarray]'
+qrlab.derivatives.exotic_monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence') -> 'ExoticMonteCarloValue'
 qrlab.derivatives.exotic_value  function(contract: 'OptionContract', market: 'Market') -> 'ExoticValue'
 qrlab.derivatives.gbm_paths  function(*, spot: 'float', times: 'np.ndarray', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', bridge: 'bool', cash: 'Cash' = ()) -> 'np.ndarray'
 qrlab.derivatives.geometric_asian_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', times: 'Sequence[float] | np.ndarray', expiry: 'float', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float') -> 'float'

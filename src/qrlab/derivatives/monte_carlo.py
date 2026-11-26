@@ -93,7 +93,8 @@ Cash = Sequence[tuple[float, float]]
 class Estimate:
     """A Monte Carlo estimate and its standard error.
 
-    ``estimator`` is ``mean`` (a price), ``pathwise``, ``mixed`` or ``likelihood_ratio``.
+    ``estimator`` is ``mean`` (a price), ``pathwise``, ``mixed``, ``likelihood_ratio`` or
+    ``bump`` (central differences on common random numbers, 17.4b).
     ``degrees_of_freedom`` is ``None`` for a normal interval (pseudo-random numbers) and
     R - 1 for R scramblings of Sobol points. ``variance_ratio`` is the plain estimator's
     variance at the same paths over this one's (NaN when there is no variance at all).
@@ -417,9 +418,17 @@ _RATIO = ("delta", "gamma", "vega")
 
 
 def check_settings(
-    paths: object, generator: str, antithetic: bool, replications: int | None
+    paths: object,
+    generator: str,
+    antithetic: bool,
+    replications: int | None,
+    dimensions: int = 1,
 ) -> int:
-    """Refuse what :func:`monte_carlo_value` cannot use; return the scramblings (1: pseudo)."""
+    """Refuse what :func:`monte_carlo_value` cannot use; return the scramblings (1: pseudo).
+
+    ``dimensions`` is the normals per path: 1 for a European option, a path's dates (and a
+    lookback's uniforms) for an exotic one (17.4b).
+    """
     if generator not in ("pseudo", "sobol"):
         raise ValidationError(f'generator must be "pseudo" or "sobol", got {generator!r}')
     if isinstance(paths, bool) or not isinstance(paths, int) or paths < MIN_PATHS:
@@ -429,7 +438,7 @@ def check_settings(
     if generator == "pseudo":
         if replications is not None:
             raise ValidationError("replications are used only with Sobol points")
-        _cells(paths, 1)
+        _cells(paths, dimensions)
         return 1
     if paths & (paths - 1):
         raise ValidationError(f"Sobol paths must be a power of two, got {paths}")
@@ -441,7 +450,7 @@ def check_settings(
         raise ValidationError(
             f"Sobol points need at least {MIN_REPLICATIONS} replications, got {replications!r}"
         )
-    _cells(paths, 1, replications)
+    _cells(paths, dimensions, replications)
     return replications
 
 
@@ -492,8 +501,8 @@ def monte_carlo_value(
     require_vanilla(contract, "monte_carlo_value")
     if contract.barrier is not None:
         raise ValidationError(
-            "a barrier option is valued by Crank-Nicolson (pde_value); Monte Carlo barriers "
-            "come with 17.4"
+            "a barrier option is valued by exotic_monte_carlo_value (or pde_value, "
+            "exotic_value), not by monte_carlo_value"
         )
     count = check_settings(paths, generator, antithetic, replications)
     t = market.time_to(contract.expiry)
