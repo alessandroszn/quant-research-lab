@@ -31,7 +31,12 @@ from typing import Literal
 import numpy as np
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.contracts import ExerciseStyle, OptionContract, OptionType
+from qrlab.derivatives.contracts import (
+    ExerciseStyle,
+    OptionContract,
+    OptionType,
+    require_vanilla,
+)
 from qrlab.derivatives.market import DividendYield, Market, finite
 
 __all__ = [
@@ -338,6 +343,7 @@ def tree_value(contract: OptionContract, market: Market, *, method: Method,
     """
     if method not in _METHODS:
         raise ValidationError(f'method must be "binomial" or "trinomial", got {method!r}')
+    require_vanilla(contract, "a tree")
     if contract.barrier is not None:
         raise ValidationError(
             "a barrier on a tree is biased by nodes off the barrier: use Crank-Nicolson"

@@ -50,7 +50,12 @@ from scipy.stats import norm, qmc
 from scipy.stats import t as student_t
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.contracts import ExerciseStyle, OptionContract, OptionType
+from qrlab.derivatives.contracts import (
+    ExerciseStyle,
+    OptionContract,
+    OptionType,
+    require_vanilla,
+)
 from qrlab.derivatives.market import DividendYield, Market
 
 __all__ = [
@@ -484,6 +489,7 @@ def monte_carlo_value(
         raise ValidationError(
             "American exercise needs a tree or a grid: Monte Carlo values European options"
         )
+    require_vanilla(contract, "monte_carlo_value")
     if contract.barrier is not None:
         raise ValidationError(
             "a barrier option is valued by Crank-Nicolson (pde_value); Monte Carlo barriers "

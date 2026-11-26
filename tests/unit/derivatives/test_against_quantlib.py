@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Any
 
+import numpy as np
 import pytest
 
 from qrlab.derivatives import (
@@ -20,13 +21,21 @@ from qrlab.derivatives import (
     DividendYield,
     ExerciseStyle,
     FlatRate,
+    LookbackStrike,
     Market,
     OptionContract,
     OptionType,
+    asset_or_nothing_value,
     barrier_value,
+    bivariate_normal,
     black76_value,
     black_scholes,
     bsm_implied_volatility,
+    cash_or_nothing_value,
+    compound_value,
+    geometric_asian_value,
+    kemna_vorst_value,
+    lookback_value,
     monte_carlo_value,
     pde_value,
     tree_value,
@@ -293,3 +302,130 @@ def test_monte_carlo_and_its_error_agree_with_quantlib(
     theirs, error = float(option.NPV()), float(option.errorEstimate())
     assert ours.price.standard_error == pytest.approx(error, rel=0.05)
     assert abs(ours.price.value - theirs) < 4 * math.hypot(ours.price.standard_error, error)
+
+
+# Exotic options in closed form (design note 17.4a) ------------------------------------------
+
+_ANY = date(2026, 1, 2)
+
+
+def _ql360(spot: float, rate: float, q: float, vol: float) -> Any:
+    today = _ql_date(_ANY)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual360()
+    return ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(spot)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, q, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, rate, counter)),
+        ql.BlackVolTermStructureHandle(ql.BlackConstantVol(today, ql.TARGET(), vol, counter)),
+    )
+
+
+def _ql_day(years: float) -> Any:
+    return _ql_date(_ANY) + round(years * 360)  # Actual/360: whole days
+
+
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+@pytest.mark.parametrize(("spot", "strike", "t", "r", "q", "vol"),
+                         [(100, 80, 0.75, 0.06, 0.06, 0.35), (70, 65, 0.5, 0.07, 0.05, 0.27),
+                          (100, 110, 1.0, 0.02, -0.01, 0.15)])  # fmt: skip
+def test_digitals_agree_with_quantlib(kind: OptionType, spot: float, strike: float, t: float,
+                                      r: float, q: float, vol: float) -> None:  # fmt: skip
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    args = {"spot": spot, "strike": strike, "time": t, "rate": r, "dividend_yield": q,
+            "volatility": vol}  # fmt: skip
+    for payoff, ours in ((ql.CashOrNothingPayoff(ql_kind, strike, 10.0),
+                          cash_or_nothing_value(kind, amount=10.0, **args)),
+                         (ql.AssetOrNothingPayoff(ql_kind, strike),
+                          asset_or_nothing_value(kind, **args))):  # fmt: skip
+        option = ql.VanillaOption(payoff, ql.EuropeanExercise(_ql_day(t)))
+        option.setPricingEngine(ql.AnalyticEuropeanEngine(_ql360(spot, r, q, vol)))
+        assert ours == pytest.approx(option.NPV(), rel=1e-12)
+
+
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+def test_geometric_asians_agree_with_quantlib(kind: OptionType) -> None:
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    process = _ql360(80.0, 0.05, -0.03, 0.2)
+    continuous = ql.ContinuousAveragingAsianOption(ql.Average.Geometric,
+                                                   ql.PlainVanillaPayoff(ql_kind, 85.0),
+                                                   ql.EuropeanExercise(_ql_day(0.25)))  # fmt: skip
+    continuous.setPricingEngine(ql.AnalyticContinuousGeometricAveragePriceAsianEngine(process))
+    ours = kemna_vorst_value(kind, spot=80, strike=85, time=0.25, rate=0.05, dividend_yield=-0.03,
+                             volatility=0.2)  # fmt: skip
+    assert ours == pytest.approx(continuous.NPV(), rel=1e-12)
+    days = [30 * i for i in range(1, 13)]  # monthly on Actual/360
+    dates = [_ql_date(_ANY) + d for d in days]
+    discrete = ql.DiscreteAveragingAsianOption(ql.Average.Geometric, 1.0, 0, dates,
+                                               ql.PlainVanillaPayoff(ql_kind, 100.0),
+                                               ql.EuropeanExercise(dates[-1]))  # fmt: skip
+    discrete.setPricingEngine(
+        ql.AnalyticDiscreteGeometricAveragePriceAsianEngine(_ql360(100.0, 0.05, 0.01, 0.25))
+    )
+    ours = geometric_asian_value(kind, spot=100, strike=100, times=np.array(days) / 360,
+                                 expiry=1.0, discount=FlatRate(0.05).discount,
+                                 dividend_yield=0.01, volatility=0.25)  # fmt: skip
+    assert ours == pytest.approx(discrete.NPV(), rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("kind", "strike_kind", "extreme", "strike"),
+    [
+        (OptionType.CALL, LookbackStrike.FLOATING, 100.0, None),
+        (OptionType.PUT, LookbackStrike.FLOATING, 125.0, None),
+        (OptionType.CALL, LookbackStrike.FIXED, 125.0, 115.0),
+        (OptionType.CALL, LookbackStrike.FIXED, 125.0, 130.0),
+        (OptionType.PUT, LookbackStrike.FIXED, 110.0, 105.0),
+        (OptionType.PUT, LookbackStrike.FIXED, 110.0, 118.0),
+    ],
+)
+@pytest.mark.parametrize("q", [0.04, 0.0])
+def test_lookbacks_agree_with_quantlib(
+    kind: OptionType, strike_kind: LookbackStrike, extreme: float, strike: float | None, q: float
+) -> None:
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    exercise = ql.EuropeanExercise(_ql_day(0.5))
+    if strike_kind is LookbackStrike.FLOATING:
+        option = ql.ContinuousFloatingLookbackOption(extreme, ql.FloatingTypePayoff(ql_kind),
+                                                     exercise)  # fmt: skip
+        option.setPricingEngine(ql.AnalyticContinuousFloatingLookbackEngine(
+            _ql360(120.0, 0.10, q, 0.30)))  # fmt: skip
+    else:
+        assert strike is not None
+        option = ql.ContinuousFixedLookbackOption(extreme, ql.PlainVanillaPayoff(ql_kind, strike),
+                                                  exercise)  # fmt: skip
+        option.setPricingEngine(ql.AnalyticContinuousFixedLookbackEngine(
+            _ql360(120.0, 0.10, q, 0.30)))  # fmt: skip
+    ours = lookback_value(kind, strike_kind, spot=120, extreme=extreme, strike=strike, time=0.5,
+                          rate=0.10, dividend_yield=q, volatility=0.30)  # fmt: skip
+    assert ours == pytest.approx(option.NPV(), rel=1e-10)
+
+
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+@pytest.mark.parametrize("underlying", [OptionType.CALL, OptionType.PUT])
+def test_compounds_agree_with_quantlib_within_its_bivariate_normal(
+    kind: OptionType, underlying: OptionType
+) -> None:
+    """QuantLib's compound engine uses a less precise bivariate normal (Drezner 1978).
+
+    Its error of about 1e-7 per call is multiplied by the spot of 500; ours agrees with
+    quadrature to 1e-10 (``test_exotics``).
+    """
+    ql_type = {OptionType.CALL: ql.Option.Call, OptionType.PUT: ql.Option.Put}
+    option = ql.CompoundOption(ql.PlainVanillaPayoff(ql_type[kind], 50.0),
+                               ql.EuropeanExercise(_ql_day(0.25)),
+                               ql.PlainVanillaPayoff(ql_type[underlying], 520.0),
+                               ql.EuropeanExercise(_ql_day(0.5)))  # fmt: skip
+    option.setPricingEngine(ql.AnalyticCompoundOptionEngine(_ql360(500.0, 0.08, 0.03, 0.35)))
+    ours = compound_value(kind, underlying, spot=500, strike=50, underlying_strike=520,
+                          time=0.25, underlying_time=0.5, rate=0.08, dividend_yield=0.03,
+                          volatility=0.35)  # fmt: skip
+    assert ours == pytest.approx(option.NPV(), abs=2e-4)
+
+
+def test_our_bivariate_normal_agrees_with_quantlibs_precise_one() -> None:
+    for rho in (-0.999, -0.95, -0.7, -0.3, 0.0, 0.25, 0.5, 0.8, 0.93, 0.999):
+        precise = ql.BivariateCumulativeNormalDistributionWe04DP(rho)
+        for a in (-4.0, -1.3, 0.0, 0.4, 2.7):
+            for b in (-3.1, -0.6, 0.0, 1.1, 3.9):
+                assert bivariate_normal(a, b, rho) == pytest.approx(precise(a, b), abs=1e-14)

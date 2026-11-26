@@ -8,6 +8,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Exotic options in closed form** (phase 17.4, step 17.4a, design note
+  `docs/design/17.4-exotic-options.md`).
+  - **Contracts:** an optional `payoff` on `OptionContract`, one of:
+    - `Digital` (cash or asset);
+    - `Asian` (geometric or arithmetic, with its fixings);
+    - `Lookback` (fixed or floating strike);
+    - `Compound`.
+
+    `Barrier` gains `rebate` and `monitoring` (continuous, or a number of dates). The other
+    methods refuse a payoff they cannot value, naming `exotic_value`.
+  - **New module `qrlab.derivatives.exotics`:**
+    - digitals; geometric Asians on discrete fixings along the curve, and Kemna-Vorst;
+    - the four lookbacks (Goldman-Sosin-Gatto, Conze-Viswanathan), with their limit at zero
+      carry;
+    - Geske's four compound options, with our own bivariate normal (Genz 2004);
+    - barriers watched on dates by Broadie-Glasserman-Kou's shift, labelled an approximation;
+    - `exotic_value` for dated contracts, with Greeks by bumps of the formula.
+  - **Tested** against Haug's printed values, the formulas' special cases and identities, an
+    independent quadrature (Geske) and QuantLib's engines. The validation page gains seven
+    rows.
+
 - **Monte Carlo in `option_pricing`** (phase 17.3, step 17.3b, design note
   `docs/design/17.3-monte-carlo.md`).
   - **New keys:** `method = "monte_carlo"` with `[parameters.monte_carlo]`:

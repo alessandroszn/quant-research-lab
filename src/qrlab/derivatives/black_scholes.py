@@ -39,7 +39,13 @@ from scipy.optimize import brentq
 from scipy.special import ndtr
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.contracts import DayCount, ExerciseStyle, OptionContract, OptionType
+from qrlab.derivatives.contracts import (
+    DayCount,
+    ExerciseStyle,
+    OptionContract,
+    OptionType,
+    require_vanilla,
+)
 from qrlab.derivatives.market import DividendYield, FlatRate, Market, ZeroCurve, finite
 
 __all__ = [
@@ -275,6 +281,7 @@ class _Inputs:
 
 
 def _no_barrier(contract: OptionContract) -> None:
+    require_vanilla(contract, "black_scholes")
     if contract.barrier is not None:
         raise ValidationError(
             "a barrier option is valued by Crank-Nicolson (pde_value), not by the closed forms "
