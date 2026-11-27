@@ -901,6 +901,60 @@ Seed: required with method = monte_carlo, refused otherwise.
    :no-index:
 ```
 
+### `vol_surface`
+
+*Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's local volatility and values under it.*
+
+**Inputs**
+
+- `quotes` (optional): With source = "file": a CSV in data/ with the columns expiry, strike, type (call or put), bid and ask.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `underlying` | text | yes |  | The underlying's name. |
+| `currency` | currency | yes |  | The currency of the strikes and the values. |
+| `valuation_date` | date | yes |  | The date of the quotes. |
+| `spot` | number | yes | currency units; > 0 | The spot price on that date. |
+| `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
+| `fit` | choice | yes | `ssvi`, `svi` | svi (raw SVI per expiry) or ssvi (one SSVI surface). |
+| `quotes` | variant | yes |  | Synthetic quotes from a stated SSVI surface, or a file of quotes. |
+| `quotes.source` | choice | yes | `synthetic`, `file` | Selects the fields below. |
+| `quotes(source = synthetic).rate` | number | yes | fraction | The continuously compounded rate a year. |
+| `quotes(source = synthetic).dividend_yield` | number | yes | fraction | The continuous dividend yield a year. |
+| `quotes(source = synthetic).expiries` | list of date | yes |  | The expiries, increasing. |
+| `quotes(source = synthetic).atm_volatility` | list of number | yes |  | The at-the-money volatility per expiry. |
+| `quotes(source = synthetic).rho` | number | yes | > -1 and < 1 | SSVI's correlation, between -1 and 1. |
+| `quotes(source = synthetic).eta` | number | yes | > 0 | SSVI's eta, with eta (1 + \|rho\|) at most 2. |
+| `quotes(source = synthetic).gamma` | number | yes | > 0 and ≤ 0.5 | SSVI's gamma, above 0 and at most 1/2. |
+| `quotes(source = synthetic).moneyness` | list of number | yes |  | Log-moneyness k / sqrt(T) of the strikes. |
+| `quotes(source = synthetic).noise` | number | yes | fraction; ≥ 0 | The quotes' noise, a standard deviation in volatility. |
+| `quotes(source = synthetic).spread` | number | yes | fraction; ≥ 0 | The bid-ask spread in volatility. |
+| `quotes(source = file).rate` | number | no | fraction | Optional: the rate for expiries parity cannot serve. |
+| `quotes(source = file).dividend_yield` | number | no | fraction | Optional, with rate: the dividend yield. |
+| `local_volatility` | table | yes |  | The grid and Monte Carlo under local volatility. |
+| `local_volatility.spot_steps` | integer | yes | steps; ≥ 4 | The grid's steps in the spot. |
+| `local_volatility.time_steps` | integer | yes | steps; ≥ 2 | The grid's steps in time. |
+| `local_volatility.paths` | integer | yes | paths; ≥ 100 | Monte Carlo paths, even (antithetic pairs). |
+| `local_volatility.steps` | integer | yes | steps; ≥ 2 | Monte Carlo time steps, even. |
+| `contracts` | records | no |  | Optional: options to value under local volatility, vanilla or with a barrier. |
+| `contracts[].name` | text | yes |  | A short key: lower-case letters, digits, underscores. |
+| `contracts[].type` | choice | yes | `call`, `put` | Call or put. |
+| `contracts[].strike` | number | yes | currency units; > 0 | The strike. |
+| `contracts[].expiry` | date | yes |  | The expiry date. |
+| `contracts[].barrier` | table | no |  | Optional: a barrier watched continuously, no rebate. |
+| `contracts[].barrier.type` | choice | yes | `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | Down or up, in or out. |
+| `contracts[].barrier.level` | number | yes | currency units; > 0 | The barrier. |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.vol_surface
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

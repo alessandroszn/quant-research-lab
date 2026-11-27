@@ -1,0 +1,57 @@
+# Example experiment: the same SYNTHETIC quotes fitted by raw SVI per expiry (design note 17.5).
+# Run with: uv run qrlab run configs/experiments/example_vol_surface_svi.toml
+# Every quote is made up, as in example_vol_surface.toml. Each expiry fits its quotes well, but
+# the fits' wings, beyond the quoted strikes, have static arbitrage: the checks table finds it,
+# and local volatility, the round trip and the contracts are refused where it is not defined,
+# each with its reason. A model value is not a price.
+
+[experiment]
+name = "example-vol-surface-svi"
+kind = "vol_surface"
+hypothesis = "descriptive"
+seed = 7
+
+[inputs]
+
+[parameters]
+underlying = "A euro equity index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+fit = "svi"
+
+[parameters.quotes]
+source = "synthetic"
+rate = 0.03
+dividend_yield = 0.01
+expiries = [2026-02-02, 2026-04-02, 2026-07-02, 2027-01-02, 2028-01-03]
+atm_volatility = [0.22, 0.21, 0.205, 0.20, 0.20]
+rho = -0.6
+eta = 1.0
+gamma = 0.4
+moneyness = [-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3]   # k / sqrt(T)
+noise = 0.002     # a standard deviation in volatility, seeded
+spread = 0.01     # bid-ask, in volatility
+
+[parameters.local_volatility]
+spot_steps = 200
+time_steps = 100
+paths = 10000
+steps = 40
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "down_and_out"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 85 }
+
+[output]
+directory = "../../results/example-vol-surface-svi"

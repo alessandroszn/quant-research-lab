@@ -324,6 +324,86 @@ lookback, compound, a continuous barrier) take central bumps on the same numbers
 Carlo an exotic run gives delta and vega, each with its error; gamma, theta and rho are not
 estimated.
 
+## Volatility surfaces
+
+The kind `vol_surface` (design note 17.5) fits an implied-volatility surface to quotes on one
+date. It checks the surface for static arbitrage, derives Dupire's local volatility from it
+and values contracts under that.
+
+**The quotes.** qrlab fetches none: no source with clear free terms was found (see
+[the data-sources guide](data-sources.md)). A run takes one of two sources:
+
+- **synthetic quotes:** a stated SSVI surface, Black-76 prices, a seeded noise and a bid-ask
+  spread, labelled SYNTHETIC in the notice and the figures;
+- **a CSV the owner imports,** with the columns expiry, strike, type, bid and ask. It must sit
+  in the git-ignored `data/` folder (a file elsewhere is refused), and its hash goes in the
+  run record.
+
+**From each expiry's quotes,** the run takes:
+
+- **the discount factor and the forward,** from put-call parity over the six strikes nearest
+  the money; where fewer than two strikes have both a call and a put, from a stated rate and
+  yield, and the notice names those expiries;
+- **the out-of-the-money option at each strike,** at its mid, with Black-76's implied
+  volatility on that forward. A quote with no bid, an ask below the bid, a mid outside its
+  no-arbitrage bounds or a past expiry is refused, and the `quotes` table gives the reason. An
+  expiry with fewer than five such quotes is left out: SVI has five parameters.
+
+**The fit** is raw SVI per expiry (`fit = "svi"`) or one SSVI surface (`fit = "ssvi"`).
+
+**The `checks` table:**
+
+- **butterfly:** g on 6,001 points of log-moneyness from −3 to 3 in each expiry;
+- **calendar:** total variance across each pair of expiries;
+- **forwards:** on synthetic quotes, the forwards against the true ones;
+- for each violation, whether it lies inside the quoted strikes.
+
+A surface with arbitrage is reported, not repaired. Local volatility, the round trip and the
+prices are then refused where Dupire is not defined, row by row, with the reason.
+
+**Two examples, on the same synthetic quotes:** five expiries, eight strikes each, noise of 0.2
+volatility points and a spread of 1 point.
+
+![Synthetic quotes and their raw SVI fits](../_static/options/smiles.png)
+
+**`example_vol_surface_svi.toml` fits raw SVI per expiry, and its wings have arbitrage.**
+
+- Each expiry fits its quotes within 0.05 to 0.15 points, every fitted value inside the bid-ask
+  range.
+- Yet three checks fail, all beyond the quoted strikes:
+  - at one year, g falls to −0.042 at k = 1.14: a negative density;
+  - the one-year and two-year slices cross, and so do the first two expiries.
+- So the contracts are refused, and so is the round trip for 16 of the 40 quotes, each naming
+  the point and the condition.
+
+![The butterfly check at one year](../_static/options/arbitrage-found.png)
+
+**`example_vol_surface.toml` fits SSVI, which is free of static arbitrage by construction.**
+
+- It recovers the true ρ, −0.603 against −0.6, and fits within 0.13 to 0.23 points.
+- Every check passes, and the forwards are recovered to 2e-15.
+- **The round trip:** each quote valued under local volatility on the grid returns the
+  surface's own implied volatility, within 0.02 points; by Monte Carlo, within 2.5 standard
+  errors.
+- **The contracts, one year, strike 100:**
+  - the vanilla call is 8.986 under local volatility, against 8.988 by Black-Scholes at the
+    strike's implied volatility: a vanilla option is the surface's own;
+  - the down-and-out call with its barrier at 85 is 8.083 under local volatility, against
+    8.482 at the strike's volatility. The skew raises the volatility near the barrier, so
+    knocking out is likelier, and the option is worth 0.40 less. That gap is what the smile
+    costs, and a single volatility cannot show it.
+
+![Local against implied volatility](../_static/options/local-and-implied.png)
+
+**Local volatility is steeper than implied volatility** across the strike, about twice the
+slope near the money, as Dupire's formula implies.
+
+- **Across time** it follows the forward variance between expiries. Total variance is linear
+  in T between them, so local volatility jumps at each expiry; the figure samples it at and
+  between them.
+- **Its denominator is g of the butterfly check,** so where the check fails, local volatility
+  does not exist.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:

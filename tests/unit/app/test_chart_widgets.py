@@ -58,6 +58,8 @@ CHARTABLE = {
     "example_option_pricing_exotics.toml": ["profiles"],  # 17.4c
     "example_option_pricing_exotics_mc.toml": ["convergence", "profiles"],
     "example_option_pricing_sobol.toml": ["convergence", "profiles"],
+    "example_vol_surface.toml": ["local_volatility", "surface"],  # over log-moneyness (17.5c)
+    "example_vol_surface_svi.toml": ["local_volatility", "surface"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],

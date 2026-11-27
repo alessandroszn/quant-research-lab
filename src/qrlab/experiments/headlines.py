@@ -124,6 +124,8 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
     ("option_pricing", "convergence"): ("contract", ("value", "reference", "lower", "upper")),
     ("option_pricing", "exercise_boundary"): ("contract", ("critical_spot",)),
+    ("vol_surface", "surface"): ("expiry", ("implied_volatility",)),
+    ("vol_surface", "local_volatility"): ("time", ("local_volatility", "implied_volatility")),
 }
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
@@ -147,6 +149,7 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart("var_backtest", r"return|var", markers="exceedance", flip=("var",)),
     "option_pricing": MainChart("profiles", r"value|payoff_at_expiry", by="contract"),
+    "vol_surface": MainChart("surface", r"implied_volatility", by="expiry"),
 }
 """Kind -> its main chart; kinds without a dated or long table have none."""
 
@@ -300,6 +303,12 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         _scalar("contracts"),
         _scalar("checks_passed"),
         _scalar("checks_failed"),
+    ),
+    "vol_surface": (
+        _scalar("quotes_used"),
+        _scalar("expiries"),
+        _scalar("checks_failed"),
+        _scalar("local_volatility_refused"),
     ),
     "history_lab": (
         _scalar("net_annualised_return"),

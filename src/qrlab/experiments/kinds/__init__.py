@@ -23,6 +23,7 @@ from qrlab.experiments.kinds import (
     study_one_over_n,
     study_rebalancing,
     study_volatility_managed,
+    vol_surface,
 )
 from qrlab.experiments.registry import ExperimentKind
 
@@ -49,6 +50,7 @@ KINDS: Mapping[str, ExperimentKind] = MappingProxyType(
             construction_lab.KIND,
             shock_lab.KIND,
             option_pricing.KIND,
+            vol_surface.KIND,
         )
     }
 )

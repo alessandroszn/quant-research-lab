@@ -6,14 +6,17 @@ Usage, from the repository root, after running the examples:
 ``uv run python scripts/options_figures.py results/example-option-pricing docs/_static/options
 results/example-option-pricing-american results/example-option-pricing-trees
 results/example-option-pricing-monte-carlo results/example-option-pricing-sobol
-results/example-option-pricing-exotics-mc``
+results/example-option-pricing-exotics-mc results/example-vol-surface
+results/example-vol-surface-svi``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
-(17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the last,
-the three of the exotic options (17.4c).
+(17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the next,
+the three of the exotic options (17.4c); with the last two, the three of the volatility
+surfaces (17.5c), from the SSVI and the raw SVI example.
 
-The figures are drawn only from the run's ``profiles.csv``, so they show exactly what the run
-wrote. The PNG files are deterministic: the same table gives the same bytes.
+The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
+the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds. The PNG files
+are deterministic: the same table gives the same bytes.
 """
 
 from __future__ import annotations
@@ -31,21 +34,27 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
+from qrlab.derivatives import SviSlice
+
 __all__ = [
     "EXOTIC_FIGURES",
     "FIGURES",
     "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
+    "SURFACE_FIGURES",
     "american_figure",
+    "arbitrage_figure",
     "boundary_figure",
     "control_figure",
     "convergence_figure",
     "digital_figure",
     "estimators_figure",
     "greeks_figure",
+    "local_figure",
     "main",
     "monitoring_figure",
     "monte_carlo_error_figure",
+    "smiles_figure",
     "value_figure",
     "variance_figure",
 ]
@@ -55,6 +64,8 @@ NUMERICAL_FIGURES = ("convergence.png", "exercise-boundary.png", "american-and-e
 MONTE_CARLO_FIGURES = ("monte-carlo-error.png", "variance-reduction.png",
                        "pathwise-and-likelihood.png")  # fmt: skip
 EXOTIC_FIGURES = ("monitoring-matters.png", "geometric-control.png", "digital-across-spot.png")
+SURFACE_FIGURES = ("smiles.png", "arbitrage-found.png", "local-and-implied.png")
+_SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
 _SHORT = {
@@ -324,12 +335,105 @@ def digital_figure(exotic_run: Path) -> bytes:
     return _png(figure)
 
 
+def _slice(row: pd.Series) -> SviSlice:
+    return SviSlice(
+        time=float(row["time"]),
+        a=float(row["a"]),
+        b=float(row["b"]),
+        m=float(row["m"]),
+        rho=float(row["rho"]),
+        sigma=float(row["sigma"]),
+    )
+
+
+def smiles_figure(svi_run: Path) -> bytes:
+    """Draw each expiry's synthetic quotes, bid to ask, with its raw SVI fit."""
+    quotes = pd.read_csv(svi_run / "quotes.csv")
+    quotes = quotes[quotes["used"].astype(bool)]
+    fit = pd.read_csv(svi_run / "fit.csv")
+    figure, axes = plt.subplots(1, len(fit), figsize=(12.0, 3.6), sharey=True)
+    for axis, (_, row) in zip(axes, fit.iterrows(), strict=True):
+        mine = quotes[quotes["expiry"] == row["expiry"]]
+        k = mine["log_moneyness"].to_numpy(dtype=float)
+        mid = 100 * mine["mid_volatility"].to_numpy(dtype=float)
+        low = mid - 100 * mine["bid_volatility"].to_numpy(dtype=float)
+        high = 100 * mine["ask_volatility"].to_numpy(dtype=float) - mid
+        axis.errorbar(k, mid, yerr=[low, high], fmt="o", markersize=3, capsize=2,
+                      label="Synthetic quotes, bid to ask")  # fmt: skip
+        grid = np.linspace(k.min() - 0.1, k.max() + 0.1, 200)
+        axis.plot(grid, 100 * _slice(row).implied_volatility(grid), linewidth=1.5,
+                  label="Raw SVI fit")  # fmt: skip
+        axis.set_title(str(row["expiry"]), fontsize=10)
+        axis.set_xlabel("Log-moneyness k")
+        axis.grid(alpha=0.3)
+    axes[0].set_ylabel("Implied volatility (%)")
+    axes[0].legend(frameon=False, fontsize=8, loc="upper right")
+    figure.suptitle("SYNTHETIC quotes: an SSVI surface with seeded noise, fitted by raw SVI",
+                    fontsize=10)  # fmt: skip
+    figure.tight_layout()
+    return _png(figure)
+
+
+def arbitrage_figure(svi_run: Path, ssvi_run: Path) -> bytes:
+    """Draw g at the one-year expiry: raw SVI's below zero beyond the quotes, SSVI's above."""
+    figure, axis = plt.subplots(figsize=(9.0, 4.0))
+    grid = np.linspace(-1.5, 2.0, 701)
+    for run, label in ((svi_run, "Raw SVI per expiry"), (ssvi_run, "SSVI")):
+        fit = pd.read_csv(run / "fit.csv")
+        row = fit[fit["expiry"] == _SURFACE_EXPIRY].iloc[0]
+        axis.plot(grid, _slice(row).density_factor(grid), linewidth=1.5, label=label)
+    fit = pd.read_csv(svi_run / "fit.csv")
+    row = fit[fit["expiry"] == _SURFACE_EXPIRY].iloc[0]
+    axis.axvspan(float(row["lowest_strike_k"]), float(row["highest_strike_k"]), color="0.9",
+                 label="Quoted strikes")  # fmt: skip
+    axis.axhline(0.0, color="0.3", linewidth=1.0)
+    axis.set_xlabel("Log-moneyness k")
+    axis.set_ylabel("g(k): below zero, a negative density")
+    axis.set_title(f"Butterfly check at the {_SURFACE_EXPIRY} expiry (synthetic quotes)",
+                   fontsize=10)  # fmt: skip
+    axis.grid(alpha=0.3)
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def local_figure(ssvi_run: Path) -> bytes:
+    """Draw local against implied volatility across k at one year, and local across time."""
+    local = pd.read_csv(ssvi_run / "local_volatility.csv")
+    figure, (left, right) = plt.subplots(1, 2, figsize=(11.0, 4.0))
+    year = local[local["expiry"] == _SURFACE_EXPIRY]
+    k = year["log_moneyness"].to_numpy(dtype=float)
+    left.plot(k, 100 * year["local_volatility"], linewidth=1.5, label="Local (Dupire)")
+    left.plot(k, 100 * year["implied_volatility"], linewidth=1.5, linestyle="--",
+              label="Implied")  # fmt: skip
+    left.set_xlabel("Log-moneyness k")
+    left.set_ylabel("Volatility (%)")
+    left.set_title(f"At the {_SURFACE_EXPIRY} expiry", fontsize=10)
+    left.grid(alpha=0.3)
+    left.legend(frameon=False)
+    for point in (-0.2, 0.0):
+        path = local[np.isclose(local["log_moneyness"], point)]
+        right.plot(path["time"], 100 * path["local_volatility"], marker="o", markersize=4,
+                   linestyle="", label=f"k = {point:g}")  # fmt: skip
+    for when in sorted(set(local.loc[local["expiry"].notna(), "time"])):
+        right.axvline(float(when), color="0.8", linewidth=0.8)
+    right.set_xlabel("Years (expiries marked)")
+    right.set_ylabel("Local volatility (%)")
+    right.set_title("Across time, sampled at and between the expiries", fontsize=10)
+    right.grid(alpha=0.3)
+    right.legend(frameon=False)
+    figure.suptitle("SYNTHETIC quotes fitted by SSVI", fontsize=10)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7):
+    if len(args) not in (2, 4, 6, 7, 9):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
-              "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN]]]", file=sys.stderr)  # fmt: skip
+              "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN]]]]",
+              file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -345,11 +449,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / MONTE_CARLO_FIGURES[0]).write_bytes(monte_carlo_error_figure(pseudo, sobol))
         (out / MONTE_CARLO_FIGURES[1]).write_bytes(variance_figure(pseudo))
         (out / MONTE_CARLO_FIGURES[2]).write_bytes(estimators_figure(pseudo, sobol))
-    if len(args) == 7:
+    if len(args) >= 7:
         exotic = Path(args[6])
         (out / EXOTIC_FIGURES[0]).write_bytes(monitoring_figure(exotic))
         (out / EXOTIC_FIGURES[1]).write_bytes(control_figure(exotic))
         (out / EXOTIC_FIGURES[2]).write_bytes(digital_figure(exotic))
+    if len(args) == 9:
+        ssvi, svi = Path(args[7]), Path(args[8])
+        (out / SURFACE_FIGURES[0]).write_bytes(smiles_figure(svi))
+        (out / SURFACE_FIGURES[1]).write_bytes(arbitrage_figure(svi, ssvi))
+        (out / SURFACE_FIGURES[2]).write_bytes(local_figure(ssvi))
     return 0
 
 

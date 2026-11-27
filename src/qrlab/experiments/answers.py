@@ -333,6 +333,25 @@ def _option_pricing(record: _Record, folder: Path, w: _Writer) -> str | None:
             "entro.")  # fmt: skip
 
 
+def _vol_surface(record: _Record, folder: Path, w: _Writer) -> str | None:
+    used, expiries = _scalar(record, "quotes_used"), _scalar(record, "expiries")
+    failed, refused = _scalar(record, "checks_failed"), _scalar(record, "local_volatility_refused")
+    if used is None or expiries is None or failed is None or refused is None:
+        return None
+    if w.en:
+        lead = f"{w(used, K)} quotes fitted over {w(expiries, K)} expiries; "
+        if failed == 0:
+            return f"{lead}the surface passes every check, and local volatility is defined."
+        return (f"{lead}{w(failed, K)} checks fail, so the surface has static arbitrage, and "
+                f"local volatility is refused at {w(refused, K)} grid points.")  # fmt: skip
+    lead = f"{w(used, K)} quotazioni adattate su {w(expiries, K)} scadenze; "
+    if failed == 0:
+        return f"{lead}la superficie supera ogni controllo e la volatilità locale è definita."
+    return (f"{lead}{w(failed, K)} controlli falliscono, quindi la superficie ha arbitraggio "
+            f"statico, e la volatilità locale è rifiutata in {w(refused, K)} punti della "
+            "griglia.")  # fmt: skip
+
+
 def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     frame = _table(record, folder, "shocks", "candidate", "shock", "nominal_return")
     if frame is None:
@@ -485,6 +504,7 @@ ANSWERS: Mapping[str, _Template] = {
     "model_check": _model_check,
     "shock_lab": _shock_lab,
     "option_pricing": _option_pricing,
+    "vol_surface": _vol_surface,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "portfolio_report": _portfolio_report,

@@ -8,6 +8,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The kind `vol_surface`** (phase 17.5, step 17.5c, design note
+  `docs/design/17.5-volatility-surfaces.md`). It fits an implied-volatility surface, raw SVI
+  per expiry or SSVI, to quotes on one date.
+  - **The quotes:** synthetic (a stated SSVI surface with seeded noise, labelled so), or a CSV
+    the owner imports as the input `quotes`. That file must sit in the git-ignored `data/`
+    folder; a file elsewhere is refused.
+  - **For each expiry:** forwards and discount factors by put-call parity, or from a stated
+    rate and yield; the out-of-the-money quotes at their mids; every refused quote with its
+    reason.
+  - **The tables:**
+    - `quotes`, `forwards` and `fit`;
+    - `checks`: butterfly, calendar, and the forwards on synthetic quotes, each violation
+      marked inside or beyond the quoted strikes;
+    - `surface` and `local_volatility`, the latter with the reason wherever Dupire is not
+      defined;
+    - `round_trip`: each quote valued back under local volatility, on the grid and by Monte
+      Carlo;
+    - `prices`: contracts under local volatility, beside Black-Scholes at the at-the-money and
+      at the strike's volatility.
+  - A surface with arbitrage is reported, not repaired, and the run does not stop.
+  - **Two examples on the same synthetic quotes:**
+    - `example_vol_surface.toml`, fitted by SSVI: free of arbitrage, with its contracts
+      valued;
+    - `example_vol_surface_svi.toml`, fitted by raw SVI: its wings have arbitrage beyond the
+      quoted strikes, and the contracts are refused.
+  - **The options guide** gains a section *Volatility surfaces* with three figures.
+  - **The app** shows the kind on the Options screen, with its charts across log-moneyness.
+
+### Fixed
+
+- **`fit_svi` on a flat smile** (found in 17.5c). Rounding in the inner least squares could
+  leave c at −1.6e-17, so b was negative and `SviSlice` refused the fit. c and |d| are now
+  restored to their constraints before the slice is built. A regression test holds the case.
+
 - **Local volatility: Dupire, its grid and its Monte Carlo** (phase 17.5, step 17.5b, design
   note `docs/design/17.5-volatility-surfaces.md`), in a new module
   `qrlab.derivatives.local_volatility`.
