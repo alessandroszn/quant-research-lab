@@ -450,6 +450,18 @@ def test_the_svi_fit_meets_its_constraints_when_the_data_do_not(rng: np.random.G
     assert fit.rmse_variance > 0.01  # it cannot follow them
 
 
+def test_the_svi_fit_of_a_flat_smile_is_flat() -> None:
+    """Regression (17.5c): on a flat smile the inner solve left c at -1.6e-17, so b < 0."""
+    k = [0.03534571972498755, 0.09988424086255865, 0.1688771123495101, 0.24891982002304652,
+         0.3581191119880385]  # fmt: skip
+    w = [0.02688888888888885, 0.026888888888888872, 0.0268888888888889, 0.02688888888888888,
+         0.0268888888888889]  # fmt: skip
+    fit = fit_svi(k, w, time=242 / 360)
+    assert fit.slice.b >= 0.0
+    assert abs(fit.slice.rho) < 1.0
+    np.testing.assert_allclose(fit.slice.implied_volatility(np.array(k)), 0.2, atol=1e-12)
+
+
 def test_the_svi_fit_is_deterministic_and_reports_its_errors(rng: np.random.Generator) -> None:
     piece = ssvi_slice(0.5, 0.02, SSVI)
     k = np.linspace(-0.5, 0.3, 9)

@@ -603,6 +603,10 @@ def fit_svi(log_moneyness: ArrayLike, total_variance: ArrayLike, *, time: float)
     assert best is not None
     m, sigma = float(best[1][0]), float(best[1][1])
     (a, d, c), _ = _inner(k, w, m, sigma)
+    # The feasibility test allows 1e-12 of rounding, which can take c just below zero on a flat
+    # smile; c and |d| <= (1 - 1e-9) c are restored exactly before the slice is built.
+    c = max(float(c), 0.0)
+    d = float(np.clip(d, -_SHRINK * c, _SHRINK * c))
     b = c / sigma
     rho = d / c if c > 0.0 else 0.0
     # The constraints keep the minimum variance non-negative; this only absorbs rounding.

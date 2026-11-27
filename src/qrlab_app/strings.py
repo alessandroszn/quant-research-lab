@@ -245,7 +245,8 @@ _EN = {
     "help.nav.construction": "How candidates spread their risk, and portfolios built under "
     "constraints.",
     "help.nav.options": "Model values of European options and their Greeks, each checked a "
-    "second way in the run: model values, not quotes.",
+    "second way in the run, and volatility surfaces with their arbitrage checks and local "
+    "volatility: model values, not quotes.",
     "help.nav.optimiser": "Portfolio optimisation on your returns: its figures are in sample, "
     "so they flatter what comes next.",
     "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
@@ -711,7 +712,8 @@ _IT = {
     "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
     "con vincoli.",
     "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
-    "controllato in un secondo modo nel run: valori di modello, non quotazioni.",
+    "controllato in un secondo modo nel run, e superfici di volatilità con i controlli "
+    "dell'arbitraggio e la volatilità locale: valori di modello, non quotazioni.",
     "help.nav.optimiser": "Ottimizzazione di portafoglio sui tuoi rendimenti: le cifre sono nel "
     "campione, quindi abbelliscono quello che verrà.",
     "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "

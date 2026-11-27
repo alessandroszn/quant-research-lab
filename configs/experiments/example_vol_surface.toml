@@ -1,0 +1,57 @@
+# Example experiment: a volatility surface from SYNTHETIC quotes (design note 17.5, step 17.5c).
+# Run with: uv run qrlab run configs/experiments/example_vol_surface.toml
+# Every quote is made up: an SSVI surface with stated parameters, Black-76 prices, a seeded
+# noise of 0.2 volatility points and a spread of 1 point. No market data, no quote. The fit is
+# SSVI, free of static arbitrage by construction, so local volatility is defined everywhere and
+# the contracts get a value. A model value is not a price.
+
+[experiment]
+name = "example-vol-surface"
+kind = "vol_surface"
+hypothesis = "descriptive"
+seed = 7
+
+[inputs]
+
+[parameters]
+underlying = "A euro equity index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+fit = "ssvi"
+
+[parameters.quotes]
+source = "synthetic"
+rate = 0.03
+dividend_yield = 0.01
+expiries = [2026-02-02, 2026-04-02, 2026-07-02, 2027-01-02, 2028-01-03]
+atm_volatility = [0.22, 0.21, 0.205, 0.20, 0.20]
+rho = -0.6
+eta = 1.0
+gamma = 0.4
+moneyness = [-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3]   # k / sqrt(T)
+noise = 0.002     # a standard deviation in volatility, seeded
+spread = 0.01     # bid-ask, in volatility
+
+[parameters.local_volatility]
+spot_steps = 200
+time_steps = 100
+paths = 10000
+steps = 40
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "down_and_out"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 85 }
+
+[output]
+directory = "../../results/example-vol-surface"

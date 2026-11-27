@@ -1292,6 +1292,245 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
+    ("vol_surface", "quotes"): TableLabels(
+        "Quotes, and which entered the fit",
+        "Quotazioni, e quali sono entrate nell'adattamento",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "strike": _l("Strike", "Strike", M),
+            "type": _l("Call or put", "Call o put", T),
+            "bid": _l("Bid", "Denaro", M),
+            "ask": _l("Ask", "Lettera", M),
+            "forward": _l("Forward", "Forward", M),
+            "log_moneyness": _l(
+                "Log-moneyness",
+                "Log-moneyness",
+                N,
+                "ln(strike / forward).",
+                "ln(strike / forward).",
+            ),
+            "bid_volatility": _l("Bid's implied volatility", "Volatilità implicita del denaro", P),
+            "mid_volatility": _l(
+                "Mid's implied volatility",
+                "Volatilità implicita del medio",
+                P,
+                "Black-76 on the expiry's forward and discount factor.",
+                "Black-76 sul forward e sul fattore di sconto della scadenza.",
+            ),
+            "ask_volatility": _l(
+                "Ask's implied volatility", "Volatilità implicita della lettera", P
+            ),
+            "used": _l("Entered the fit", "Entrata nell'adattamento", B),
+            "reason": _l("Why not", "Perché no", T),
+        },
+    ),
+    ("vol_surface", "forwards"): TableLabels(
+        "Forwards and discount factors",
+        "Forward e fattori di sconto",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "discount": _l("Discount factor", "Fattore di sconto", N),
+            "forward": _l("Forward", "Forward", M),
+            "rate": _l("Rate implied", "Tasso implicito", P),
+            "largest_residual": _l(
+                "Largest parity residual",
+                "Residuo di parità più grande",
+                M,
+                "Call minus put, less the line, at the strikes used.",
+                "Call meno put, meno la retta, agli strike usati.",
+            ),
+        },
+    ),
+    ("vol_surface", "fit"): TableLabels(
+        "The fit per expiry",
+        "L'adattamento per scadenza",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "quotes": _l("Quotes fitted", "Quotazioni adattate", K),
+            "a": _l("SVI a", "SVI a", N),
+            "b": _l("SVI b", "SVI b", N),
+            "m": _l("SVI m", "SVI m", N),
+            "rho": _l("SVI rho", "SVI rho", N),
+            "sigma": _l("SVI sigma", "SVI sigma", N),
+            "rmse_points": _l(
+                "Root mean square error (volatility points)",
+                "Errore quadratico medio (punti di volatilità)",
+                N,
+            ),
+            "largest_error_points": _l(
+                "Largest error (volatility points)", "Errore più grande (punti di volatilità)", N
+            ),
+            "inside_spread": _l(
+                "Share inside the bid-ask range",
+                "Quota dentro la forchetta denaro-lettera",
+                P,
+            ),
+            "lowest_strike_k": _l(
+                "Lowest quoted log-moneyness", "Log-moneyness quotata più bassa", N
+            ),
+            "highest_strike_k": _l(
+                "Highest quoted log-moneyness", "Log-moneyness quotata più alta", N
+            ),
+        },
+    ),
+    ("vol_surface", "checks"): TableLabels(
+        "Static arbitrage, checked on a grid",
+        "Arbitraggio statico, controllato su una griglia",
+        {
+            "check": _l(
+                "What is checked",
+                "Cosa si controlla",
+                T,
+                "butterfly: g within an expiry; calendar: total variance across two; forward: "
+                "parity against the true forward (synthetic quotes).",
+                "butterfly: g in una scadenza; calendar: varianza totale fra due; forward: la "
+                "parità contro il forward vero (quotazioni sintetiche).",
+            ),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "later_expiry": _l("Later expiry", "Scadenza successiva", T),
+            "value": _l(
+                "Smallest value",
+                "Valore più piccolo",
+                N,
+                "g's minimum, the smallest gap in total variance, or the forward's relative gap.",
+                "Il minimo di g, il divario più piccolo di varianza totale, o lo scarto relativo "
+                "del forward.",
+            ),
+            "at_log_moneyness": _l("At log-moneyness", "Alla log-moneyness", N),
+            "inside_quotes": _l(
+                "Violation inside the quoted strikes",
+                "Violazione dentro gli strike quotati",
+                B,
+                "Outside them, the fit's wings decide, not the quotes.",
+                "Fuori, decidono le ali dell'adattamento, non le quotazioni.",
+            ),
+            "left_wing": _l("Left wing's slope", "Pendenza dell'ala sinistra", N),
+            "right_wing": _l("Right wing's slope", "Pendenza dell'ala destra", N),
+            "passed": _l("Passed", "Superato", B),
+            "detail": _l("Result", "Esito", T),
+        },
+    ),
+    ("vol_surface", "surface"): TableLabels(
+        "The implied surface",
+        "La superficie implicita",
+        {
+            "log_moneyness": _l("Log-moneyness", "Log-moneyness", N),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "strike": _l("Strike", "Strike", M),
+            "implied_volatility": _l("Implied volatility", "Volatilità implicita", P),
+            "total_variance": _l("Total implied variance", "Varianza implicita totale", N),
+        },
+    ),
+    ("vol_surface", "local_volatility"): TableLabels(
+        "Local volatility",
+        "Volatilità locale",
+        {
+            "log_moneyness": _l("Log-moneyness", "Log-moneyness", N),
+            "time": _l("Years", "Anni", Y),
+            "expiry": _l("Expiry (empty between expiries)", "Scadenza (vuota fra le scadenze)", T),
+            "strike": _l("Strike", "Strike", M),
+            "local_volatility": _l(
+                "Local volatility",
+                "Volatilità locale",
+                P,
+                "Dupire's, from the surface's exact derivatives.",
+                "Quella di Dupire, dalle derivate esatte della superficie.",
+            ),
+            "implied_volatility": _l("Implied volatility", "Volatilità implicita", P),
+            "reason": _l("Why not defined", "Perché non è definita", T),
+        },
+    ),
+    ("vol_surface", "round_trip"): TableLabels(
+        "Each quote valued back under local volatility",
+        "Ogni quotazione rivalutata sotto volatilità locale",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "strike": _l("Strike", "Strike", M),
+            "type": _l("Call or put", "Call o put", T),
+            "surface_volatility": _l(
+                "Surface's implied volatility", "Volatilità della superficie", P
+            ),
+            "grid_value": _l("Grid value", "Valore sulla griglia", M),
+            "grid_volatility": _l(
+                "Volatility the grid implies", "Volatilità implicita dalla griglia", P
+            ),
+            "grid_gap_points": _l(
+                "Grid less surface (volatility points)",
+                "Griglia meno superficie (punti di volatilità)",
+                N,
+            ),
+            "monte_carlo_value": _l("Monte Carlo value", "Valore Monte Carlo", M),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "bias_estimate": _l(
+                "Monte Carlo's bias, estimated",
+                "Distorsione del Monte Carlo, stimata",
+                M,
+                "Minus the change from half the steps, on the same increments.",
+                "Meno la variazione rispetto a metà dei passi, sugli stessi incrementi.",
+            ),
+            "monte_carlo_volatility": _l(
+                "Volatility Monte Carlo implies", "Volatilità implicita dal Monte Carlo", P
+            ),
+            "monte_carlo_gap_points": _l(
+                "Monte Carlo less surface (volatility points)",
+                "Monte Carlo meno superficie (punti di volatilità)",
+                N,
+            ),
+            "reason": _l("Why not valued", "Perché non valutata", T),
+        },
+    ),
+    ("vol_surface", "prices"): TableLabels(
+        "Values under local volatility",
+        "Valori sotto volatilità locale",
+        {
+            "contract": _l("Contract", "Contratto", T),
+            "type": _l("Call or put", "Call o put", T),
+            "strike": _l("Strike", "Strike", M),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "barrier": _l("Barrier", "Barriera", T),
+            "level": _l("Barrier level", "Livello della barriera", M),
+            "local_volatility_value": _l(
+                "Value under local volatility",
+                "Valore sotto volatilità locale",
+                M,
+                "A model value, not a quote.",
+                "Un valore di modello, non una quotazione.",
+            ),
+            "delta": _l("Delta", "Delta", N),
+            "gamma": _l("Gamma", "Gamma", N),
+            "vega": _l(
+                "Vega (per 1.00 of a parallel shift of implied volatility)",
+                "Vega (per 1,00 di uno spostamento parallelo della volatilità implicita)",
+                M,
+            ),
+            "atm_volatility": _l("At-the-money volatility", "Volatilità at-the-money", P),
+            "black_scholes_atm": _l(
+                "Black-Scholes at the at-the-money volatility",
+                "Black-Scholes alla volatilità at-the-money",
+                M,
+            ),
+            "strike_volatility": _l(
+                "The strike's implied volatility", "Volatilità implicita dello strike", P
+            ),
+            "black_scholes_strike": _l(
+                "Black-Scholes at the strike's volatility",
+                "Black-Scholes alla volatilità dello strike",
+                M,
+            ),
+            "smile_effect": _l(
+                "Local volatility less Black-Scholes at the strike",
+                "Volatilità locale meno Black-Scholes allo strike",
+                M,
+                "Zero for a vanilla, by the round trip; for a barrier, what the smile costs.",
+                "Zero per una vanilla, per il ritorno; per una barriera, quanto costa lo smile.",
+            ),
+            "reason": _l("Why not valued", "Perché non valutato", T),
+        },
+    ),
     ("shock_lab", "shocks"): TableLabels("Shocks", "Shock"),
     ("shock_lab", "contributions"): TableLabels("Block by block", "Mattone per mattone"),
     ("shock_lab", "coverage"): TableLabels("What each shock touched", "Cosa ha toccato ogni shock"),
@@ -1885,6 +2124,14 @@ SCALARS: Mapping[str, Label] = {
     "contracts": _l("Contracts valued", "Contratti valutati", K),
     "checks_passed": _l("Checks within their tolerance", "Controlli entro la tolleranza", K),
     "checks_failed": _l("Checks outside their tolerance", "Controlli fuori tolleranza", K),
+    "quotes": _l("Quotes", "Quotazioni", K),
+    "quotes_used": _l("Quotes in the fit", "Quotazioni nell'adattamento", K),
+    "expiries": _l("Expiries fitted", "Scadenze adattate", K),
+    "local_volatility_refused": _l(
+        "Grid points where local volatility is not defined",
+        "Punti della griglia dove la volatilità locale non è definita",
+        K,
+    ),
     "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
     "dsr_best_variant": _l("Best variant", "Variante migliore", T),
     "dsr_probability": _l("Deflated Sharpe: probability", "Sharpe deflazionato: probabilità", P),
@@ -2236,6 +2483,21 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Every value is checked a second way; the checks table shows each difference.",
             "Ogni valore è controllato in un secondo modo; la tabella dei controlli mostra ogni "
             "differenza.",
+        ),
+    ),
+    "vol_surface": (
+        Note(
+            "A surface fitted to quotes and the model values under it: synthetic quotes are "
+            "labelled so, imported ones stay local; not quotes, not forecasts.",
+            "Una superficie adattata alle quotazioni e i valori di modello che ne derivano: le "
+            "quotazioni sintetiche sono indicate come tali, quelle importate restano locali; non "
+            "quotazioni, non previsioni.",
+        ),
+        Note(
+            "A surface with static arbitrage is reported, not repaired: local volatility is "
+            "refused where it is not defined, with the reason.",
+            "Una superficie con arbitraggio statico è segnalata, non riparata: la volatilità "
+            "locale è rifiutata dove non è definita, con il motivo.",
         ),
     ),
     "shock_lab": (

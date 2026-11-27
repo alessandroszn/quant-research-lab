@@ -125,7 +125,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     assert greeks == options_figures.greeks_figure(run)
     committed = ROOT / "docs/_static/options"
     expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
-                + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES)  # fmt: skip
+                + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES
+                + options_figures.SURFACE_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -218,4 +219,26 @@ def test_the_exotic_figures(run: Path, tmp_path: Path) -> None:
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES)  # fmt: skip
     assert sorted(p.name for p in out.iterdir()) == sorted(expected)
     for name in options_figures.EXOTIC_FIGURES:  # the committed figures are these bytes
+        assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+
+
+def test_the_surface_figures(run: Path, tmp_path: Path) -> None:
+    ssvi = _run_example(tmp_path, "example_vol_surface")
+    svi = _run_example(tmp_path, "example_vol_surface_svi")
+    draws: list[Callable[[], bytes]] = [
+        lambda: options_figures.smiles_figure(svi),
+        lambda: options_figures.arbitrage_figure(svi, ssvi),
+        lambda: options_figures.local_figure(ssvi),
+    ]
+    for draw in draws:
+        first = draw()
+        assert first.startswith(PNG)
+        assert first == draw()
+    runs = [_run_example(tmp_path, name) for name in (
+        "example_option_pricing_american", "example_option_pricing_trees",
+        "example_option_pricing_monte_carlo", "example_option_pricing_sobol",
+        "example_option_pricing_exotics_mc")]  # fmt: skip
+    out = tmp_path / "all"
+    assert options_figures.main([str(run), str(out), *map(str, runs), str(ssvi), str(svi)]) == 0
+    for name in options_figures.SURFACE_FIGURES:  # the committed figures are these bytes
         assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()

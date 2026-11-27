@@ -261,6 +261,12 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("valuation_date", F, "Date of the values", "Data dei valori"),
         _q("contracts", F, "Options to value", "Opzioni da valutare"),
     ),
+    "vol_surface": (
+        _q("valuation_date", F, "Date of the quotes", "Data delle quotazioni"),
+        _q("spot", F, "Price of the underlying", "Prezzo del sottostante"),
+        _q("quotes", F, "Quotes: synthetic or a file", "Quotazioni: sintetiche o da file"),
+        _q("fit", F, "Fit: SVI per expiry or SSVI", "Adattamento: SVI per scadenza o SSVI"),
+    ),
     "projection": (
         _q("plan.initial_wealth", F, "Starting amount", "Capitale iniziale"),
         _q("plan.currency", F, "Currency", "Valuta"),
