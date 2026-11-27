@@ -117,6 +117,24 @@ when its terms change.
 **Automated downloads** of fund or exchange prices: none of these terms allows them expressly,
 so `qrlab fetch` downloads none.
 
+## Option quotes
+
+Searched for on 2026-11-26 (design note 17.5). None has free terms that allow its use here:
+
+| Source | Why not |
+|---|---|
+| Eurex and Deutsche Börse | End-of-day and historical option data are sold, through the Deutsche Börse Data Shop. |
+| Databento, EODHD | Paid; EODHD's top tier is for personal use. |
+| Deribit | Its exchange membership terms limit market data and derived data to personal use. Its options are crypto options settled in the coin, which would need a model of their own. |
+
+**Decision:** qrlab fetches no option quotes. A volatility surface is built from one of two
+sources:
+
+- **synthetic quotes**, labelled as such wherever they are shown. The examples, tests and
+  figures use only these;
+- **quotes you import:** a file you download by hand from a source whose terms allow your use,
+  kept in the git-ignored `data/` folder. Runs on them stay local.
+
 {py:func}`qrlab.data.import_local_file` copies a file into the raw store with its provenance.
 
 Real portfolio data belongs only in the git-ignored `data/` folder, or in a desktop-app workspace

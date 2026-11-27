@@ -135,3 +135,24 @@ is BGK's hard case: it pays most just under the barrier, where the shift moves t
 value most, and at 12 dates BGK is far outside the error; the gap falls as the dates
 grow. So BGK is labelled an approximation wherever it is used, and the exact value
 watched on dates is Monte Carlo's.
+
+## Volatility surfaces
+
+An SVI slice (17.5a) is a formula, so its check is QuantLib's `SviSmileSection` at 45
+strikes from 40 to 260 on a forward of 103: the largest gap in
+implied volatility. Beside it is each slice's butterfly check (Gatheral and Jacquier
+2014, Lemma 2.2): the smallest g on 6,001 points of log-moneyness from -3 to 3,
+refined between its neighbours, and the wings' slopes, which must be below 2.
+Parameters are (a, b, m, rho, sigma).
+
+| Slice | Source | Expiry | Parameters | Largest gap | Smallest g | At k | Wings | Free of butterfly arbitrage |
+|---|---|---:|---|---:|---:|---:|---|:---:|
+| Vogt's slice | Gatheral and Jacquier 2014, Example 3.1 | 1 | (-0.041, 0.1331, 0.3586, 0.306, 0.4153) | 0.0e+00 | -0.032864 | 0.8793 | 0.0924, 0.1738 | no |
+| SSVI slice | note 17.5, hand example 2 | 1 | (0.0128, 0.0707923, 0.16951, -0.6, 0.226013) | 0.0e+00 | 0.287102 | -3.0000 | 0.1133, 0.0283 | yes |
+| SSVI slice, short and skewed up | ours | 0.25 | (0.0055055, 0.0656043, -0.0276659, 0.3, 0.0879719) | 0.0e+00 | 0.258121 | 3.0000 | 0.0459, 0.0853 | yes |
+
+Vogt's slice is the published example of butterfly arbitrage: its g is negative
+between k = 0.64 and 1.26, so its implied density is negative there, although its
+wings are gentle. The SSVI slices meet Gatheral and Jacquier's conditions and stay
+positive; their smallest g on the grid is at its edge, falling towards the wing's
+limit, 1/4 - slope^2/16.

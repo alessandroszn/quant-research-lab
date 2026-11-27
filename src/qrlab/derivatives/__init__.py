@@ -10,9 +10,11 @@ Crank-Nicolson with barriers, and :mod:`qrlab.derivatives.barriers` the barrier 
 reduction, Sobol points and pathwise and likelihood-ratio Greeks (17.3);
 :mod:`qrlab.derivatives.exotics` digital, Asian, lookback and compound options and barriers
 watched on dates, in closed form, and :mod:`qrlab.derivatives.exotic_monte_carlo` the same
-payoffs by Monte Carlo, with the Brownian bridge (17.4). The tests check every value
-against published ones (Hull; Haug), against QuantLib (a test-only dependency, never imported
-here) and against the model's identities (put-call parity, finite-difference Greeks).
+payoffs by Monte Carlo, with the Brownian bridge (17.4); :mod:`qrlab.derivatives.surface`
+implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits (17.5). The
+tests check every value against published ones (Hull; Haug), against QuantLib (a test-only
+dependency, never imported here) and against the model's identities (put-call parity,
+finite-difference Greeks).
 
 Research and learning, not trading: no quotes, no orders. A model value is not a price.
 """
@@ -23,6 +25,7 @@ from qrlab.derivatives.black_scholes import (
     MIN_VOLATILITY,
     OptionValue,
     black76,
+    black76_implied_volatility,
     black76_value,
     black_scholes,
     bsm_implied_volatility,
@@ -110,6 +113,29 @@ from qrlab.derivatives.pde import (
     crank_nicolson,
     pde_value,
 )
+from qrlab.derivatives.surface import (
+    ButterflyCheck,
+    CalendarCheck,
+    ParityForward,
+    SsviFit,
+    SsviParameters,
+    SurfaceCheck,
+    SviFit,
+    SviSlice,
+    SyntheticQuote,
+    VarianceDerivatives,
+    VolSurface,
+    butterfly_check,
+    calendar_check,
+    check_surface,
+    density_factor,
+    fit_ssvi,
+    fit_svi,
+    parity_forward,
+    ssvi_phi,
+    ssvi_slice,
+    synthetic_quotes,
+)
 
 __all__ = [
     "BGK_BETA",
@@ -126,6 +152,8 @@ __all__ = [
     "Average",
     "Barrier",
     "BarrierKind",
+    "ButterflyCheck",
+    "CalendarCheck",
     "CashDividends",
     "Compound",
     "DayCount",
@@ -147,8 +175,17 @@ __all__ = [
     "OptionContract",
     "OptionType",
     "OptionValue",
+    "ParityForward",
     "Payoff",
+    "SsviFit",
+    "SsviParameters",
+    "SurfaceCheck",
+    "SviFit",
+    "SviSlice",
+    "SyntheticQuote",
     "TreeValue",
+    "VarianceDerivatives",
+    "VolSurface",
     "ZeroCurve",
     "asset_or_nothing_value",
     "barrier_value",
@@ -156,6 +193,7 @@ __all__ = [
     "binomial_lattice",
     "bivariate_normal",
     "black76",
+    "black76_implied_volatility",
     "black76_value",
     "black_scholes",
     "bridge_extreme",
@@ -163,29 +201,39 @@ __all__ = [
     "brownian_paths",
     "bsm_implied_volatility",
     "bsm_value",
+    "butterfly_check",
+    "calendar_check",
     "cash_or_nothing_value",
     "check_settings",
+    "check_surface",
     "compound_critical_spot",
     "compound_value",
     "contract_seed",
     "control_variate",
     "crank_nicolson",
     "crr_value",
+    "density_factor",
     "european_estimators",
     "exotic_monte_carlo_value",
     "exotic_value",
+    "fit_ssvi",
+    "fit_svi",
     "gbm_paths",
     "geometric_asian_value",
     "implied_volatility",
     "kemna_vorst_value",
     "lookback_value",
     "monte_carlo_value",
+    "parity_forward",
     "path_dimensions",
     "pde_value",
     "pseudo_normals",
     "require_vanilla",
     "sample_estimate",
     "sobol_normals",
+    "ssvi_phi",
+    "ssvi_slice",
+    "synthetic_quotes",
     "tree_value",
     "trinomial_value",
     "year_fraction",

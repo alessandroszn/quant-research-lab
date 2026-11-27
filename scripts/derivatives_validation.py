@@ -11,7 +11,8 @@ the generated one and that every case agrees.
 The Monte Carlo cases (17.3) have no printed value: each is the textbook option against its
 closed form, with our standard error beside QuantLib's ``MCEuropeanEngine``. The barriers
 watched on dates (17.4b) set Broadie, Glasserman and Kou's approximation beside the exact
-Monte Carlo value.
+Monte Carlo value. The SVI slices (17.5a) are set beside QuantLib's ``SviSmileSection``,
+with each slice's butterfly check.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from qrlab.derivatives import (
     Barrier,
     BarrierKind,
@@ -35,12 +38,15 @@ from qrlab.derivatives import (
     OptionContract,
     OptionType,
     OptionValue,
+    SsviParameters,
+    SviSlice,
     asset_or_nothing_value,
     barrier_value,
     binomial_lattice,
     black76_value,
     bsm_implied_volatility,
     bsm_value,
+    butterfly_check,
     cash_or_nothing_value,
     compound_value,
     crr_value,
@@ -50,6 +56,7 @@ from qrlab.derivatives import (
     kemna_vorst_value,
     lookback_value,
     monte_carlo_value,
+    ssvi_slice,
 )
 from qrlab.derivatives.monte_carlo import Generator
 
@@ -57,12 +64,14 @@ __all__ = [
     "CASES",
     "MONTE_CARLO_CASES",
     "OUTPUT",
+    "SVI_SLICES",
     "Case",
     "MonteCarloCase",
     "discrete_barrier_rows",
     "monte_carlo_rows",
     "page",
     "rows",
+    "svi_rows",
 ]
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -469,6 +478,39 @@ def discrete_barrier_rows() -> list[dict[str, object]]:
     return out
 
 
+SVI_SLICES = (
+    ("Vogt's slice", "Gatheral and Jacquier 2014, Example 3.1",
+     SviSlice(time=1.0, a=-0.0410, b=0.1331, m=0.3586, rho=0.3060, sigma=0.4153)),
+    ("SSVI slice", "note 17.5, hand example 2",
+     ssvi_slice(1.0, 0.04, SsviParameters(rho=-0.6, eta=1.0, gamma=0.4))),
+    ("SSVI slice, short and skewed up", "ours",
+     ssvi_slice(0.25, 0.0121, SsviParameters(rho=0.3, eta=1.2, gamma=0.5))),
+)  # fmt: skip
+"""Name, source and slice of each SVI case."""
+_SVI_FORWARD = 103.0
+_SVI_STRIKES = np.linspace(40.0, 260.0, 45)
+_SVI_GRID = np.linspace(-3.0, 3.0, 6001)
+
+
+def svi_rows(ql: Any) -> list[dict[str, object]]:
+    """Return one row per SVI slice: its gap to QuantLib's and its butterfly check."""
+    out = []
+    for name, source, piece in SVI_SLICES:
+        order = [piece.a, piece.b, piece.sigma, piece.rho, piece.m]  # QuantLib's order
+        section = ql.SviSmileSection(piece.time, _SVI_FORWARD, order)
+        ours = piece.implied_volatility(np.log(_SVI_STRIKES / _SVI_FORWARD))
+        theirs = np.array([section.volatility(float(k)) for k in _SVI_STRIKES])
+        check = butterfly_check(piece, _SVI_GRID)
+        out.append({
+            "case": name, "source": source, "time": piece.time,
+            "parameters": (piece.a, piece.b, piece.m, piece.rho, piece.sigma),
+            "largest_gap": float(np.max(np.abs(ours - theirs))), "minimum": check.minimum,
+            "at": check.at, "left_wing": check.left_wing, "right_wing": check.right_wing,
+            "passed": check.passed,
+        })  # fmt: skip
+    return out
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -615,6 +657,37 @@ def page(ql: Any) -> str:
         "value most, and at 12 dates BGK is far outside the error; the gap falls as the dates",
         "grow. So BGK is labelled an approximation wherever it is used, and the exact value",
         "watched on dates is Monte Carlo's.",
+        "",
+        "## Volatility surfaces",
+        "",
+        "An SVI slice (17.5a) is a formula, so its check is QuantLib's `SviSmileSection` at 45",
+        f"strikes from {_SVI_STRIKES[0]:g} to {_SVI_STRIKES[-1]:g} on a forward of "
+        f"{_SVI_FORWARD:g}: the largest gap in",
+        "implied volatility. Beside it is each slice's butterfly check (Gatheral and Jacquier",
+        "2014, Lemma 2.2): the smallest g on 6,001 points of log-moneyness from -3 to 3,",
+        "refined between its neighbours, and the wings' slopes, which must be below 2.",
+        "Parameters are (a, b, m, rho, sigma).",
+        "",
+        "| Slice | Source | Expiry | Parameters | Largest gap | Smallest g | At k | Wings |"
+        " Free of butterfly arbitrage |",
+        "|---|---|---:|---|---:|---:|---:|---|:---:|",
+    ]
+    for row in svi_rows(ql):
+        parameters = ", ".join(f"{v:.6g}" for v in row["parameters"])  # type: ignore[attr-defined]
+        lines.append(
+            f"| {row['case']} | {row['source']} | {float(row['time']):g} | "  # type: ignore[arg-type]
+            f"({parameters}) | {float(row['largest_gap']):.1e} | "  # type: ignore[arg-type]
+            f"{float(row['minimum']):.6f} | {float(row['at']):.4f} | "  # type: ignore[arg-type]
+            f"{float(row['left_wing']):.4f}, {float(row['right_wing']):.4f} | "  # type: ignore[arg-type]
+            f"{'yes' if row['passed'] else 'no'} |"
+        )
+    lines += [
+        "",
+        "Vogt's slice is the published example of butterfly arbitrage: its g is negative",
+        "between k = 0.64 and 1.26, so its implied density is negative there, although its",
+        "wings are gentle. The SSVI slices meet Gatheral and Jacquier's conditions and stay",
+        "positive; their smallest g on the grid is at its edge, falling towards the wing's",
+        "limit, 1/4 - slope^2/16.",
         "",
     ]
     return "\n".join(lines)
