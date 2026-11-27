@@ -283,6 +283,18 @@ qrlab.derivatives.FlatRate.shifted  method(shift: 'float') -> 'FlatRate'
 qrlab.derivatives.FlatRate.zero_rate  method(time: 'float') -> 'float'
 qrlab.derivatives.GridValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', spot_steps: 'int', time_steps: 'int', boundary: 'tuple[tuple[float, float], ...]' = ()) -> None
 qrlab.derivatives.GridValue.boundary  attribute tuple = []
+qrlab.derivatives.LocalVolGridValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', vega: 'float', spot_steps: 'int', time_steps: 'int') -> None
+qrlab.derivatives.LocalVolMonteCarlo  class(price: 'Estimate', coarse: 'Estimate', bias: 'Estimate', steps: 'int', paths: 'int', antithetic: 'bool') -> None
+qrlab.derivatives.LocalVolatility  class(surface: 'VolSurface', spot: 'float', discounts: 'tuple[float, ...]', forwards: 'tuple[float, ...]', shift: 'float' = 0.0) -> None
+qrlab.derivatives.LocalVolatility.discount  method(time: 'float') -> 'float'
+qrlab.derivatives.LocalVolatility.flat_carry  classmethod(surface: 'VolSurface', *, spot: 'float', rate: 'float', dividend_yield: 'float', shift: 'float' = 0.0) -> 'LocalVolatility'
+qrlab.derivatives.LocalVolatility.forward  method(time: 'float') -> 'float'
+qrlab.derivatives.LocalVolatility.implied_volatility  method(strike: 'ArrayLike', time: 'float') -> 'Array'
+qrlab.derivatives.LocalVolatility.rates  method(time: 'float') -> 'tuple[float, float]'
+qrlab.derivatives.LocalVolatility.shift  attribute float = 0.0
+qrlab.derivatives.LocalVolatility.shifted  method(shift: 'float') -> 'LocalVolatility'
+qrlab.derivatives.LocalVolatility.variance  method(spot: 'ArrayLike', time: 'float') -> 'Array'
+qrlab.derivatives.LocalVolatility.volatility  method(spot: 'ArrayLike', time: 'float') -> 'Array'
 qrlab.derivatives.Lookback  class(strike: 'LookbackStrike', extreme: 'float | None' = None, monitoring: 'Monitoring' = 'continuous') -> None
 qrlab.derivatives.Lookback.monitoring  attribute str = 'continuous'
 qrlab.derivatives.LookbackStrike  enum
@@ -333,6 +345,7 @@ qrlab.derivatives.SviSlice.total_variance  method(k: 'ArrayLike') -> 'Array'
 qrlab.derivatives.SyntheticQuote  class(time: 'float', strike: 'float', option_type: 'OptionType', bid: 'float', ask: 'float', volatility: 'float', quoted_volatility: 'float') -> None
 qrlab.derivatives.TreeValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', steps: 'int', boundary: 'tuple[tuple[float, float], ...]' = ()) -> None
 qrlab.derivatives.TreeValue.boundary  attribute tuple = []
+qrlab.derivatives.VEGA_SHIFT  constant float = 0.0001
 qrlab.derivatives.VarianceDerivatives  class(total_variance: 'Array', slope: 'Array', curvature: 'Array', time_slope: 'Array', density_factor: 'Array') -> None
 qrlab.derivatives.VolSurface  class(slices: 'tuple[SviSlice, ...]') -> None
 qrlab.derivatives.VolSurface.expiries  property
@@ -378,6 +391,8 @@ qrlab.derivatives.gbm_paths  function(*, spot: 'float', times: 'np.ndarray', dis
 qrlab.derivatives.geometric_asian_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', times: 'Sequence[float] | np.ndarray', expiry: 'float', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.implied_volatility  function(price: 'float', contract: 'OptionContract', market: 'Market') -> 'float'
 qrlab.derivatives.kemna_vorst_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
+qrlab.derivatives.local_vol_grid  function(option_type: 'OptionType', *, model: 'LocalVolatility', strike: 'float', time: 'float', spot_steps: 'int', time_steps: 'int', exercise: 'ExerciseStyle' = <ExerciseStyle.EUROPEAN: 'european'>, barrier: 'tuple[BarrierKind, float] | None' = None, digital: 'Digital | None' = None, width: 'float' = 5.0, vega: 'bool' = True) -> 'LocalVolGridValue'
+qrlab.derivatives.local_vol_monte_carlo  function(option_type: 'OptionType', *, model: 'LocalVolatility', strike: 'float', time: 'float', paths: 'int', steps: 'int', rng: 'np.random.Generator', antithetic: 'bool' = True) -> 'LocalVolMonteCarlo'
 qrlab.derivatives.lookback_value  function(option_type: 'OptionType', kind: 'LookbackStrike', *, spot: 'float', extreme: 'float', strike: 'float | None', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence') -> 'MonteCarloValue'
 qrlab.derivatives.parity_forward  function(strikes: 'ArrayLike', calls: 'ArrayLike', puts: 'ArrayLike', *, time: 'float', nearest: 'int') -> 'ParityForward'
@@ -390,6 +405,7 @@ qrlab.derivatives.sobol_normals  function(rng: 'np.random.Generator', points: 'i
 qrlab.derivatives.ssvi_phi  function(theta: 'ArrayLike', *, eta: 'float', gamma: 'float') -> 'Array'
 qrlab.derivatives.ssvi_slice  function(time: 'float', theta: 'float', parameters: 'SsviParameters') -> 'SviSlice'
 qrlab.derivatives.synthetic_quotes  function(*, spot: 'float', rate: 'float', dividend_yield: 'float', times: 'Sequence[float]', atm_volatility: 'Sequence[float]', parameters: 'SsviParameters', moneyness: 'Sequence[float]', noise: 'float', spread: 'float', rng: 'np.random.Generator') -> 'tuple[SyntheticQuote, ...]'
+qrlab.derivatives.time_nodes  function(time: 'float', steps: 'int', expiries: 'tuple[float, ...]') -> 'Array'
 qrlab.derivatives.tree_value  function(contract: 'OptionContract', market: 'Market', *, method: 'Method', steps: 'int') -> 'NumericalValue'
 qrlab.derivatives.trinomial_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.year_fraction  function(start: 'date', end: 'date', day_count: 'DayCount') -> 'float'

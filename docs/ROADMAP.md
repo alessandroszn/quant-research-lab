@@ -631,8 +631,8 @@ note, approved before any code.
 ### 17.5 Volatility surfaces and local volatility (10–16 h)
 - SVI with arbitrage checks; Dupire's local volatility.
 - Three steps (design note `docs/design/17.5-volatility-surfaces.md`, approved 2026-11-26):
-  17.5a, the surface (built 2026-11-26); 17.5b, local volatility; 17.5c, the kind
-  `vol_surface`.
+  17.5a, the surface (built 2026-11-26); 17.5b, local volatility (built 2026-11-27); 17.5c,
+  the kind `vol_surface`.
 
 ### 17.6 Stochastic volatility: Heston (12–18 h)
 - Characteristic-function pricing, QE Monte Carlo, calibration with stability.

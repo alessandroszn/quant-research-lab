@@ -74,6 +74,26 @@ def test_every_svi_slice_agrees() -> None:
     assert float(rows[0]["minimum"]) < 0 < float(rows[1]["minimum"])  # type: ignore[arg-type]
 
 
+def test_the_local_volatility_rows() -> None:
+    points, contracts = derivatives_validation.local_vol_rows(ql)
+    assert len(points) == len(derivatives_validation.LOCAL_POINTS) == 9
+    for point in points:
+        assert float(point["ours"]) == pytest.approx(float(point["quantlib"]), abs=1e-5)  # type: ignore[arg-type]
+    assert len(contracts) == len(derivatives_validation.LOCAL_CONTRACTS) == 6
+    for row in contracts:
+        # QuantLib's grid converges at first order for the barriers: 1.3e-2 off at 200 steps
+        loose = 1e-2 if row["barrier"] is None else 2e-2
+        assert float(row["ours"]) == pytest.approx(float(row["quantlib"]), abs=loose)  # type: ignore[arg-type]
+        if row["barrier"] is None:
+            assert float(row["ours"]) == pytest.approx(float(row["exact"]), abs=2e-4)  # type: ignore[arg-type]
+            assert float(row["recovered"]) == pytest.approx(float(row["implied"]), abs=1e-5)  # type: ignore[arg-type]
+            spread = 4 * float(row["standard_error"]) + 2 * abs(float(row["bias"]))  # type: ignore[arg-type]
+            assert abs(float(row["monte_carlo"]) - float(row["exact"])) < spread  # type: ignore[arg-type]
+    by_name = {(row["case"], row["strike"]): float(row["ours"]) for row in contracts}  # type: ignore[arg-type]
+    parity = by_name[("Call", 100.0)] - by_name[("Down-and-out call", 100.0)]
+    assert by_name[("Down-and-in call", 100.0)] == pytest.approx(parity, abs=1e-12)
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)

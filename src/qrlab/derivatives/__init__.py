@@ -11,10 +11,11 @@ reduction, Sobol points and pathwise and likelihood-ratio Greeks (17.3);
 :mod:`qrlab.derivatives.exotics` digital, Asian, lookback and compound options and barriers
 watched on dates, in closed form, and :mod:`qrlab.derivatives.exotic_monte_carlo` the same
 payoffs by Monte Carlo, with the Brownian bridge (17.4); :mod:`qrlab.derivatives.surface`
-implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits (17.5). The
-tests check every value against published ones (Hull; Haug), against QuantLib (a test-only
-dependency, never imported here) and against the model's identities (put-call parity,
-finite-difference Greeks).
+implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, and
+:mod:`qrlab.derivatives.local_volatility` Dupire's local volatility with its grid and Monte
+Carlo (17.5). The tests check every value against published ones (Hull; Haug), against
+QuantLib (a test-only dependency, never imported here) and against the model's identities
+(put-call parity, finite-difference Greeks).
 
 Research and learning, not trading: no quotes, no orders. A model value is not a price.
 """
@@ -80,6 +81,15 @@ from qrlab.derivatives.lattice import (
     crr_value,
     tree_value,
     trinomial_value,
+)
+from qrlab.derivatives.local_volatility import (
+    VEGA_SHIFT,
+    LocalVolatility,
+    LocalVolGridValue,
+    LocalVolMonteCarlo,
+    local_vol_grid,
+    local_vol_monte_carlo,
+    time_nodes,
 )
 from qrlab.derivatives.market import (
     CashDividends,
@@ -148,6 +158,7 @@ __all__ = [
     "MIN_STEPS",
     "MIN_TIME_STEPS",
     "MIN_VOLATILITY",
+    "VEGA_SHIFT",
     "Asian",
     "Average",
     "Barrier",
@@ -166,6 +177,9 @@ __all__ = [
     "ExoticValue",
     "FlatRate",
     "GridValue",
+    "LocalVolGridValue",
+    "LocalVolMonteCarlo",
+    "LocalVolatility",
     "Lookback",
     "LookbackStrike",
     "Market",
@@ -222,6 +236,8 @@ __all__ = [
     "geometric_asian_value",
     "implied_volatility",
     "kemna_vorst_value",
+    "local_vol_grid",
+    "local_vol_monte_carlo",
     "lookback_value",
     "monte_carlo_value",
     "parity_forward",
@@ -234,6 +250,7 @@ __all__ = [
     "ssvi_phi",
     "ssvi_slice",
     "synthetic_quotes",
+    "time_nodes",
     "tree_value",
     "trinomial_value",
     "year_fraction",
