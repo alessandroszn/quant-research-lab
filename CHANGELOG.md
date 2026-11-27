@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Local volatility: Dupire, its grid and its Monte Carlo** (phase 17.5, step 17.5b, design
+  note `docs/design/17.5-volatility-surfaces.md`), in a new module
+  `qrlab.derivatives.local_volatility`.
+  - **Dupire in total implied variance** (`LocalVolatility`): the surface's exact
+    derivatives over its density factor g. A point with calendar or butterfly arbitrage is
+    refused by name, never clipped. The carry is piecewise between the expiries, from a
+    discount factor and a forward at each.
+  - **The grid** (`local_vol_grid`): 17.2's Crank-Nicolson with coefficients by node and by
+    step, a time node on every expiry (`time_nodes`), barriers and digitals. Vega is a
+    parallel shift of the implied surface, labelled. On a flat surface it is 17.2's grid, to
+    rounding.
+  - **Monte Carlo** (`local_vol_monte_carlo`): log-Euler, with its bias measured in the same
+    run by halving the step on the same increments.
+  - **The validation page** gains a section *Local volatility*: local volatility against
+    QuantLib's `LocalVolSurface`, and one-year contracts against QuantLib's local-volatility
+    engines, the exact round trip and Monte Carlo.
+
 - **Volatility surfaces: SVI, SSVI and their static arbitrage** (phase 17.5, step 17.5a,
   design note `docs/design/17.5-volatility-surfaces.md`), in a new module
   `qrlab.derivatives.surface`.

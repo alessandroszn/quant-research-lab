@@ -21,6 +21,7 @@ from qrlab.derivatives import (
     DividendYield,
     ExerciseStyle,
     FlatRate,
+    LocalVolatility,
     LookbackStrike,
     Market,
     OptionContract,
@@ -38,12 +39,14 @@ from qrlab.derivatives import (
     compound_value,
     geometric_asian_value,
     kemna_vorst_value,
+    local_vol_grid,
     lookback_value,
     monte_carlo_value,
     pde_value,
     ssvi_slice,
     tree_value,
 )
+from qrlab.derivatives.surface import VolSurface
 
 ql = pytest.importorskip("QuantLib")
 
@@ -472,3 +475,81 @@ def test_black76_implied_volatility_agrees_with_quantlib(
                                       discount=discount)  # fmt: skip
     assert ours == pytest.approx(theirs, abs=1e-10)
     assert ours == pytest.approx(vol, abs=1e-10)
+
+
+# --- 17.5b: local volatility ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def local_model() -> tuple[LocalVolatility, Any]:
+    """Return the example's SSVI surface, ours and QuantLib's.
+
+    QuantLib gets our implied volatilities on every day to two years and on 601 strikes,
+    spaced in log from 10 to 1,000, interpolated bicubically. Our expiries fall on its days
+    (73, 146, 365 and 730 days, Actual/365), so its time interpolation is ours.
+    """
+    parameters = SsviParameters(rho=-0.6, eta=1.0, gamma=0.4)
+    times, vols = (73 / 365, 146 / 365, 1.0, 2.0), (0.22, 0.21, 0.2, 0.2)
+    surface = VolSurface(tuple(ssvi_slice(t, v * v * t, parameters)
+                               for t, v in zip(times, vols, strict=True)))  # fmt: skip
+    model = LocalVolatility.flat_carry(surface, spot=100.0, rate=0.03, dividend_yield=0.01)
+    today = _ql_date(TODAY)
+    ql.Settings.instance().evaluationDate = today
+    days = range(1, 731)
+    strikes = np.exp(np.linspace(math.log(10.0), math.log(1000.0), 601))
+    matrix = ql.Matrix(strikes.size, len(days))
+    for j, day in enumerate(days):
+        for i, vol in enumerate(model.implied_volatility(strikes, day / 365)):
+            matrix[i][j] = float(vol)
+    counter = ql.Actual365Fixed()
+    black = ql.BlackVarianceSurface(today, ql.NullCalendar(), [today + d for d in days],
+                                    [float(k) for k in strikes], matrix, counter)  # fmt: skip
+    black.setInterpolation("bicubic")
+    black.enableExtrapolation()
+    rates = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.03, counter))
+    dividends = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.01, counter))
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(100.0)),
+        dividends,
+        rates,
+        ql.BlackVolTermStructureHandle(black),
+    )
+    local = ql.LocalVolSurface(ql.BlackVolTermStructureHandle(black), rates, dividends, 100.0)
+    return model, (process, local, today)
+
+
+def test_local_volatility_agrees_with_quantlibs_local_vol_surface(
+    local_model: tuple[LocalVolatility, Any],
+) -> None:
+    """QuantLib differentiates its interpolated surface; ours differentiates SVI exactly."""
+    model, (_, local, _) = local_model
+    for t in (0.1, 0.3, 0.75, 1.5):
+        for strike in (80.0, 90.0, 100.0, 110.0, 120.0):
+            ours = float(model.volatility(strike, t))
+            assert ours == pytest.approx(local.localVol(t, strike, True), abs=1e-5)
+
+
+def test_quantlibs_local_volatility_engines_converge_to_ours(
+    local_model: tuple[LocalVolatility, Any],
+) -> None:
+    """QuantLib's grids converge at first order here; the gap falls as its grid grows."""
+    model, (process, _, today) = local_model
+    expiry = today + 365
+    scheme = ql.FdmSchemeDesc.CrankNicolson()
+    vanilla = ql.VanillaOption(ql.PlainVanillaPayoff(ql.Option.Call, 100.0),
+                               ql.EuropeanExercise(expiry))  # fmt: skip
+    vanilla.setPricingEngine(ql.FdBlackScholesVanillaEngine(process, 100, 100, 0, scheme, True))
+    ours = local_vol_grid(OptionType.CALL, model=model, strike=100.0, time=1.0, spot_steps=800,
+                          time_steps=800, vega=False).price  # fmt: skip
+    assert vanilla.NPV() == pytest.approx(ours, abs=1e-2)
+    theirs = []
+    for n in (100, 200):
+        option = ql.BarrierOption(ql.Barrier.UpOut, 130.0, 0.0,
+                                  ql.PlainVanillaPayoff(ql.Option.Call, 100.0),
+                                  ql.EuropeanExercise(expiry))  # fmt: skip
+        option.setPricingEngine(ql.FdBlackScholesBarrierEngine(process, n, n, 0, scheme, True))
+        theirs.append(option.NPV())
+    ours = local_vol_grid(OptionType.CALL, model=model, strike=100.0, time=1.0, spot_steps=800,
+                          time_steps=800, barrier=(BarrierKind.UP_AND_OUT, 130.0),
+                          vega=False).price  # fmt: skip
+    assert abs(theirs[1] - ours) < abs(theirs[0] - ours) < 3e-2

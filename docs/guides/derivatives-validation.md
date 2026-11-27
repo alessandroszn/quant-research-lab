@@ -156,3 +156,48 @@ between k = 0.64 and 1.26, so its implied density is negative there, although it
 wings are gentle. The SSVI slices meet Gatheral and Jacquier's conditions and stay
 positive; their smallest g on the grid is at its edge, falling towards the wing's
 limit, 1/4 - slope^2/16.
+
+## Local volatility
+
+Dupire's local volatility (17.5b) on an SSVI surface (rho -0.6, eta 1, gamma 0.4;
+at-the-money volatilities of 22, 21, 20 and 20 % at 73, 146, 365 and 730 days), with
+a spot of 100, a rate of 3 % and a yield of 1 %. QuantLib is given our implied
+volatilities on every day to two years and on 601 strikes from 10 to 1,000, and its
+`LocalVolSurface` differentiates that interpolated surface by finite differences;
+ours differentiates SVI exactly.
+
+| Time | Strike | Ours | QuantLib | Gap |
+|---:|---:|---:|---:|---:|
+| 0.1 | 80 | 0.433529 | 0.433530 | -2.5e-07 |
+| 0.1 | 100 | 0.220263 | 0.220262 | +6.2e-07 |
+| 0.1 | 120 | 0.170440 | 0.170440 | +4.1e-08 |
+| 0.75 | 80 | 0.292484 | 0.292484 | -3.9e-07 |
+| 0.75 | 100 | 0.196081 | 0.196082 | -4.8e-07 |
+| 0.75 | 120 | 0.143655 | 0.143655 | -2.0e-07 |
+| 1.5 | 80 | 0.280911 | 0.280911 | -3.9e-07 |
+| 1.5 | 100 | 0.206083 | 0.206083 | -2.5e-07 |
+| 1.5 | 120 | 0.157332 | 0.157332 | -1.8e-07 |
+
+One-year contracts under that local volatility. Ours is the grid at 800 steps in spot and in
+time; QuantLib's is its finite-difference engine at 200 by 200, Crank-Nicolson with
+`localVol=True`. A vanilla has an exact value, Black-Scholes at the surface's own
+implied volatility, since local volatility reprices the surface; beside it is the
+volatility that our price implies. Monte Carlo is log-Euler at 200 steps and 100,000
+paths (antithetic, seeded). The last column is the same paths at that many steps less
+the same increments summed to half as many: for a scheme of weak order one, the fine
+run's own bias is about minus that difference.
+
+| Contract | Strike | Barrier | Ours | QuantLib | Exact | Implied volatility, surface / ours | Monte Carlo (s.e.) | Fine less half the steps (s.e.) |
+|---|---:|---:|---:|---:|---:|---|---:|---:|
+| Call | 100 | — | 8.992823 | 8.993963 | 8.992969 | 0.204279 / 0.204275 | 9.0235 (0.0227) | -0.0032 (0.0012) |
+| Put | 90 | — | 3.838684 | 3.842092 | 3.838760 | 0.227213 / 0.227211 | 3.8766 (0.0268) | -0.0017 (0.0013) |
+| Call | 120 | — | 1.669441 | 1.669444 | 1.669451 | 0.170627 / 0.170626 | 1.6452 (0.0150) | -0.0059 (0.0005) |
+| Down-and-out call | 100 | 85 | 8.086290 | 8.085551 | — | — | — | — |
+| Up-and-out call | 100 | 130 | 5.147336 | 5.160161 | — | — | — | — |
+| Down-and-in call | 100 | 85 | 0.906533 | 0.908412 | — | — | — | — |
+
+Our grid converges to the exact values at second order. QuantLib's engine, measured
+at 100, 200 and 400 steps, converges more slowly here, at first order for the
+barriers, and for the 90 put it stays about 3.4e-3 above the exact value as its grid
+grows, so that gap is QuantLib's, not ours. Monte Carlo agrees with the exact values
+within two standard errors.

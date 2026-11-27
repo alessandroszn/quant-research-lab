@@ -12,11 +12,14 @@ The Monte Carlo cases (17.3) have no printed value: each is the textbook option 
 closed form, with our standard error beside QuantLib's ``MCEuropeanEngine``. The barriers
 watched on dates (17.4b) set Broadie, Glasserman and Kou's approximation beside the exact
 Monte Carlo value. The SVI slices (17.5a) are set beside QuantLib's ``SviSmileSection``,
-with each slice's butterfly check.
+with each slice's butterfly check. Local volatility (17.5b) is set beside QuantLib's
+``LocalVolSurface``, and values under it beside QuantLib's grids, the exact round trip and
+log-Euler Monte Carlo.
 """
 
 from __future__ import annotations
 
+import functools
 import math
 import sys
 from collections.abc import Callable, Sequence
@@ -33,6 +36,7 @@ from qrlab.derivatives import (
     DayCount,
     ExerciseStyle,
     FlatRate,
+    LocalVolatility,
     LookbackStrike,
     Market,
     OptionContract,
@@ -54,20 +58,27 @@ from qrlab.derivatives import (
     exotic_value,
     geometric_asian_value,
     kemna_vorst_value,
+    local_vol_grid,
+    local_vol_monte_carlo,
     lookback_value,
     monte_carlo_value,
     ssvi_slice,
 )
 from qrlab.derivatives.monte_carlo import Generator
+from qrlab.derivatives.surface import VolSurface
 
 __all__ = [
     "CASES",
+    "LOCAL_CONTRACTS",
+    "LOCAL_POINTS",
     "MONTE_CARLO_CASES",
     "OUTPUT",
     "SVI_SLICES",
     "Case",
     "MonteCarloCase",
     "discrete_barrier_rows",
+    "local_model",
+    "local_vol_rows",
     "monte_carlo_rows",
     "page",
     "rows",
@@ -511,6 +522,131 @@ def svi_rows(ql: Any) -> list[dict[str, object]]:
     return out
 
 
+_LOCAL_TIMES = (73 / 365, 146 / 365, 1.0, 2.0)
+_LOCAL_VOLS = (0.22, 0.21, 0.2, 0.2)
+_LOCAL_GRID = 800
+_QL_GRID = 200
+_LOCAL_PATHS = 100_000
+_LOCAL_STEPS = 200
+LOCAL_POINTS = tuple((t, k) for t in (0.1, 0.75, 1.5) for k in (80.0, 100.0, 120.0))
+"""(Time, strike) of each point where local volatility is compared."""
+LOCAL_CONTRACTS = (
+    ("Call", OptionType.CALL, 100.0, None),
+    ("Put", OptionType.PUT, 90.0, None),
+    ("Call", OptionType.CALL, 120.0, None),
+    ("Down-and-out call", OptionType.CALL, 100.0, (BarrierKind.DOWN_AND_OUT, 85.0)),
+    ("Up-and-out call", OptionType.CALL, 100.0, (BarrierKind.UP_AND_OUT, 130.0)),
+    ("Down-and-in call", OptionType.CALL, 100.0, (BarrierKind.DOWN_AND_IN, 85.0)),
+)
+"""Name, type, strike and barrier of each one-year contract valued under local volatility."""
+
+
+def local_model() -> LocalVolatility:
+    """Return the local volatility of the example: SSVI on four expiries, r 3 %, q 1 %."""
+    parameters = SsviParameters(rho=-0.6, eta=1.0, gamma=0.4)
+    surface = VolSurface(
+        tuple(
+            ssvi_slice(t, v * v * t, parameters)
+            for t, v in zip(_LOCAL_TIMES, _LOCAL_VOLS, strict=True)
+        )
+    )
+    return LocalVolatility.flat_carry(surface, spot=100.0, rate=0.03, dividend_yield=0.01)
+
+
+def _ql_local(ql: Any, model: LocalVolatility) -> tuple[Any, Any, Any]:
+    """Return QuantLib's process, its ``LocalVolSurface`` and today, from our volatilities."""
+    today = ql.Date(5, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    days = range(1, 731)
+    strikes = np.exp(np.linspace(math.log(10.0), math.log(1000.0), 601))
+    matrix = ql.Matrix(strikes.size, len(days))
+    for j, day in enumerate(days):
+        for i, vol in enumerate(model.implied_volatility(strikes, day / 365)):
+            matrix[i][j] = float(vol)
+    counter = ql.Actual365Fixed()
+    black = ql.BlackVarianceSurface(today, ql.NullCalendar(), [today + d for d in days],
+                                    [float(k) for k in strikes], matrix, counter)  # fmt: skip
+    black.setInterpolation("bicubic")
+    black.enableExtrapolation()
+    rates = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.03, counter))
+    dividends = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.01, counter))
+    handle = ql.BlackVolTermStructureHandle(black)
+    process = ql.BlackScholesMertonProcess(ql.QuoteHandle(ql.SimpleQuote(100.0)), dividends,
+                                           rates, handle)  # fmt: skip
+    return process, ql.LocalVolSurface(handle, rates, dividends, 100.0), today
+
+
+def _ql_local_value(ql: Any, process: Any, today: Any, kind: OptionType, strike: float,
+                    barrier: tuple[BarrierKind, float] | None) -> float:  # fmt: skip
+    payoff = ql.PlainVanillaPayoff(ql.Option.Call if kind is OptionType.CALL else ql.Option.Put,
+                                   strike)  # fmt: skip
+    exercise = ql.EuropeanExercise(today + 365)
+    scheme = ql.FdmSchemeDesc.CrankNicolson()
+    if barrier is None:
+        option = ql.VanillaOption(payoff, exercise)
+        option.setPricingEngine(ql.FdBlackScholesVanillaEngine(process, _QL_GRID, _QL_GRID, 0,
+                                                               scheme, True))  # fmt: skip
+    else:
+        types = {BarrierKind.DOWN_AND_OUT: ql.Barrier.DownOut,
+                 BarrierKind.UP_AND_OUT: ql.Barrier.UpOut,
+                 BarrierKind.DOWN_AND_IN: ql.Barrier.DownIn}  # fmt: skip
+        option = ql.BarrierOption(types[barrier[0]], barrier[1], 0.0, payoff, exercise)
+        option.setPricingEngine(ql.FdBlackScholesBarrierEngine(process, _QL_GRID, _QL_GRID, 0,
+                                                               scheme, True))  # fmt: skip
+    return float(option.NPV())
+
+
+@functools.cache
+def local_vol_rows(ql: Any) -> tuple[tuple[dict[str, object], ...], tuple[dict[str, object], ...]]:
+    """Return the local-volatility points and the contracts valued under it (computed once)."""
+    model = local_model()
+    process, local, today = _ql_local(ql, model)
+    points: tuple[dict[str, object], ...] = tuple(
+        {"time": t, "strike": k, "ours": float(model.volatility(k, t)),
+         "quantlib": float(local.localVol(t, k, True))}
+        for t, k in LOCAL_POINTS
+    )  # fmt: skip
+    contracts = []
+    for i, (name, kind, strike, barrier) in enumerate(LOCAL_CONTRACTS):
+        grid = local_vol_grid(
+            kind,
+            model=model,
+            strike=strike,
+            time=1.0,
+            spot_steps=_LOCAL_GRID,
+            time_steps=_LOCAL_GRID,
+            barrier=barrier,
+            vega=False,
+        ).price
+        row: dict[str, object] = {"case": name, "kind": kind, "strike": strike,
+                                  "barrier": barrier, "ours": grid,
+                                  "quantlib": _ql_local_value(ql, process, today, kind, strike,
+                                                              barrier)}  # fmt: skip
+        if barrier is None:
+            implied = float(model.implied_volatility(strike, 1.0))
+            row["exact"] = bsm_value(kind, spot=100.0, strike=strike, time=1.0, rate=0.03,
+                                     dividend_yield=0.01, volatility=implied).price  # fmt: skip
+            row["implied"] = implied
+            row["recovered"] = bsm_implied_volatility(
+                grid, kind, spot=100.0, strike=strike, time=1.0, rate=0.03, dividend_yield=0.01
+            )
+            run = local_vol_monte_carlo(
+                kind,
+                model=model,
+                strike=strike,
+                time=1.0,
+                paths=_LOCAL_PATHS,
+                steps=_LOCAL_STEPS,
+                rng=np.random.default_rng([MONTE_CARLO_SEED, i]),
+            )
+            row["monte_carlo"] = run.price.value
+            row["standard_error"] = run.price.standard_error
+            row["bias"] = run.bias.value
+            row["bias_error"] = run.bias.standard_error
+        contracts.append(row)
+    return points, tuple(contracts)
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -688,6 +824,66 @@ def page(ql: Any) -> str:
         "wings are gentle. The SSVI slices meet Gatheral and Jacquier's conditions and stay",
         "positive; their smallest g on the grid is at its edge, falling towards the wing's",
         "limit, 1/4 - slope^2/16.",
+        "",
+        "## Local volatility",
+        "",
+        "Dupire's local volatility (17.5b) on an SSVI surface (rho -0.6, eta 1, gamma 0.4;",
+        "at-the-money volatilities of 22, 21, 20 and 20 % at 73, 146, 365 and 730 days), with",
+        "a spot of 100, a rate of 3 % and a yield of 1 %. QuantLib is given our implied",
+        "volatilities on every day to two years and on 601 strikes from 10 to 1,000, and its",
+        "`LocalVolSurface` differentiates that interpolated surface by finite differences;",
+        "ours differentiates SVI exactly.",
+        "",
+        "| Time | Strike | Ours | QuantLib | Gap |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    points, contracts = local_vol_rows(ql)
+    for row in points:
+        lines.append(
+            f"| {float(row['time']):g} | {float(row['strike']):g} | "  # type: ignore[arg-type]
+            f"{float(row['ours']):.6f} | {float(row['quantlib']):.6f} | "  # type: ignore[arg-type]
+            f"{float(row['ours']) - float(row['quantlib']):+.1e} |"  # type: ignore[arg-type]
+        )
+    lines += [
+        "",
+        "One-year contracts under that local volatility. Ours is the grid at "
+        f"{_LOCAL_GRID:,} steps in spot and in",
+        f"time; QuantLib's is its finite-difference engine at {_QL_GRID} by {_QL_GRID}, "
+        "Crank-Nicolson with",
+        "`localVol=True`. A vanilla has an exact value, Black-Scholes at the surface's own",
+        "implied volatility, since local volatility reprices the surface; beside it is the",
+        f"volatility that our price implies. Monte Carlo is log-Euler at {_LOCAL_STEPS} steps "
+        f"and {_LOCAL_PATHS:,}",
+        "paths (antithetic, seeded). The last column is the same paths at that many steps less",
+        "the same increments summed to half as many: for a scheme of weak order one, the fine",
+        "run's own bias is about minus that difference.",
+        "",
+        "| Contract | Strike | Barrier | Ours | QuantLib | Exact | Implied volatility, surface"
+        " / ours | Monte Carlo (s.e.) | Fine less half the steps (s.e.) |",
+        "|---|---:|---:|---:|---:|---:|---|---:|---:|",
+    ]
+    for row in contracts:
+        barrier = row["barrier"]
+        level = _DASH if barrier is None else f"{barrier[1]:g}"  # type: ignore[index]
+        if barrier is None:
+            exact = f"{float(row['exact']):.6f}"  # type: ignore[arg-type]
+            implied = f"{float(row['implied']):.6f} / {float(row['recovered']):.6f}"  # type: ignore[arg-type]
+            monte = f"{float(row['monte_carlo']):.4f} ({float(row['standard_error']):.4f})"  # type: ignore[arg-type]
+            bias = f"{float(row['bias']):+.4f} ({float(row['bias_error']):.4f})"  # type: ignore[arg-type]
+        else:
+            exact = implied = monte = bias = _DASH
+        lines.append(
+            f"| {row['case']} | {float(row['strike']):g} | {level} | "  # type: ignore[arg-type]
+            f"{float(row['ours']):.6f} | {float(row['quantlib']):.6f} | {exact} | {implied} | "  # type: ignore[arg-type]
+            f"{monte} | {bias} |"
+        )
+    lines += [
+        "",
+        "Our grid converges to the exact values at second order. QuantLib's engine, measured",
+        "at 100, 200 and 400 steps, converges more slowly here, at first order for the",
+        "barriers, and for the 90 put it stays about 3.4e-3 above the exact value as its grid",
+        "grows, so that gap is QuantLib's, not ours. Monte Carlo agrees with the exact values",
+        "within two standard errors.",
         "",
     ]
     return "\n".join(lines)
