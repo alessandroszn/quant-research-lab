@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Heston's model priced by its characteristic function** (phase 17.6, step 17.6a, design
+  note `docs/design/17.6-heston.md`), in a new module `qrlab.derivatives.heston`.
+  - `HestonParameters`, with the Feller gap reported and the average variance.
+  - The characteristic function in the "little trap" form, written without cancellation, so
+    it is continuous down to a volatility of variance of zero, where it is the Gaussian of
+    the average variance.
+  - **COS** (Fang and Oosterlee 2008) over many strikes at once:
+    - its range from the cumulants c2 and c4;
+    - its terms doubled until two values agree;
+    - two numerical errors with every value: the series' last change, and the change on a
+      range half as wide again. The second catches a range too narrow, which more terms
+      never fix.
+  - **Lewis's integral** as the second route, by adaptive quadrature.
+  - Delta and gamma from the series; sensitivities to the five parameters and the rates by
+    finite differences, labelled; the model's smile in Black-76 implied volatility.
+  - `heston` values a dated European contract with both routes. Barriers, American exercise,
+    exotic payoffs and cash dividends are refused.
+  - **The validation page** sets the values beside Fang and Oosterlee's printed benchmark and
+    QuantLib's analytic and COS engines.
+
 - **The kind `vol_surface`** (phase 17.5, step 17.5c, design note
   `docs/design/17.5-volatility-surfaces.md`). It fits an implied-volatility surface, raw SVI
   per expiry or SSVI, to quotes on one date.

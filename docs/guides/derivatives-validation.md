@@ -201,3 +201,34 @@ at 100, 200 and 400 steps, converges more slowly here, at first order for the
 barriers, and for the 90 put it stays about 3.4e-3 above the exact value as its grid
 grows, so that gap is QuantLib's, not ours. Monte Carlo agrees with the exact values
 within two standard errors.
+
+## Heston
+
+Heston's model priced by its characteristic function (17.6a): calls on a spot of 100,
+with no rate and no dividends. Ours is COS, its range 12 times the root of c2 + root
+c4 and its terms doubled until two values differ by less than 1e-10 times the
+forward, and Lewis's integral by adaptive quadrature. QuantLib's are its
+`AnalyticHestonEngine` (an integral of the characteristic function, at 1e-14) and its
+`COSHestonEngine` at its defaults (a range of 16 times the root of c2 alone, 200
+terms). Parameters are (v0, kappa, theta, sigma, rho); the Feller condition fails
+where its gap, 2 kappa theta - sigma^2, is below zero.
+
+| Case | Source | Parameters | Feller gap | Years | Strike | Printed | COS (terms) | Lewis | QuantLib, analytic | QuantLib, COS | COS - Lewis | QuantLib COS - Lewis |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fang and Oosterlee | 2008, §5.2 | (0.0175, 1.5768, 0.0398, 0.5751, -0.5711) | -0.2052 | 1 | 100 | 5.785155435 | 5.7851554340 (1024) | 5.7851554344 | 5.7851554344 | 5.7851546970 | -4.2e-10 | -7.4e-07 |
+| Fang and Oosterlee | 2008, §5.2 | (0.0175, 1.5768, 0.0398, 0.5751, -0.5711) | -0.2052 | 10 | 100 | 22.31894579147459 | 22.3189457912 (512) | 22.3189457912 | 22.3189457912 | 22.3189457911 | -1.1e-14 | -8.9e-12 |
+| Andersen's case I | note 17.6, example 3 | (0.04, 0.5, 0.04, 1, -0.9) | -0.9600 | 10 | 100 | — | 13.0846701341 (8192) | 13.0846701370 | 13.0846701370 | 13.0470731413 | -2.9e-09 | -3.8e-02 |
+| Andersen's case II | note 17.6, example 3 | (0.04, 0.3, 0.04, 0.9, -0.5) | -0.7860 | 15 | 100 | — | 16.6492229129 (8192) | 16.6492229204 | 16.6492229204 | 16.6435244969 | -7.5e-09 | -5.7e-03 |
+| Andersen's case III | note 17.6, example 3 | (0.09, 1, 0.09, 1, -0.3) | -0.8200 | 5 | 100 | — | 21.7952877425 (1024) | 21.7952877425 | 21.7952877425 | 21.7952872542 | -5.4e-13 | -4.9e-07 |
+| A skewed smile | note 17.6, example 4 | (0.04, 1.5, 0.04, 0.5, -0.7) | -0.1300 | 1 | 80 | — | 21.8573185367 (1024) | 21.8573185367 | 21.8573185367 | 21.8573184729 | -2.4e-11 | -6.4e-08 |
+| A skewed smile | note 17.6, example 4 | (0.04, 1.5, 0.04, 0.5, -0.7) | -0.1300 | 1 | 120 | — | 0.6914085078 (1024) | 0.6914085079 | 0.6914085079 | 0.6914085138 | -2.4e-11 | +6.0e-09 |
+
+Lewis's integral and QuantLib's analytic engine agree to 1e-10. COS agrees with them
+within its tolerance of 1e-8; where it is further than 1e-9, in Andersen's cases I and
+II, its own range error says so, at 2.9e-9 and 7.5e-9, the gap itself. The printed
+benchmark is Carr and Madan's with 2^18 points: ours sit 6e-10 and 3e-10 below its
+digits. QuantLib's COS engine at its defaults is 7.4e-7 below at one year, of which
+6.6e-7 is its range, and 3.8e-2 below in Andersen's case I: a range from c2 alone cuts
+off the left tail, which a negative correlation makes fat, and more terms do not
+remove that. Andersen's printed values are confirmed against his paper in 17.6b, where
+his cases test the paths.

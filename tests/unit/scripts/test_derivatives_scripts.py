@@ -94,6 +94,19 @@ def test_the_local_volatility_rows() -> None:
     assert by_name[("Down-and-in call", 100.0)] == pytest.approx(parity, abs=1e-12)
 
 
+def test_the_heston_rows() -> None:
+    rows = derivatives_validation.heston_rows(ql)
+    assert len(rows) == len(derivatives_validation.HESTON_CASES) == 7
+    for row in rows:
+        cos, lewis = float(row["cos"]), float(row["lewis"])  # type: ignore[arg-type]
+        assert cos == pytest.approx(lewis, abs=1e-8)
+        assert lewis == pytest.approx(float(row["analytic"]), abs=1e-8)  # type: ignore[arg-type]
+        if row["printed"] is not None:
+            assert lewis == pytest.approx(float(row["printed"]), abs=2e-9)  # type: ignore[arg-type]
+    gap = float(rows[0]["quantlib_cos"]) - float(rows[0]["lewis"])  # type: ignore[arg-type]
+    assert gap == pytest.approx(-7.37e-7, abs=0.01e-7)  # QuantLib's COS at its defaults
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)

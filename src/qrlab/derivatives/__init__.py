@@ -13,9 +13,11 @@ watched on dates, in closed form, and :mod:`qrlab.derivatives.exotic_monte_carlo
 payoffs by Monte Carlo, with the Brownian bridge (17.4); :mod:`qrlab.derivatives.surface`
 implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, and
 :mod:`qrlab.derivatives.local_volatility` Dupire's local volatility with its grid and Monte
-Carlo (17.5). The tests check every value against published ones (Hull; Haug), against
-QuantLib (a test-only dependency, never imported here) and against the model's identities
-(put-call parity, finite-difference Greeks).
+Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, priced by its
+characteristic function, by COS and by Lewis's integral (17.6). The tests check every value
+against published ones (Hull; Haug; Fang and Oosterlee), against QuantLib (a test-only
+dependency, never imported here) and against the model's identities (put-call parity,
+finite-difference Greeks).
 
 Research and learning, not trading: no quotes, no orders. A model value is not a price.
 """
@@ -72,6 +74,26 @@ from qrlab.derivatives.exotics import (
     geometric_asian_value,
     kemna_vorst_value,
     lookback_value,
+)
+from qrlab.derivatives.heston import (
+    COS_RANGE_CHECK,
+    COS_TERMS,
+    COS_TOLERANCE,
+    COS_WIDTH,
+    MAX_COS_TERMS,
+    SENSITIVITY_STEP,
+    CosValues,
+    HestonCumulants,
+    HestonParameters,
+    HestonValue,
+    LewisValue,
+    heston,
+    heston_characteristic_function,
+    heston_cos,
+    heston_cumulants,
+    heston_lewis,
+    heston_sensitivities,
+    heston_smile,
 )
 from qrlab.derivatives.lattice import (
     MIN_STEPS,
@@ -149,7 +171,12 @@ from qrlab.derivatives.surface import (
 
 __all__ = [
     "BGK_BETA",
+    "COS_RANGE_CHECK",
+    "COS_TERMS",
+    "COS_TOLERANCE",
+    "COS_WIDTH",
     "MAX_CELLS",
+    "MAX_COS_TERMS",
     "MAX_POLICY_ITERATIONS",
     "MAX_VOLATILITY",
     "MIN_PATHS",
@@ -158,6 +185,7 @@ __all__ = [
     "MIN_STEPS",
     "MIN_TIME_STEPS",
     "MIN_VOLATILITY",
+    "SENSITIVITY_STEP",
     "VEGA_SHIFT",
     "Asian",
     "Average",
@@ -167,6 +195,7 @@ __all__ = [
     "CalendarCheck",
     "CashDividends",
     "Compound",
+    "CosValues",
     "DayCount",
     "Digital",
     "DigitalKind",
@@ -177,6 +206,10 @@ __all__ = [
     "ExoticValue",
     "FlatRate",
     "GridValue",
+    "HestonCumulants",
+    "HestonParameters",
+    "HestonValue",
+    "LewisValue",
     "LocalVolGridValue",
     "LocalVolMonteCarlo",
     "LocalVolatility",
@@ -234,6 +267,13 @@ __all__ = [
     "fit_svi",
     "gbm_paths",
     "geometric_asian_value",
+    "heston",
+    "heston_characteristic_function",
+    "heston_cos",
+    "heston_cumulants",
+    "heston_lewis",
+    "heston_sensitivities",
+    "heston_smile",
     "implied_volatility",
     "kemna_vorst_value",
     "local_vol_grid",

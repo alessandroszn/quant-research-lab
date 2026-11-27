@@ -636,6 +636,8 @@ note, approved before any code.
 
 ### 17.6 Stochastic volatility: Heston (12–18 h)
 - Characteristic-function pricing, QE Monte Carlo, calibration with stability.
+- Three steps (design note `docs/design/17.6-heston.md`, approved 2026-11-27): 17.6a, pricing
+  (built 2026-11-27); 17.6b, paths; 17.6c, calibration and the lab.
 
 ### 17.7 Hedging and protection (8–12 h)
 - Discrete delta hedging with costs; protective puts and collars in the lab.
