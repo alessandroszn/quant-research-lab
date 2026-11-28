@@ -7,21 +7,26 @@ Usage, from the repository root, after running the examples:
 results/example-option-pricing-american results/example-option-pricing-trees
 results/example-option-pricing-monte-carlo results/example-option-pricing-sobol
 results/example-option-pricing-exotics-mc results/example-vol-surface
-results/example-vol-surface-svi``
+results/example-vol-surface-svi results/example-option-pricing-heston-mc
+results/example-vol-surface-heston``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
 (17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the next,
-the three of the exotic options (17.4c); with the last two, the three of the volatility
-surfaces (17.5c), from the SSVI and the raw SVI example.
+the three of the exotic options (17.4c); with the next two, the three of the volatility
+surfaces (17.5c), from the SSVI and the raw SVI example; with the last two, the three of
+Heston (17.6c), from the paths example and the surface example with Heston.
 
 The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
-the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds. The PNG files
-are deterministic: the same table gives the same bytes.
+the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds, and Heston's
+smiles from the parameters the ``heston`` table holds. One figure is the library's own: COS's
+error against its terms, at a fixed number of terms and range, which no run writes. The PNG
+files are deterministic: the same table gives the same bytes.
 """
 
 from __future__ import annotations
 
 import io
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -34,11 +39,21 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-from qrlab.derivatives import SviSlice
+from qrlab.derivatives import (
+    COS_WIDTH,
+    HestonParameters,
+    OptionType,
+    SviSlice,
+    heston_cumulants,
+    heston_lewis,
+    heston_smile,
+)
+from qrlab.derivatives.heston import _series  # the series at a fixed N and range
 
 __all__ = [
     "EXOTIC_FIGURES",
     "FIGURES",
+    "HESTON_FIGURES",
     "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
     "SURFACE_FIGURES",
@@ -47,13 +62,16 @@ __all__ = [
     "boundary_figure",
     "control_figure",
     "convergence_figure",
+    "cos_range_figure",
     "digital_figure",
     "estimators_figure",
     "greeks_figure",
+    "heston_surface_figure",
     "local_figure",
     "main",
     "monitoring_figure",
     "monte_carlo_error_figure",
+    "scheme_bias_figure",
     "smiles_figure",
     "value_figure",
     "variance_figure",
@@ -65,6 +83,7 @@ MONTE_CARLO_FIGURES = ("monte-carlo-error.png", "variance-reduction.png",
                        "pathwise-and-likelihood.png")  # fmt: skip
 EXOTIC_FIGURES = ("monitoring-matters.png", "geometric-control.png", "digital-across-spot.png")
 SURFACE_FIGURES = ("smiles.png", "arbitrage-found.png", "local-and-implied.png")
+HESTON_FIGURES = ("cos-range.png", "scheme-bias.png", "heston-and-surface.png")
 _SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
@@ -427,13 +446,139 @@ def local_figure(ssvi_run: Path) -> bytes:
     return _png(figure)
 
 
+_FO = HestonParameters(v0=0.0175, kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711)
+_CASE_I = HestonParameters(v0=0.04, kappa=0.5, theta=0.04, sigma=1.0, rho=-0.9)
+_TERMS = tuple(2**k for k in range(5, 14))
+
+
+def _cos_error(parameters: HestonParameters, time: float, half: float, terms: int) -> float:
+    """Return COS's call at the money at ``terms`` terms and half-width ``half``, less Lewis's."""
+    c1 = heston_cumulants(time, parameters).c1
+    value = _series(OptionType.CALL, forward=100.0, strikes=np.array([100.0]), time=time,
+                    discount=1.0, parameters=parameters, lower=np.array([c1 - half]),
+                    length=2.0 * half, terms=terms).price[0]  # fmt: skip
+    exact = heston_lewis(OptionType.CALL, forward=100.0, strike=100.0, time=time, discount=1.0,
+                         parameters=parameters).price  # fmt: skip
+    return abs(float(value) - exact)
+
+
+def cos_range_figure() -> bytes:
+    """Draw COS's error against its terms, with the range from c2 alone and from c2 and c4.
+
+    Computed by the library at a fixed number of terms and range, not read from a run: the
+    run's COS doubles its terms until they settle, which is what this figure explains.
+    """
+    figure, axes = plt.subplots(1, 2, figsize=(11.0, 4.0), sharey=True)
+    cases = ((_FO, 1.0, "Fang and Oosterlee's benchmark, one year"),
+             (_CASE_I, 10.0, "Andersen's case I, ten years"))  # fmt: skip
+    for axis, (parameters, time, title) in zip(axes, cases, strict=True):
+        c = heston_cumulants(time, parameters)
+        for half, label in ((COS_WIDTH * math.sqrt(c.c2), "range from c2 alone"),
+                            (COS_WIDTH * math.sqrt(c.c2 + math.sqrt(c.c4)),
+                             "range from c2 and c4 (ours)")):  # fmt: skip
+            errors = [max(_cos_error(parameters, time, half, n), 1e-16) for n in _TERMS]
+            axis.loglog(_TERMS, errors, marker="o", markersize=4, linewidth=1.5, label=label)
+        axis.set_title(title, fontsize=10)
+        axis.set_xlabel("COS terms N")
+        axis.grid(alpha=0.3, which="both")
+        axis.legend(frameon=False, fontsize=8)
+    axes[0].set_ylabel("|COS - Lewis| at the money")
+    figure.suptitle("A range too narrow leaves an error that more terms never remove (L = 12)",
+                    fontsize=10)  # fmt: skip
+    figure.tight_layout()
+    return _png(figure)
+
+
+def scheme_bias_figure(paths_run: Path) -> bytes:
+    """Draw the call's path value less COS as the step shrinks: QE-M against Euler."""
+    table = pd.read_csv(paths_run / "step_bias.csv")
+    prices = pd.read_csv(paths_run / "prices.csv", index_col=0)
+    years = float(prices["years"].loc["call_100"])
+    figure, axis = plt.subplots(figsize=(9.0, 4.2))
+    names = {"qe_m": "QE with the martingale correction", "euler": "Full-truncation Euler"}
+    for scheme, label in names.items():
+        rows = table[(table["contract"] == "call_100") & (table["scheme"] == scheme)]
+        if rows.empty:
+            raise ValueError(f"no step_bias rows for call_100 by {scheme}")
+        step = years / rows["steps"].to_numpy(dtype=float)
+        axis.errorbar(step, rows["difference"], yerr=1.96 * rows["standard_error"], marker="o",
+                      markersize=4, capsize=3, linewidth=1.5, label=label)  # fmt: skip
+    axis.axhline(0.0, color="0.3", linewidth=1.0)
+    axis.set_xscale("log")
+    ticks = sorted({years / float(s) for s in table["steps"]})
+    axis.set_xticks(ticks, [f"{x:.3g}" for x in ticks])
+    axis.minorticks_off()
+    axis.set_xlabel("Step (years)")
+    axis.set_ylabel("Paths less COS (95 % interval)")
+    axis.set_title("Andersen's case I, ten years, K = 100: the bias shown, not quoted",
+                   fontsize=10)  # fmt: skip
+    axis.grid(alpha=0.3, which="both")
+    axis.legend(frameon=False)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def heston_surface_figure(surface_run: Path) -> bytes:
+    """Draw the quotes with Heston's calibrated smiles, and the redraws' kappa and sigma."""
+    fit = pd.read_csv(surface_run / "heston_fit.csv")
+    best = pd.read_csv(surface_run / "heston.csv").iloc[0]
+    forwards = pd.read_csv(surface_run / "forwards.csv").set_index("expiry")
+    stability = pd.read_csv(surface_run / "heston_stability.csv")
+    names = ("v0", "kappa", "theta", "sigma", "rho")
+    parameters = HestonParameters(**{name: float(best[name]) for name in names})
+    expiries = list(dict.fromkeys(fit["expiry"]))
+    figure = plt.figure(figsize=(12.0, 7.0))
+    grid = figure.add_gridspec(2, len(expiries))
+    for column, expiry in enumerate(expiries):
+        axis = figure.add_subplot(grid[0, column])
+        mine = fit[fit["expiry"] == expiry]
+        k = mine["log_moneyness"].to_numpy(dtype=float)
+        mid = 100 * mine["quote_volatility"].to_numpy(dtype=float)
+        low = mid - 100 * mine["bid_volatility"].to_numpy(dtype=float)
+        high = 100 * mine["ask_volatility"].to_numpy(dtype=float) - mid
+        axis.errorbar(k, mid, yerr=[low, high], fmt="o", markersize=3, capsize=2,
+                      label="Synthetic quotes, bid to ask")  # fmt: skip
+        carry = forwards.loc[expiry]
+        span = np.linspace(k.min() - 0.05, k.max() + 0.05, 61)
+        smile = heston_smile(forward=float(carry["forward"]),
+                             strikes=float(carry["forward"]) * np.exp(span),
+                             time=float(carry["time"]), discount=float(carry["discount"]),
+                             parameters=parameters)  # fmt: skip
+        axis.plot(span, 100 * smile, linewidth=1.5, label="Heston, calibrated")
+        axis.set_title(str(expiry), fontsize=10)
+        axis.set_xlabel("Log-moneyness k")
+        axis.grid(alpha=0.3)
+        if column == 0:
+            axis.set_ylabel("Implied volatility (%)")
+            axis.legend(frameon=False, fontsize=7, loc="lower left")
+    bottom = figure.add_subplot(grid[1, :])
+    redraws = stability[stability["part"] == "redraw"]
+    starts = stability[stability["part"] == "start"]
+    label = f"{len(redraws)} redraws within the spread, each recalibrated"
+    bottom.scatter(redraws["kappa"], redraws["sigma"], s=14, alpha=0.7, label=label)
+    bottom.scatter(starts["kappa"], starts["sigma"], marker="x", s=60, color="0.2",
+                   label="The starts' end points")  # fmt: skip
+    bottom.scatter([best["kappa"]], [best["sigma"]], marker="*", s=160, color="C3",
+                   label="Best fit")  # fmt: skip
+    bottom.set_xlabel("kappa, the speed of mean reversion")
+    bottom.set_ylabel("sigma, the volatility of variance")
+    bottom.set_title("What the quotes pin down least: kappa and sigma move together",
+                     fontsize=10)  # fmt: skip
+    bottom.grid(alpha=0.3)
+    bottom.legend(frameon=False, fontsize=8)
+    figure.suptitle("SYNTHETIC quotes (an SSVI surface with seeded noise) and Heston "
+                    "calibrated to them", fontsize=10)  # fmt: skip
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7, 9):
+    if len(args) not in (2, 4, 6, 7, 9, 11):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
-              "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN]]]]",
-              file=sys.stderr)  # fmt: skip
+              "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN "
+              "[HESTON_PATHS_RUN HESTON_SURFACE_RUN]]]]]", file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -454,11 +599,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / EXOTIC_FIGURES[0]).write_bytes(monitoring_figure(exotic))
         (out / EXOTIC_FIGURES[1]).write_bytes(control_figure(exotic))
         (out / EXOTIC_FIGURES[2]).write_bytes(digital_figure(exotic))
-    if len(args) == 9:
+    if len(args) >= 9:
         ssvi, svi = Path(args[7]), Path(args[8])
         (out / SURFACE_FIGURES[0]).write_bytes(smiles_figure(svi))
         (out / SURFACE_FIGURES[1]).write_bytes(arbitrage_figure(svi, ssvi))
         (out / SURFACE_FIGURES[2]).write_bytes(local_figure(ssvi))
+    if len(args) == 11:
+        paths, surface = Path(args[9]), Path(args[10])
+        (out / HESTON_FIGURES[0]).write_bytes(cos_range_figure())
+        (out / HESTON_FIGURES[1]).write_bytes(scheme_bias_figure(paths))
+        (out / HESTON_FIGURES[2]).write_bytes(heston_surface_figure(surface))
     return 0
 
 

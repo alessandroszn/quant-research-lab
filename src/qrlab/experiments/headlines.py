@@ -124,15 +124,19 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
     ("option_pricing", "convergence"): ("contract", ("value", "reference", "lower", "upper")),
     ("option_pricing", "exercise_boundary"): ("contract", ("critical_spot",)),
+    ("option_pricing", "smile"): ("expiry", ("implied_volatility",)),  # Heston (17.6c)
+    ("option_pricing", "step_bias"): ("series", ("value", "reference")),
     ("vol_surface", "surface"): ("expiry", ("implied_volatility",)),
     ("vol_surface", "local_volatility"): ("time", ("local_volatility", "implied_volatility")),
 }
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
 
-LOG_AXES: frozenset[tuple[str, str]] = frozenset({("option_pricing", "convergence")})
-"""(kind, table) whose long chart runs over a logarithmic x axis (17.3b): steps and paths
-that double."""
+LOG_AXES: frozenset[tuple[str, str]] = frozenset(
+    {("option_pricing", "convergence"), ("option_pricing", "step_bias")}
+)
+"""(kind, table) whose long chart runs over a logarithmic x axis (17.3b, 17.6c): steps and
+paths that double."""
 
 MAIN_CHARTS: Mapping[str, MainChart] = {
     "future_lab": MainChart("fan_real", r"(?P<name>.+)_p50", _FAN, (_GOAL,)),

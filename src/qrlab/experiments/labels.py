@@ -1044,6 +1044,131 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
             "d1": _l("d1", "d1", N),
             "d2": _l("d2", "d2", N),
+            # Heston (17.6c)
+            "implied_volatility": _l(
+                "Black-76 implied volatility",
+                "Volatilità implicita di Black-76",
+                P,
+                "The model value's, on the expiry's forward.",
+                "Quella del valore di modello, sul forward della scadenza.",
+            ),
+            "forward": _l("Forward at expiry", "Forward a scadenza", M),
+            "discount": _l("Discount factor at expiry", "Fattore di sconto a scadenza", N),
+            "cos_terms": _l(
+                "COS terms",
+                "Termini di COS",
+                K,
+                "Doubled until two values differ by less than 1e-10 of the forward.",
+                "Raddoppiati finché due valori differiscono di meno di 1e-10 del forward.",
+            ),
+            "series_error": _l(
+                "COS series error",
+                "Errore della serie COS",
+                M,
+                "The change on the last doubling of the terms.",
+                "La variazione all'ultimo raddoppio dei termini.",
+            ),
+            "range_error": _l(
+                "COS range error",
+                "Errore dell'intervallo COS",
+                M,
+                "The change on a range 1.5 times wider.",
+                "La variazione su un intervallo 1,5 volte più ampio.",
+            ),
+            "lewis": _l(
+                "Lewis's integral",
+                "Integrale di Lewis",
+                M,
+                "The second route from the characteristic function.",
+                "Il secondo calcolo dalla funzione caratteristica.",
+            ),
+            "lewis_error": _l("Lewis's quadrature error", "Errore di quadratura di Lewis", M),
+            "d_v0": _l(
+                "Derivative in v0",
+                "Derivata in v0",
+                M,
+                "Central differences, per 1.00 of variance.",
+                "Differenze centrate, per 1,00 di varianza.",
+            ),
+            "d_kappa": _l(
+                "Derivative in kappa",
+                "Derivata in kappa",
+                M,
+                "Central differences.",
+                "Differenze centrate.",
+            ),
+            "d_theta": _l(
+                "Derivative in theta",
+                "Derivata in theta",
+                M,
+                "Central differences, per 1.00 of long-run variance.",
+                "Differenze centrate, per 1,00 di varianza di lungo periodo.",
+            ),
+            "d_sigma": _l(
+                "Derivative in sigma",
+                "Derivata in sigma",
+                M,
+                "Central differences.",
+                "Differenze centrate.",
+            ),
+            "d_rho": _l(
+                "Derivative in rho",
+                "Derivata in rho",
+                M,
+                "Central differences.",
+                "Differenze centrate.",
+            ),
+            "d_rate": _l(
+                "Derivative in the rates",
+                "Derivata nei tassi",
+                M,
+                "A parallel shift of the zero rates, per 1.00.",
+                "Uno spostamento parallelo dei tassi zero, per 1,00.",
+            ),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "plain": _l(
+                "Value without the control",
+                "Valore senza il controllo",
+                M,
+                "The same paths, no control variate.",
+                "Gli stessi percorsi, senza variabile di controllo.",
+            ),
+            "plain_standard_error": _l(
+                "Standard error without the control", "Errore standard senza il controllo", M
+            ),
+            "bias": _l(
+                "Bias by halving the step",
+                "Bias dimezzando il passo",
+                M,
+                "These steps less half as many, on the same numbers: the coarser run's bias.",
+                "Questi passi meno la metà, sugli stessi numeri: il bias del calcolo più "
+                "grossolano.",
+            ),
+            "bias_standard_error": _l("Standard error of the bias", "Errore standard del bias", M),
+            "cos_vanilla": _l(
+                "Vanilla by COS",
+                "Vanilla con COS",
+                M,
+                "The contract without its barrier: the reference, or the control's mean.",
+                "Il contratto senza barriera: il riferimento, o la media del controllo.",
+            ),
+            "control_correlation": _l(
+                "Correlation with the control", "Correlazione con il controllo", C
+            ),
+            "variance_ratio": _l(
+                "Variance reduction",
+                "Riduzione della varianza",
+                R,
+                "The plain estimator's variance over this one's.",
+                "La varianza dello stimatore semplice su quella di questo.",
+            ),
+            "scheme": _l(
+                "Scheme",
+                "Schema",
+                T,
+                "qe_m: QE with the martingale correction; qe: without; euler: full truncation.",
+                "qe_m: QE con la correzione di martingala; qe: senza; euler: troncamento completo.",
+            ),
             "style": _l("Exercise", "Esercizio", T),
             "barrier": _l("Barrier", "Barriera", T),
             "barrier_level": _l("Barrier level", "Livello della barriera", M),
@@ -1131,6 +1256,78 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "payoff.",
                 "terminal: il prezzo finale scontato; geometric: il payoff della media geometrica.",
             ),
+        },
+    ),
+    ("option_pricing", "smile"): TableLabels(
+        "The model's smile",
+        "Lo smile del modello",
+        {
+            "moneyness": _l(
+                "Log-moneyness over the square root of the time",
+                "Log-moneyness sulla radice del tempo",
+                N,
+                "ln(strike / forward) / sqrt(T): the same grid at every expiry.",
+                "ln(strike / forward) / sqrt(T): la stessa griglia a ogni scadenza.",
+            ),
+            "log_moneyness": _l(
+                "Log-moneyness",
+                "Log-moneyness",
+                N,
+                "ln(strike / forward).",
+                "ln(strike / forward).",
+            ),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "forward": _l("Forward", "Forward", M),
+            "strike": _l("Strike", "Strike", M),
+            "implied_volatility": _l(
+                "Implied volatility",
+                "Volatilità implicita",
+                P,
+                "Black-76's, of Heston's out-of-the-money value; empty where none gives it.",
+                "Quella di Black-76, del valore out-of-the-money di Heston; vuota dove nessuna lo "
+                "dà.",
+            ),
+        },
+    ),
+    ("option_pricing", "step_bias"): TableLabels(
+        "The schemes' bias as the step shrinks",
+        "Il bias degli schemi al ridursi del passo",
+        {
+            "steps": _l("Steps", "Passi", K),
+            "series": _l("Contract and scheme", "Contratto e schema", T),
+            "contract": _l("Contract", "Contratto", T),
+            "scheme": _l(
+                "Scheme",
+                "Schema",
+                T,
+                "qe_m: QE with the martingale correction; qe: without; euler: full truncation.",
+                "qe_m: QE con la correzione di martingala; qe: senza; euler: troncamento completo.",
+            ),
+            "value": _l(
+                "Value at these steps",
+                "Valore a questi passi",
+                M,
+                "Without the control, so that the scheme's bias shows.",
+                "Senza il controllo, perché si veda il bias dello schema.",
+            ),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "bias": _l(
+                "Bias by halving the step",
+                "Bias dimezzando il passo",
+                M,
+                "These steps less half as many, on the same numbers.",
+                "Questi passi meno la metà, sugli stessi numeri.",
+            ),
+            "bias_standard_error": _l("Standard error of the bias", "Errore standard del bias", M),
+            "reference": _l(
+                "COS",
+                "COS",
+                M,
+                "The vanilla's value by the characteristic function; none for a barrier.",
+                "Il valore della vanilla dalla funzione caratteristica; nessuno per una barriera.",
+            ),
+            "difference": _l("Paths less COS", "Percorsi meno COS", M),
         },
     ),
     ("option_pricing", "greeks"): TableLabels(
@@ -1483,6 +1680,111 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "reason": _l("Why not valued", "Perché non valutata", T),
         },
     ),
+    ("vol_surface", "heston"): TableLabels(
+        "Heston calibrated to the quotes",
+        "Heston calibrato sulle quotazioni",
+        {
+            "v0": _l("v0, today's variance", "v0, la varianza di oggi", N),
+            "kappa": _l("kappa, the speed of mean reversion", "kappa, la velocità di ritorno", N),
+            "theta": _l("theta, the long-run variance", "theta, la varianza di lungo periodo", N),
+            "sigma": _l(
+                "sigma, the volatility of variance", "sigma, la volatilità della varianza", N
+            ),
+            "rho": _l(
+                "rho, the spot-variance correlation", "rho, la correlazione spot-varianza", C
+            ),
+            "feller_gap": _l(
+                "Feller gap",
+                "Scarto di Feller",
+                N,
+                "2 kappa theta - sigma^2: below zero, the variance can reach 0. Reported, not "
+                "imposed.",
+                "2 kappa theta - sigma^2: sotto zero, la varianza può toccare 0. Riportato, non "
+                "imposto.",
+            ),
+            "quotes": _l("Quotes fitted", "Quotazioni adattate", K),
+            "rmse_points": _l(
+                "Root mean square error (volatility points)",
+                "Errore quadratico medio (punti di volatilità)",
+                N,
+            ),
+            "largest_error_points": _l(
+                "Largest error (volatility points)", "Errore più grande (punti di volatilità)", N
+            ),
+            "inside_spread": _l(
+                "Share inside the bid-ask range", "Quota dentro la forchetta denaro-lettera", P
+            ),
+            "condition_number": _l(
+                "Condition number of J'J",
+                "Numero di condizione di J'J",
+                N,
+                "Large: some combination of parameters barely moves the fit.",
+                "Grande: qualche combinazione di parametri sposta appena l'adattamento.",
+            ),
+            "starts": _l("Starts", "Partenze", K),
+            "redraws": _l("Redraws within the spread", "Riestrazioni nello spread", K),
+        },
+    ),
+    ("vol_surface", "heston_fit"): TableLabels(
+        "Each quote against Heston",
+        "Ogni quotazione contro Heston",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "strike": _l("Strike", "Strike", M),
+            "type": _l("Call or put", "Call o put", T),
+            "log_moneyness": _l("Log-moneyness", "Log-moneyness", N),
+            "quote_volatility": _l("Mid's implied volatility", "Volatilità implicita del medio", P),
+            "bid_volatility": _l("Bid's implied volatility", "Volatilità implicita del denaro", P),
+            "ask_volatility": _l(
+                "Ask's implied volatility", "Volatilità implicita della lettera", P
+            ),
+            "model_volatility": _l(
+                "Heston's implied volatility", "Volatilità implicita di Heston", P
+            ),
+            "error_points": _l(
+                "Heston less the quote (volatility points)",
+                "Heston meno la quotazione (punti di volatilità)",
+                N,
+            ),
+            "inside_spread": _l(
+                "Inside the bid-ask range", "Dentro la forchetta denaro-lettera", B
+            ),
+        },
+    ),
+    ("vol_surface", "heston_stability"): TableLabels(
+        "How firmly the quotes fix Heston",
+        "Quanto le quotazioni fissano Heston",
+        {
+            "part": _l(
+                "Part",
+                "Parte",
+                T,
+                "start: one start's end point; redraw: one redraw's fit; redraws: their "
+                "percentiles.",
+                "start: dove arriva una partenza; redraw: l'adattamento di una riestrazione; "
+                "redraws: i loro percentili.",
+            ),
+            "row": _l("Row", "Riga", T),
+            "start_v0": _l("Start: v0", "Partenza: v0", N),
+            "start_kappa": _l("Start: kappa", "Partenza: kappa", N),
+            "start_theta": _l("Start: theta", "Partenza: theta", N),
+            "start_sigma": _l("Start: sigma", "Partenza: sigma", N),
+            "start_rho": _l("Start: rho", "Partenza: rho", C),
+            "v0": _l("v0", "v0", N),
+            "kappa": _l("kappa", "kappa", N),
+            "theta": _l("theta", "theta", N),
+            "sigma": _l("sigma", "sigma", N),
+            "rho": _l("rho", "rho", C),
+            "feller_gap": _l("Feller gap", "Scarto di Feller", N),
+            "rmse_points": _l(
+                "Root mean square error (volatility points)",
+                "Errore quadratico medio (punti di volatilità)",
+                N,
+            ),
+            "evaluations": _l("Model evaluations", "Valutazioni del modello", K),
+        },
+    ),
     ("vol_surface", "prices"): TableLabels(
         "Values under local volatility",
         "Valori sotto volatilità locale",
@@ -1527,6 +1829,49 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 M,
                 "Zero for a vanilla, by the round trip; for a barrier, what the smile costs.",
                 "Zero per una vanilla, per il ritorno; per una barriera, quanto costa lo smile.",
+            ),
+            # Heston on the same quotes (17.6c)
+            "heston_value": _l(
+                "Value under Heston",
+                "Valore sotto Heston",
+                M,
+                "Calibrated to the same quotes: a vanilla by COS, a barrier on paths.",
+                "Calibrato sulle stesse quotazioni: una vanilla con COS, una barriera sui "
+                "percorsi.",
+            ),
+            "heston_standard_error": _l(
+                "Heston's standard error",
+                "Errore standard di Heston",
+                M,
+                "On paths only.",
+                "Solo sui percorsi.",
+            ),
+            "heston_bias": _l(
+                "Heston's bias by halving the step", "Bias di Heston dimezzando il passo", M
+            ),
+            "heston_method": _l("Heston's method", "Metodo di Heston", T),
+            "heston_p5": _l(
+                "Heston, 5th percentile over the redraws",
+                "Heston, 5° percentile sulle riestrazioni",
+                M,
+                "Quotes redrawn within the spread, each recalibrated.",
+                "Quotazioni riestratte nello spread, ognuna ricalibrata.",
+            ),
+            "heston_p50": _l(
+                "Heston, median over the redraws", "Heston, mediana sulle riestrazioni", M
+            ),
+            "heston_p95": _l(
+                "Heston, 95th percentile over the redraws",
+                "Heston, 95° percentile sulle riestrazioni",
+                M,
+            ),
+            "heston_reason": _l("Why Heston gives no value", "Perché Heston non dà valore", T),
+            "model_gap": _l(
+                "Heston less local volatility",
+                "Heston meno volatilità locale",
+                M,
+                "Two models fitted to the same quotes, on the same contract.",
+                "Due modelli adattati alle stesse quotazioni, sullo stesso contratto.",
             ),
             "reason": _l("Why not valued", "Perché non valutato", T),
         },
@@ -2131,6 +2476,15 @@ SCALARS: Mapping[str, Label] = {
         "Grid points where local volatility is not defined",
         "Punti della griglia dove la volatilità locale non è definita",
         K,
+    ),
+    "heston_rmse_points": _l(
+        "Heston's error (volatility points)", "Errore di Heston (punti di volatilità)", N
+    ),
+    "heston_condition_number": _l("Heston's condition number", "Numero di condizione di Heston", N),
+    "heston_largest_gap": _l(
+        "Largest gap, Heston less local volatility",
+        "Scarto più grande, Heston meno volatilità locale",
+        M,
     ),
     "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
     "dsr_best_variant": _l("Best variant", "Variante migliore", T),

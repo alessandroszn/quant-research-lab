@@ -122,6 +122,7 @@ __all__ = [
     "HestonPaths",
     "HestonStep",
     "Scheme",
+    "check_heston_contract",
     "heston_monte_carlo",
     "heston_paths",
     "heston_step",
@@ -492,6 +493,15 @@ def _check(contract: OptionContract, market: Market, steps: object) -> float:
             f"so that every date is a node of both runs, got {steps}"
         )
     return t
+
+
+def check_heston_contract(contract: OptionContract, market: Market, steps: int) -> None:
+    """Refuse, with its reason, a contract :func:`heston_monte_carlo` does not value at ``steps``.
+
+    The same refusals as the valuation's, without drawing a path: a run can check its
+    contracts before it starts.
+    """
+    _check(contract, market, steps)
 
 
 def heston_monte_carlo(

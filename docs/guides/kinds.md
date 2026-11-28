@@ -828,7 +828,7 @@ Seed: required.
 
 ### `option_pricing`
 
-*Options: Black-Scholes or Black-76, trees, Crank-Nicolson and Monte Carlo; values, Greeks and their checks.*
+*Options: Black-Scholes, Black-76 or Heston, trees, Crank-Nicolson and Monte Carlo; values, Greeks and their checks.*
 
 **Inputs**
 
@@ -838,12 +838,18 @@ Seed: required.
 
 | Key | Type | Required | Unit, choices or range | Meaning |
 |---|---|---|---|---|
-| `model` | choice | yes | `black76`, `black_scholes` | black_scholes on a spot, or black76 on a futures price. |
+| `model` | choice | yes | `black76`, `black_scholes`, `heston` | black_scholes on a spot, black76 on a futures price, or heston (stochastic volatility, with [parameters.heston]). |
 | `underlying` | text | yes |  | The underlying's name. |
 | `currency` | currency | yes |  | The currency of the strikes and the values. |
 | `valuation_date` | date | yes |  | The date of the values. |
 | `spot` | number | yes | currency units; > 0 | The spot price (the futures price with black76). |
-| `volatility` | number | yes | fraction; > 0 | The volatility a year. |
+| `volatility` | number | no | fraction; > 0 | The volatility a year; none with heston, whose variance is its own. |
+| `heston` | table | no |  | With heston: the model's five parameters, a year. |
+| `heston.v0` | number | yes | fraction; ≥ 0 | Today's variance, at least 0. |
+| `heston.kappa` | number | yes | > 0 | The speed of mean reversion, above 0. |
+| `heston.theta` | number | yes | fraction; > 0 | The long-run variance, above 0. |
+| `heston.sigma` | number | yes | ≥ 0 | The volatility of variance, at least 0. |
+| `heston.rho` | number | yes | > -1 and < 1 | The correlation of the spot and the variance, between -1 and 1. |
 | `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
 | `rates` | variant | yes |  | The zero rates: one flat rate, or a curve typed by maturity. |
 | `rates.type` | choice | yes | `flat`, `curve` | Selects the fields below. |
@@ -892,6 +898,8 @@ Seed: required.
 | `monte_carlo.antithetic` | boolean | yes |  | Antithetic pairs (Z and -Z). |
 | `monte_carlo.control_variate` | boolean | yes |  | The discounted terminal price as a control variate. |
 | `monte_carlo.replications` | integer | no | scramblings; ≥ 8 | With sobol: independent scramblings, at least 8; their spread is the error. |
+| `monte_carlo.scheme` | choice | no | `euler`, `qe`, `qe_m` | With heston: qe_m (QE with the martingale correction), qe or euler (full truncation). |
+| `monte_carlo.steps` | integer | no | steps; ≥ 2 | With heston: equal time steps to expiry, even; the bias is measured on half. |
 
 Seed: required with method = monte_carlo, refused otherwise.
 
@@ -903,7 +911,7 @@ Seed: required with method = monte_carlo, refused otherwise.
 
 ### `vol_surface`
 
-*Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's local volatility and values under it.*
+*Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's local volatility and values under it, and Heston calibrated to the same quotes.*
 
 **Inputs**
 
@@ -938,6 +946,11 @@ Seed: required with method = monte_carlo, refused otherwise.
 | `local_volatility.time_steps` | integer | yes | steps; ≥ 2 | The grid's steps in time. |
 | `local_volatility.paths` | integer | yes | paths; ≥ 100 | Monte Carlo paths, even (antithetic pairs). |
 | `local_volatility.steps` | integer | yes | steps; ≥ 2 | Monte Carlo time steps, even. |
+| `heston` | table | no |  | Optional: Heston calibrated to the same quotes, its stability, and the contracts under it. |
+| `heston.starts` | integer | yes | starts; ≥ 1 and ≤ 8 | Starts from a fixed grid, 1 to 8; the best fit wins. |
+| `heston.redraws` | integer | yes | redraws; ≥ 2 | Quotes redrawn within the spread, each recalibrated, at least 2. |
+| `heston.paths` | integer | yes | paths; ≥ 1024 | Paths for a barrier under Heston, even. |
+| `heston.steps` | integer | yes | steps; ≥ 2 | Time steps for a barrier under Heston, even. |
 | `contracts` | records | no |  | Optional: options to value under local volatility, vanilla or with a barrier. |
 | `contracts[].name` | text | yes |  | A short key: lower-case letters, digits, underscores. |
 | `contracts[].type` | choice | yes | `call`, `put` | Call or put. |

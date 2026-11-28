@@ -22,6 +22,7 @@ from qrlab.derivatives import (
     ExerciseStyle,
     FlatRate,
     HestonParameters,
+    HestonQuotes,
     LocalVolatility,
     LookbackStrike,
     Market,
@@ -36,11 +37,14 @@ from qrlab.derivatives import (
     black76_value,
     black_scholes,
     bsm_implied_volatility,
+    calibrate_heston,
     cash_or_nothing_value,
     compound_value,
     geometric_asian_value,
     heston,
+    heston_model_volatility,
     heston_monte_carlo,
+    heston_starts,
     heston_step,
     kemna_vorst_value,
     local_vol_grid,
@@ -735,3 +739,76 @@ def test_a_barrier_on_the_bridge_agrees_with_quantlibs_grid() -> None:
     grid = option.NPV()
     assert ours.price.covers(grid, 0.9995)
     assert ours.plain.covers(grid, 0.9995)
+
+
+# --- 17.6c: calibration -----------------------------------------------------------------------
+
+_SURFACE_DAYS = (31, 90, 181, 365, 731)  # the 17.5 example's expiries, from 2026-01-02
+_SURFACE_ATM = (0.22, 0.21, 0.205, 0.20, 0.20)
+
+
+def _surface_rows(rate: float, q: float) -> list[tuple[int, float, float, float, float, float]]:
+    """Return the SSVI example's 40 quotes: days, time, forward, discount, strike, volatility."""
+    rho, eta, gamma = -0.6, 1.0, 0.4
+    rows = []
+    for days, atm in zip(_SURFACE_DAYS, _SURFACE_ATM, strict=True):
+        t = days / 365
+        forward = 100.0 * math.exp((rate - q) * t)
+        theta = atm * atm * t
+        phi = eta * theta**-gamma * (1 + theta) ** (gamma - 1)
+        for m in (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3):
+            k = m * math.sqrt(t)
+            w = theta / 2 * (1 + rho * phi * k + math.sqrt((phi * k + rho) ** 2 + 1 - rho**2))
+            rows.append((days, t, forward, math.exp(-rate * t), forward * math.exp(k),
+                         math.sqrt(w / t)))  # fmt: skip
+    return rows
+
+
+def _rows_to_quotes(rows: list[tuple[int, float, float, float, float, float]]) -> HestonQuotes:
+    return HestonQuotes(*(np.array([row[i] for row in rows]) for i in range(1, 6)))
+
+
+def test_the_models_volatility_agrees_with_quantlibs_at_the_quotes() -> None:
+    parameters = HestonParameters(v0=0.045, kappa=2.0, theta=0.05, sigma=0.7, rho=-0.65)
+    rows = _surface_rows(0.03, 0.01)
+    ours = heston_model_volatility(_rows_to_quotes(rows), parameters)
+    for (days, t, forward, discount, strike, _), vol in zip(rows, ours, strict=True):
+        kind = OptionType.PUT if strike < forward else OptionType.CALL
+        expiry = date.fromordinal(TODAY.toordinal() + days)
+        price = _heston_option(kind, strike, parameters, expiry, 0.03, 0.01).NPV()
+        theirs = black76_implied_volatility(price, kind, forward=forward, strike=strike, time=t,
+                                            discount=discount)  # fmt: skip
+        assert vol == pytest.approx(theirs, abs=1e-8)
+
+
+def test_quantlibs_calibration_reaches_the_same_fit() -> None:
+    """QuantLib's own calibration, from another start, on the same quotes and the same loss."""
+    rows = _surface_rows(0.03, 0.01)
+    quotes = _rows_to_quotes(rows)
+    ours = calibrate_heston(quotes, heston_starts(1, float(np.mean(quotes.volatility**2))))
+    p = ours.parameters
+    today = _ql_date(TODAY)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    rates = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.03, counter))
+    dividends = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.01, counter))
+    process = ql.HestonProcess(rates, dividends, ql.QuoteHandle(ql.SimpleQuote(100.0)),
+                               1.1 * p.v0, 0.8 * p.kappa, 0.9 * p.theta, 1.1 * p.sigma,
+                               0.95 * p.rho)  # fmt: skip
+    model = ql.HestonModel(process)
+    engine = ql.AnalyticHestonEngine(model, 1e-14, 100000)
+    helpers = []
+    for days, _, _, _, strike, vol in rows:
+        helper = ql.HestonModelHelper(ql.Period(days, ql.Days), ql.NullCalendar(), 100.0, strike,
+                                      ql.QuoteHandle(ql.SimpleQuote(vol)), rates, dividends,
+                                      ql.BlackCalibrationHelper.ImpliedVolError)  # fmt: skip
+        helper.setPricingEngine(engine)
+        helpers.append(helper)
+    model.calibrate(helpers, ql.LevenbergMarquardt(1e-12, 1e-12, 1e-12),
+                    ql.EndCriteria(2000, 200, 1e-14, 1e-14, 1e-14))  # fmt: skip
+    theta, kappa, sigma, rho, v0 = model.params()
+    assert kappa == pytest.approx(p.kappa, abs=1e-4)
+    for theirs, mine in ((v0, p.v0), (theta, p.theta), (sigma, p.sigma), (rho, p.rho)):
+        assert theirs == pytest.approx(mine, abs=1e-5)
+    errors = np.array([helper.calibrationError() for helper in helpers])
+    assert float(np.sqrt(np.mean(errors**2))) == pytest.approx(ours.rmse, abs=1e-9)

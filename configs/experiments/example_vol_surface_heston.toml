@@ -1,0 +1,72 @@
+# Example experiment: Heston calibrated to a volatility surface's SYNTHETIC quotes (note 17.6).
+# Run with: uv run qrlab run configs/experiments/example_vol_surface_heston.toml
+# The quotes are example_vol_surface.toml's, made up from a stated SSVI surface with a seeded
+# noise of 0.2 volatility points and a spread of 1 point. The surface is fitted by SSVI as
+# there, and Heston is calibrated to the same quotes: its errors, its stability across starts
+# and across quotes redrawn within the spread, and the contracts under both models. Two models
+# that fit the same vanillas can value a barrier differently: the up-and-out call shows how
+# much. No market data, no quote. A model value is not a price.
+
+[experiment]
+name = "example-vol-surface-heston"
+kind = "vol_surface"
+hypothesis = "descriptive"
+seed = 7
+
+[inputs]
+
+[parameters]
+underlying = "A euro equity index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+fit = "ssvi"
+
+[parameters.quotes]
+source = "synthetic"
+rate = 0.03
+dividend_yield = 0.01
+expiries = [2026-02-02, 2026-04-02, 2026-07-02, 2027-01-02, 2028-01-03]
+atm_volatility = [0.22, 0.21, 0.205, 0.20, 0.20]
+rho = -0.6
+eta = 1.0
+gamma = 0.4
+moneyness = [-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3]   # k / sqrt(T)
+noise = 0.002     # a standard deviation in volatility, seeded
+spread = 0.01     # bid-ask, in volatility
+
+[parameters.local_volatility]
+spot_steps = 200
+time_steps = 100
+paths = 10000
+steps = 40
+
+[parameters.heston]
+starts = 4        # from a fixed grid; the best fit wins
+redraws = 50      # quotes redrawn within the spread, each recalibrated
+paths = 20000     # for the barrier under Heston
+steps = 100
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "down_and_out"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 85 }
+
+[[parameters.contracts]]
+name = "up_and_out_120"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "up_and_out", level = 120 }
+
+[output]
+directory = "../../results/example-vol-surface-heston"

@@ -37,6 +37,12 @@ form, on a 99.99 % band), ``greeks``, ``variance_reduction``, ``convergence`` an
 :mod:`qrlab.experiments.kinds._exotic_options`, with the payoffs' own checks; the grid values
 continuous barriers and digitals. A run values exotic contracts or vanilla ones, not both.
 
+**Heston** (17.6c, ``docs/design/17.6-heston.md``): with ``model = "heston"`` and
+``[parameters.heston]``, European contracts are valued under Heston's stochastic volatility,
+by the characteristic function (COS, checked by Lewis's integral) or, with ``method =
+"monte_carlo"``, on paths, where barriers are allowed. The model has no Black-Scholes
+volatility, so ``volatility`` is left out (:mod:`qrlab.experiments.kinds._heston_options`).
+
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
 model and which assumptions, and that this is not investment advice.
@@ -56,12 +62,14 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    SCHEMES,
     BarrierKind,
     CashDividends,
     DayCount,
     DividendYield,
     ExerciseStyle,
     FlatRate,
+    HestonParameters,
     Market,
     OptionContract,
     OptionType,
@@ -75,6 +83,7 @@ from qrlab.derivatives import (
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _exotic_options as exotic
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
 from qrlab.experiments.kinds._frames import ADVICE
@@ -85,7 +94,7 @@ from qrlab.experiments.schema import KindSchema
 __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "option_pricing"
-_MODELS = {"black_scholes", "black76"}
+_MODELS = {"black_scholes", "black76", "heston"}
 _METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson", "monte_carlo"}
 _DAY_COUNTS = {d.value: d for d in DayCount}
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
@@ -138,7 +147,9 @@ class _Parameters:
     market: Market
     contracts: tuple[_Contract, ...]
     method: numerical.Method | None = None  # None: the closed forms (17.1) or Monte Carlo
-    monte_carlo: monte_carlo.Settings | None = None  # with method = "monte_carlo" (17.3b)
+    # with method = "monte_carlo": Black-Scholes's (17.3b) or Heston's paths (17.6c)
+    monte_carlo: monte_carlo.Settings | heston_options.Settings | None = None
+    heston: HestonParameters | None = None  # with model = "heston" (17.6c)
 
 
 def _rates(value: object) -> FlatRate | ZeroCurve:
@@ -280,6 +291,56 @@ def _monte_carlo(parameters: Mapping[str, object]) -> monte_carlo.Settings | Non
     return monte_carlo.parse(parameters) if wanted else None
 
 
+def _market(parameters: Mapping[str, object], volatility: float,
+            dividends: DividendYield | CashDividends | None) -> Market:  # fmt: skip
+    return Market(
+        valuation_date=day(parameters, "valuation_date"),
+        spot=number(parameters, "spot"),
+        volatility=volatility,
+        rates=_rates(parameters["rates"]),
+        dividends=dividends,
+        day_count=_DAY_COUNTS[choice(parameters, "day_count", set(_DAY_COUNTS))],
+    )
+
+
+def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
+    """Parse ``model = "heston"`` (17.6c): its parameters, and paths if the method says so."""
+    if "volatility" in parameters:
+        raise ValidationError(
+            'model = "heston" has no Black-Scholes volatility: its variance is v0 and moves; '
+            "leave volatility out"
+        )
+    if "heston" not in parameters:
+        raise ValidationError('model = "heston" needs [parameters.heston] with v0, kappa, '
+                              "theta, sigma and rho")  # fmt: skip
+    model = heston_options.parse_parameters(parameters)
+    name = choice(parameters, "method", _METHODS) if "method" in parameters else "closed_form"
+    if name not in ("closed_form", "monte_carlo") or "steps" in parameters or "grid" in parameters:
+        raise ValidationError(
+            'under Heston, method is "closed_form" (COS, checked by Lewis\'s integral) or '
+            '"monte_carlo" (paths); the trees and the grid value Black-Scholes'
+        )
+    if (name == "monte_carlo") != ("monte_carlo" in parameters):
+        raise ValidationError(
+            'method = "monte_carlo" needs [parameters.monte_carlo], and the table needs that method'
+        )
+    settings = heston_options.parse_monte_carlo(parameters) if name == "monte_carlo" else None
+    # The market's volatility is not used under Heston; it holds today's, the square root of v0
+    market = _market(parameters, math.sqrt(model.v0 if model.v0 > 0 else model.theta),
+                     _dividends(parameters))  # fmt: skip
+    contracts = _contracts(
+        parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
+    )
+    for item in contracts:
+        if item.market_price is not None:
+            raise ValidationError(
+                f"contract {item.name}: market_price is inverted with black_scholes and black76 "
+                "only"
+            )
+        heston_options.check_contract(item.name, item.contract, market, model, settings)
+    return _Parameters("heston", market, contracts, None, settings, model)
+
+
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
@@ -289,15 +350,20 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "currency",
             "valuation_date",
             "spot",
-            "volatility",
             "day_count",
             "rates",
             "contracts",
         },
-        optional={"dividends", "method", "steps", "grid", "monte_carlo"},
+        optional={"volatility", "dividends", "method", "steps", "grid", "monte_carlo", "heston"},
         where="[parameters]",
     )
     model = choice(parameters, "model", _MODELS)
+    if model == "heston":
+        return _parse_heston(parameters)
+    if "heston" in parameters:
+        raise ValidationError('[parameters.heston] belongs to model = "heston"')
+    if "volatility" not in parameters:
+        raise ValidationError(f'volatility is required with model = "{model}"')
     method = _method(parameters)
     simulated = _monte_carlo(parameters)
     if (method is not None or simulated is not None) and model != "black_scholes":
@@ -306,14 +372,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     dividends = _dividends(parameters)
     if model == "black76" and dividends is not None:
         raise ValidationError("a futures price carries no dividends: leave them out with black76")
-    market = Market(
-        valuation_date=day(parameters, "valuation_date"),
-        spot=number(parameters, "spot"),
-        volatility=number(parameters, "volatility"),
-        rates=_rates(parameters["rates"]),
-        dividends=dividends,
-        day_count=_DAY_COUNTS[choice(parameters, "day_count", set(_DAY_COUNTS))],
-    )
+    market = _market(parameters, number(parameters, "volatility"), dividends)
     contracts = _contracts(
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
     )
@@ -626,6 +685,29 @@ def _implied_table(p: _Parameters) -> pd.DataFrame | None:
     return frame
 
 
+def _heston_run(p: _Parameters, parameters: HestonParameters,
+                seed: int | None) -> ExperimentOutput:  # fmt: skip
+    """Run under Heston (17.6c), by the characteristic function or on paths."""
+    contracts = [(c.name, c.contract) for c in p.contracts]
+    settings = p.monte_carlo
+    if settings is None:
+        frames = heston_options.closed_form_tables(contracts, p.market, parameters, _GRID)
+    else:
+        assert isinstance(settings, heston_options.Settings)
+        assert seed is not None  # the runner requires it (seed_needed)
+        frames = heston_options.monte_carlo_tables(contracts, p.market, parameters, settings,
+                                                   seed, _GRID)  # fmt: skip
+    tag = "descriptive"
+    tables = {name: Tagged(frame, tag) for name, frame in frames.items()}
+    checks = frames["checks"]
+    scalars, failed = _summary(checks, len(contracts))
+    notice = [heston_options.notice(parameters, settings, int(checks["passed"].notna().sum()))]
+    if failed:
+        notice.append(f"{failed} checks failed: see the checks table before using these values.")
+    notice.extend((_QUOTE_NOTICE, ADVICE))
+    return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
 def _numerical_run(p: _Parameters, method: numerical.Method) -> ExperimentOutput:
     """Run with a tree or a grid (17.2c)."""
     contracts = [(c.name, c.contract) for c in p.contracts]
@@ -737,6 +819,7 @@ def _exotic_run(p: _Parameters, seed: int | None) -> ExperimentOutput:
     contracts = [(c.name, c.contract) for c in p.contracts]
     tag = "descriptive"
     settings = p.monte_carlo
+    assert not isinstance(settings, heston_options.Settings)
     if settings is None:
         values = exotic.closed_form_values(contracts, p.market)
         checks = exotic.closed_form_checks(contracts, p.market, values)
@@ -775,10 +858,13 @@ def _exotic_run(p: _Parameters, seed: int | None) -> ExperimentOutput:
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
+    if p.heston is not None:
+        return _heston_run(p, p.heston, context.seed)
     if p.method is None and any(exotic.is_exotic(c.contract) for c in p.contracts):
         return _exotic_run(p, context.seed)
     if p.monte_carlo is not None:
         assert context.seed is not None  # the runner requires it (seed_needed)
+        assert isinstance(p.monte_carlo, monte_carlo.Settings)
         return _monte_carlo_run(p, p.monte_carlo, context.seed)
     if p.method is not None:
         return _numerical_run(p, p.method)
@@ -898,8 +984,10 @@ SCHEMA = KindSchema(
     parameters=(
         s.choice(
             "model",
-            "black_scholes on a spot, or black76 on a futures price.",
-            "black_scholes su uno spot, o black76 su un prezzo futures.",
+            "black_scholes on a spot, black76 on a futures price, or heston (stochastic "
+            "volatility, with [parameters.heston]).",
+            "black_scholes su uno spot, black76 su un prezzo futures, o heston (volatilità "
+            "stocastica, con [parameters.heston]).",
             tuple(sorted(_MODELS)),
         ),
         s.text("underlying", "The underlying's name.", "Il nome del sottostante."),
@@ -919,11 +1007,57 @@ SCHEMA = KindSchema(
         ),
         s.number(
             "volatility",
-            "The volatility a year.",
-            "La volatilità annua.",
+            "The volatility a year; none with heston, whose variance is its own.",
+            "La volatilità annua; nessuna con heston, che ha la sua varianza.",
             minimum=0.0,
             open_minimum=True,
             unit="fraction",
+            required=False,
+        ),
+        s.table(
+            "heston",
+            "With heston: the model's five parameters, a year.",
+            "Con heston: i cinque parametri del modello, all'anno.",
+            (
+                s.number(
+                    "v0",
+                    "Today's variance, at least 0.",
+                    "La varianza di oggi, almeno 0.",
+                    minimum=0.0,
+                    unit="fraction",
+                ),
+                s.number(
+                    "kappa",
+                    "The speed of mean reversion, above 0.",
+                    "La velocità di ritorno alla media, sopra 0.",
+                    minimum=0.0,
+                    open_minimum=True,
+                ),
+                s.number(
+                    "theta",
+                    "The long-run variance, above 0.",
+                    "La varianza di lungo periodo, sopra 0.",
+                    minimum=0.0,
+                    open_minimum=True,
+                    unit="fraction",
+                ),
+                s.number(
+                    "sigma",
+                    "The volatility of variance, at least 0.",
+                    "La volatilità della varianza, almeno 0.",
+                    minimum=0.0,
+                ),
+                s.number(
+                    "rho",
+                    "The correlation of the spot and the variance, between -1 and 1.",
+                    "La correlazione tra spot e varianza, tra -1 e 1.",
+                    minimum=-1.0,
+                    maximum=1.0,
+                    open_minimum=True,
+                    open_maximum=True,
+                ),
+            ),
+            required=False,
         ),
         s.choice(
             "day_count",
@@ -1136,6 +1270,24 @@ SCHEMA = KindSchema(
                     unit="scramblings",
                     required=False,
                 ),
+                s.choice(
+                    "scheme",
+                    "With heston: qe_m (QE with the martingale correction), qe or euler (full "
+                    "truncation).",
+                    "Con heston: qe_m (QE con la correzione di martingala), qe o euler "
+                    "(troncamento completo).",
+                    tuple(sorted(SCHEMES)),
+                    required=False,
+                ),
+                s.integer(
+                    "steps",
+                    "With heston: equal time steps to expiry, even; the bias is measured on half.",
+                    "Con heston: passi temporali uguali fino alla scadenza, pari; il bias si "
+                    "misura sulla metà.",
+                    minimum=2,
+                    unit="steps",
+                    required=False,
+                ),
             ),
             required=False,
         ),
@@ -1145,8 +1297,8 @@ SCHEMA = KindSchema(
 KIND = ExperimentKind(
     name=_NAME,
     description=(
-        "Options: Black-Scholes or Black-76, trees, Crank-Nicolson and Monte Carlo; values, "
-        "Greeks and their checks"
+        "Options: Black-Scholes, Black-76 or Heston, trees, Crank-Nicolson and Monte Carlo; "
+        "values, Greeks and their checks"
     ),
     inputs=(),
     needs_seed=False,
@@ -1156,14 +1308,21 @@ KIND = ExperimentKind(
         "currency",
         "valuation_date",
         "spot",
-        "volatility",
         "day_count",
         "rates",
         "contracts",
     ),
     parse=_parse,
     run=_run,
-    optional_parameters=("dividends", "method", "steps", "grid", "monte_carlo"),
+    optional_parameters=(
+        "volatility",
+        "heston",
+        "dividends",
+        "method",
+        "steps",
+        "grid",
+        "monte_carlo",
+    ),
     schema=SCHEMA,
     seed_needed=lambda parameters: getattr(parameters, "monte_carlo", None) is not None,
     seed_when="with method = monte_carlo",

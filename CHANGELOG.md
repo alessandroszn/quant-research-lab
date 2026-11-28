@@ -8,6 +8,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Heston calibrated and in the lab** (phase 17.6, step 17.6c, design note
+  `docs/design/17.6-heston.md`).
+  - **`calibrate_heston`** in `qrlab.derivatives.heston`:
+    - fits the model's Black-76 implied volatilities to `HestonQuotes` by least squares,
+      within stated bounds, from a fixed grid of starts (`heston_starts`), with the Feller
+      condition reported, not imposed;
+    - returns every start's end point and the condition number of J'J at the best fit;
+    - refuses fewer than five quotes, one expiry, and a start outside the bounds;
+    - `heston_model_volatility` gives the model's implied volatility at each quote.
+  - **`option_pricing` gains `model = "heston"`** with `[parameters.heston]`, and no
+    `volatility`:
+    - by COS (`method = "closed_form"`): values, Greeks, the implied volatility, COS's
+      errors, Lewis's check, the parameters' derivatives, and a new `smile` table;
+    - on paths (`method = "monte_carlo"`, with `scheme` and `steps` in
+      `[parameters.monte_carlo]`): vanillas checked against COS, barriers, and a new
+      `step_bias` table, the chosen scheme against full-truncation Euler as the step
+      shrinks.
+  - **`vol_surface` gains an optional `[parameters.heston]`:** Heston calibrated to the same
+    quotes as the surface, with three new tables:
+    - `heston`, the fit;
+    - `heston_fit`, each quote against the model;
+    - `heston_stability`, the starts, each redraw of the quotes within their spread, and the
+      redraws' percentiles.
+    - Each contract is also valued under Heston beside local volatility, with the gap between
+      the two models.
+  - **Three examples:** `example_option_pricing_heston.toml` (Fang and Oosterlee's benchmark),
+    `example_option_pricing_heston_mc.toml` (Andersen's case I on paths) and
+    `example_vol_surface_heston.toml` (the SSVI example's quotes, with an up-and-out call
+    where the two models part by 39 %).
+  - **The options guide** gains a section on Heston with three figures. **The validation
+    page** gains the calibration's identity and QuantLib's own calibration on the same
+    quotes.
+  - `check_heston_contract` refuses, without simulating, what `heston_monte_carlo` refuses.
+
+### Changed
+
+- `option_pricing`'s `volatility` is optional in the schema: it is still required by
+  `black_scholes` and `black76`, and refused by `heston`.
+
 - **Heston's model on paths** (phase 17.6, step 17.6b, design note
   `docs/design/17.6-heston.md`), in a new module `qrlab.derivatives.heston_monte_carlo`.
   - Three schemes, each one step of every path in `heston_step`:

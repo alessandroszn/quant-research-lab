@@ -404,6 +404,143 @@ slope near the money, as Dupire's formula implies.
 - **Its denominator is g of the butterfly check,** so where the check fails, local volatility
   does not exist.
 
+## Stochastic volatility: Heston
+
+Local volatility reprices every vanilla option on a surface, but it fixes how the smile moves.
+Heston's model (design note 17.6) lets the variance itself be random and correlated with the
+spot:
+
+dS/S = (r − q) dt + √v dW₁,  dv = κ(θ − v) dt + σ√v dW₂,  dW₁ dW₂ = ρ dt.
+
+- v₀ is today's variance and θ the long-run variance;
+- κ is the speed of mean reversion;
+- σ is the volatility of variance;
+- ρ is the correlation of the spot and the variance.
+
+The Feller condition 2κθ ≥ σ² keeps the variance above zero. It is reported, never required:
+it fails in every published test case and in every calibration below.
+
+**In `option_pricing`,** `model = "heston"` with `[parameters.heston]` values European
+contracts under the model. There is no Black-Scholes volatility, so `volatility` is left out.
+
+- **By the characteristic function** (`method = "closed_form"`):
+  - every value is by the COS method and checked by Lewis's integral, a second route from the
+    same characteristic function;
+  - delta and gamma come from COS's series, and are checked against differences of Lewis's
+    value;
+  - `prices` also gives each value's Black-76 implied volatility, COS's two numerical errors,
+    and the derivatives in each of the five parameters and in the rates. Heston has no single
+    vega: ∂V/∂v₀ and ∂V/∂θ are separate;
+  - `smile` gives the model's implied volatility across strikes at each expiry.
+- **On paths** (`method = "monte_carlo"`, with `scheme` and `steps` in
+  `[parameters.monte_carlo]`):
+  - by Andersen's QE scheme, with or without its martingale correction, or by full-truncation
+    Euler;
+  - every value has its standard error and its bias, measured by halving the step on the same
+    numbers;
+  - barriers are allowed here, watched on dates or continuously with the Brownian bridge;
+  - `step_bias` shows each contract at an eighth, a quarter, half and all of the steps, by the
+    chosen scheme and by Euler.
+
+**COS needs a range wide enough.** COS sums a cosine series on a truncated range of the log
+return. The range here is set from the second and fourth cumulants. With the second alone, as
+QuantLib's COS engine does, the range cuts off the left tail, which a negative correlation
+makes fat. That error does not fall as terms are added: the run measures it in every value,
+by valuing again on a range 1.5 times wider.
+
+![COS's error against its terms](../_static/options/cos-range.png)
+
+**`example_option_pricing_heston.toml` is Fang and Oosterlee's benchmark** (v₀ = 0.0175,
+κ = 1.5768, θ = 0.0398, σ = 0.5751, ρ = −0.5711).
+
+- **The values:** 5.785155 at one year and 22.318946 at ten, the printed values to within
+  2e-9.
+- **The checks:** COS is 4.2e-10 from Lewis, and all 16 checks pass.
+- **The smile:** at one year the at-the-money implied volatility is 14.5 %. The variance
+  starts low, at 13.2 %, and its expected average over the year is a volatility of 16.9 %;
+  the variance's own randomness lowers the at-the-money value below that.
+
+**`example_option_pricing_heston_mc.toml` is Andersen's case I on paths:**
+
+- the parameters: v₀ = θ = 0.04, κ = 0.5, σ = 1, ρ = −0.9, over ten years;
+- the Feller condition fails by 0.96, so the variance often reaches zero, which is what QE is
+  built for;
+- 2¹⁶ paths in antithetic pairs, 80 steps, with a control.
+
+![The schemes' bias as the step shrinks](../_static/options/scheme-bias.png)
+
+**What the example shows:**
+
+- **The schemes' bias, shown, not quoted:**
+  - QE with the martingale correction is within 0.17 of COS's 13.0847 even at a step of a
+    year, and within 0.02, its noise, from a quarter of a year;
+  - full-truncation Euler is 6.6 above at a step of a year and still 1.1 above at an eighth.
+    This is Andersen's finding, which the validation page reproduces from his Table 2.
+- **The vanillas pass their checks** against COS.
+- **The down-and-out call at 70 has no closed form under Heston,** so it is not checked. Its
+  bias by halving is still −0.24 (0.04) at 80 steps.
+  - The bridge takes the variance as constant within a step, and with σ = 1 over ten years
+    that leaves a visible bias.
+  - Measured for this step on QuantLib's two-dimensional grid, at about 11.84, the value
+    falls towards it as the steps grow, and is about two standard errors above it at 640
+    steps.
+  - The guide says so rather than tuning it away.
+
+**In `vol_surface`,** `[parameters.heston]` calibrates Heston to the quotes the surface fits.
+
+- **The loss:**
+  - the model's implied volatility less the quote's at every quote, with equal weights;
+  - the model's implied volatility is an exact inversion of its COS value;
+  - the loss is minimised by least squares within stated bounds.
+- **The starts:**
+  - a fixed grid of up to eight starts, so the result is deterministic;
+  - the best fit wins, and every start's end point is shown.
+- **The stability, three ways:**
+  - **across the starts:** each start's end point and error;
+  - **across the quotes redrawn within the spread:** each redraw draws every quote's
+    volatility uniformly between its bid and its ask, then recalibrates from the best fit.
+    The assumption, stated in the notice, is that any price inside the spread is as
+    consistent with the quotes as the mid;
+  - **locally:** the condition number of J'J at the best fit, J the Jacobian of the errors.
+- **No standard errors from the Jacobian:** the errors are a model's misfit, not independent
+  noise, so such standard errors would claim a precision the quotes do not have.
+- **The contracts:** each is valued under Heston beside local volatility, a vanilla by COS and
+  a barrier on paths, with the redraws' percentiles of its value.
+
+![Heston calibrated to the synthetic quotes](../_static/options/heston-and-surface.png)
+
+**`example_vol_surface_heston.toml` calibrates Heston to the SSVI example's synthetic
+quotes:**
+
+- **The fit:**
+  - v₀ = 0.0533, κ = 3.22, θ = 0.0482, σ = 0.807, ρ = −0.639;
+  - the same from all four starts;
+  - 0.46 volatility points from the quotes on average, at most 1.11, and 68 % of the quotes
+    inside their spread;
+  - by expiry, from 0.25 points at one year to 0.55 at two: one set of five parameters
+    cannot follow every expiry's skew.
+- **What the quotes pin down:**
+  - over 50 redraws, v₀, θ and ρ move by 3 to 4 % (5th to 95th percentile), but κ moves
+    from 2.93 to 3.73 and σ from 0.75 to 0.88, and the two together: their correlation over
+    the redraws is 0.76;
+  - the condition number of J'J is 4.2e5, and the Feller condition fails by 0.34;
+  - so a fitted κ is not a measured speed of mean reversion.
+- **The contracts, one year, strike 100:**
+
+  | Contract | Local volatility | Heston (error) | Heston over the redraws (5th–95th) |
+  |---|---:|---:|---:|
+  | Call | 8.986 | 8.951 (COS) | 8.889–9.001 |
+  | Down-and-out at 85 | 8.083 | 8.053 (0.027) | 7.987–8.109 |
+  | Up-and-out at 120 | 1.928 | 2.675 (0.032) | 2.594–2.779 |
+
+  - The vanilla and the down-and-out call agree within 0.04: a barrier far below the spot
+    depends little on the model.
+  - The up-and-out call is 0.75, or 39 %, higher under Heston. That is far beyond its
+    standard error and beyond the redraws' spread: two models that fit the same vanillas
+    value the reverse barrier differently.
+  - Neither number is the right one. The quotes do not say how the smile moves, which is
+    what the barrier pays for.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:
@@ -442,6 +579,13 @@ With exotic payoffs:
     most; BGK beside, shown but not passed or failed;
   - an arithmetic Asian's simulated control and average against their exact means, and its
     call at least the geometric call.
+
+Under Heston:
+
+- **by COS:** each value against Lewis's integral, put-call parity, and delta and gamma
+  against differences of Lewis's value;
+- **on paths:** each vanilla against COS in the same 99.99 % band; a barrier has no closed
+  form under Heston, and is marked not checked.
 
 By chance alone, one check in 10,000 fails. Over the examples' 36 checks that is 0.4 %, and
 the notice says it.

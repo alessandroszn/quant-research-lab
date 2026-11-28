@@ -283,3 +283,35 @@ a bias of the scheme and of its bridge, which takes the variance as constant wit
 each step, and which falls as the step does. The plain values, three times noisier,
 cannot see it beyond 4 steps. The bias by halving at 4 steps, -0.033 (0.013), is the
 change from 2 steps; at 16 and 64 it is within its noise.
+
+## Heston calibrated
+
+The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the
+SSVI example's 40 strikes and expiries, with a rate of 3 % and a yield of 1 %, no noise
+and no spread. `calibrate_heston` fits them back from the grid's first two starts.
+
+| Start | kappa, sigma at the start | Largest parameter gap | Error (points) |
+|---:|---:|---:|---:|
+| 1 | 1, 0.5 | below 1e-09 | below 1e-09 |
+| 2 | 4, 1 | below 1e-09 | below 1e-09 |
+
+Against QuantLib's own calibration: the same quotes from the SSVI surface itself, no
+noise, and the same loss, the implied-volatility errors (`HestonModelHelper` with
+`ImpliedVolError`, `AnalyticHestonEngine`, Levenberg-Marquardt). QuantLib starts 10 to
+20 % away from our fit.
+
+| Quantity | Ours | QuantLib |
+|---|---:|---:|
+| v0 | 0.0534 | 0.0534 |
+| kappa | 3.0882 | 3.0882 |
+| theta | 0.0489 | 0.0489 |
+| sigma | 0.7845 | 0.7845 |
+| rho | -0.6482 | -0.6482 |
+| rmse_points | 0.4341 | 0.4341 |
+
+Both starts recover the parameters to the optimiser's tolerance; the last digits
+depend on the SciPy version, so the page gives a bound. On the surface, the
+two calibrations reach the same fit, 0.43 volatility points from the quotes: the
+parameters agree to the four decimals shown. Kappa agrees least, within some 1e-6,
+and its fifth decimal moves with the SciPy version: it is the direction the quotes
+pin down least (the condition number of J'J is 3.9e5).
