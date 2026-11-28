@@ -14,8 +14,10 @@ payoffs by Monte Carlo, with the Brownian bridge (17.4); :mod:`qrlab.derivatives
 implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, and
 :mod:`qrlab.derivatives.local_volatility` Dupire's local volatility with its grid and Monte
 Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, priced by its
-characteristic function, by COS and by Lewis's integral (17.6). The tests check every value
-against published ones (Hull; Haug; Fang and Oosterlee), against QuantLib (a test-only
+characteristic function, by COS and by Lewis's integral, and
+:mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
+full-truncation Euler (17.6). The tests check every value against published ones (Hull;
+Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
 dependency, never imported here) and against the model's identities (put-call parity,
 finite-difference Greeks).
 
@@ -94,6 +96,17 @@ from qrlab.derivatives.heston import (
     heston_lewis,
     heston_sensitivities,
     heston_smile,
+)
+from qrlab.derivatives.heston_monte_carlo import (
+    PSI_CRITICAL,
+    SCHEMES,
+    HestonMonteCarloValue,
+    HestonPaths,
+    HestonStep,
+    Scheme,
+    heston_monte_carlo,
+    heston_paths,
+    heston_step,
 )
 from qrlab.derivatives.lattice import (
     MIN_STEPS,
@@ -185,6 +198,8 @@ __all__ = [
     "MIN_STEPS",
     "MIN_TIME_STEPS",
     "MIN_VOLATILITY",
+    "PSI_CRITICAL",
+    "SCHEMES",
     "SENSITIVITY_STEP",
     "VEGA_SHIFT",
     "Asian",
@@ -207,7 +222,10 @@ __all__ = [
     "FlatRate",
     "GridValue",
     "HestonCumulants",
+    "HestonMonteCarloValue",
     "HestonParameters",
+    "HestonPaths",
+    "HestonStep",
     "HestonValue",
     "LewisValue",
     "LocalVolGridValue",
@@ -224,6 +242,7 @@ __all__ = [
     "OptionValue",
     "ParityForward",
     "Payoff",
+    "Scheme",
     "SsviFit",
     "SsviParameters",
     "SurfaceCheck",
@@ -272,8 +291,11 @@ __all__ = [
     "heston_cos",
     "heston_cumulants",
     "heston_lewis",
+    "heston_monte_carlo",
+    "heston_paths",
     "heston_sensitivities",
     "heston_smile",
+    "heston_step",
     "implied_volatility",
     "kemna_vorst_value",
     "local_vol_grid",

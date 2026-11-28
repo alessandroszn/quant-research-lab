@@ -230,5 +230,56 @@ benchmark is Carr and Madan's with 2^18 points: ours sit 6e-10 and 3e-10 below i
 digits. QuantLib's COS engine at its defaults is 7.4e-7 below at one year, of which
 6.6e-7 is its range, and 3.8e-2 below in Andersen's case I: a range from c2 alone cuts
 off the left tail, which a negative correlation makes fat, and more terms do not
-remove that. Andersen's printed values are confirmed against his paper in 17.6b, where
-his cases test the paths.
+remove that. Andersen's working paper prints the biases of its schemes, not these
+values: his cases test the paths below.
+
+## Heston on paths
+
+Andersen's Table 2 (Efficient simulation of the Heston stochastic volatility model,
+working paper, 2006): case I, a call at 100 over ten years, the bias e = C - C_hat
+against Lewis's value 13.084670, with its standard error. His runs have 10^6 paths;
+ours 2^16 in antithetic pairs, the step and twice it on the same numbers.
+
+| Scheme | Step (years) | Andersen's e | Ours |
+|---|---:|---:|---:|
+| euler | 1 | -6.394 (0.029) | -6.594 (0.111) |
+| euler | 0.5 | -3.685 (0.021) | -3.723 (0.077) |
+| euler | 0.25 | -2.048 (0.017) | -2.029 (0.062) |
+| qe | 1 | -1.022 (0.013) | -0.954 (0.045) |
+| qe | 0.5 | -0.311 (0.013) | -0.302 (0.048) |
+| qe | 0.25 | -0.049 (0.013) | -0.029 (0.049) |
+| qe_m | 1 | -0.233 (0.013) | -0.177 (0.044) |
+| qe_m | 0.5 | -0.133 (0.013) | -0.088 (0.048) |
+| qe_m | 0.25 | -0.002 (0.013) | +0.018 (0.049) |
+
+QE-M against QuantLib's `MCEuropeanHestonEngine`, whose default scheme is QE with the
+martingale correction: Andersen's case III over five years, a rate of 2 % and a yield
+of 1 %, 20 steps and 2^15 paths each. The two runs are independent.
+
+| Option | Strike | COS | Ours (error) | QuantLib (error) |
+|---|---:|---:|---:|---:|
+| call | 100 | 22.8683 | 22.6214 (0.2754) | 22.8417 (0.2903) |
+| put | 80 | 10.2951 | 10.3095 (0.1006) | 10.2950 (0.1000) |
+
+A down-and-out call at 80, strike 100, one year, watched continuously, on the smile
+of note 17.6 (0.04, 1.5, 0.04, 0.5, -0.7), a rate of 2 % and a yield of 1 %. Ours is
+QE-M with the Brownian bridge on each step, its variance the step's integrated
+variance; the control is the vanilla on the same paths. QuantLib's is
+`FdHestonBarrierEngine` on a grid of 200 x 200 x 100. The bias is the run less its
+coarse run at half the steps, path by path.
+
+| Steps | Plain (error) | With the control (error) | Bias by halving (error) | QuantLib's grid |
+|---:|---:|---:|---:|---:|
+| 4 | 7.2987 (0.0242) | 7.3291 (0.0056) | -0.0332 (0.0132) | 7.2582 |
+| 16 | 7.2502 (0.0255) | 7.2807 (0.0070) | +0.0022 (0.0086) | 7.2582 |
+| 64 | 7.2351 (0.0259) | 7.2689 (0.0076) | -0.0065 (0.0049) | 7.2582 |
+
+Every row of Andersen's table is reproduced within two combined standard errors:
+full-truncation Euler's bias is large and about halves with the step, QE's is small,
+and the martingale correction lowers it at the longest step. QE-M and QuantLib's
+Monte Carlo agree within their errors. With the control, the barrier is 0.071 above
+QuantLib's grid at 4 steps, 0.022 at 16 and 0.011 at 64, within 1.5 standard errors:
+a bias of the scheme and of its bridge, which takes the variance as constant within
+each step, and which falls as the step does. The plain values, three times noisier,
+cannot see it beyond 4 steps. The bias by halving at 4 steps, -0.033 (0.013), is the
+change from 2 steps; at 16 and 64 it is within its noise.

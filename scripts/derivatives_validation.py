@@ -16,6 +16,8 @@ with each slice's butterfly check. Local volatility (17.5b) is set beside QuantL
 ``LocalVolSurface``, and values under it beside QuantLib's grids, the exact round trip and
 log-Euler Monte Carlo. Heston's values (17.6a), by COS and by Lewis's integral, are set beside
 the printed benchmark and QuantLib's ``AnalyticHestonEngine`` and ``COSHestonEngine``.
+Heston's paths (17.6b) reproduce Andersen's Table 2, and are set beside QuantLib's
+``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import math
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,7 @@ from qrlab.derivatives import (
     Barrier,
     BarrierKind,
     DayCount,
+    DividendYield,
     ExerciseStyle,
     FlatRate,
     HestonParameters,
@@ -61,6 +64,7 @@ from qrlab.derivatives import (
     geometric_asian_value,
     heston_cos,
     heston_lewis,
+    heston_monte_carlo,
     kemna_vorst_value,
     local_vol_grid,
     local_vol_monte_carlo,
@@ -72,6 +76,7 @@ from qrlab.derivatives.monte_carlo import Generator
 from qrlab.derivatives.surface import VolSurface
 
 __all__ = [
+    "ANDERSEN_TABLE_2",
     "CASES",
     "HESTON_CASES",
     "LOCAL_CONTRACTS",
@@ -81,7 +86,9 @@ __all__ = [
     "SVI_SLICES",
     "Case",
     "MonteCarloCase",
+    "andersen_rows",
     "discrete_barrier_rows",
+    "heston_path_rows",
     "heston_rows",
     "local_model",
     "local_vol_rows",
@@ -713,6 +720,117 @@ def heston_rows(ql: Any) -> list[dict[str, object]]:
     return out
 
 
+_CASE_I = HestonParameters(v0=0.04, kappa=0.5, theta=0.04, sigma=1.0, rho=-0.9)
+_CASE_III = HestonParameters(v0=0.09, kappa=1.0, theta=0.09, sigma=1.0, rho=-0.3)
+_LEWIS_I = 13.084670  # note 17.6, example 3: case I, K = 100
+HESTON_PATHS = 2**16
+HESTON_SEED = 17
+ANDERSEN_TABLE_2 = {
+    "euler": ((1.0, -6.394, 0.029), (0.5, -3.685, 0.021), (0.25, -2.048, 0.017)),
+    "qe": ((1.0, -1.022, 0.013), (0.5, -0.311, 0.013), (0.25, -0.049, 0.013)),
+    "qe_m": ((1.0, -0.233, 0.013), (0.5, -0.133, 0.013), (0.25, -0.002, 0.013)),
+}
+"""Andersen (2006), Table 2, case I at K = 100: (step, e = C - C_hat, its standard error),
+from 10^6 paths. Euler is full truncation; QE and QE-M use central weights."""
+
+
+def _heston_contract(years: int, kind: OptionType = CALL, strike: float = 100.0,
+                     barrier: Barrier | None = None) -> OptionContract:  # fmt: skip
+    return OptionContract(option_type=kind, style=ExerciseStyle.EUROPEAN, strike=strike,
+                          expiry=date(2026, 1, 2) + timedelta(days=365 * years),
+                          underlying="Test", currency="EUR", barrier=barrier)  # fmt: skip
+
+
+def _heston_market(rate: float, dividend: float) -> Market:
+    return Market(valuation_date=date(2026, 1, 2), spot=100.0, volatility=0.2,
+                  rates=FlatRate(rate), dividends=DividendYield(dividend),
+                  day_count=DayCount.ACT_365F)  # fmt: skip
+
+
+def andersen_rows() -> list[dict[str, object]]:
+    """Return Andersen's Table 2 (case I, K = 100) beside ours, by scheme and step.
+
+    Each run of ``steps`` steps gives two steps of the table: its own and, from its coarse
+    run on the same numbers, twice it.
+    """
+    out = []
+    for scheme, printed in ANDERSEN_TABLE_2.items():
+        runs = {}
+        for steps in (20, 40):
+            value = heston_monte_carlo(
+                _heston_contract(10), _heston_market(0.0, 0.0), _CASE_I,
+                scheme=scheme,  # type: ignore[arg-type]
+                steps=steps, paths=HESTON_PATHS, antithetic=True, control_variate=False,
+                seed=HESTON_SEED,
+            )  # fmt: skip
+            runs[10.0 / steps] = value.plain
+            runs.setdefault(20.0 / steps, value.coarse)
+        for step, bias, error in printed:
+            ours = runs[step]
+            out.append({"scheme": scheme, "step": step, "printed": bias, "printed_error": error,
+                        "ours": _LEWIS_I - ours.value,
+                        "ours_error": ours.standard_error})  # fmt: skip
+    return out
+
+
+def _ql_heston_process(ql: Any, parameters: HestonParameters, rate: float,
+                       dividend: float) -> tuple[Any, Any]:  # fmt: skip
+    today = ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    process = ql.HestonProcess(
+        ql.YieldTermStructureHandle(ql.FlatForward(today, rate, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, dividend, counter)),
+        ql.QuoteHandle(ql.SimpleQuote(100.0)), parameters.v0, parameters.kappa,
+        parameters.theta, parameters.sigma, parameters.rho,
+    )  # fmt: skip
+    return process, today
+
+
+def heston_path_rows(ql: Any) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Return QE-M beside QuantLib's Monte Carlo, and a barrier beside QuantLib's grid.
+
+    The vanillas are Andersen's case III at five years (rate 2 %, yield 1 %), 20 steps, ours
+    with 2^15 paths and QuantLib's with as many. The barrier is a down-and-out call at 80 on
+    the smile of note 17.6, example 4, watched continuously, ours by QE-M with the bridge.
+    """
+    process, today = _ql_heston_process(ql, _CASE_III, 0.02, 0.01)
+    vanillas = []
+    for kind, strike in ((CALL, 100.0), (PUT, 80.0)):
+        ours = heston_monte_carlo(_heston_contract(5, kind, strike), _heston_market(0.02, 0.01),
+                                  _CASE_III, scheme="qe_m", steps=20, paths=2**15,
+                                  antithetic=False, control_variate=False,
+                                  seed=HESTON_SEED)  # fmt: skip
+        ql_kind = ql.Option.Call if kind is CALL else ql.Option.Put
+        option = ql.VanillaOption(ql.PlainVanillaPayoff(ql_kind, strike),
+                                  ql.EuropeanExercise(today + 365 * 5))  # fmt: skip
+        engine = ql.MCEuropeanHestonEngine(process, "pseudorandom", timeSteps=20,
+                                           requiredSamples=2**15, seed=42)  # fmt: skip
+        option.setPricingEngine(engine)
+        vanillas.append({"kind": kind.value, "strike": strike, "cos": ours.vanilla,
+                         "ours": ours.price.value, "ours_error": ours.price.standard_error,
+                         "quantlib": option.NPV(),
+                         "quantlib_error": option.errorEstimate()})  # fmt: skip
+    process, today = _ql_heston_process(ql, _SMILE, 0.02, 0.01)
+    option = ql.BarrierOption(ql.Barrier.DownOut, 80.0, 0.0,
+                              ql.PlainVanillaPayoff(ql.Option.Call, 100.0),
+                              ql.EuropeanExercise(today + 365))  # fmt: skip
+    option.setPricingEngine(ql.FdHestonBarrierEngine(ql.HestonModel(process), 200, 200, 100))
+    grid = option.NPV()
+    barriers = []
+    for steps in (4, 16, 64):
+        value = heston_monte_carlo(
+            _heston_contract(1, barrier=Barrier(BarrierKind.DOWN_AND_OUT, 80.0)),
+            _heston_market(0.02, 0.01), _SMILE, scheme="qe_m", steps=steps, paths=HESTON_PATHS,
+            antithetic=True, control_variate=True, seed=HESTON_SEED,
+        )  # fmt: skip
+        barriers.append({"steps": steps, "plain": value.plain.value,
+                         "plain_error": value.plain.standard_error, "price": value.price.value,
+                         "price_error": value.price.standard_error, "bias": value.bias.value,
+                         "bias_error": value.bias.standard_error, "grid": grid})  # fmt: skip
+    return vanillas, barriers
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -987,8 +1105,72 @@ def page(ql: Any) -> str:
         "digits. QuantLib's COS engine at its defaults is 7.4e-7 below at one year, of which",
         "6.6e-7 is its range, and 3.8e-2 below in Andersen's case I: a range from c2 alone cuts",
         "off the left tail, which a negative correlation makes fat, and more terms do not",
-        "remove that. Andersen's printed values are confirmed against his paper in 17.6b, where",
-        "his cases test the paths.",
+        "remove that. Andersen's working paper prints the biases of its schemes, not these",
+        "values: his cases test the paths below.",
+        "",
+        "## Heston on paths",
+        "",
+        "Andersen's Table 2 (Efficient simulation of the Heston stochastic volatility model,",
+        "working paper, 2006): case I, a call at 100 over ten years, the bias e = C - C_hat",
+        "against Lewis's value 13.084670, with its standard error. His runs have 10^6 paths;",
+        "ours 2^16 in antithetic pairs, the step and twice it on the same numbers.",
+        "",
+        "| Scheme | Step (years) | Andersen's e | Ours |",
+        "|---|---:|---:|---:|",
+    ]
+    for row in andersen_rows():
+        lines.append(
+            f"| {row['scheme']} | {float(row['step']):g} | "  # type: ignore[arg-type]
+            f"{float(row['printed']):+.3f} ({float(row['printed_error']):.3f}) | "  # type: ignore[arg-type]
+            f"{float(row['ours']):+.3f} ({float(row['ours_error']):.3f}) |"  # type: ignore[arg-type]
+        )
+    vanillas, barriers = heston_path_rows(ql)
+    lines += [
+        "",
+        "QE-M against QuantLib's `MCEuropeanHestonEngine`, whose default scheme is QE with the",
+        "martingale correction: Andersen's case III over five years, a rate of 2 % and a yield",
+        "of 1 %, 20 steps and 2^15 paths each. The two runs are independent.",
+        "",
+        "| Option | Strike | COS | Ours (error) | QuantLib (error) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for row in vanillas:
+        lines.append(
+            f"| {row['kind']} | {float(row['strike']):g} | {float(row['cos']):.4f} | "  # type: ignore[arg-type]
+            f"{float(row['ours']):.4f} ({float(row['ours_error']):.4f}) | "  # type: ignore[arg-type]
+            f"{float(row['quantlib']):.4f} ({float(row['quantlib_error']):.4f}) |"  # type: ignore[arg-type]
+        )
+    lines += [
+        "",
+        "A down-and-out call at 80, strike 100, one year, watched continuously, on the smile",
+        "of note 17.6 (0.04, 1.5, 0.04, 0.5, -0.7), a rate of 2 % and a yield of 1 %. Ours is",
+        "QE-M with the Brownian bridge on each step, its variance the step's integrated",
+        "variance; the control is the vanilla on the same paths. QuantLib's is",
+        "`FdHestonBarrierEngine` on a grid of 200 x 200 x 100. The bias is the run less its",
+        "coarse run at half the steps, path by path.",
+        "",
+        "| Steps | Plain (error) | With the control (error) | Bias by halving (error) |"
+        " QuantLib's grid |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    for row in barriers:
+        lines.append(
+            f"| {row['steps']} | {float(row['plain']):.4f} ({float(row['plain_error']):.4f}) | "  # type: ignore[arg-type]
+            f"{float(row['price']):.4f} ({float(row['price_error']):.4f}) | "  # type: ignore[arg-type]
+            f"{float(row['bias']):+.4f} ({float(row['bias_error']):.4f}) | "  # type: ignore[arg-type]
+            f"{float(row['grid']):.4f} |"  # type: ignore[arg-type]
+        )
+    lines += [
+        "",
+        "Every row of Andersen's table is reproduced within two combined standard errors:",
+        "full-truncation Euler's bias is large and about halves with the step, QE's is small,",
+        "and the martingale correction lowers it at the longest step. QE-M and QuantLib's",
+        "Monte Carlo agree within their errors. With the control, the barrier is 0.071 above",
+        "QuantLib's grid at 4 steps, 0.022 at 16 and 0.011 at 64, within 1.5 standard errors:",
+        "a bias of the scheme and of its bridge, which takes the variance as constant within",
+        "each step, and which falls as the step does. The plain values, three times noisier,",
+        "cannot see it beyond 4 steps. The bias by halving at 4 steps, -0.033 (0.013), is the",
+        "change from 2 steps; at 16 and 64 it is within its noise.",
         "",
     ]
     return "\n".join(lines)

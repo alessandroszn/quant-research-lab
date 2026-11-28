@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Heston's model on paths** (phase 17.6, step 17.6b, design note
+  `docs/design/17.6-heston.md`), in a new module `qrlab.derivatives.heston_monte_carlo`.
+  - Three schemes, each one step of every path in `heston_step`:
+    - **QE**, Andersen's quadratic-exponential scheme, which matches the variance's exact
+      conditional mean and variance on every step;
+    - **QE-M**, QE with the martingale correction, refused where it is undefined;
+    - **full-truncation Euler**, the baseline whose bias QE is measured against.
+  - `heston_paths`, paths of the spot and the variance on a grid, from given normals.
+  - `heston_monte_carlo` values a dated European vanilla or barrier contract:
+    - the bias measured on every run, by halving the step on the same numbers;
+    - barriers watched on dates, or continuously with the Brownian bridge on each step;
+    - a control variate: the terminal spot for a vanilla, the vanilla by COS for a barrier;
+    - the estimate with and without the control.
+  - Two misprints in Andersen's working paper are corrected, checked against its own proofs
+    and QuantLib: the mass at zero is missing from eq. (42), and the summary of K0* is
+    garbled.
+  - **The validation page** reproduces Andersen's Table 2, within two combined standard
+    errors, and sets the paths beside QuantLib's `MCEuropeanHestonEngine` and its
+    `FdHestonBarrierEngine`.
+
 - **Heston's model priced by its characteristic function** (phase 17.6, step 17.6a, design
   note `docs/design/17.6-heston.md`), in a new module `qrlab.derivatives.heston`.
   - `HestonParameters`, with the Feller gap reported and the average variance.

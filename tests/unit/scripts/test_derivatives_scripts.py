@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -105,6 +106,32 @@ def test_the_heston_rows() -> None:
             assert lewis == pytest.approx(float(row["printed"]), abs=2e-9)  # type: ignore[arg-type]
     gap = float(rows[0]["quantlib_cos"]) - float(rows[0]["lewis"])  # type: ignore[arg-type]
     assert gap == pytest.approx(-7.37e-7, abs=0.01e-7)  # QuantLib's COS at its defaults
+
+
+def test_andersens_table_is_reproduced() -> None:
+    rows = derivatives_validation.andersen_rows()
+    assert len(rows) == 9
+    for row in rows:
+        ours, printed = float(row["ours"]), float(row["printed"])  # type: ignore[arg-type]
+        error = math.hypot(float(row["ours_error"]), float(row["printed_error"]))  # type: ignore[arg-type]
+        assert abs(ours - printed) < 3.5 * error, row
+
+
+def test_the_heston_path_rows() -> None:
+    vanillas, barriers = derivatives_validation.heston_path_rows(ql)
+    for row in vanillas:
+        ours, theirs = float(row["ours"]), float(row["quantlib"])  # type: ignore[arg-type]
+        error = math.hypot(float(row["ours_error"]), float(row["quantlib_error"]))  # type: ignore[arg-type]
+        assert abs(ours - theirs) < 3.5 * error, row
+    finest = barriers[-1]
+    assert finest["steps"] == 64
+    price, grid = float(finest["price"]), float(finest["grid"])  # type: ignore[arg-type]
+    assert abs(price - grid) < 3.5 * float(finest["price_error"])  # type: ignore[arg-type]
+    # with the control the bias is visible: it falls with the step
+    gaps = [float(row["price"]) - grid for row in barriers]  # type: ignore[arg-type]
+    assert gaps[0] > gaps[1] > gaps[2] > 0
+    first, last = float(barriers[0]["bias"]), float(finest["bias"])  # type: ignore[arg-type]
+    assert abs(last) < abs(first)
 
 
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
