@@ -1,4 +1,4 @@
-"""Experiment kind ``vol_surface``: a volatility surface, its arbitrage and local volatility.
+r"""Experiment kind ``vol_surface``: a volatility surface, its arbitrage and local volatility.
 
 The kind of design note 17.5, step 17.5c (``docs/design/17.5-volatility-surfaces.md``). From
 quotes on a valuation date it fits an implied-volatility surface (raw SVI per expiry, or SSVI),
@@ -35,6 +35,22 @@ It writes:
 - ``prices``, if contracts are given: each under local volatility, beside Black-Scholes at
   the at-the-money volatility and at the strike's own.
 
+**Heston on the same quotes** (17.6c, ``docs/design/17.6-heston.md``): with
+``[parameters.heston]`` (``starts``, ``redraws``, ``paths``, ``steps``), Heston's model is
+calibrated to the quotes the surface fits (:func:`qrlab.derivatives.calibrate_heston`), and
+the run also writes:
+
+- ``heston``: the best fit's parameters, its Feller gap, its errors in volatility points, the
+  share of quotes it fits inside their spread, and the condition number of :math:`J^\top J`;
+- ``heston_fit``: each quote against the model's implied volatility;
+- ``heston_stability``: every start's end point and error, each redraw's fit, and the 5th,
+  50th and 95th percentiles of each parameter over the quotes redrawn uniformly within their
+  bid-ask volatilities, each set with its seed ``[seed, 2, r]``, recalibrated from the best fit;
+- in ``prices``, each contract under Heston beside local volatility: a vanilla by COS, a
+  barrier on paths (QE with the martingale correction and the Brownian bridge, seed
+  ``[seed, 3, i]``, the same in every redraw), the redraws' percentiles of the value, and the
+  gap between the two models.
+
 A surface with arbitrage does not stop the run: local volatility, the round trip and the
 prices are refused where it is not defined, row by row, with the reason. Every table is tagged
 ``descriptive``: a fit and a model evaluated on stated inputs, not an estimate tested out of
@@ -53,12 +69,22 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    MIN_PATHS,
+    Barrier,
     BarrierKind,
     DayCount,
+    DividendYield,
+    ExerciseStyle,
+    FlatRate,
+    HestonParameters,
+    HestonQuotes,
     LocalVolatility,
+    Market,
+    OptionContract,
     OptionType,
     SsviParameters,
     SviSlice,
@@ -66,9 +92,13 @@ from qrlab.derivatives import (
     barrier_value,
     black76_implied_volatility,
     bsm_value,
+    calibrate_heston,
     check_surface,
     fit_ssvi,
     fit_svi,
+    heston_cos,
+    heston_monte_carlo,
+    heston_starts,
     local_vol_grid,
     local_vol_monte_carlo,
     parity_forward,
@@ -82,6 +112,8 @@ from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunCont
 from qrlab.experiments.schema import KindSchema
 
 __all__ = ["CHECK_GRID", "KIND", "PARITY_STRIKES", "SCHEMA", "SURFACE_GRID"]
+
+Array = NDArray[np.float64]
 
 _NAME = "vol_surface"
 _DAY_COUNTS = {d.value: d for d in DayCount}
@@ -137,6 +169,14 @@ class _Settings:
 
 
 @dataclass(frozen=True)
+class _HestonSettings:
+    starts: int
+    redraws: int
+    paths: int
+    steps: int
+
+
+@dataclass(frozen=True)
 class _Contract:
     name: str
     option_type: OptionType
@@ -156,6 +196,7 @@ class _Parameters:
     quotes: _Synthetic | _File
     settings: _Settings
     contracts: tuple[_Contract, ...]
+    heston: _HestonSettings | None = None  # 17.6c
 
 
 # --- parsing ----------------------------------------------------------------------------------
@@ -288,6 +329,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         quotes=_quotes(quotes, valuation),
         settings=settings,
         contracts=contracts,
+        heston=_heston_settings(parameters),
     )
 
 
@@ -726,8 +768,20 @@ def _run(context: RunContext) -> ExperimentOutput:
         "local_volatility": Tagged(local_table, tag),
         "round_trip": Tagged(round_trip, tag),
     }
-    if p.contracts:
-        tables["prices"] = Tagged(_prices(p, model, expiries[-1].expiry), tag)
+    heston_scalars: dict[str, float] = {}
+    prices = _prices(p, model, expiries[-1].expiry) if p.contracts else None
+    if p.heston is not None:
+        heston_tables, columns, heston_scalars = _heston(p, p.heston, expiries, model,
+                                                         context.seed)  # fmt: skip
+        tables.update({name: Tagged(frame, tag) for name, frame in heston_tables.items()})
+        if prices is not None and columns is not None:
+            prices = prices.merge(columns, on="contract", how="left")
+            prices["model_gap"] = prices["heston_value"] - prices["local_volatility_value"]
+            gaps = prices["model_gap"].abs().dropna()
+            if not gaps.empty:
+                heston_scalars["heston_largest_gap"] = float(gaps.max())
+    if prices is not None:
+        tables["prices"] = Tagged(prices, tag)
     passed = checks["passed"].astype(bool)
     verdict = _verdict(checks)
     checks = pd.concat([checks, pd.DataFrame([{"check": "result", "expiry": "",
@@ -743,6 +797,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         "checks_passed": Tagged(float(passed.sum()), tag),
         "checks_failed": Tagged(float((~passed).sum()), tag),
         "local_volatility_refused": Tagged(float((local_table["reason"] != "").sum()), tag),
+        **{name: Tagged(value, tag) for name, value in heston_scalars.items()},
     }
     notice = [_SYNTHETIC_NOTICE if isinstance(p.quotes, _Synthetic) else _FILE_NOTICE]
     stated = [e.expiry.isoformat() for e in expiries if e.source != "parity"]
@@ -750,8 +805,197 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(f"The expiries {', '.join(stated)} use the stated rate and yield, not "
                       "parity.")  # fmt: skip
     notice.extend((f"The fit is {'raw SVI per expiry' if p.fit == 'svi' else 'SSVI'}.",
-                   verdict, _LOCAL_NOTICE, ADVICE))  # fmt: skip
+                   verdict, _LOCAL_NOTICE))  # fmt: skip
+    if p.heston is not None:
+        notice.append(_HESTON_NOTICE)
+    notice.append(ADVICE)
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+# --- Heston on the same quotes (17.6c) --------------------------------------------------------
+
+_HESTON_NOTICE = (
+    "Heston is calibrated to the same quotes: implied-volatility errors by least squares from a "
+    "fixed grid of starts, the Feller condition reported, not imposed. Its stability is shown "
+    "across the starts, across quotes redrawn uniformly within their bid-ask volatilities (the "
+    "assumption: any price inside the spread is as consistent with the quotes as the mid), and "
+    "by the condition number of J'J. A fitted kappa is not a measured speed of mean reversion."
+)
+_PERCENTILES = (5, 50, 95)
+_NAMES = ("v0", "kappa", "theta", "sigma", "rho")
+
+
+@dataclass(frozen=True)
+class _HestonValue:
+    value: float
+    standard_error: float
+    bias: float
+    method: str
+
+
+def _heston_settings(parameters: Mapping[str, object]) -> _HestonSettings | None:
+    if "heston" not in parameters:
+        return None
+    spec = table(parameters, "heston", required={"starts", "redraws", "paths", "steps"},
+                 optional=set())  # fmt: skip
+    settings = _HestonSettings(whole(spec, "starts", minimum=1), whole(spec, "redraws", minimum=2),
+                               whole(spec, "paths", minimum=MIN_PATHS),
+                               whole(spec, "steps", minimum=2))  # fmt: skip
+    heston_starts(settings.starts, 0.04)  # refuses more starts than the grid has
+    if settings.paths % 2 or settings.steps % 2:
+        raise ValidationError("heston: paths and steps must be even")
+    return settings
+
+
+def _heston_quotes(expiries: list[_Expiry]) -> tuple[HestonQuotes, Array, Array]:
+    """Return the fitted quotes as Heston's, and their bid and ask volatilities."""
+    rows = [(e.time, e.forward, e.discount, e.forward * math.exp(k), math.sqrt(w / e.time), b, a)
+            for e in expiries
+            for k, w, b, a in zip(e.k, e.w, e.bid_vol, e.ask_vol, strict=True)]  # fmt: skip
+    columns = [np.array([row[i] for row in rows]) for i in range(7)]
+    return HestonQuotes(*columns[:5]), columns[5], columns[6]
+
+
+def _heston_contract_value(p: _Parameters, c: _Contract, model: LocalVolatility,
+                           parameters: HestonParameters, settings: _HestonSettings,
+                           seed: int, index: int) -> _HestonValue:  # fmt: skip
+    t = year_fraction(p.valuation_date, c.expiry, p.day_count)
+    forward, discount = model.forward(t), model.discount(t)
+    if c.barrier is None:
+        price = heston_cos(c.option_type, forward=forward, strikes=[c.strike], time=t,
+                           discount=discount, parameters=parameters).price  # fmt: skip
+        return _HestonValue(float(price[0]), math.nan, math.nan, "COS")
+    rate = -math.log(discount) / t
+    market = Market(valuation_date=p.valuation_date, spot=p.spot, volatility=0.2,  # not used
+                    rates=FlatRate(rate),
+                    dividends=DividendYield(rate - math.log(forward / p.spot) / t),
+                    day_count=p.day_count)  # fmt: skip
+    barrier = Barrier(c.barrier[0], c.barrier[1])
+    contract = OptionContract(c.option_type, ExerciseStyle.EUROPEAN, c.strike, c.expiry,
+                              p.underlying, p.currency, barrier)  # fmt: skip
+    found = heston_monte_carlo(contract, market, parameters, scheme="qe_m", steps=settings.steps,
+                               paths=settings.paths, antithetic=True, control_variate=True,
+                               seed=np.random.SeedSequence([seed, 3, index]))  # fmt: skip
+    return _HestonValue(found.price.value, found.price.standard_error, found.bias.value,
+                        "paths, QE-M with the bridge")  # fmt: skip
+
+
+def _heston_values(p: _Parameters, model: LocalVolatility, parameters: HestonParameters,
+                   settings: _HestonSettings,
+                   seed: int) -> dict[str, _HestonValue | str]:  # fmt: skip
+    """Return each contract's Heston value, or why it has none."""
+    last = model.surface.expiries[-1]
+    out: dict[str, _HestonValue | str] = {}
+    for index, c in enumerate(p.contracts):
+        t = year_fraction(p.valuation_date, c.expiry, p.day_count)
+        if t > last:
+            out[c.name] = "the expiry is beyond the surface's last"
+            continue
+        try:
+            out[c.name] = _heston_contract_value(p, c, model, parameters, settings, seed, index)
+        except ValidationError as exc:
+            out[c.name] = str(exc)
+    return out
+
+
+_HestonTables = tuple[dict[str, pd.DataFrame], pd.DataFrame | None, dict[str, float]]
+
+
+def _heston(p: _Parameters, settings: _HestonSettings, expiries: list[_Expiry],
+            model: LocalVolatility, seed: int) -> _HestonTables:  # fmt: skip
+    """Return Heston's tables, its columns for ``prices``, and its scalars."""
+    quotes, bid, ask = _heston_quotes(expiries)
+    starts = heston_starts(settings.starts, float(np.mean(quotes.volatility**2)))
+    fit = calibrate_heston(quotes, starts)
+    known = np.isfinite(bid) & np.isfinite(ask)
+    model_vol = fit.model_volatility
+    inside = (model_vol >= bid) & (model_vol <= ask)
+    redrawn = []
+    for r in range(settings.redraws):
+        u = np.random.default_rng([seed, 2, r]).uniform(size=len(quotes))
+        volatility = np.where(known, bid + u * (np.where(known, ask, 0) - np.where(known, bid, 0)),
+                              quotes.volatility)  # fmt: skip
+        again = HestonQuotes(quotes.time, quotes.forward, quotes.discount, quotes.strike,
+                             volatility)  # fmt: skip
+        redrawn.append(calibrate_heston(again, (fit.parameters,)))
+    best = fit.parameters
+    summary = pd.DataFrame([{
+        **{name: getattr(best, name) for name in _NAMES}, "feller_gap": best.feller_gap,
+        "quotes": len(quotes), "rmse_points": 100 * fit.rmse,
+        "largest_error_points": 100 * fit.largest_error,
+        "inside_spread": float(np.mean(inside[known])) if known.any() else math.nan,
+        "condition_number": fit.condition_number, "starts": settings.starts,
+        "redraws": settings.redraws,
+    }])  # fmt: skip
+    k = np.log(quotes.strike / quotes.forward)
+    expiry_of = {e.time: e.expiry.isoformat() for e in expiries}
+    quote_rows = pd.DataFrame({
+        "expiry": [expiry_of[float(t)] for t in quotes.time], "time": quotes.time,
+        "strike": quotes.strike,
+        "type": ["put" if s < f else "call" for s, f in zip(quotes.strike, quotes.forward,
+                                                           strict=True)],
+        "log_moneyness": k, "quote_volatility": quotes.volatility, "bid_volatility": bid,
+        "ask_volatility": ask, "model_volatility": model_vol, "error_points": 100 * fit.errors,
+        "inside_spread": [bool(x) if ok else math.nan for x, ok in zip(inside, known,
+                                                                        strict=True)],
+    })  # fmt: skip
+    stability: list[dict[str, object]] = []
+    for i, one in enumerate(fit.fits):
+        stability.append({"part": "start", "row": f"start {i + 1}",
+                          **{f"start_{name}": getattr(one.start, name) for name in _NAMES},
+                          **{name: getattr(one.parameters, name) for name in _NAMES},
+                          "feller_gap": one.parameters.feller_gap,
+                          "rmse_points": 100 * one.rmse,
+                          "evaluations": float(one.evaluations)})  # fmt: skip
+    for r, refit in enumerate(redrawn):
+        one = refit.fits[0]
+        stability.append({"part": "redraw", "row": f"redraw {r + 1}",
+                          **{name: getattr(one.parameters, name) for name in _NAMES},
+                          "feller_gap": one.parameters.feller_gap,
+                          "rmse_points": 100 * one.rmse,
+                          "evaluations": float(one.evaluations)})  # fmt: skip
+    for q in _PERCENTILES:
+        stability.append({"part": "redraws", "row": f"p{q}",
+                          **{name: float(np.percentile([getattr(c.parameters, name)
+                                                        for c in redrawn], q))
+                             for name in _NAMES},
+                          "feller_gap": float(np.percentile([c.parameters.feller_gap
+                                                             for c in redrawn], q)),
+                          "rmse_points": float(np.percentile([100 * c.rmse for c in redrawn],
+                                                             q)),
+                          "evaluations": math.nan})  # fmt: skip
+    tables = {
+        "heston": summary,
+        "heston_fit": quote_rows,
+        "heston_stability": pd.DataFrame(stability),
+    }
+    scalars = {
+        "heston_rmse_points": 100 * fit.rmse,
+        "heston_condition_number": fit.condition_number,
+    }
+    if not p.contracts:
+        return tables, None, scalars
+    values = _heston_values(p, model, best, settings, seed)
+    spread = [_heston_values(p, model, c.parameters, settings, seed) for c in redrawn]
+    rows = []
+    for c in p.contracts:
+        found = values[c.name]
+        row: dict[str, object] = {"contract": c.name}
+        if isinstance(found, str):
+            row.update({"heston_value": math.nan, "heston_standard_error": math.nan,
+                        "heston_bias": math.nan, "heston_method": "",
+                        **{f"heston_p{q}": math.nan for q in _PERCENTILES},
+                        "heston_reason": found})  # fmt: skip
+        else:
+            draws = [v.value for s in spread if isinstance(v := s[c.name], _HestonValue)]
+            row.update({"heston_value": found.value,
+                        "heston_standard_error": found.standard_error,
+                        "heston_bias": found.bias, "heston_method": found.method,
+                        **{f"heston_p{q}": float(np.percentile(draws, q)) if draws else math.nan
+                           for q in _PERCENTILES},
+                        "heston_reason": ""})  # fmt: skip
+        rows.append(row)
+    return tables, pd.DataFrame(rows), scalars
 
 
 # --- the schema -------------------------------------------------------------------------------
@@ -926,6 +1170,45 @@ SCHEMA = KindSchema(
                 ),
             ),
         ),
+        s.table(
+            "heston",
+            "Optional: Heston calibrated to the same quotes, its stability, and the contracts "
+            "under it.",
+            "Facoltativo: Heston calibrato sulle stesse quotazioni, la sua stabilità e i "
+            "contratti sotto di esso.",
+            (
+                s.integer(
+                    "starts",
+                    "Starts from a fixed grid, 1 to 8; the best fit wins.",
+                    "Partenze da una griglia fissa, da 1 a 8; vince l'adattamento migliore.",
+                    minimum=1,
+                    maximum=8,
+                    unit="starts",
+                ),
+                s.integer(
+                    "redraws",
+                    "Quotes redrawn within the spread, each recalibrated, at least 2.",
+                    "Quotazioni riestratte nello spread, ognuna ricalibrata, almeno 2.",
+                    minimum=2,
+                    unit="redraws",
+                ),
+                s.integer(
+                    "paths",
+                    "Paths for a barrier under Heston, even.",
+                    "Percorsi per una barriera sotto Heston, pari.",
+                    minimum=1024,
+                    unit="paths",
+                ),
+                s.integer(
+                    "steps",
+                    "Time steps for a barrier under Heston, even.",
+                    "Passi temporali per una barriera sotto Heston, pari.",
+                    minimum=2,
+                    unit="steps",
+                ),
+            ),
+            required=False,
+        ),
         s.records(
             "contracts",
             "Optional: options to value under local volatility, vanilla or with a barrier.",
@@ -978,7 +1261,7 @@ KIND = ExperimentKind(
     name=_NAME,
     description=(
         "Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's "
-        "local volatility and values under it"
+        "local volatility and values under it, and Heston calibrated to the same quotes"
     ),
     inputs=(),
     needs_seed=True,
@@ -995,7 +1278,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=("quotes",),
-    optional_parameters=("contracts",),
+    optional_parameters=("contracts", "heston"),
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

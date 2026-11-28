@@ -1,0 +1,67 @@
+# Example experiment: European options under Heston's stochastic volatility (design note 17.6).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_heston.toml
+# The parameters are Fang and Oosterlee's benchmark (2008, eq. 52): spot and strike 100, no
+# rates or dividends, one year and ten. Their printed values are 5.785155435 and 22.318945791.
+# Every value is by the COS method and checked by Lewis's integral; the smile table shows the
+# model's implied volatility across strikes. Made-up market, no quote. A model value is not a
+# price.
+
+[experiment]
+name = "example-option-pricing-heston"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "heston"
+underlying = "Benchmark index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+method = "closed_form"
+
+[parameters.heston]
+v0 = 0.0175       # today's variance: a volatility of 13.2 %
+kappa = 1.5768    # the speed of mean reversion
+theta = 0.0398    # the long-run variance: 19.9 %
+sigma = 0.5751    # the volatility of variance
+rho = -0.5711     # the correlation of the spot and its variance
+
+[parameters.rates]
+type = "flat"
+rate = 0.0
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_100"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_90"
+type = "put"
+strike = 90
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "call_110"
+type = "call"
+strike = 110
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "call_100_ten_years"
+type = "call"
+strike = 100
+expiry = 2035-12-31
+
+[output]
+directory = "../../results/example-option-pricing-heston"

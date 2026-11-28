@@ -341,15 +341,36 @@ def _vol_surface(record: _Record, folder: Path, w: _Writer) -> str | None:
     if w.en:
         lead = f"{w(used, K)} quotes fitted over {w(expiries, K)} expiries; "
         if failed == 0:
-            return f"{lead}the surface passes every check, and local volatility is defined."
-        return (f"{lead}{w(failed, K)} checks fail, so the surface has static arbitrage, and "
-                f"local volatility is refused at {w(refused, K)} grid points.")  # fmt: skip
-    lead = f"{w(used, K)} quotazioni adattate su {w(expiries, K)} scadenze; "
-    if failed == 0:
-        return f"{lead}la superficie supera ogni controllo e la volatilità locale è definita."
-    return (f"{lead}{w(failed, K)} controlli falliscono, quindi la superficie ha arbitraggio "
-            f"statico, e la volatilità locale è rifiutata in {w(refused, K)} punti della "
-            "griglia.")  # fmt: skip
+            text = f"{lead}the surface passes every check, and local volatility is defined."
+        else:
+            text = (f"{lead}{w(failed, K)} checks fail, so the surface has static arbitrage, "
+                    f"and local volatility is refused at {w(refused, K)} grid points.")  # fmt: skip
+    else:
+        lead = f"{w(used, K)} quotazioni adattate su {w(expiries, K)} scadenze; "
+        if failed == 0:
+            text = f"{lead}la superficie supera ogni controllo e la volatilità locale è definita."
+        else:
+            text = (f"{lead}{w(failed, K)} controlli falliscono, quindi la superficie ha "
+                    f"arbitraggio statico, e la volatilità locale è rifiutata in {w(refused, K)} "
+                    "punti della griglia.")  # fmt: skip
+    return text + _heston_sentence(record, w)
+
+
+def _heston_sentence(record: _Record, w: _Writer) -> str:
+    """Heston on the same quotes (17.6c): its error, and the largest gap between the models."""
+    error, gap = _scalar(record, "heston_rmse_points"), _scalar(record, "heston_largest_gap")
+    if error is None:
+        return ""
+    if w.en:
+        text = f" Heston fits the same quotes with an error of {w(error, N)} volatility points"
+        if gap is None:
+            return f"{text}."
+        return f"{text}; on the contracts, the two models differ by up to {w(gap, M)}."
+    text = (f" Heston si adatta alle stesse quotazioni con un errore di {w(error, N)} punti di "
+            "volatilità")  # fmt: skip
+    if gap is None:
+        return f"{text}."
+    return f"{text}; sui contratti i due modelli differiscono fino a {w(gap, M)}."
 
 
 def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:

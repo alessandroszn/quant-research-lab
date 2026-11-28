@@ -14,7 +14,7 @@ payoffs by Monte Carlo, with the Brownian bridge (17.4); :mod:`qrlab.derivatives
 implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, and
 :mod:`qrlab.derivatives.local_volatility` Dupire's local volatility with its grid and Monte
 Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, priced by its
-characteristic function, by COS and by Lewis's integral, and
+characteristic function, by COS and by Lewis's integral, and calibrated to quotes, and
 :mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
 full-truncation Euler (17.6). The tests check every value against published ones (Hull;
 Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
@@ -78,24 +78,33 @@ from qrlab.derivatives.exotics import (
     lookback_value,
 )
 from qrlab.derivatives.heston import (
+    CALIBRATION_LOWER,
+    CALIBRATION_UPPER,
     COS_RANGE_CHECK,
     COS_TERMS,
     COS_TOLERANCE,
     COS_WIDTH,
     MAX_COS_TERMS,
+    MIN_CALIBRATION_QUOTES,
     SENSITIVITY_STEP,
     CosValues,
+    HestonCalibration,
     HestonCumulants,
+    HestonFit,
     HestonParameters,
+    HestonQuotes,
     HestonValue,
     LewisValue,
+    calibrate_heston,
     heston,
     heston_characteristic_function,
     heston_cos,
     heston_cumulants,
     heston_lewis,
+    heston_model_volatility,
     heston_sensitivities,
     heston_smile,
+    heston_starts,
 )
 from qrlab.derivatives.heston_monte_carlo import (
     PSI_CRITICAL,
@@ -104,6 +113,7 @@ from qrlab.derivatives.heston_monte_carlo import (
     HestonPaths,
     HestonStep,
     Scheme,
+    check_heston_contract,
     heston_monte_carlo,
     heston_paths,
     heston_step,
@@ -184,6 +194,8 @@ from qrlab.derivatives.surface import (
 
 __all__ = [
     "BGK_BETA",
+    "CALIBRATION_LOWER",
+    "CALIBRATION_UPPER",
     "COS_RANGE_CHECK",
     "COS_TERMS",
     "COS_TOLERANCE",
@@ -192,6 +204,7 @@ __all__ = [
     "MAX_COS_TERMS",
     "MAX_POLICY_ITERATIONS",
     "MAX_VOLATILITY",
+    "MIN_CALIBRATION_QUOTES",
     "MIN_PATHS",
     "MIN_REPLICATIONS",
     "MIN_SPOT_STEPS",
@@ -221,10 +234,13 @@ __all__ = [
     "ExoticValue",
     "FlatRate",
     "GridValue",
+    "HestonCalibration",
     "HestonCumulants",
+    "HestonFit",
     "HestonMonteCarloValue",
     "HestonParameters",
     "HestonPaths",
+    "HestonQuotes",
     "HestonStep",
     "HestonValue",
     "LewisValue",
@@ -269,7 +285,9 @@ __all__ = [
     "bsm_value",
     "butterfly_check",
     "calendar_check",
+    "calibrate_heston",
     "cash_or_nothing_value",
+    "check_heston_contract",
     "check_settings",
     "check_surface",
     "compound_critical_spot",
@@ -291,10 +309,12 @@ __all__ = [
     "heston_cos",
     "heston_cumulants",
     "heston_lewis",
+    "heston_model_volatility",
     "heston_monte_carlo",
     "heston_paths",
     "heston_sensitivities",
     "heston_smile",
+    "heston_starts",
     "heston_step",
     "implied_volatility",
     "kemna_vorst_value",

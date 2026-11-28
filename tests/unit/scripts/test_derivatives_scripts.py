@@ -117,6 +117,21 @@ def test_andersens_table_is_reproduced() -> None:
         assert abs(ours - printed) < 3.5 * error, row
 
 
+def test_the_calibration_rows() -> None:
+    assert derivatives_validation._below(1e-12) == "below 1e-09"
+    assert derivatives_validation._below(0.5) == "5.00e-01"
+    recovered, compared = derivatives_validation.calibration_rows(ql)
+    assert [row["start"] for row in recovered] == [1, 2]
+    for row in recovered:
+        assert float(row["largest_gap"]) < 1e-9  # type: ignore[arg-type]
+        assert float(row["rmse_points"]) < 1e-10  # type: ignore[arg-type]
+    by = {row["quantity"]: row for row in compared}
+    assert float(by["kappa"]["ours"]) == pytest.approx(float(by["kappa"]["quantlib"]), abs=1e-4)  # type: ignore[arg-type]
+    for name in ("v0", "theta", "sigma", "rho"):
+        assert float(by[name]["ours"]) == pytest.approx(float(by[name]["quantlib"]), abs=1e-5)  # type: ignore[arg-type]
+    assert float(by["rmse_points"]["ours"]) == pytest.approx(0.434, abs=0.001)  # type: ignore[arg-type]
+
+
 def test_the_heston_path_rows() -> None:
     vanillas, barriers = derivatives_validation.heston_path_rows(ql)
     for row in vanillas:
@@ -166,7 +181,7 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     committed = ROOT / "docs/_static/options"
     expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES
-                + options_figures.SURFACE_FIGURES)  # fmt: skip
+                + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -282,3 +297,42 @@ def test_the_surface_figures(run: Path, tmp_path: Path) -> None:
     assert options_figures.main([str(run), str(out), *map(str, runs), str(ssvi), str(svi)]) == 0
     for name in options_figures.SURFACE_FIGURES:  # the committed figures are these bytes
         assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+
+
+def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
+    paths = _run_example(tmp_path, "example_option_pricing_heston_mc")
+    surface = _run_example(tmp_path, "example_vol_surface_heston")
+    draws: list[Callable[[], bytes]] = [
+        options_figures.cos_range_figure,
+        lambda: options_figures.scheme_bias_figure(paths),
+        lambda: options_figures.heston_surface_figure(surface),
+    ]
+    for draw in draws:
+        first = draw()
+        assert first.startswith(PNG)
+        assert first == draw()
+    runs = [_run_example(tmp_path, name) for name in (
+        "example_option_pricing_american", "example_option_pricing_trees",
+        "example_option_pricing_monte_carlo", "example_option_pricing_sobol",
+        "example_option_pricing_exotics_mc", "example_vol_surface",
+        "example_vol_surface_svi")]  # fmt: skip
+    out = tmp_path / "all"
+    args = [str(run), str(out), *map(str, runs), str(paths), str(surface)]
+    assert options_figures.main(args) == 0
+    # The committed figures are these bytes, except the calibration's: its last digits depend
+    # on the SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
+    for name in options_figures.HESTON_FIGURES[:2]:
+        assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+    assert (out / options_figures.HESTON_FIGURES[2]).read_bytes().startswith(PNG)
+
+
+def test_a_paths_run_without_a_scheme_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "paths"
+    folder.mkdir()
+    pd.DataFrame({"contract": ["call_100"], "years": [10.0]}).set_index("contract").to_csv(
+        folder / "prices.csv")  # fmt: skip
+    pd.DataFrame({"steps": [10], "contract": ["call_100"], "scheme": ["qe_m"],
+                  "difference": [0.1], "standard_error": [0.01]}).to_csv(
+        folder / "step_bias.csv", index=False)  # fmt: skip
+    with pytest.raises(ValueError, match="no step_bias rows for call_100 by euler"):
+        options_figures.scheme_bias_figure(folder)

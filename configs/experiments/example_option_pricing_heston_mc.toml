@@ -1,0 +1,66 @@
+# Example experiment: Heston on paths, by Andersen's QE scheme (design note 17.6).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_heston_mc.toml
+# Andersen's case I (2006): today's and the long-run variance 0.04, a slow mean reversion, a
+# volatility of variance of 1 and a correlation of -0.9, over ten years. The Feller condition
+# fails, so the variance often reaches zero, which is what QE is built for. A call and a put,
+# checked against COS, and a down-and-out call, which has no closed form under Heston. The
+# step_bias table shows each scheme's bias as the step shrinks, QE against full-truncation
+# Euler. Made-up market, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-heston-mc"
+kind = "option_pricing"
+hypothesis = "descriptive"
+seed = 176
+
+[inputs]
+
+[parameters]
+model = "heston"
+underlying = "Andersen's case I (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+method = "monte_carlo"
+
+[parameters.heston]
+v0 = 0.04
+kappa = 0.5
+theta = 0.04
+sigma = 1.0
+rho = -0.9
+
+[parameters.monte_carlo]
+paths = 65536
+generator = "pseudo"
+antithetic = true
+control_variate = true
+scheme = "qe_m"     # QE with the martingale correction
+steps = 80          # an eighth of a year; the bias is measured on 40
+
+[parameters.rates]
+type = "flat"
+rate = 0.0
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2035-12-31
+
+[[parameters.contracts]]
+name = "put_100"
+type = "put"
+strike = 100
+expiry = 2035-12-31
+
+[[parameters.contracts]]
+name = "down_and_out"
+type = "call"
+strike = 100
+expiry = 2035-12-31
+barrier = { type = "down_and_out", level = 70 }
+
+[output]
+directory = "../../results/example-option-pricing-heston-mc"

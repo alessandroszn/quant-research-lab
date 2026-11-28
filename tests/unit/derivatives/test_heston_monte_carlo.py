@@ -39,6 +39,7 @@ from qrlab.derivatives import (
     OptionType,
     barrier_value,
     black76_value,
+    check_heston_contract,
     exotic_monte_carlo_value,
     heston_lewis,
     heston_monte_carlo,
@@ -447,6 +448,15 @@ def test_what_paths_do_not_value_is_refused(make: object, words: str) -> None:
     with pytest.raises(ValidationError, match=words):
         heston_monte_carlo(c, m, CASE_III, scheme="qe_m", steps=4, paths=1024, antithetic=True,
                            control_variate=False, seed=1)  # fmt: skip
+    with pytest.raises(ValidationError, match=words):  # the same, without a path (17.6c)
+        check_heston_contract(c, m, 4)
+
+
+def test_a_contract_paths_value_passes_the_check() -> None:
+    check_heston_contract(contract(barrier=Barrier(BarrierKind.DOWN_AND_OUT, 90.0, 0.0, 2)),
+                          market(), 4)  # fmt: skip
+    with pytest.raises(ValidationError, match="even"):
+        check_heston_contract(contract(), market(), 3)
 
 
 def test_a_lewis_check_is_the_vanilla_reference() -> None:

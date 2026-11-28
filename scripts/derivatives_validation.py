@@ -26,7 +26,7 @@ import functools
 import math
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,7 @@ from qrlab.derivatives import (
     ExerciseStyle,
     FlatRate,
     HestonParameters,
+    HestonQuotes,
     LocalVolatility,
     LookbackStrike,
     Market,
@@ -56,6 +57,7 @@ from qrlab.derivatives import (
     bsm_implied_volatility,
     bsm_value,
     butterfly_check,
+    calibrate_heston,
     cash_or_nothing_value,
     compound_value,
     crr_value,
@@ -64,7 +66,9 @@ from qrlab.derivatives import (
     geometric_asian_value,
     heston_cos,
     heston_lewis,
+    heston_model_volatility,
     heston_monte_carlo,
+    heston_starts,
     kemna_vorst_value,
     local_vol_grid,
     local_vol_monte_carlo,
@@ -1173,7 +1177,123 @@ def page(ql: Any) -> str:
         "change from 2 steps; at 16 and 64 it is within its noise.",
         "",
     ]
+    recovered, compared = calibration_rows(ql)
+    lines += [
+        "## Heston calibrated",
+        "",
+        "The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the",
+        "SSVI example's 40 strikes and expiries, with a rate of 3 % and a yield of 1 %, no noise",
+        "and no spread. `calibrate_heston` fits them back from the grid's first two starts.",
+        "",
+        "| Start | kappa, sigma at the start | Largest parameter gap | Error (points) |",
+        "|---:|---:|---:|---:|",
+    ]
+    for row in recovered:
+        lines.append(
+            f"| {row['start']} | {float(row['kappa_start']):g}, "  # type: ignore[arg-type]
+            f"{float(row['sigma_start']):g} | {_below(row['largest_gap'])} | "  # type: ignore[arg-type]
+            f"{_below(row['rmse_points'])} |"
+        )
+    lines += [
+        "",
+        "Against QuantLib's own calibration: the same quotes from the SSVI surface itself, no",
+        "noise, and the same loss, the implied-volatility errors (`HestonModelHelper` with",
+        "`ImpliedVolError`, `AnalyticHestonEngine`, Levenberg-Marquardt). QuantLib starts 10 to",
+        "20 % away from our fit.",
+        "",
+        "| Quantity | Ours | QuantLib |",
+        "|---|---:|---:|",
+    ]
+    for row in compared:
+        lines.append(f"| {row['quantity']} | {float(row['ours']):.4f} | "  # type: ignore[arg-type]
+                     f"{float(row['quantlib']):.4f} |")  # type: ignore[arg-type]  # fmt: skip
+    lines += [
+        "",
+        "Both starts recover the parameters to the optimiser's tolerance; the last digits",
+        "depend on the SciPy version, so the page gives a bound. On the surface, the",
+        "two calibrations reach the same fit, 0.43 volatility points from the quotes: the",
+        "parameters agree to the four decimals shown. Kappa agrees least, within some 1e-6,",
+        "and its fifth decimal moves with the SciPy version: it is the direction the quotes",
+        "pin down least (the condition number of J'J is 3.9e5).",
+        "",
+    ]
     return "\n".join(lines)
+
+
+_SURFACE_DAYS = (31, 90, 181, 365, 731)  # the 17.5 example's expiries, from 2026-01-02
+_SURFACE_ATM = (0.22, 0.21, 0.205, 0.20, 0.20)
+_HESTON_NAMES = ("v0", "kappa", "theta", "sigma", "rho")
+IDENTITY = HestonParameters(v0=0.045, kappa=2.0, theta=0.05, sigma=0.7, rho=-0.65)
+"""Note 17.6's example 6: the parameters that make the identity's quotes."""
+
+
+def _surface_quotes() -> list[tuple[int, float, float, float, float, float]]:
+    """Return the SSVI example's 40 quotes without noise: days, T, F, D, K, volatility."""
+    rho, eta, gamma = -0.6, 1.0, 0.4
+    rows = []
+    for days, atm in zip(_SURFACE_DAYS, _SURFACE_ATM, strict=True):
+        t = days / 365
+        forward = 100.0 * math.exp(0.02 * t)  # a rate of 3 % and a yield of 1 %
+        theta = atm * atm * t
+        phi = eta * theta**-gamma * (1 + theta) ** (gamma - 1)
+        for m in (-0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3):
+            k = m * math.sqrt(t)
+            w = theta / 2 * (1 + rho * phi * k + math.sqrt((phi * k + rho) ** 2 + 1 - rho**2))
+            rows.append((days, t, forward, math.exp(-0.03 * t), forward * math.exp(k),
+                         math.sqrt(w / t)))  # fmt: skip
+    return rows
+
+
+def _as_quotes(rows: list[tuple[int, float, float, float, float, float]]) -> HestonQuotes:
+    return HestonQuotes(*(np.array([row[i] for row in rows]) for i in range(1, 6)))
+
+
+def calibration_rows(ql: Any) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Return the identity from two starts, and our fit against QuantLib's calibration."""
+    rows = _surface_quotes()
+    base = _as_quotes(rows)
+    made = replace(base, volatility=heston_model_volatility(base, IDENTITY))
+    identity = calibrate_heston(made, heston_starts(2, float(np.mean(made.volatility**2))))
+    recovered = [{"start": i + 1, "kappa_start": fit.start.kappa, "sigma_start": fit.start.sigma,
+                  "largest_gap": max(abs(getattr(fit.parameters, n) - getattr(IDENTITY, n))
+                                     for n in _HESTON_NAMES),
+                  "rmse_points": 100 * fit.rmse, "evaluations": fit.evaluations}
+                 for i, fit in enumerate(identity.fits)]  # fmt: skip
+    ours = calibrate_heston(base, heston_starts(1, float(np.mean(base.volatility**2))))
+    p = ours.parameters
+    today = ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    rates = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.03, counter))
+    dividends = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.01, counter))
+    process = ql.HestonProcess(rates, dividends, ql.QuoteHandle(ql.SimpleQuote(100.0)),
+                               1.1 * p.v0, 0.8 * p.kappa, 0.9 * p.theta, 1.1 * p.sigma,
+                               0.95 * p.rho)  # fmt: skip
+    model = ql.HestonModel(process)
+    engine = ql.AnalyticHestonEngine(model, 1e-14, 100000)
+    helpers = []
+    for days, _, _, _, strike, vol in rows:
+        helper = ql.HestonModelHelper(ql.Period(days, ql.Days), ql.NullCalendar(), 100.0, strike,
+                                      ql.QuoteHandle(ql.SimpleQuote(vol)), rates, dividends,
+                                      ql.BlackCalibrationHelper.ImpliedVolError)  # fmt: skip
+        helper.setPricingEngine(engine)
+        helpers.append(helper)
+    model.calibrate(helpers, ql.LevenbergMarquardt(1e-12, 1e-12, 1e-12),
+                    ql.EndCriteria(2000, 200, 1e-14, 1e-14, 1e-14))  # fmt: skip
+    theta, kappa, sigma, rho, v0 = model.params()
+    errors = np.array([helper.calibrationError() for helper in helpers])
+    theirs = {"v0": v0, "kappa": kappa, "theta": theta, "sigma": sigma, "rho": rho,
+              "rmse_points": 100 * float(np.sqrt(np.mean(errors**2)))}  # fmt: skip
+    mine = {**{n: getattr(p, n) for n in _HESTON_NAMES}, "rmse_points": 100 * ours.rmse}
+    compared = [{"quantity": name, "ours": mine[name], "quantlib": theirs[name]}
+                for name in (*_HESTON_NAMES, "rmse_points")]  # fmt: skip
+    return recovered, compared
+
+
+def _below(value: object, bound: float = 1e-9) -> str:
+    """Return ``below 1e-9`` for a number at rounding's level, or the number itself."""
+    number = float(value)  # type: ignore[arg-type]
+    return f"below {bound:.0e}" if abs(number) < bound else f"{number:.2e}"
 
 
 _YES_NO: dict[object, str] = {True: "yes", False: "no"}

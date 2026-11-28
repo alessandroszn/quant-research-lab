@@ -71,7 +71,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy import integrate
+from scipy import integrate, optimize
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives.black_scholes import black76_implied_volatility, black76_value
@@ -84,24 +84,33 @@ from qrlab.derivatives.contracts import (
 from qrlab.derivatives.market import CashDividends, DividendYield, Market
 
 __all__ = [
+    "CALIBRATION_LOWER",
+    "CALIBRATION_UPPER",
     "COS_RANGE_CHECK",
     "COS_TERMS",
     "COS_TOLERANCE",
     "COS_WIDTH",
     "MAX_COS_TERMS",
+    "MIN_CALIBRATION_QUOTES",
     "SENSITIVITY_STEP",
     "CosValues",
+    "HestonCalibration",
     "HestonCumulants",
+    "HestonFit",
     "HestonParameters",
+    "HestonQuotes",
     "HestonValue",
     "LewisValue",
+    "calibrate_heston",
     "heston",
     "heston_characteristic_function",
     "heston_cos",
     "heston_cumulants",
     "heston_lewis",
+    "heston_model_volatility",
     "heston_sensitivities",
     "heston_smile",
+    "heston_starts",
 ]
 
 Array = NDArray[np.float64]
@@ -623,3 +632,220 @@ def heston_smile(
             except ValidationError:
                 out[index] = math.nan
     return out
+
+
+# Calibration (17.6c) ---------------------------------------------------------------------------
+
+CALIBRATION_LOWER = HestonParameters(v0=1e-4, kappa=0.01, theta=1e-4, sigma=0.01, rho=-0.999)
+"""The lowest value calibration lets each parameter take."""
+CALIBRATION_UPPER = HestonParameters(v0=1.0, kappa=20.0, theta=1.0, sigma=5.0, rho=0.999)
+"""The highest value calibration lets each parameter take."""
+MIN_CALIBRATION_QUOTES = 5
+"""The fewest quotes calibration accepts: Heston has five parameters."""
+_NAMES = ("v0", "kappa", "theta", "sigma", "rho")
+_START_GRID = (  # kappa, sigma, rho, v0 and theta as multiples of the quotes' mean variance
+    (1.0, 0.5, -0.5, 1.0, 1.0),
+    (4.0, 1.0, -0.8, 1.0, 1.0),
+    (0.5, 0.3, -0.2, 0.5, 2.0),
+    (2.0, 0.8, -0.3, 2.0, 0.5),
+    (8.0, 1.5, -0.9, 1.0, 1.0),
+    (1.5, 0.2, 0.0, 1.0, 1.0),
+    (3.0, 2.0, -0.6, 0.5, 1.5),
+    (0.2, 0.6, -0.7, 1.5, 1.0),
+)
+_LEAST_SQUARES_TOLERANCE = 1e-12
+
+
+def _vector(parameters: HestonParameters) -> Array:
+    return np.array([getattr(parameters, name) for name in _NAMES])
+
+
+def _parameters(x: Array) -> HestonParameters:
+    return HestonParameters(**{name: float(value) for name, value in zip(_NAMES, x, strict=True)})
+
+
+@dataclass(frozen=True)
+class HestonQuotes:
+    """Quotes to calibrate Heston to: one implied volatility per strike and expiry.
+
+    Each quote has its ``time`` to expiry in years, its expiry's ``forward`` and ``discount``
+    factor, its ``strike`` and its Black-76 implied ``volatility``. They are checked when
+    built: at least :data:`MIN_CALIBRATION_QUOTES` quotes over at least two expiries, since
+    with one expiry the speed of mean reversion and the long-run variance trade off almost
+    exactly.
+    """
+
+    time: Array
+    forward: Array
+    discount: Array
+    strike: Array
+    volatility: Array
+
+    def __post_init__(self) -> None:
+        """Check the quotes and store them as arrays."""
+        columns = {}
+        for name in ("time", "forward", "discount", "strike", "volatility"):
+            column = np.atleast_1d(np.asarray(getattr(self, name), dtype=float))
+            if column.ndim != 1:
+                raise ValidationError(f"quotes: {name} must be a flat list")
+            if not (np.all(np.isfinite(column)) and np.all(column > 0)):
+                raise ValidationError(f"quotes: every {name} must be above zero")
+            columns[name] = column
+            object.__setattr__(self, name, column)
+        if len({c.size for c in columns.values()}) != 1:
+            raise ValidationError("quotes: give one time, forward, discount, strike and volatility "
+                                  "per quote")  # fmt: skip
+        if columns["time"].size < MIN_CALIBRATION_QUOTES:
+            raise ValidationError(
+                f"calibration needs at least {MIN_CALIBRATION_QUOTES} quotes (Heston has five "
+                f"parameters), got {columns['time'].size}"
+            )
+        if np.unique(columns["time"]).size < 2:
+            raise ValidationError(
+                "calibration needs quotes at two expiries at least: with one, the speed of mean "
+                "reversion and the long-run variance trade off almost exactly"
+            )
+
+    def __len__(self) -> int:
+        """Return the number of quotes."""
+        return int(self.time.size)
+
+
+def heston_starts(count: int, variance: float) -> tuple[HestonParameters, ...]:
+    """Return the first ``count`` starts of calibration's fixed grid.
+
+    The grid fixes the speed of mean reversion, the volatility of variance and the
+    correlation; today's and the long-run variance are multiples of ``variance``, the quotes'
+    mean implied variance, held within :data:`CALIBRATION_LOWER` and
+    :data:`CALIBRATION_UPPER`. So the starts, and the calibration, are deterministic.
+    """
+    if type(count) is not int or not 1 <= count <= len(_START_GRID):
+        raise ValidationError(f"starts must be a whole number from 1 to {len(_START_GRID)}, got "
+                              f"{count}")  # fmt: skip
+    level = _positive(variance, "variance")
+    low, high = CALIBRATION_LOWER, CALIBRATION_UPPER
+    return tuple(
+        HestonParameters(v0=min(max(a * level, low.v0), high.v0), kappa=kappa,
+                         theta=min(max(b * level, low.theta), high.theta), sigma=sigma, rho=rho)
+        for kappa, sigma, rho, a, b in _START_GRID[:count]
+    )  # fmt: skip
+
+
+def heston_model_volatility(quotes: HestonQuotes, parameters: HestonParameters) -> Array:
+    """Return Heston's Black-76 implied volatility at each quote.
+
+    Each quote is valued out of the money by COS's series, converged as :func:`heston_cos`'s
+    is (the range's own error is not measured here). A value at or below Black's lower bound,
+    to rounding, has the volatility 0, its limit.
+    """
+    out = np.zeros(len(quotes))
+    keys = np.stack([quotes.time, quotes.forward, quotes.discount], axis=1)
+    for key in np.unique(keys, axis=0):
+        t, f, d = (float(x) for x in key)
+        at = np.flatnonzero(np.all(keys == key, axis=1))
+        strikes = quotes.strike[at]
+        half = _half_width(t, parameters, COS_WIDTH)
+        for option_type, chosen in ((OptionType.PUT, strikes < f), (OptionType.CALL, strikes >= f)):
+            if not np.any(chosen):
+                continue
+            series, _, _ = _adaptive(option_type, forward=f, strikes=strikes[chosen], time=t,
+                                     discount=d, parameters=parameters, half_width=half,
+                                     tolerance=COS_TOLERANCE)  # fmt: skip
+            for index, strike, value in zip(at[chosen], strikes[chosen], series.price,
+                                            strict=True):  # fmt: skip
+                try:
+                    out[index] = black76_implied_volatility(float(value), option_type, forward=f,
+                                                            strike=float(strike), time=t,
+                                                            discount=d)  # fmt: skip
+                except ValidationError:
+                    out[index] = 0.0
+    return out
+
+
+@dataclass(frozen=True)
+class HestonFit:
+    """One start's calibration: where it began, where it ended and how well it fits.
+
+    ``errors`` are the model's implied volatilities less the quotes', in volatility (0.01 is
+    one point), ``rmse`` their root mean square, ``evaluations`` the model's evaluations and
+    ``message`` the optimiser's own account of why it stopped.
+    """
+
+    start: HestonParameters
+    parameters: HestonParameters
+    errors: Array
+    rmse: float
+    evaluations: int
+    message: str
+
+
+@dataclass(frozen=True)
+class HestonCalibration:
+    r"""Heston calibrated to quotes from several starts, and how firmly the quotes fix it.
+
+    ``parameters`` are the best fit's, the lowest root mean square error over ``fits`` (the
+    first start's on a tie); ``model_volatility`` and ``errors`` are its implied volatilities
+    and their differences from the quotes. ``condition_number`` is that of
+    :math:`J^\top J` at the best fit, :math:`J` the Jacobian of the errors in the parameters
+    as given: a large number means some combination of parameters barely moves the fit.
+    """
+
+    parameters: HestonParameters
+    model_volatility: Array
+    errors: Array
+    rmse: float
+    largest_error: float
+    condition_number: float
+    fits: tuple[HestonFit, ...]
+
+
+def _within(start: HestonParameters) -> None:
+    for name in _NAMES:
+        value = getattr(start, name)
+        low, high = getattr(CALIBRATION_LOWER, name), getattr(CALIBRATION_UPPER, name)
+        if not low <= value <= high:
+            raise ValidationError(f"a start's {name} of {value:g} is outside calibration's bounds, "
+                                  f"[{low:g}, {high:g}]")  # fmt: skip
+
+
+def calibrate_heston(
+    quotes: HestonQuotes, starts: tuple[HestonParameters, ...]
+) -> HestonCalibration:
+    """Return Heston calibrated to ``quotes``' implied volatilities, from each start.
+
+    The loss is the sum of squared differences of the model's implied volatility
+    (:func:`heston_model_volatility`) from each quote's, with equal weights, minimised by
+    :func:`scipy.optimize.least_squares` (trust-region reflective) within
+    :data:`CALIBRATION_LOWER` and :data:`CALIBRATION_UPPER`. The Feller condition is not
+    imposed. Every start's end is returned, so that starts reaching the same loss at
+    different parameters show what the quotes do not pin down. A start outside the bounds is
+    refused.
+    """
+    if not starts:
+        raise ValidationError("give at least one start")
+    for start in starts:
+        _within(start)
+    lower, upper = _vector(CALIBRATION_LOWER), _vector(CALIBRATION_UPPER)
+
+    def errors(x: Array) -> Array:
+        return heston_model_volatility(quotes, _parameters(x)) - quotes.volatility
+
+    fits, jacobians = [], []
+    for start in starts:
+        result = optimize.least_squares(errors, _vector(start), bounds=(lower, upper),
+                                        method="trf", x_scale="jac",
+                                        xtol=_LEAST_SQUARES_TOLERANCE,
+                                        ftol=_LEAST_SQUARES_TOLERANCE,
+                                        gtol=_LEAST_SQUARES_TOLERANCE)  # fmt: skip
+        found = np.asarray(result.fun, dtype=float)
+        fits.append(HestonFit(start=start, parameters=_parameters(result.x), errors=found,
+                              rmse=float(np.sqrt(np.mean(found**2))), evaluations=int(result.nfev),
+                              message=str(result.message)))  # fmt: skip
+        jacobians.append(np.asarray(result.jac, dtype=float))
+    best = int(np.argmin([fit.rmse for fit in fits]))
+    fit, jacobian = fits[best], jacobians[best]
+    return HestonCalibration(
+        parameters=fit.parameters, model_volatility=quotes.volatility + fit.errors,
+        errors=fit.errors, rmse=fit.rmse, largest_error=float(np.max(np.abs(fit.errors))),
+        condition_number=float(np.linalg.cond(jacobian.T @ jacobian)), fits=tuple(fits),
+    )  # fmt: skip
