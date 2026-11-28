@@ -21,6 +21,7 @@ from qrlab.derivatives import (
     DividendYield,
     ExerciseStyle,
     FlatRate,
+    HestonParameters,
     LocalVolatility,
     LookbackStrike,
     Market,
@@ -38,6 +39,7 @@ from qrlab.derivatives import (
     cash_or_nothing_value,
     compound_value,
     geometric_asian_value,
+    heston,
     kemna_vorst_value,
     local_vol_grid,
     lookback_value,
@@ -553,3 +555,81 @@ def test_quantlibs_local_volatility_engines_converge_to_ours(
                           time_steps=800, barrier=(BarrierKind.UP_AND_OUT, 130.0),
                           vega=False).price  # fmt: skip
     assert abs(theirs[1] - ours) < abs(theirs[0] - ours) < 3e-2
+
+
+# --- 17.6a: Heston by its characteristic function --------------------------------------------
+
+_FO = HestonParameters(v0=0.0175, kappa=1.5768, theta=0.0398, sigma=0.5751, rho=-0.5711)
+_HESTON_CASES = [  # (parameters, expiry, rate, dividend yield)
+    (_FO, date(2027, 1, 2), 0.0, 0.0),  # Fang and Oosterlee's benchmark
+    (_FO, date(2027, 1, 2), 0.03, 0.01),
+    (_FO, date(2036, 1, 2), 0.02, 0.0),
+    (HestonParameters(v0=0.04, kappa=0.5, theta=0.04, sigma=1.0, rho=-0.9), date(2036, 1, 2),
+     0.0, 0.0),  # Andersen's case I
+    (HestonParameters(v0=0.04, kappa=0.3, theta=0.04, sigma=0.9, rho=-0.5), date(2041, 1, 2),
+     0.01, 0.02),  # Andersen's case II, 15 years: the branch of the logarithm
+    (HestonParameters(v0=0.04, kappa=1.5, theta=0.04, sigma=0.5, rho=0.4), date(2026, 3, 2),
+     -0.005, 0.0),  # short, skewed up, a negative rate
+]  # fmt: skip
+
+
+def _heston_option(kind: OptionType, strike: float, parameters: HestonParameters, expiry: date,
+                   rate: float, q: float, engine: str = "analytic") -> Any:  # fmt: skip
+    today = _ql_date(TODAY)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    process = ql.HestonProcess(
+        ql.YieldTermStructureHandle(ql.FlatForward(today, rate, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, q, counter)),
+        ql.QuoteHandle(ql.SimpleQuote(100.0)), parameters.v0, parameters.kappa,
+        parameters.theta, parameters.sigma, parameters.rho,
+    )  # fmt: skip
+    model = ql.HestonModel(process)
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    option = ql.VanillaOption(ql.PlainVanillaPayoff(ql_kind, strike),
+                              ql.EuropeanExercise(_ql_date(expiry)))  # fmt: skip
+    if engine == "analytic":
+        option.setPricingEngine(ql.AnalyticHestonEngine(model, 1e-14, 100000))
+    elif engine == "cos":
+        option.setPricingEngine(ql.COSHestonEngine(model))  # its defaults, L = 16, N = 200
+    else:
+        option.setPricingEngine(ql.COSHestonEngine(model, 16, 512))
+    return option
+
+
+@pytest.mark.parametrize(("parameters", "expiry", "rate", "q"), _HESTON_CASES)
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+def test_heston_agrees_with_quantlibs_analytic_engine(
+    parameters: HestonParameters, expiry: date, rate: float, q: float, kind: OptionType
+) -> None:
+    market = Market(valuation_date=TODAY, spot=100.0, volatility=0.2, rates=FlatRate(rate),
+                    dividends=DividendYield(q), day_count=DayCount.ACT_365F)  # fmt: skip
+    for strike in (60.0, 90.0, 100.0, 115.0, 160.0):
+        contract = OptionContract(option_type=kind, style=ExerciseStyle.EUROPEAN, strike=strike,
+                                  expiry=expiry, underlying="Test", currency="EUR")  # fmt: skip
+        ours = heston(contract, market, parameters)
+        theirs = _heston_option(kind, strike, parameters, expiry, rate, q).NPV()
+        assert ours.price == pytest.approx(theirs, abs=1e-8)
+        assert ours.lewis == pytest.approx(theirs, abs=1e-8)
+
+
+def test_quantlibs_cos_engine_at_its_defaults_misses_by_the_range() -> None:
+    """Its defaults (L = 16 on c2 alone, N = 200) are 7.4e-7 below Lewis's value; ours 5e-10.
+
+    Of the 7.4e-7, 6.6e-7 is the range: at 512 terms QuantLib's engine is still 6.6e-7 below.
+
+    The printed 5.785155435... is Carr-Madan's with 2^18 points; QuantLib's analytic engine
+    and our Lewis integral agree on 5.7851554344, 6e-10 below it.
+    """
+    contract = OptionContract(option_type=OptionType.CALL, style=ExerciseStyle.EUROPEAN,
+                              strike=100.0, expiry=date(2027, 1, 2), underlying="Test",
+                              currency="EUR")  # fmt: skip
+    market = Market(valuation_date=TODAY, spot=100.0, volatility=0.2, rates=FlatRate(0.0),
+                    dividends=None, day_count=DayCount.ACT_365F)  # fmt: skip
+    theirs = _heston_option(OptionType.CALL, 100.0, _FO, date(2027, 1, 2), 0.0, 0.0, "cos").NPV()
+    ours = heston(contract, market, _FO)
+    assert ours.price == pytest.approx(5.785155435, abs=2e-9)  # printed (Fang and Oosterlee)
+    assert abs(ours.difference) < 1e-9
+    assert theirs - ours.lewis == pytest.approx(-7.37e-7, abs=0.01e-7)
+    wider = _heston_option(OptionType.CALL, 100.0, _FO, date(2027, 1, 2), 0.0, 0.0, "cos512")
+    assert wider.NPV() - ours.lewis == pytest.approx(-6.64e-7, abs=0.01e-7)
