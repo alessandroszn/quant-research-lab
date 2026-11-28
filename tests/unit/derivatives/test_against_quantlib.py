@@ -40,6 +40,8 @@ from qrlab.derivatives import (
     compound_value,
     geometric_asian_value,
     heston,
+    heston_monte_carlo,
+    heston_step,
     kemna_vorst_value,
     local_vol_grid,
     lookback_value,
@@ -633,3 +635,103 @@ def test_quantlibs_cos_engine_at_its_defaults_misses_by_the_range() -> None:
     assert theirs - ours.lewis == pytest.approx(-7.37e-7, abs=0.01e-7)
     wider = _heston_option(OptionType.CALL, 100.0, _FO, date(2027, 1, 2), 0.0, 0.0, "cos512")
     assert wider.NPV() - ours.lewis == pytest.approx(-6.64e-7, abs=0.01e-7)
+
+
+# --- 17.6b: Heston on paths -------------------------------------------------------------------
+
+_STEP_SCHEMES = {"qe": "QuadraticExponential", "qe_m": "QuadraticExponentialMartingale",
+                 "euler": "FullTruncation"}  # fmt: skip
+
+
+def _heston_process(parameters: HestonParameters, rate: float, q: float,
+                    scheme: str = "qe_m") -> Any:  # fmt: skip
+    today = _ql_date(TODAY)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    return ql.HestonProcess(
+        ql.YieldTermStructureHandle(ql.FlatForward(today, rate, counter)),
+        ql.YieldTermStructureHandle(ql.FlatForward(today, q, counter)),
+        ql.QuoteHandle(ql.SimpleQuote(100.0)), parameters.v0, parameters.kappa,
+        parameters.theta, parameters.sigma, parameters.rho,
+        getattr(ql.HestonProcess, _STEP_SCHEMES[scheme]),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("scheme", ["qe", "qe_m", "euler"])
+@pytest.mark.parametrize("parameters", [case[0] for case in _HESTON_CASES[2:]])
+def test_heston_steps_agree_with_quantlibs_evolve(
+    rng: np.random.Generator, scheme: str, parameters: HestonParameters
+) -> None:
+    """One step from many states: the same normals give the same step, both QE branches.
+
+    QuantLib's ``evolve`` takes the spot's normal first and the variance's second. Under QE
+    the spot's is the independent one; under full truncation it is the correlated one, so
+    ours are mapped to it.
+    """
+    rate, q = 0.03, 0.01
+    process = _heston_process(parameters, rate, q, scheme)
+    root = math.sqrt(1.0 - parameters.rho**2)
+    for _ in range(40):
+        v = float(rng.uniform(0.0, 0.3))
+        dt = float(rng.choice([0.01, 0.1, 0.5, 1.0]))
+        zv, zx = (float(z) for z in rng.standard_normal(2))
+        ours = heston_step(np.array([math.log(100.0)]), np.array([v]), step=dt,
+                           drift=(rate - q) * dt, parameters=parameters,
+                           scheme=scheme,  # type: ignore[arg-type]
+                           z_variance=np.array([zv]), z_spot=np.array([zx]))  # fmt: skip
+        if scheme == "euler":
+            spot = parameters.rho * zv + root * zx
+            normals = [spot, (zv - parameters.rho * spot) / root]
+        else:
+            normals = [zx, zv]
+        theirs = process.evolve(0.0, ql.Array([100.0, v]), dt, ql.Array(normals))
+        assert ours.variance[0] == pytest.approx(theirs[1], abs=1e-12)
+        assert ours.log_spot[0] == pytest.approx(math.log(theirs[0]), abs=1e-12)
+
+
+def test_qe_m_agrees_with_quantlibs_monte_carlo_engine() -> None:
+    """Andersen's case III, five years, 20 steps: two independent runs of the same scheme."""
+    parameters = HestonParameters(v0=0.09, kappa=1.0, theta=0.09, sigma=1.0, rho=-0.3)
+    expiry = date(2031, 1, 2)
+    market = Market(valuation_date=TODAY, spot=100.0, volatility=0.2, rates=FlatRate(0.02),
+                    dividends=DividendYield(0.01), day_count=DayCount.ACT_365F)  # fmt: skip
+    for kind, strike in ((OptionType.CALL, 100.0), (OptionType.PUT, 80.0)):
+        contract = OptionContract(option_type=kind, style=ExerciseStyle.EUROPEAN, strike=strike,
+                                  expiry=expiry, underlying="Test", currency="EUR")  # fmt: skip
+        ours = heston_monte_carlo(contract, market, parameters, scheme="qe_m", steps=20,
+                                  paths=2**15, antithetic=False, control_variate=False,
+                                  seed=23).price  # fmt: skip
+        ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+        option = ql.VanillaOption(ql.PlainVanillaPayoff(ql_kind, strike),
+                                  ql.EuropeanExercise(_ql_date(expiry)))  # fmt: skip
+        option.setPricingEngine(ql.MCEuropeanHestonEngine(
+            _heston_process(parameters, 0.02, 0.01), "pseudorandom", timeSteps=20,
+            requiredSamples=2**15, seed=42))  # fmt: skip
+        gap = ours.value - option.NPV()
+        assert abs(gap) < 3.5 * math.hypot(ours.standard_error, option.errorEstimate())
+
+
+def test_a_barrier_on_the_bridge_agrees_with_quantlibs_grid() -> None:
+    """A down-and-out call watched continuously, QE-M with the bridge at 64 steps a year.
+
+    The bridge takes each step's whole integrated variance; QuantLib's grid is the
+    two-dimensional ``FdHestonBarrierEngine``.
+    """
+    parameters = HestonParameters(v0=0.04, kappa=1.5, theta=0.04, sigma=0.5, rho=-0.7)
+    expiry = date(2027, 1, 2)
+    market = Market(valuation_date=TODAY, spot=100.0, volatility=0.2, rates=FlatRate(0.02),
+                    dividends=DividendYield(0.01), day_count=DayCount.ACT_365F)  # fmt: skip
+    contract = OptionContract(option_type=OptionType.CALL, style=ExerciseStyle.EUROPEAN,
+                              strike=100.0, expiry=expiry, underlying="Test", currency="EUR",
+                              barrier=Barrier(BarrierKind.DOWN_AND_OUT, 80.0))  # fmt: skip
+    ours = heston_monte_carlo(contract, market, parameters, scheme="qe_m", steps=64,
+                              paths=2**16, antithetic=True, control_variate=True,
+                              seed=29)  # fmt: skip
+    option = ql.BarrierOption(ql.Barrier.DownOut, 80.0, 0.0,
+                              ql.PlainVanillaPayoff(ql.Option.Call, 100.0),
+                              ql.EuropeanExercise(_ql_date(expiry)))  # fmt: skip
+    option.setPricingEngine(ql.FdHestonBarrierEngine(
+        ql.HestonModel(_heston_process(parameters, 0.02, 0.01)), 200, 200, 100))  # fmt: skip
+    grid = option.NPV()
+    assert ours.price.covers(grid, 0.9995)
+    assert ours.plain.covers(grid, 0.9995)
