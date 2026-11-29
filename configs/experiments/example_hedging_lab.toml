@@ -1,0 +1,44 @@
+# Example experiment: delta hedging simulated, with costs (design note 17.7, step 17.7a).
+# Run with: uv run qrlab run configs/experiments/example_hedging_lab.toml
+# An at-the-money call for one year, sold at an implied volatility of 20 % in a world whose
+# volatility is 25 %, hedged at 20 % and at 25 % every quarter, month, week and day. The drift
+# equals the rate, so the mean P&L without costs is the premium less the world's value.
+# Made-up inputs: a model simulated, not a trading result.
+
+[experiment]
+name = "example-hedging-lab"
+kind = "hedging_lab"
+hypothesis = "descriptive"
+seed = 177
+
+[inputs]
+
+[parameters]
+valuation_date = 2026-12-31
+spot = 100
+underlying = "INDEX"
+currency = "EUR"
+rate = 0.02
+dividend_yield = 0.0
+day_count = "ACT/365F"
+position = "short"
+implied_volatility = 0.20
+hedge_volatilities = [0.20, 0.25]
+days_per_year = 252
+rebalance_every = [63, 21, 5, 1]
+paths = 20000
+proportional_cost = 0.0005
+
+[parameters.contract]
+type = "call"
+strike = 100
+expiry = 2027-12-31
+
+
+[parameters.world]
+model = "gbm"
+drift = 0.02
+volatility = 0.25
+
+[output]
+directory = "../../results/example-hedging-lab"

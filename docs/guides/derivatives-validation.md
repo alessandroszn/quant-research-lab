@@ -315,3 +315,34 @@ two calibrations reach the same fit, 0.43 volatility points from the quotes: the
 parameters agree to the four decimals shown. Kappa agrees least, within some 1e-6,
 and its fifth decimal moves with the SciPy version: it is the direction the quotes
 pin down least (the condition number of J'J is 3.9e5).
+
+## Delta hedging
+
+A call sold at 20 %, S = K = 100, one year, r = q = 0, hedged at 20 % on 12, 52 or 252
+equal dates in a GBM world at 20 % with no drift, on 20,000 paths of plain
+pseudo-random numbers. No published value and no QuantLib engine exist for a
+simulated hedge: the width is set beside its leading order (a quadrature) and Derman
+and Kamal's formula, and the mean beside the identity it must meet (zero here).
+
+| Dates | Mean P&L (s.e.) | Width | Leading order | Derman-Kamal | Mean within 4 s.e. |
+|---:|---:|---:|---:|---:|---|
+| 12 | -0.0128 (0.0137) | 1.9340 | 2.0348 | 2.0311 | yes |
+| 52 | +0.0032 (0.0068) | 0.9626 | 0.9775 | 0.9757 | yes |
+| 252 | +0.0006 (0.0031) | 0.4368 | 0.4440 | 0.4432 | yes |
+
+The leading order is above the simulation and meets it as the dates grow. Derman and
+Kamal's formula is that order for an option at the money.
+
+The identity, with the drift equal to the rate and no costs: the mean P&L of any
+self-financing hedge is the premium less the world's value. Sold at 20 % in a world at
+25 %, hedged daily at either volatility; and the leading order's cost against its
+closed form (at zero rates the integral of E[Gamma S^2] over time is vega / sigma):
+
+| Hedge | Mean P&L or quadrature | Identity or closed form | Width | Within |
+|---|---:|---:|---:|---|
+| daily at 20 % | -1.9864 (0.0071) | -1.9821 | 1.0090 | yes |
+| daily at 25 % | -1.9874 (0.0039) | -1.9821 | 0.5472 | yes |
+| cost to leading order, weekly, 20 bp | 0.672715 | 0.672715 | — | yes |
+
+Hedged at the world's volatility the width falls with the step; hedged at the
+implied one it stays: the P&L then depends on each path's gamma.

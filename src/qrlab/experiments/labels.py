@@ -1489,6 +1489,123 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
+    ("hedging_lab", "frontier"): TableLabels(
+        "Risk against cost as the hedge is rebalanced more often",
+        "Rischio contro costo al crescere dei ribilanciamenti",
+        {
+            "rebalances": _l(
+                "Rebalancing dates",
+                "Date di ribilanciamento",
+                K,
+                "The dates the hedge is set, the start included.",
+                "Le date in cui si fissa la copertura, inizio compreso.",
+            ),
+            "hedge": _l("Hedge", "Copertura", T),
+            "hedge_volatility": _l(
+                "Hedge volatility",
+                "Volatilità della copertura",
+                P,
+                "The volatility of the Black-Scholes deltas.",
+                "La volatilità dei delta di Black-Scholes.",
+            ),
+            "every_days": _l("Every (days)", "Ogni (giorni)", K),
+            "mean_pnl": _l(
+                "Mean P&L",
+                "P&L medio",
+                M,
+                "Discounted to today, costs paid.",
+                "Scontato a oggi, costi pagati.",
+            ),
+            "mean_pnl_standard_error": _l(
+                "Standard error of the mean P&L", "Errore standard del P&L medio", M
+            ),
+            "sd_pnl": _l(
+                "Standard deviation of the P&L",
+                "Deviazione standard del P&L",
+                M,
+                "The hedge's width: what discrete dates and the world leave unhedged.",
+                "L'ampiezza della copertura: ciò che date discrete e mondo lasciano scoperto.",
+            ),
+            "p1": _l("P&L, 1st percentile", "P&L, 1° percentile", M),
+            "p5": _l("P&L, 5th percentile", "P&L, 5° percentile", M),
+            "p50": _l("P&L, median", "P&L, mediana", M),
+            "p95": _l("P&L, 95th percentile", "P&L, 95° percentile", M),
+            "expected_shortfall_5": _l(
+                "Expected shortfall at 5 %",
+                "Expected shortfall al 5 %",
+                M,
+                "The mean of the worst 5 % of the P&Ls.",
+                "La media del 5 % peggiore dei P&L.",
+            ),
+            "mean_cost": _l(
+                "Mean cost", "Costo medio", M, "Discounted to today.", "Scontato a oggi."
+            ),
+            "mean_cost_standard_error": _l(
+                "Standard error of the mean cost", "Errore standard del costo medio", M
+            ),
+            "mean_turnover": _l(
+                "Mean traded value",
+                "Valore scambiato medio",
+                M,
+                "The set-up, the rebalancing and the unwinding, not discounted.",
+                "Apertura, ribilanciamenti e chiusura, non scontati.",
+            ),
+            "leading_sd": _l(
+                "Width to leading order",
+                "Ampiezza al primo ordine",
+                M,
+                "An approximation in the step, by quadrature: only where the hedge's volatility "
+                "is the GBM world's.",
+                "Un'approssimazione nel passo, per quadratura: solo dove la volatilità della "
+                "copertura è quella del mondo GBM.",
+            ),
+            "leading_cost": _l(
+                "Cost to leading order",
+                "Costo al primo ordine",
+                M,
+                "An approximation in the step, by quadrature, with the set-up and the unwinding.",
+                "Un'approssimazione nel passo, per quadratura, con apertura e chiusura.",
+            ),
+        },
+    ),
+    ("hedging_lab", "distribution"): TableLabels(
+        "The P&L's distribution, hedge by hedge",
+        "La distribuzione del P&L, copertura per copertura",
+        {
+            "pnl": _l("P&L (a bin's centre)", "P&L (centro della classe)", M),
+            "series": _l("Hedge", "Copertura", T),
+            "hedge_volatility": _l("Hedge volatility", "Volatilità della copertura", P),
+            "every_days": _l("Every (days)", "Ogni (giorni)", K),
+            "density": _l(
+                "Density",
+                "Densità",
+                N,
+                "The share of paths in the bin, per unit of P&L; the bins are shared.",
+                "La quota di percorsi nella classe, per unità di P&L; le classi sono comuni.",
+            ),
+        },
+    ),
+    ("hedging_lab", "checks"): TableLabels(
+        "Each simulation checked against an identity",
+        "Ogni simulazione controllata con un'identità",
+        {
+            "id": _l("Check", "Controllo", T),
+            "check": _l("What is checked", "Cosa si controlla", T),
+            "series": _l("Hedge", "Copertura", T),
+            "value": _l("Value", "Valore", M),
+            "second_route": _l(
+                "Second route",
+                "Secondo calcolo",
+                M,
+                "The premium less the world's value, the costs paid, or Lewis's integral.",
+                "Il premio meno il valore nel mondo, i costi pagati, o l'integrale di Lewis.",
+            ),
+            "difference": _l("Difference", "Differenza", M),
+            "tolerance": _l("Tolerance", "Tolleranza", M),
+            "passed": _l("Within the tolerance", "Entro la tolleranza", B),
+            "note": _l("Note", "Nota", T),
+        },
+    ),
     ("vol_surface", "quotes"): TableLabels(
         "Quotes, and which entered the fit",
         "Quotazioni, e quali sono entrate nell'adattamento",
@@ -2486,6 +2603,32 @@ SCALARS: Mapping[str, Label] = {
         "Scarto più grande, Heston meno volatilità locale",
         M,
     ),
+    "premium": _l(
+        "Premium",
+        "Premio",
+        M,
+        "Black-Scholes at the implied volatility.",
+        "Black-Scholes alla volatilità implicita.",
+    ),
+    "world_value": _l(
+        "The world's value of the option",
+        "Valore dell'opzione nel mondo simulato",
+        M,
+        "Black-Scholes at the world's volatility, or Heston by COS.",
+        "Black-Scholes alla volatilità del mondo, o Heston con COS.",
+    ),
+    "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
+    "finest_every_days": _l(
+        "Finest rebalancing (days)", "Ribilanciamento più frequente (giorni)", K
+    ),
+    "finest_sd_pnl": _l(
+        "Standard deviation of the P&L, finest rebalancing",
+        "Deviazione standard del P&L, ribilanciamento più frequente",
+        M,
+    ),
+    "finest_mean_cost": _l(
+        "Mean cost, finest rebalancing", "Costo medio, ribilanciamento più frequente", M
+    ),
     "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
     "dsr_best_variant": _l("Best variant", "Variante migliore", T),
     "dsr_probability": _l("Deflated Sharpe: probability", "Sharpe deflazionato: probabilità", P),
@@ -2837,6 +2980,19 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Every value is checked a second way; the checks table shows each difference.",
             "Ogni valore è controllato in un secondo modo; la tabella dei controlli mostra ogni "
             "differenza.",
+        ),
+    ),
+    "hedging_lab": (
+        Note(
+            "Delta hedging simulated in a stated world: a model, not a trading result.",
+            "Copertura delta simulata in un mondo indicato: un modello, non un risultato di "
+            "trading.",
+        ),
+        Note(
+            "With the drift equal to the rate, the mean P&L without costs must be the premium "
+            "less the world's value: the checks table tests it in every hedge.",
+            "Con la deriva uguale al tasso, il P&L medio senza costi deve essere il premio meno "
+            "il valore nel mondo: la tabella dei controlli lo verifica in ogni copertura.",
         ),
     ),
     "vol_surface": (

@@ -88,7 +88,8 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.shocks", ("shock_lab",)),  # what-if shocks (14.5a)
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
     ("nav.optimiser", ("optimisation",)),
-    ("nav.options", ("option_pricing", "vol_surface")),  # option pricing (17.1), surfaces (17.5)
+    # option pricing (17.1), surfaces (17.5), hedging (17.7a)
+    ("nav.options", ("option_pricing", "vol_surface", "hedging_lab")),
     (
         "nav.backtests",
         (

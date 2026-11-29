@@ -63,6 +63,8 @@ CHARTABLE = {
     "example_vol_surface.toml": ["local_volatility", "surface"],  # over log-moneyness (17.5c)
     "example_vol_surface_svi.toml": ["local_volatility", "surface"],
     "example_vol_surface_heston.toml": ["local_volatility", "surface"],
+    "example_hedging_lab.toml": ["distribution", "frontier"],  # over the P&L and the dates (17.7a)
+    "example_hedging_lab_heston.toml": ["distribution", "frontier"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],

@@ -968,6 +968,57 @@ Seed: required.
    :no-index:
 ```
 
+### `hedging_lab`
+
+*Delta hedging simulated: discrete dates, costs, a GBM or a Heston world.*
+
+**Inputs**
+
+- none
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `valuation_date` | date | yes |  | Today: the start of the hedge. |
+| `spot` | number | yes | currency units; > 0 | The underlying's price today. |
+| `underlying` | text | yes |  | The underlying's name. |
+| `currency` | currency | yes |  | The currency of the strike and the P&L. |
+| `rate` | number | yes | fraction | The rate the cash earns, a year, continuously compounded. |
+| `dividend_yield` | number | yes | fraction | The underlying's dividend yield, a year, paid into cash. |
+| `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
+| `position` | choice | yes | `long`, `short` | short (sell the option and hedge) or long (buy it and hedge). |
+| `implied_volatility` | number | yes | fraction; > 0 | The volatility the premium is priced at. |
+| `hedge_volatilities` | list of number | yes |  | The volatilities of the hedge's deltas, each with its rows. |
+| `days_per_year` | integer | yes | days; ≥ 1 | Days a year in the grid the paths and the hedge run on. |
+| `rebalance_every` | list of integer | yes |  | Days between rebalancing dates, one frequency each. |
+| `paths` | integer | yes | paths; ≥ 1024 | Simulated paths, the same for every hedge. |
+| `contract` | table | yes |  | The European option hedged. |
+| `contract.type` | choice | yes | `call`, `put` | Call or put. |
+| `contract.strike` | number | yes | currency units; > 0 | The strike. |
+| `contract.expiry` | date | yes |  | The expiry date. |
+| `proportional_cost` | number | yes | fraction; ≥ 0 and < 1 | The hedge's trading cost: a share of the traded value, each way. |
+| `world` | variant | yes |  | How the spot moves, which the hedger does not know. |
+| `world.model` | choice | yes | `gbm`, `heston` | Selects the fields below. |
+| `world(model = gbm).drift` | number | yes | fraction | The real-world drift a year, total return, continuously compounded; the identity needs it equal to the rate. |
+| `world(model = gbm).volatility` | number | yes | fraction; > 0 | The world's volatility, a year. |
+| `world(model = heston).drift` | number | yes | fraction | The real-world drift a year, total return, continuously compounded; the identity needs it equal to the rate. |
+| `world(model = heston).scheme` | choice | yes | `euler`, `qe`, `qe_m` | qe_m (QE with the martingale correction), qe or euler. |
+| `world(model = heston).heston` | table | yes |  | With heston: the world's five parameters, a year. |
+| `world(model = heston).heston.v0` | number | yes | fraction; ≥ 0 | Today's variance, at least 0. |
+| `world(model = heston).heston.kappa` | number | yes | > 0 | The speed of mean reversion, above 0. |
+| `world(model = heston).heston.theta` | number | yes | fraction; > 0 | The long-run variance, above 0. |
+| `world(model = heston).heston.sigma` | number | yes | ≥ 0 | The volatility of variance, at least 0. |
+| `world(model = heston).heston.rho` | number | yes | > -1 and < 1 | The correlation of the spot and the variance, between -1 and 1. |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.hedging_lab
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

@@ -128,15 +128,24 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("option_pricing", "step_bias"): ("series", ("value", "reference")),
     ("vol_surface", "surface"): ("expiry", ("implied_volatility",)),
     ("vol_surface", "local_volatility"): ("time", ("local_volatility", "implied_volatility")),
+    ("hedging_lab", "frontier"): (  # 17.7a: over the rebalancing dates, a line per volatility
+        "hedge",
+        ("sd_pnl", "mean_cost", "leading_sd", "leading_cost"),
+    ),
+    ("hedging_lab", "distribution"): ("series", ("density",)),
 }
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
 
 LOG_AXES: frozenset[tuple[str, str]] = frozenset(
-    {("option_pricing", "convergence"), ("option_pricing", "step_bias")}
+    {
+        ("option_pricing", "convergence"),
+        ("option_pricing", "step_bias"),
+        ("hedging_lab", "frontier"),
+    }
 )
 """(kind, table) whose long chart runs over a logarithmic x axis (17.3b, 17.6c): steps and
-paths that double."""
+paths that double; rebalancing dates that grow (17.7a)."""
 
 MAIN_CHARTS: Mapping[str, MainChart] = {
     "future_lab": MainChart("fan_real", r"(?P<name>.+)_p50", _FAN, (_GOAL,)),
@@ -154,6 +163,7 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "risk_report": MainChart("var_backtest", r"return|var", markers="exceedance", flip=("var",)),
     "option_pricing": MainChart("profiles", r"value|payoff_at_expiry", by="contract"),
     "vol_surface": MainChart("surface", r"implied_volatility", by="expiry"),
+    "hedging_lab": MainChart("distribution", r"density", by="series"),
 }
 """Kind -> its main chart; kinds without a dated or long table have none."""
 
@@ -306,6 +316,12 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     "option_pricing": (
         _scalar("contracts"),
         _scalar("checks_passed"),
+        _scalar("checks_failed"),
+    ),
+    "hedging_lab": (
+        _scalar("premium"),
+        _scalar("finest_sd_pnl"),
+        _scalar("finest_mean_cost"),
         _scalar("checks_failed"),
     ),
     "vol_surface": (

@@ -541,6 +541,67 @@ quotes:**
   - Neither number is the right one. The quotes do not say how the smile moves, which is
     what the barrier pays for.
 
+## Delta hedging
+
+Every value above assumes a hedge that is continuous and free. The kind `hedging_lab` (design
+note 17.7) asks what happens when it is neither.
+
+- **The trade:** one European option, sold (or bought) at a stated implied volatility, so the
+  premium is Black-Scholes at it.
+- **The hedge:** Black-Scholes deltas at a stated hedge volatility, rebalanced every k days
+  on a grid of equal days, with a proportional cost on each trade's value; the cash earns the
+  rate and the shares pay the dividend yield into cash; at expiry the shares are sold and the
+  payoff paid.
+- **The world**, which the hedger does not know: geometric Brownian motion, or Heston's model
+  on QE-M paths, at a stated real-world drift.
+- **The output:** for each hedge volatility and frequency, on the same paths, the P&L's
+  mean, standard deviation, percentiles and expected shortfall, and the mean cost.
+
+**The checks are identities, not approximations:**
+
+- with the drift equal to the rate and no costs, the mean P&L of any self-financing hedge is
+  the premium less the world's value, whatever the frequency and the hedge volatility; the
+  run tests it within 4 standard errors in every hedge;
+- the P&L without costs less the P&L with them is each path's costs, on the same paths;
+- in a Heston world, the world's value by COS against Lewis's integral.
+
+**The leading order** in the step, by quadrature, is shown beside the simulation where it
+applies (a GBM world, hedged at its own volatility): the width, which for an option at the
+money is close to Derman and Kamal's √(π/4) · vega · σ / √N, and the expected cost. They are
+approximations, never checks.
+
+**`example_hedging_lab.toml`:** an at-the-money call for one year, sold at 20 % in a world at
+25 %, with a drift equal to the rate of 2 %, costs of 5 basis points each way, 20,000 paths.
+
+| Hedged at | Every | Mean P&L | Width | Leading order | Mean cost |
+|---|---|---:|---:|---:|---:|
+| 20 % | quarter | −2.03 | 4.04 | — | 0.086 |
+| 20 % | day | −2.27 | 1.08 | — | 0.332 |
+| 25 % | quarter | −2.04 | 3.97 | 4.33 | 0.083 |
+| 25 % | week | −2.11 | 1.18 | 1.22 | 0.169 |
+| 25 % | day | −2.25 | 0.55 | 0.55 | 0.305 |
+
+- **The loss is the price gap.** The premium is 8.92 and the world's value 10.87, so the
+  seller loses 1.95 on average before costs, whatever the hedge: all 16 checks pass.
+- **The right volatility narrows the loss, it does not remove it.** Hedged daily at the
+  world's 25 %, the width is 0.55; at the implied 20 %, 1.08, and it stays near there as the
+  dates grow, since the P&L then depends on each path's gamma.
+- **Hedging more often trades width for cost.** At 25 %, from a week to a day the width
+  halves and the cost nearly doubles.
+
+![The width against the cost, and against the dates](../_static/options/hedging-frontier.png)
+
+![The P&L's distribution, weekly and daily](../_static/options/hedging-distributions.png)
+
+**`example_hedging_lab_heston.toml`:** the same call in a Heston world (v₀ = θ = 0.04, κ = 2,
+σ = 0.5, ρ = −0.7), sold at Heston's own implied volatility of 18.5161 %, so the mean P&L is
+zero, and hedged at it with no costs.
+
+- The width falls from 4.02 at a quarter to 3.12 at a month and 2.55 at a week, then stops:
+  2.35 at a day, more than a quarter of the premium of 8.34.
+- This is model risk: the variance moves, and a Black-Scholes delta does not see it. No
+  frequency removes it; only a hedge that knows the model (or a second option) could.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:

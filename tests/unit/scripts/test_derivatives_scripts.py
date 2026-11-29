@@ -149,6 +149,21 @@ def test_the_heston_path_rows() -> None:
     assert abs(last) < abs(first)
 
 
+def test_the_hedging_rows() -> None:
+    widths, identity = derivatives_validation.hedging_rows()
+    assert [row["steps"] for row in widths] == [12, 52, 252]
+    for row in widths:
+        assert row["within"]
+        simulated, leading = float(row["simulated"]), float(row["leading"])  # type: ignore[arg-type]
+        assert simulated < leading < 1.06 * simulated  # the leading order is above, and near
+        assert float(row["derman_kamal"]) == pytest.approx(leading, rel=3e-3)  # type: ignore[arg-type]
+    assert all(row["within"] for row in identity)
+    assert float(identity[0]["gap"]) == pytest.approx(-1.982078, abs=1e-6)  # type: ignore[arg-type]
+    # hedged at the world's volatility, the width is about half the one at the implied
+    assert float(identity[1]["sd"]) < 0.6 * float(identity[0]["sd"])  # type: ignore[arg-type]
+    assert float(identity[2]["mean"]) == pytest.approx(0.6727145450, rel=1e-9)  # type: ignore[arg-type]
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)
@@ -181,7 +196,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     committed = ROOT / "docs/_static/options"
     expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES
-                + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES)  # fmt: skip
+                + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES
+                + options_figures.HEDGING_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -316,12 +332,22 @@ def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
         "example_option_pricing_monte_carlo", "example_option_pricing_sobol",
         "example_option_pricing_exotics_mc", "example_vol_surface",
         "example_vol_surface_svi")]  # fmt: skip
+    gbm = _run_example(tmp_path, "example_hedging_lab")  # 17.7a
+    world = _run_example(tmp_path, "example_hedging_lab_heston")
+    hedging: list[Callable[[], bytes]] = [
+        lambda: options_figures.hedging_frontier_figure(gbm, world),
+        lambda: options_figures.hedging_distribution_figure(gbm),
+    ]
+    for draw in hedging:
+        first = draw()
+        assert first.startswith(PNG)
+        assert first == draw()
     out = tmp_path / "all"
-    args = [str(run), str(out), *map(str, runs), str(paths), str(surface)]
+    args = [str(run), str(out), *map(str, runs), str(paths), str(surface), str(gbm), str(world)]
     assert options_figures.main(args) == 0
     # The committed figures are these bytes, except the calibration's: its last digits depend
     # on the SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
-    for name in options_figures.HESTON_FIGURES[:2]:
+    for name in (*options_figures.HESTON_FIGURES[:2], *options_figures.HEDGING_FIGURES):
         assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
     assert (out / options_figures.HESTON_FIGURES[2]).read_bytes().startswith(PNG)
 

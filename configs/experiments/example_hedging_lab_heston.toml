@@ -1,0 +1,52 @@
+# Example experiment: a Black-Scholes hedger in a Heston world (design note 17.7, step 17.7a).
+# Run with: uv run qrlab run configs/experiments/example_hedging_lab_heston.toml
+# The same at-the-money call, sold at Heston's own implied volatility (18.5161 %, the
+# Black-Scholes volatility of Heston's value 8.335791 here), so the mean P&L without costs is
+# about zero. Hedging more often does not make the P&L's width fall to zero: the variance moves,
+# and the hedger's model does not know it. Made-up inputs: a model simulated, not a trading
+# result.
+
+[experiment]
+name = "example-hedging-lab-heston"
+kind = "hedging_lab"
+hypothesis = "descriptive"
+seed = 177
+
+[inputs]
+
+[parameters]
+valuation_date = 2026-12-31
+spot = 100
+underlying = "INDEX"
+currency = "EUR"
+rate = 0.02
+dividend_yield = 0.0
+day_count = "ACT/365F"
+position = "short"
+implied_volatility = 0.185161
+hedge_volatilities = [0.185161]
+days_per_year = 252
+rebalance_every = [63, 21, 5, 1]
+paths = 20000
+proportional_cost = 0.0
+
+[parameters.contract]
+type = "call"
+strike = 100
+expiry = 2027-12-31
+
+
+[parameters.world]
+model = "heston"
+drift = 0.02
+scheme = "qe_m"
+
+[parameters.world.heston]
+v0 = 0.04
+kappa = 2.0
+theta = 0.04
+sigma = 0.5
+rho = -0.7
+
+[output]
+directory = "../../results/example-hedging-lab-heston"
