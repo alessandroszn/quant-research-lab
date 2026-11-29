@@ -17,7 +17,9 @@ with each slice's butterfly check. Local volatility (17.5b) is set beside QuantL
 log-Euler Monte Carlo. Heston's values (17.6a), by COS and by Lewis's integral, are set beside
 the printed benchmark and QuantLib's ``AnalyticHestonEngine`` and ``COSHestonEngine``.
 Heston's paths (17.6b) reproduce Andersen's Table 2, and are set beside QuantLib's
-``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``.
+``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``. Delta hedging (17.7a) has no
+QuantLib counterpart: its simulated width is set beside the leading order and Derman and
+Kamal's formula, and its means beside the identity they must meet.
 """
 
 from __future__ import annotations
@@ -75,6 +77,15 @@ from qrlab.derivatives import (
     lookback_value,
     monte_carlo_value,
     ssvi_slice,
+)
+from qrlab.derivatives.hedging import (
+    GbmWorld,
+    Hedge,
+    delta_hedge,
+    hedge_times,
+    leading_cost,
+    leading_width,
+    world_paths,
 )
 from qrlab.derivatives.monte_carlo import Generator
 from qrlab.derivatives.surface import VolSurface
@@ -1217,7 +1228,121 @@ def page(ql: Any) -> str:
         "pin down least (the condition number of J'J is 3.9e5).",
         "",
     ]
+    widths, identity = hedging_rows()
+    lines += [
+        "## Delta hedging",
+        "",
+        "A call sold at 20 %, S = K = 100, one year, r = q = 0, hedged at 20 % on 12, 52 or 252",
+        f"equal dates in a GBM world at 20 % with no drift, on {HEDGING_PATHS:,} paths of plain",
+        "pseudo-random numbers. No published value and no QuantLib engine exist for a",
+        "simulated hedge: the width is set beside its leading order (a quadrature) and Derman",
+        "and Kamal's formula, and the mean beside the identity it must meet (zero here).",
+        "",
+        "| Dates | Mean P&L (s.e.) | Width | Leading order | Derman-Kamal | Mean within 4 s.e. |",
+        "|---:|---:|---:|---:|---:|---|",
+    ]
+    for row in widths:
+        lines.append(
+            f"| {row['steps']} | {float(row['mean']):+.4f} "  # type: ignore[arg-type]
+            f"({float(row['standard_error']):.4f}) | {float(row['simulated']):.4f} | "  # type: ignore[arg-type]
+            f"{float(row['leading']):.4f} | {float(row['derman_kamal']):.4f} | "  # type: ignore[arg-type]
+            f"{_YES_NO[row['within']]} |"
+        )
+    lines += [
+        "",
+        "The leading order is above the simulation and meets it as the dates grow. Derman and",
+        "Kamal's formula is that order for an option at the money.",
+        "",
+        "The identity, with the drift equal to the rate and no costs: the mean P&L of any",
+        "self-financing hedge is the premium less the world's value. Sold at 20 % in a world at",
+        "25 %, hedged daily at either volatility; and the leading order's cost against its",
+        "closed form (at zero rates the integral of E[Gamma S^2] over time is vega / sigma):",
+        "",
+        "| Hedge | Mean P&L or quadrature | Identity or closed form | Width | Within |",
+        "|---|---:|---:|---:|---|",
+    ]
+    for row in identity:
+        if row["hedge_volatility"] is None:
+            lines.append(
+                f"| cost to leading order, weekly, 20 bp | {float(row['mean']):.6f} | "  # type: ignore[arg-type]
+                f"{float(row['gap']):.6f} | {_DASH} | {_YES_NO[row['within']]} |"  # type: ignore[arg-type]
+            )
+            continue
+        lines.append(
+            f"| daily at {100 * float(row['hedge_volatility']):g} % | "  # type: ignore[arg-type]
+            f"{float(row['mean']):+.4f} ({float(row['standard_error']):.4f}) | "  # type: ignore[arg-type]
+            f"{float(row['gap']):+.4f} | {float(row['sd']):.4f} | {_YES_NO[row['within']]} |"  # type: ignore[arg-type]
+        )
+    lines += [
+        "",
+        "Hedged at the world's volatility the width falls with the step; hedged at the",
+        "implied one it stays: the P&L then depends on each path's gamma.",
+        "",
+    ]
     return "\n".join(lines)
+
+
+HEDGING_SEED = 1707
+HEDGING_PATHS = 20_000
+HEDGING_STEPS = (12, 52, 252)
+
+
+def _hedge_paths(volatility: float, steps: int) -> tuple[np.ndarray, np.ndarray]:
+    times = hedge_times(1.0, steps)
+    rng = np.random.default_rng([HEDGING_SEED, steps, round(1000 * volatility)])
+    spots = world_paths(GbmWorld(drift=0.0, volatility=volatility), spot=100.0, times=times,
+                        dividend_yield=0.0, paths=HEDGING_PATHS, rng=rng)  # fmt: skip
+    return times, spots
+
+
+def _daily(spots: np.ndarray, times: np.ndarray, premium: float, volatility: float) -> Any:
+    hedge = Hedge(CALL, 100.0, rate=0.0, dividend_yield=0.0, premium=premium,
+                  volatility=volatility, every=1, cost=0.0)  # fmt: skip
+    return delta_hedge(spots, times, hedge)
+
+
+def hedging_rows() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Return the width at N dates (note 17.7, example 2) and the identities (example 3)."""
+    value = bsm_value(CALL, spot=100.0, strike=100.0, time=1.0, rate=0.0, dividend_yield=0.0,
+                      volatility=0.20)  # fmt: skip
+    premium, vega = value.price, value.vega
+    widths: list[dict[str, object]] = []
+    for steps in HEDGING_STEPS:
+        times, spots = _hedge_paths(0.20, steps)
+        out = _daily(spots, times, premium, 0.20)
+        mean = float(out.pnl.mean())
+        error = float(out.pnl.std(ddof=1)) / math.sqrt(out.pnl.size)
+        widths.append({
+            "steps": steps, "mean": mean, "standard_error": error,
+            "simulated": float(out.pnl.std(ddof=1)),
+            "leading": leading_width(CALL, spot=100.0, strike=100.0, time=1.0, rate=0.0,
+                                     dividend_yield=0.0, volatility=0.20, drift=0.0,
+                                     step=1.0 / steps),
+            "derman_kamal": math.sqrt(math.pi / 4) * vega * 0.20 / math.sqrt(steps),
+            "within": abs(mean) <= 4 * error,
+        })  # fmt: skip
+    gap = premium - bsm_value(CALL, spot=100.0, strike=100.0, time=1.0, rate=0.0,
+                              dividend_yield=0.0, volatility=0.25).price  # fmt: skip
+    times, spots = _hedge_paths(0.25, 252)
+    identity: list[dict[str, object]] = []
+    for volatility in (0.20, 0.25):
+        out = _daily(spots, times, premium, volatility)
+        mean = float(out.pnl.mean())
+        error = float(out.pnl.std(ddof=1)) / math.sqrt(out.pnl.size)
+        identity.append({
+            "hedge_volatility": volatility, "mean": mean, "standard_error": error, "gap": gap,
+            "sd": float(out.pnl.std(ddof=1)), "within": abs(mean - gap) <= 4 * error,
+        })  # fmt: skip
+    step = 1.0 / 52
+    closed = (0.002 * math.sqrt(2 / math.pi) * vega / math.sqrt(step)
+              + 2 * 0.002 * 100.0 * value.delta)  # fmt: skip
+    quadrature = leading_cost(CALL, spot=100.0, strike=100.0, time=1.0, rate=0.0,
+                              dividend_yield=0.0, volatility=0.20, drift=0.0, step=step,
+                              cost=0.002)  # fmt: skip
+    identity.append({"hedge_volatility": None, "mean": quadrature, "standard_error": None,
+                     "gap": closed, "sd": None,
+                     "within": abs(quadrature - closed) <= 1e-9 * closed})  # fmt: skip
+    return widths, identity
 
 
 _SURFACE_DAYS = (31, 90, 181, 365, 731)  # the 17.5 example's expiries, from 2026-01-02

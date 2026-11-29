@@ -267,6 +267,13 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("quotes", F, "Quotes: synthetic or a file", "Quotazioni: sintetiche o da file"),
         _q("fit", F, "Fit: SVI per expiry or SSVI", "Adattamento: SVI per scadenza o SSVI"),
     ),
+    "hedging_lab": (
+        _q("implied_volatility", PCT, "Volatility of the premium", "Volatilità del premio"),
+        _q("hedge_volatilities", F, "Volatilities of the hedge", "Volatilità della copertura"),
+        _q("rebalance_every", F, "Days between rebalancing", "Giorni tra i ribilanciamenti"),
+        _q("proportional_cost", PCT, "Trading cost of each trade", "Costo di ogni operazione"),
+        _q("world", F, "How the spot moves", "Come si muove lo spot"),
+    ),
     "projection": (
         _q("plan.initial_wealth", F, "Starting amount", "Capitale iniziale"),
         _q("plan.currency", F, "Currency", "Valuta"),

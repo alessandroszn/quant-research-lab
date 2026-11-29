@@ -8,13 +8,15 @@ results/example-option-pricing-american results/example-option-pricing-trees
 results/example-option-pricing-monte-carlo results/example-option-pricing-sobol
 results/example-option-pricing-exotics-mc results/example-vol-surface
 results/example-vol-surface-svi results/example-option-pricing-heston-mc
-results/example-vol-surface-heston``
+results/example-vol-surface-heston results/example-hedging-lab
+results/example-hedging-lab-heston``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
 (17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the next,
 the three of the exotic options (17.4c); with the next two, the three of the volatility
 surfaces (17.5c), from the SSVI and the raw SVI example; with the last two, the three of
-Heston (17.6c), from the paths example and the surface example with Heston.
+Heston (17.6c), from the paths example and the surface example with Heston; with the
+two after, the two of delta hedging (17.7a), from the GBM and the Heston examples.
 
 The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
 the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds, and Heston's
@@ -26,6 +28,7 @@ files are deterministic: the same table gives the same bytes.
 from __future__ import annotations
 
 import io
+import json
 import math
 import sys
 from collections.abc import Sequence
@@ -53,6 +56,7 @@ from qrlab.derivatives.heston import _series  # the series at a fixed N and rang
 __all__ = [
     "EXOTIC_FIGURES",
     "FIGURES",
+    "HEDGING_FIGURES",
     "HESTON_FIGURES",
     "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
@@ -84,6 +88,7 @@ MONTE_CARLO_FIGURES = ("monte-carlo-error.png", "variance-reduction.png",
 EXOTIC_FIGURES = ("monitoring-matters.png", "geometric-control.png", "digital-across-spot.png")
 SURFACE_FIGURES = ("smiles.png", "arbitrage-found.png", "local-and-implied.png")
 HESTON_FIGURES = ("cos-range.png", "scheme-bias.png", "heston-and-surface.png")
+HEDGING_FIGURES = ("hedging-frontier.png", "hedging-distributions.png")
 _SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
@@ -572,13 +577,83 @@ def heston_surface_figure(surface_run: Path) -> bytes:
     return _png(figure)
 
 
+def _percent(value: float) -> str:
+    return f"{100 * value:.4g} %"
+
+
+def hedging_frontier_figure(gbm_run: Path, heston_run: Path) -> bytes:
+    """Draw the width against the cost (GBM), and the width against the dates (both worlds)."""
+    gbm = pd.read_csv(gbm_run / "frontier.csv", index_col=0)
+    world = pd.read_csv(heston_run / "frontier.csv", index_col=0)
+    figure, (left, right) = plt.subplots(1, 2, figsize=(12.0, 4.6))
+    for volatility, rows in gbm.groupby("hedge_volatility", sort=True):
+        theory = rows["leading_sd"].notna().all()
+        name = f"Hedged at {_percent(float(str(volatility)))}" + (
+            " (the world's)" if theory else " (the implied)"
+        )
+        left.plot(rows["mean_cost"], rows["sd_pnl"], marker="o", linewidth=1.5, label=name)
+        for dates, row in rows.iterrows():
+            left.annotate(f"{dates}", (row["mean_cost"], row["sd_pnl"]), fontsize=7,
+                          xytext=(4, 4), textcoords="offset points")  # fmt: skip
+        right.plot(rows.index, rows["sd_pnl"], marker="o", linewidth=1.5, label=f"GBM, {name}")
+        if theory:
+            right.plot(rows.index, rows["leading_sd"], linestyle="--", color="0.4",
+                       label="GBM, leading order")  # fmt: skip
+    right.plot(world.index, world["sd_pnl"], marker="s", linewidth=1.5,
+               label="Heston world, Black-Scholes hedge")  # fmt: skip
+    left.set_xlabel("Mean cost (discounted)")
+    left.set_ylabel("Standard deviation of the P&L")
+    left.set_title("GBM world at 25 %: hedging more often trades width for cost (dates marked)",
+                   fontsize=9)  # fmt: skip
+    right.set_xscale("log")
+    right.set_yscale("log")
+    for axis_ in (right.xaxis, right.yaxis):
+        axis_.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        axis_.set_minor_formatter(mpl.ticker.NullFormatter())
+    right.set_yticks([0.5, 1, 2, 3, 4])
+    right.set_xlabel("Rebalancing dates")
+    right.set_ylabel("Standard deviation of the P&L")
+    right.set_title("The width falls as 1/sqrt(N) only when the hedge knows the world",
+                    fontsize=9)  # fmt: skip
+    for axis in (left, right):
+        axis.grid(alpha=0.3, which="both")
+        axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    return _png(figure)
+
+
+def hedging_distribution_figure(gbm_run: Path) -> bytes:
+    """Draw the P&L's density weekly and daily, at the implied and at the world's volatility."""
+    table = pd.read_csv(gbm_run / "distribution.csv", index_col=0)
+    scalars = json.loads((gbm_run / "record.json").read_text(encoding="utf-8"))["scalars"]
+    identity = float(scalars["premium"]["value"]) - float(scalars["world_value"]["value"])
+    figure, axis = plt.subplots(figsize=(9.0, 4.4))
+    for series, rows in table.groupby("series", sort=False):
+        if int(rows["every_days"].iloc[0]) not in (1, 5):
+            continue
+        style = "-" if int(rows["every_days"].iloc[0]) == 1 else ":"
+        axis.plot(rows.index, rows["density"], linestyle=style, linewidth=1.5, label=str(series))
+    axis.axvline(identity, color="0.3", linewidth=1.0,
+                 label="Premium less the world's value (the mean without costs)")  # fmt: skip
+    axis.set_xlim(identity - 6.0, identity + 4.0)
+    axis.set_xlabel("P&L of the seller, discounted, costs paid")
+    axis.set_ylabel("Density")
+    axis.set_title("Sold at 20 % in a world at 25 %: the loss is the price gap; the right "
+                   "volatility narrows it", fontsize=9)  # fmt: skip
+    axis.grid(alpha=0.3)
+    axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7, 9, 11):
+    if len(args) not in (2, 4, 6, 7, 9, 11, 13):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
               "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN "
-              "[HESTON_PATHS_RUN HESTON_SURFACE_RUN]]]]]", file=sys.stderr)  # fmt: skip
+              "[HESTON_PATHS_RUN HESTON_SURFACE_RUN [HEDGING_RUN HEDGING_HESTON_RUN]]]]]]",
+              file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -604,11 +679,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / SURFACE_FIGURES[0]).write_bytes(smiles_figure(svi))
         (out / SURFACE_FIGURES[1]).write_bytes(arbitrage_figure(svi, ssvi))
         (out / SURFACE_FIGURES[2]).write_bytes(local_figure(ssvi))
-    if len(args) == 11:
+    if len(args) >= 11:
         paths, surface = Path(args[9]), Path(args[10])
         (out / HESTON_FIGURES[0]).write_bytes(cos_range_figure())
         (out / HESTON_FIGURES[1]).write_bytes(scheme_bias_figure(paths))
         (out / HESTON_FIGURES[2]).write_bytes(heston_surface_figure(surface))
+    if len(args) == 13:
+        gbm, world = Path(args[11]), Path(args[12])
+        (out / HEDGING_FIGURES[0]).write_bytes(hedging_frontier_figure(gbm, world))
+        (out / HEDGING_FIGURES[1]).write_bytes(hedging_distribution_figure(gbm))
     return 0
 
 

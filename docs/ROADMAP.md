@@ -640,8 +640,12 @@ note, approved before any code.
   (built 2026-11-27); 17.6b, paths (built 2026-11-28); 17.6c, calibration and the lab (built
   2026-11-28).
 
-### 17.7 Hedging and protection (8–12 h)
+### 17.7 Hedging and protection (11–15 h)
 - Discrete delta hedging with costs; protective puts and collars in the lab.
+- Two steps (design note `docs/design/17.7-hedging-and-protection.md`, approved 2026-11-29):
+  17.7a, delta hedging (built 2026-11-29); 17.7b, protection in the labs. Then 17.7c, the
+  *Options* screen's explorer and protection on a Lab project, and Study 5, *What protection
+  would have cost*, each with its own note.
 
 **M17 — derivatives prices checked three ways, and what protection would have cost.**
 

@@ -373,6 +373,32 @@ def _heston_sentence(record: _Record, w: _Writer) -> str:
     return f"{text}; sui contratti i due modelli differiscono fino a {w(gap, M)}."
 
 
+def _hedging_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+    premium, every = _scalar(record, "premium"), _scalar(record, "finest_every_days")
+    width, cost = _scalar(record, "finest_sd_pnl"), _scalar(record, "finest_mean_cost")
+    failed = _scalar(record, "checks_failed")
+    if premium is None or every is None or width is None or cost is None or failed is None:
+        return None
+    days = int(float(every))  # type: ignore[arg-type]
+    if w.en:
+        span = "every day" if days == 1 else f"every {w(every, K)} days"
+        text = (f"Sold for {w(premium, M)} and hedged {span}, the P&L has a standard deviation "
+                f"of {w(width, M)}")  # fmt: skip
+        if cost != 0:
+            text += f", and costs take {w(cost, M)} on average"
+        if failed == 0:
+            return f"{text}; every check passes."
+        return f"{text}; {w(failed, K)} checks fail."
+    span = "ogni giorno" if days == 1 else f"ogni {w(every, K)} giorni"
+    text = (f"Venduta a {w(premium, M)} e coperta {span}, il P&L ha una deviazione standard "
+            f"{w.article('di', width, M)}")  # fmt: skip
+    if cost != 0:
+        text += f", e i costi tolgono in media {w(cost, M)}"
+    if failed == 0:
+        return f"{text}; ogni controllo passa."
+    return f"{text}; {w(failed, K)} controlli falliscono."
+
+
 def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     frame = _table(record, folder, "shocks", "candidate", "shock", "nominal_return")
     if frame is None:
@@ -526,6 +552,7 @@ ANSWERS: Mapping[str, _Template] = {
     "shock_lab": _shock_lab,
     "option_pricing": _option_pricing,
     "vol_surface": _vol_surface,
+    "hedging_lab": _hedging_lab,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "portfolio_report": _portfolio_report,

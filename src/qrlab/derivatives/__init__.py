@@ -16,8 +16,9 @@ implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, 
 Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, priced by its
 characteristic function, by COS and by Lewis's integral, and calibrated to quotes, and
 :mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
-full-truncation Euler (17.6). The tests check every value against published ones (Hull;
-Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
+full-truncation Euler (17.6); :mod:`qrlab.derivatives.hedging` delta hedging simulated on
+discrete dates with costs, in a GBM or a Heston world (17.7). The tests check every value
+against published ones (Hull; Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
 dependency, never imported here) and against the model's identities (put-call parity,
 finite-difference Greeks).
 
@@ -76,6 +77,21 @@ from qrlab.derivatives.exotics import (
     geometric_asian_value,
     kemna_vorst_value,
     lookback_value,
+)
+from qrlab.derivatives.hedging import (
+    POSITIONS,
+    GbmWorld,
+    Hedge,
+    HedgeOutcome,
+    HestonWorld,
+    Position,
+    World,
+    bs_delta,
+    delta_hedge,
+    hedge_times,
+    leading_cost,
+    leading_width,
+    world_paths,
 )
 from qrlab.derivatives.heston import (
     CALIBRATION_LOWER,
@@ -211,6 +227,7 @@ __all__ = [
     "MIN_STEPS",
     "MIN_TIME_STEPS",
     "MIN_VOLATILITY",
+    "POSITIONS",
     "PSI_CRITICAL",
     "SCHEMES",
     "SENSITIVITY_STEP",
@@ -233,7 +250,10 @@ __all__ = [
     "ExoticMonteCarloValue",
     "ExoticValue",
     "FlatRate",
+    "GbmWorld",
     "GridValue",
+    "Hedge",
+    "HedgeOutcome",
     "HestonCalibration",
     "HestonCumulants",
     "HestonFit",
@@ -243,6 +263,7 @@ __all__ = [
     "HestonQuotes",
     "HestonStep",
     "HestonValue",
+    "HestonWorld",
     "LewisValue",
     "LocalVolGridValue",
     "LocalVolMonteCarlo",
@@ -258,6 +279,7 @@ __all__ = [
     "OptionValue",
     "ParityForward",
     "Payoff",
+    "Position",
     "Scheme",
     "SsviFit",
     "SsviParameters",
@@ -268,6 +290,7 @@ __all__ = [
     "TreeValue",
     "VarianceDerivatives",
     "VolSurface",
+    "World",
     "ZeroCurve",
     "asset_or_nothing_value",
     "barrier_value",
@@ -281,6 +304,7 @@ __all__ = [
     "bridge_extreme",
     "bridge_survival",
     "brownian_paths",
+    "bs_delta",
     "bsm_implied_volatility",
     "bsm_value",
     "butterfly_check",
@@ -296,6 +320,7 @@ __all__ = [
     "control_variate",
     "crank_nicolson",
     "crr_value",
+    "delta_hedge",
     "density_factor",
     "european_estimators",
     "exotic_monte_carlo_value",
@@ -304,6 +329,7 @@ __all__ = [
     "fit_svi",
     "gbm_paths",
     "geometric_asian_value",
+    "hedge_times",
     "heston",
     "heston_characteristic_function",
     "heston_cos",
@@ -318,6 +344,8 @@ __all__ = [
     "heston_step",
     "implied_volatility",
     "kemna_vorst_value",
+    "leading_cost",
+    "leading_width",
     "local_vol_grid",
     "local_vol_monte_carlo",
     "lookback_value",
@@ -335,5 +363,6 @@ __all__ = [
     "time_nodes",
     "tree_value",
     "trinomial_value",
+    "world_paths",
     "year_fraction",
 ]

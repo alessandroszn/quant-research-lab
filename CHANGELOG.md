@@ -8,6 +8,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Delta hedging simulated** (phase 17.7, step 17.7a, design note
+  `docs/design/17.7-hedging-and-protection.md`).
+  - **`qrlab.derivatives.hedging`:**
+    - `delta_hedge` hedges one European vanilla option, sold or bought, with Black-Scholes
+      deltas at a stated hedge volatility, every k days on a grid of equal days, with a
+      proportional cost on each trade's value; it returns each path's P&L and costs,
+      discounted, and its turnover;
+    - `world_paths` moves the spot by geometric Brownian motion (`GbmWorld`) or Heston's
+      model (`HestonWorld`, QE-M by default) at a stated real-world drift; `hedge_times`
+      gives the grid;
+    - `leading_width` and `leading_cost`, the leading order in the step by quadrature
+      (Derman and Kamal's width at the money), shown beside a simulation, never a check;
+    - `bs_delta`, Black-Scholes's delta vectorised.
+  - **A new kind, `hedging_lab`:** each hedge volatility and frequency on the same paths, with
+    three tables:
+    - `frontier`, the P&L's mean, width, percentiles and expected shortfall, the mean cost,
+      and the leading order where it applies;
+    - `distribution`, each hedge's P&L as a density on shared bins;
+    - `checks`, the identity (with the drift equal to the rate and no costs, the mean P&L
+      is the premium less the world's value), the costs path by path, and COS against
+      Lewis for a Heston world's value.
+  - **Two examples:** `example_hedging_lab.toml` (sold at 20 % in a world at 25 %, hedged
+    at both) and `example_hedging_lab_heston.toml` (a Black-Scholes hedger in a Heston
+    world, whose width stops falling at about 2.35).
+  - **The options guide** gains a section *Delta hedging* with two figures; the validation
+    page gains the width against its leading order and Derman and Kamal, and the
+    identities; the app lists the kind on the *Options* screen.
+  - No new dependency.
 - **Heston calibrated and in the lab** (phase 17.6, step 17.6c, design note
   `docs/design/17.6-heston.md`).
   - **`calibrate_heston`** in `qrlab.derivatives.heston`:
