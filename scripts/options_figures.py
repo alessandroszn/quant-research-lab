@@ -9,14 +9,15 @@ results/example-option-pricing-monte-carlo results/example-option-pricing-sobol
 results/example-option-pricing-exotics-mc results/example-vol-surface
 results/example-vol-surface-svi results/example-option-pricing-heston-mc
 results/example-vol-surface-heston results/example-hedging-lab
-results/example-hedging-lab-heston``
+results/example-hedging-lab-heston results/example-history-lab-protection``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
 (17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the next,
 the three of the exotic options (17.4c); with the next two, the three of the volatility
 surfaces (17.5c), from the SSVI and the raw SVI example; with the last two, the three of
 Heston (17.6c), from the paths example and the surface example with Heston; with the
-two after, the two of delta hedging (17.7a), from the GBM and the Heston examples.
+two after, the two of delta hedging (17.7a), from the GBM and the Heston examples; with the
+last, the protected sleeve through history (17.7b).
 
 The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
 the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds, and Heston's
@@ -60,6 +61,7 @@ __all__ = [
     "HESTON_FIGURES",
     "MONTE_CARLO_FIGURES",
     "NUMERICAL_FIGURES",
+    "PROTECTION_FIGURES",
     "SURFACE_FIGURES",
     "american_figure",
     "arbitrage_figure",
@@ -75,6 +77,7 @@ __all__ = [
     "main",
     "monitoring_figure",
     "monte_carlo_error_figure",
+    "protection_figure",
     "scheme_bias_figure",
     "smiles_figure",
     "value_figure",
@@ -89,6 +92,7 @@ EXOTIC_FIGURES = ("monitoring-matters.png", "geometric-control.png", "digital-ac
 SURFACE_FIGURES = ("smiles.png", "arbitrage-found.png", "local-and-implied.png")
 HESTON_FIGURES = ("cos-range.png", "scheme-bias.png", "heston-and-surface.png")
 HEDGING_FIGURES = ("hedging-frontier.png", "hedging-distributions.png")
+PROTECTION_FIGURES = ("protection-history.png",)
 _SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
@@ -646,13 +650,46 @@ def hedging_distribution_figure(gbm_run: Path) -> bytes:
     return _png(figure)
 
 
+def protection_figure(history_run: Path) -> bytes:
+    """Draw a protected sleeve against its block through history, with its rolls marked."""
+    path = pd.read_csv(history_run / "path.csv", index_col=0, parse_dates=True)
+    rolls = pd.read_csv(history_run / "rolls.csv", index_col=0)
+    real = "net_real" in path.columns
+    with_, without = ("net_real", "net_real_without") if real else ("net", "net_without")
+    dates = pd.to_datetime(rolls["date"]) + pd.offsets.MonthEnd(0)
+    figure, (top, bottom) = plt.subplots(2, 1, figsize=(10.0, 6.4), sharex=True,
+                                         gridspec_kw={"height_ratios": [2.2, 1.0]})  # fmt: skip
+    start = path[with_].iloc[0]
+    top.plot(path.index, path[without] / start, linewidth=1.5, label="The block, unprotected")
+    top.plot(path.index, path[with_] / start, linewidth=1.5,
+             label="The sleeve: the block with a 90 % put rolled every quarter")  # fmt: skip
+    paid = rolls["put_payoff"].fillna(0.0) > 0
+    for day in dates[paid.to_numpy()]:
+        top.axvline(day, color="0.6", linewidth=0.8, linestyle=":")
+    top.set_ylabel("Value" + (" in real terms" if real else "") + " (1 at the first roll)")
+    top.set_title("Rolls whose put paid off are dotted: the premium is paid every quarter, the "
+                  "payoff only after a fall", fontsize=9)  # fmt: skip
+    width = 60.0  # days
+    bottom.bar(dates, -100 * rolls["premium"], width=width, label="Premium paid")
+    bottom.bar(dates, 100 * rolls["put_payoff"].fillna(0.0), width=width,
+               label="Payoff at expiry (dated at its roll)")  # fmt: skip
+    bottom.axhline(0.0, color="0.3", linewidth=0.8)
+    bottom.set_ylabel("Share of the sleeve (%)")
+    for axis in (top, bottom):
+        axis.grid(alpha=0.3)
+        axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7, 9, 11, 13):
+    if len(args) not in (2, 4, 6, 7, 9, 11, 13, 14):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
               "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN "
-              "[HESTON_PATHS_RUN HESTON_SURFACE_RUN [HEDGING_RUN HEDGING_HESTON_RUN]]]]]]",
+              "[HESTON_PATHS_RUN HESTON_SURFACE_RUN [HEDGING_RUN HEDGING_HESTON_RUN "
+              "[PROTECTION_RUN]]]]]]]",
               file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
@@ -684,10 +721,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / HESTON_FIGURES[0]).write_bytes(cos_range_figure())
         (out / HESTON_FIGURES[1]).write_bytes(scheme_bias_figure(paths))
         (out / HESTON_FIGURES[2]).write_bytes(heston_surface_figure(surface))
-    if len(args) == 13:
+    if len(args) >= 13:
         gbm, world = Path(args[11]), Path(args[12])
         (out / HEDGING_FIGURES[0]).write_bytes(hedging_frontier_figure(gbm, world))
         (out / HEDGING_FIGURES[1]).write_bytes(hedging_distribution_figure(gbm))
+    if len(args) == 14:
+        (out / PROTECTION_FIGURES[0]).write_bytes(protection_figure(Path(args[13])))
     return 0
 
 

@@ -889,6 +889,43 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Wealth over time, real", "Patrimonio nel tempo, reale"
     ),
     ("future_lab", "paired"): TableLabels("Candidates compared", "Candidati a confronto"),
+    ("future_lab", "sensitivity"): TableLabels(
+        "One assumption changed at a time",
+        "Un'ipotesi cambiata alla volta",
+        {"applicable": _l("Applies", "Si applica", B)},
+    ),
+    ("future_lab", "drawdowns"): TableLabels(
+        "Deepest falls, one unit invested",
+        "Cadute più profonde, un'unità investita",
+        {
+            **{
+                f"max_drawdown_p{q}": _l(
+                    f"Deepest fall, {q}th percentile",
+                    f"Caduta massima, {q}° percentile",
+                    P,
+                    "Of one unit invested without flows or taxes, net of the annual cost, in "
+                    "real terms, over the horizon.",
+                    "Di un'unità investita senza flussi né imposte, al netto del costo annuo, in "
+                    "termini reali, sull'orizzonte.",
+                )
+                for q in (5, 50, 95)
+            },
+            **{
+                f"p_deeper_{d}": _l(
+                    f"Chance of a fall deeper than {d}%",
+                    f"Probabilità di una caduta oltre il {d} %",
+                    P,
+                )
+                for d in (20, 30)
+            },
+            **{
+                f"p_deeper_{d}_se": _l(
+                    f"Standard error (fall beyond {d}%)", f"Errore standard (caduta oltre {d} %)", P
+                )
+                for d in (20, 30)
+            },
+        },
+    ),
     ("projection", "fan_real"): TableLabels(
         "Wealth over time, real", "Patrimonio nel tempo, reale"
     ),
@@ -901,7 +938,22 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ),
     ("projection", "sensitivity"): TableLabels("Sensitivity", "Sensibilità"),
     ("history_lab", "summary"): TableLabels("Summary", "Sintesi"),
-    ("history_lab", "path"): TableLabels("Path", "Percorso"),
+    ("history_lab", "path"): TableLabels(
+        "Path",
+        "Percorso",
+        {
+            "net_without": _l(
+                "Net value without protection",
+                "Valore netto senza protezione",
+                M,
+                "Each sleeve replaced by its block (17.7b).",
+                "Ogni sleeve sostituita dal suo blocco (17.7b).",
+            ),
+            "net_real_without": _l(
+                "Net real value without protection", "Valore netto reale senza protezione", M
+            ),
+        },
+    ),
     ("history_lab", "rolling"): TableLabels(
         "Worst and best windows",
         "Finestre peggiori e migliori",
@@ -915,6 +967,81 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ),
     ("history_lab", "drawdowns"): TableLabels("Deepest falls", "Cadute più profonde"),
     ("history_lab", "trades"): TableLabels("Rebalancing trades", "Ribilanciamenti"),
+    ("history_lab", "protection"): TableLabels(
+        "With and without protection",
+        "Con e senza protezione",
+        {
+            "group": _l("Group", "Gruppo", T),
+            "without": _l(
+                "Without protection",
+                "Senza protezione",
+                P,
+                "Each sleeve replaced by its block, from the same month.",
+                "Ogni sleeve sostituita dal suo blocco, dallo stesso mese.",
+            ),
+            "with": _l("With protection", "Con protezione", P),
+            "difference": _l(
+                "Difference", "Differenza", P, "With less without.", "Con meno senza."
+            ),
+        },
+    ),
+    ("history_lab", "rolls"): TableLabels(
+        "The options' rolls",
+        "I rinnovi delle opzioni",
+        {
+            "roll": _l("Roll", "Rinnovo", K),
+            "sleeve": _l("Sleeve", "Sleeve", T),
+            "put_strike": _l(
+                "Put strike (share of the value)", "Strike della put (quota del valore)", P
+            ),
+            "call_strike": _l(
+                "Call strike (share of the value)", "Strike della call (quota del valore)", P
+            ),
+            "put_volatility": _l("Put volatility (mid)", "Volatilità della put (media)", P),
+            "call_volatility": _l("Call volatility (mid)", "Volatilità della call (media)", P),
+            "rate": _l("Rate (continuous, a year)", "Tasso (continuo, annuo)", P),
+            "put_ask": _l(
+                "Put paid (ask)",
+                "Put pagata (lettera)",
+                P,
+                "A share of the block's value at the roll.",
+                "Una quota del valore del blocco al rinnovo.",
+            ),
+            "put_mid": _l("Put at mid", "Put a metà", P),
+            "call_bid": _l("Call received (bid)", "Call incassata (denaro)", P),
+            "call_mid": _l("Call at mid", "Call a metà", P),
+            "premium": _l(
+                "Net premium (share of the sleeve)", "Premio netto (quota della sleeve)", P
+            ),
+            "spread_paid": _l(
+                "Spread paid (share of the sleeve)", "Spread pagato (quota della sleeve)", P
+            ),
+            "put_payoff": _l(
+                "Put's payoff at expiry",
+                "Incasso della put a scadenza",
+                P,
+                "A share of the sleeve's value at the roll; empty before expiry.",
+                "Una quota del valore della sleeve al rinnovo; vuoto prima della scadenza.",
+            ),
+            "call_payoff": _l("Call's payoff at expiry", "Pagamento della call a scadenza", P),
+            "expired": _l("Expired", "Scaduta", B),
+        },
+    ),
+    ("history_lab", "protection_sensitivity"): TableLabels(
+        "Protection, with the pricing rule changed",
+        "Protezione, con la regola di prezzo cambiata",
+        {
+            "applicable": _l("Applies", "Si applica", B),
+            "return_difference": _l(
+                "Return against no protection", "Rendimento rispetto a nessuna protezione", P
+            ),
+            "drawdown_difference": _l(
+                "Deepest fall against no protection",
+                "Caduta massima rispetto a nessuna protezione",
+                P,
+            ),
+        },
+    ),
     ("history_lab", "flows"): TableLabels("Contributions and withdrawals", "Versamenti e prelievi"),
     ("history_lab", "cohorts"): TableLabels("Every start date", "Ogni data di inizio"),
     ("history_lab", "cohort_summary"): TableLabels(
@@ -2583,6 +2710,16 @@ def table_title(kind: str, table: str, language: str) -> str | None:
 
 
 SCALARS: Mapping[str, Label] = {
+    "protection_first_roll": _l("First roll of the options", "Primo rinnovo delle opzioni", T),
+    "protected_max_drawdown": _l("Deepest fall, protected", "Caduta massima, con protezione", P),
+    "unprotected_max_drawdown": _l(
+        "Deepest fall, unprotected", "Caduta massima, senza protezione", P
+    ),
+    "protection_return_difference": _l(
+        "What protection did to the return a year",
+        "Effetto della protezione sul rendimento annuo",
+        P,
+    ),
     "contracts": _l("Contracts valued", "Contratti valutati", K),
     "checks_passed": _l("Checks within their tolerance", "Controlli entro la tolleranza", K),
     "checks_failed": _l("Checks outside their tolerance", "Controlli fuori tolleranza", K),

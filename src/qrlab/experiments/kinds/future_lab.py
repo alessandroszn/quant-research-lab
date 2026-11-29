@@ -29,13 +29,26 @@ and ``paired`` (every candidate against the first, path by path). ``estimated``,
 calendar, and ``sensitivity = true`` adds the table ``sensitivity``: per candidate, the goal
 probability and median real wealth with one assumption changed at a time, on the same draws
 (:func:`qrlab.lab.sensitivity_table`).
+
+17.7b (``docs/design/17.7-hedging-and-protection.md``): every run writes ``drawdowns``, per
+candidate the 5th, 50th and 95th percentiles of the largest fall over the horizon and the
+probability of a fall deeper than 20 % and 30 %, of one unit invested without flows or taxes,
+net of the plan's annual cost, in real terms, so contributions do not hide a fall. And up to
+three **protected sleeves** in ``[parameters.protection]``
+(:mod:`qrlab.experiments.kinds._protection`): a block with puts or a collar rolled on it,
+priced at a ``constant`` volatility or at a ratio times the block's ``assumed`` one, which
+candidates may hold like a block, on the same paths as the unprotected ones. A rate from the
+euro cash block uses its simulated return in the month ending at each roll, and at the start
+its assumed mean log return. The sensitivity rows recompute the sleeves on their changed paths
+(with the volatility 25 % higher, an ``assumed`` volatility rises with it).
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import numpy as np
@@ -45,9 +58,11 @@ from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflati
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
+from qrlab.derivatives.protection import cash_rate
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _protection as pr
 from qrlab.experiments.kinds._frames import ADVICE, COPULA_FIT_COLUMNS, copula_row, regime_frames
 from qrlab.experiments.kinds._params import (
     boolean,
@@ -82,7 +97,7 @@ from qrlab.lab import (
 from qrlab.risk.copula import FAMILIES as COPULA_FAMILIES
 from qrlab.risk.copula import CopulaFit
 from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
-from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, TaxModel
+from qrlab.simulation import MAX_CELLS, LogMoments, LossRules, Plan, Projection, TaxModel
 
 __all__ = ["KIND", "SCHEMA"]
 
@@ -145,6 +160,11 @@ class _Parameters:
     family: str | None = None
     regimes: int | None = None
     starts: int | None = None
+    protection: tuple[pr.SleeveSpec, ...] = ()
+
+
+_RULES = ("constant", "assumed")
+_DEEPER = (0.20, 0.30)  # the drawdowns table's falls
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -152,7 +172,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "candidates", "assumptions", "plan", "paths", "start",
                   "goal_real", "percentiles", "early_periods", "flows"},
-        optional={"sensitivity"},
+        optional={"sensitivity", "protection"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -167,7 +187,21 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if currency == NATIVE and len({c.currency for c in chosen}) > 1:
         raise ValidationError("the candidates share one currency: set currency")
     names = [c.id for c in chosen]
-    candidates = b.parse_candidates(parameters["candidates"], names)
+    protection = pr.parse_protection(parameters, columns=names, rules=_RULES)
+    if protection:
+        if any(c.frequency is Frequency.ANNUAL for c in chosen):
+            raise ValidationError("protection needs monthly blocks: a JST block is annual")
+        if any(spec.rate is None for spec in protection):
+            if pr.CASH not in names:
+                raise ValidationError(
+                    f"a rate from the euro cash block needs {pr.CASH!r} among the blocks"
+                )
+            if currency != "EUR":
+                raise ValidationError(
+                    'a rate from the euro cash block prices options in euros: set currency = "EUR"'
+                )
+    held = names + [spec.name for spec in protection]
+    candidates = b.parse_candidates(parameters["candidates"], held)
     window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
     family, regimes, starts = None, None, None
     ppy = PERIODS_PER_YEAR[chosen[0].frequency]
@@ -245,7 +279,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     plan = Plan(
         initial_wealth=number(plan_table, "initial_wealth"),
         currency=Currency(code),
-        weights=pd.Series(first).reindex(names, fill_value=0.0),
+        weights=pd.Series(first).reindex(held, fill_value=0.0),
         periods_per_year=ppy,
         flows=parse_flows(parameters["flows"]),
         flow_timing=choice(plan_table, "flow_timing", {"start", "end"}),
@@ -285,6 +319,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         family=family,
         regimes=regimes,
         starts=starts,
+        protection=protection,
     )
 
 
@@ -378,7 +413,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     periods = p.horizon_years * ppy
     if p.early > periods:
         raise ValidationError(f"early_periods ({p.early}) is longer than the horizon ({periods})")
-    scenario = _scenario(p, context, periods)
+    base = _scenario(p, context, periods)
+    scenario = _protect(base, p.protection, "base")
     weights = {name: pd.Series(w) for name, w in p.candidates.items()}
     projections = project_candidates(scenario, weights, p.plan)
     summary = summaries(
@@ -400,6 +436,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         "correlation": Tagged(scenario.correlation, tag),
         "fan_real": Tagged(fan_table(summary), tag),
         "candidates": Tagged(candidate_table(summary), tag),
+        "drawdowns": Tagged(_drawdowns(project_candidates(scenario, weights, _unit(p.plan))), tag),
     }
     if len(projections) > 1:
         tables["paired"] = Tagged(paired_table(projections, p.percentiles), tag)
@@ -413,8 +450,12 @@ def _run(context: RunContext) -> ExperimentOutput:
         tables |= {name: Tagged(frame, tag) for name, frame in frames.items()}
     if p.sensitivity:
         tables["sensitivity"] = Tagged(
-            sensitivity_table(scenario, weights, p.plan, goal_real=p.goal), tag
-        )
+            sensitivity_table(
+                base, weights, p.plan, goal_real=p.goal,
+                derive=lambda changed, key: _protect(changed, p.protection, key),
+            ),
+            tag,
+        )  # fmt: skip
     scalars = {
         "method": Tagged(p.method, tag),
         "paths": Tagged(float(p.paths), tag),
@@ -427,8 +468,85 @@ def _run(context: RunContext) -> ExperimentOutput:
     notice = [_NOTICES[p.method].format(engine=engine, family=p.family, regimes=p.regimes), _COMMON]
     if p.method != "typed":
         notice.append(_ESTIMATION)
+    if p.protection:
+        notice.append(pr.notice(history=False))
     notice.extend((_NOT_A_FORECAST, ADVICE))
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+def _protect(scenario: Scenario, specs: tuple[pr.SleeveSpec, ...], key: str) -> Scenario:
+    """Return the scenario with each sleeve as one more simulated block, for a change ``key``.
+
+    An ``assumed`` volatility is the ratio times the block's annual volatility in the
+    assumptions, 25 % higher for ``vol_up``. A rate from the euro cash block is its simulated
+    return in the month ending at the date, and at the start its assumed mean log return.
+    """
+    if not specs:
+        return scenario
+    sim = scenario.returns
+    assets = list(sim.assets)
+    returns = sim.returns
+    paths, periods = returns.shape[:2]
+    columns = []
+    for spec in specs:
+        level = spec.level
+        if spec.rule == "assumed":
+            level *= float(
+                scenario.assumptions["annual_volatility"].to_numpy()[_row(scenario, spec.block)]
+            )
+            if key == "vol_up":
+                level *= 1.25
+        if spec.rate is None:
+            cash = returns[:, :, assets.index(pr.CASH)]
+            first = float(
+                scenario.assumptions["annual_mean_log_return"].to_numpy()[_row(scenario, pr.CASH)]
+            )
+            rates = np.concatenate(
+                [np.full((paths, 1), first), cash_rate(cash, periods_per_year=pr.MONTHS)], axis=1
+            )
+        else:
+            rates = np.full(periods + 1, spec.rate)
+        sleeve = pr.sleeve(spec, returns[:, :, assets.index(spec.block)], rates,
+                           np.full(periods + 1, level))  # fmt: skip
+        columns.append(sleeve.returns)
+    names = tuple(spec.name for spec in specs)
+    extended = replace(
+        sim, returns=np.concatenate([returns, np.stack(columns, axis=-1)], axis=-1),
+        assets=(*sim.assets, *names),
+    )  # fmt: skip
+    return replace(scenario, returns=extended)
+
+
+def _row(scenario: Scenario, name: str) -> int:
+    """Return the assumptions table's row of a block."""
+    return list(scenario.assumptions.index).index(name)
+
+
+def _unit(plan: Plan) -> Plan:
+    """Return one unit invested without flows or taxes, with the plan's cost and rebalancing."""
+    return replace(plan, initial_wealth=1.0, flows=(), taxes=TaxModel(0.0, 0.0))
+
+
+def _drawdowns(projections: Mapping[str, Projection]) -> pd.DataFrame:
+    """Return each candidate's largest real fall over the horizon: percentiles and shares."""
+    rows = {}
+    for name, projection in projections.items():
+        real = projection.real
+        fall = (real / np.maximum.accumulate(real, axis=1) - 1.0).min(axis=1)
+        n = len(fall)
+        row: dict[str, float] = {
+            "max_drawdown_p5": float(np.percentile(fall, 5)),
+            "max_drawdown_p50": float(np.percentile(fall, 50)),
+            "max_drawdown_p95": float(np.percentile(fall, 95)),
+        }
+        for depth in _DEEPER:
+            share = float((fall < -depth).mean())
+            row[f"p_deeper_{round(100 * depth)}"] = share
+            row[f"p_deeper_{round(100 * depth)}_se"] = math.sqrt(share * (1 - share) / n)
+        rows[name] = row
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "candidate"
+    return frame
 
 
 def _copula_pairs(fit: CopulaFit) -> pd.DataFrame:
@@ -661,6 +779,7 @@ SCHEMA = KindSchema(
             "Facoltativo: un'ipotesi cambiata alla volta, sulle stesse estrazioni.",
             required=False,
         ),
+        pr.protection_field(_RULES),
     ),
 )
 
@@ -688,7 +807,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("sensitivity",),
+    optional_parameters=("sensitivity", "protection"),
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

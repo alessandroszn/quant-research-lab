@@ -46,7 +46,7 @@ not applicable.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -457,8 +457,13 @@ def sensitivity_table(
     plan: Plan,
     *,
     goal_real: float,
+    derive: Callable[[Scenario, str], Scenario] | None = None,
 ) -> pd.DataFrame:
-    """Return, per candidate and change, the goal probability and the median real wealth."""
+    """Return, per candidate and change, the goal probability and the median real wealth.
+
+    ``derive`` (17.7b) adds derived blocks to each changed scenario, given the change's key:
+    the experiment kind's protected sleeves, recomputed on the changed paths.
+    """
     rows: list[dict[str, object]] = []
     for key, label in SENSITIVITY:
         changed = shifted_scenario(scenario, key, periods_per_year=plan.periods_per_year)
@@ -468,6 +473,8 @@ def sensitivity_table(
                 for name in candidates
             )
             continue
+        if derive is not None:
+            changed = derive(changed, key)
         changed_plan = plan
         if key == "cost_up":
             changed_plan = replace(plan, annual_cost=min(plan.annual_cost + 0.005, 0.999))

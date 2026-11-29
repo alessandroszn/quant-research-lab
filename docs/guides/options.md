@@ -602,6 +602,99 @@ zero, and hedged at it with no costs.
 - This is model risk: the variance moves, and a Black-Scholes delta does not see it. No
   frequency removes it; only a hedge that knows the model (or a second option) could.
 
+## Protection on a building block
+
+The Portfolio Lab can hold a block with an option overlay rolled on it, a **protected sleeve**
+(design note 17.7, step 17.7b), in `history_lab` and in `future_lab`. A sleeve is a derived
+block: weights and candidates hold it by its name, like any block.
+
+```toml
+[parameters.protection.equity_put90]
+block = "developed_equity"
+strategy = "put"                 # or "collar" with call_strike = 1.10, or "zero_cost_collar"
+put_strike = 0.90                # a share of the value at the roll
+roll_every = 3                   # months, also the options' term
+volatility = { rule = "realised", window = 36, ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }  # or { source = "fixed", value = 0.02 }
+```
+
+- **The roll:** every `roll_every` months the expiring options pay their intrinsic value, and
+  the sleeve's value buys the block with a new put (and sells a call, for a collar). The
+  premium is paid out of the sleeve, so a put costs units of the block. Between rolls the
+  sleeve is marked each month at mid.
+- **The price is a stated rule, not a quote:** qrlab has no option quotes. The at-the-money
+  volatility is `constant`, or `realised` (a ratio times the block's realised volatility over
+  the months before the roll; history only), or `assumed` (a ratio times the block's
+  volatility in the run's assumptions; future only). The ratio is the owner's assumption about
+  how far options have been priced above the volatility that followed. The smile is
+  σ(K) = σ_atm − skew · ln(K/F), floored at 1 %; the spread is paid half above mid when
+  buying and half below when selling.
+- **The rate** is fixed, or the euro cash block's return in the month ending at the roll, as a
+  continuous rate: never the month that follows. In the future lab, the euro cash block must
+  be among the blocks; at the start its assumed mean is used.
+- **The contract is hypothetical.** The option is on the block's total-return value; listed
+  index options are on price indices, and a block converted to another currency has no listed
+  option at all. Every run with a sleeve says so.
+
+**In `history_lab`** the run starts at the first roll, when the volatility window and the rate
+have their months, and writes three more tables:
+
+- `protection`: the portfolio with its sleeves and with each sleeve replaced by its block,
+  from the same month: the annualised return and volatility, the deepest fall, the worst
+  window per horizon, each named episode, and each sleeve's premiums, payoffs and spread a
+  year and the share of rolls that paid off;
+- `rolls`: each roll's strikes, volatilities, rate, premiums and payoffs;
+- `protection_sensitivity`: the same comparison with the volatility ratio 0.2 lower and 0.2
+  higher, and with no skew. The pricing rule is the result's largest assumption.
+
+The path also holds the value without protection (`net_without`, `net_real_without`).
+
+**In `future_lab`** a protected and an unprotected candidate share the same paths, so the
+`paired` table gives the protection's effect path by path. Every future lab run now also
+writes `drawdowns`: per candidate, the 5th, 50th and 95th percentiles of the deepest fall over
+the horizon and the chance of a fall deeper than 20 % and 30 %, of one unit invested without
+flows or taxes, net of the annual cost, in real terms, so contributions do not hide a fall.
+
+**`example_history_lab_protection.toml`:** developed-market equities in euros with a 90 % put
+rolled every quarter, priced at 1.2 times the 36-month realised volatility, on the synthetic
+example data (2018 to 2021, in real terms). The numbers show the mechanics, not a finding:
+
+| | Without | With |
+|---|---:|---:|
+| Annualised return | 5.8 % | 3.2 % |
+| Volatility | 14.1 % | 12.4 % |
+| Deepest fall (monthly) | −17.5 % | −18.9 % |
+
+- **The cost is certain, the payoff is not.** The premiums were 3.6 % of the sleeve a year and
+  the payoffs 1.0 %; one roll in sixteen paid off.
+- **Protection can make the deepest fall deeper.** The fall that mattered came and went
+  inside a quarter: the put was not in the money at its expiry, and the premiums had already
+  lowered the path. A put protects against a fall at its expiry, not between.
+- **The rule moves the answer.** With the ratio at 1.0 the return is 4.6 % and the fall
+  −17.6 %; at 1.4, 1.5 % and −20.4 %.
+
+![A protected sleeve and its block through history](../_static/options/protection-history.png)
+
+**`example_future_lab_protection.toml`:** the same equities unprotected, with a 90 % put and
+with a zero-cost collar, both rolled every quarter at 1.2 times the assumed volatility, on the
+same 2,000 paths over ten years (synthetic window):
+
+| Candidate | Median deepest fall | Fall beyond 30 % | Chance of the goal |
+|---|---:|---:|---:|
+| Equity | −36.5 % | 69.7 % | 34.7 % |
+| 90 % put | −38.5 % | 75.0 % | 18.6 % |
+| Zero-cost collar | −32.1 % | 56.7 % | 15.9 % |
+
+Rolled every quarter, the put pays its premium forty times over ten years; the collar pays
+for its put by giving up the rises above its call, struck near 108 % at the start. On these assumptions the collar narrows
+the falls and the put does not, and both lower the chance of the goal. Whether protection
+was worth its cost on real data is Study 5's question, pre-registered in its own note.
+
+**Monthly marks.** The labs see month ends only: a fall inside a month is not seen, with or
+without protection.
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:

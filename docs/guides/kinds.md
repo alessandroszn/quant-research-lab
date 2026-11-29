@@ -522,6 +522,48 @@ Seed: not used.
 | `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
 | `own_series.<key>.against` | map of number | no | keys: text | Optional, with before: the blocks the fund is mapped to, block = share adding up to 1, that continue it before its first month. |
 | `own_series.<key>.before` | choice | no | `blocks` | Optional, with against: "blocks" continues the series before the fund's first month by those blocks, with no costs; it needs 36 months of the fund's own. |
+| `protection` | map of variant | no | keys: text | Optional: up to three protected sleeves by name, each a block with puts or a collar rolled on it; weights and candidates may hold them like blocks. |
+| `protection.<key>.strategy` | choice | yes | `put`, `collar`, `zero_cost_collar` | Selects the fields below. |
+| `protection.<key>(strategy = put).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = put).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = put).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = put).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = put).volatility.rule` | choice | yes | `constant`, `realised` | Selects the fields below. |
+| `protection.<key>(strategy = put).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = put).volatility(rule = realised).window` | integer | yes | months; ≥ 2 | Months of the block's trailing realised volatility. |
+| `protection.<key>(strategy = put).volatility(rule = realised).ratio` | number | yes | > 0 | The ratio times the realised volatility (above 1: options priced above what followed). |
+| `protection.<key>(strategy = put).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = put).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = put).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = put).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = put).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
+| `protection.<key>(strategy = collar).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = collar).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = collar).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = collar).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = collar).volatility.rule` | choice | yes | `constant`, `realised` | Selects the fields below. |
+| `protection.<key>(strategy = collar).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = collar).volatility(rule = realised).window` | integer | yes | months; ≥ 2 | Months of the block's trailing realised volatility. |
+| `protection.<key>(strategy = collar).volatility(rule = realised).ratio` | number | yes | > 0 | The ratio times the realised volatility (above 1: options priced above what followed). |
+| `protection.<key>(strategy = collar).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = collar).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = collar).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = collar).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = collar).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
+| `protection.<key>(strategy = collar).call_strike` | number | yes | fraction; > 0 | The call's strike, a share at least the put's. |
+| `protection.<key>(strategy = zero_cost_collar).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = zero_cost_collar).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = zero_cost_collar).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = zero_cost_collar).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = zero_cost_collar).volatility.rule` | choice | yes | `constant`, `realised` | Selects the fields below. |
+| `protection.<key>(strategy = zero_cost_collar).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = zero_cost_collar).volatility(rule = realised).window` | integer | yes | months; ≥ 2 | Months of the block's trailing realised volatility. |
+| `protection.<key>(strategy = zero_cost_collar).volatility(rule = realised).ratio` | number | yes | > 0 | The ratio times the realised volatility (above 1: options priced above what followed). |
+| `protection.<key>(strategy = zero_cost_collar).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = zero_cost_collar).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = zero_cost_collar).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = zero_cost_collar).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = zero_cost_collar).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
 | `plan` | table | no |  | Optional: the same flow at the start of every period, and cohorts. |
 | `plan.flow` | number | yes | currency units | Per period: positive to contribute, negative to withdraw. |
 | `plan.indexed` | boolean | yes |  | Whether the flow follows the price index (needs real = true). |
@@ -618,6 +660,45 @@ Seed: not used.
 | `percentiles` | list of number | yes |  | Percentiles of wealth to report, increasing, between 0 and 100. |
 | `early_periods` | integer | yes | periods; ≥ 1 | Periods of the early window, for sequence-of-returns risk. |
 | `sensitivity` | boolean | no |  | Optional: one assumption changed at a time, on the same draws. |
+| `protection` | map of variant | no | keys: text | Optional: up to three protected sleeves by name, each a block with puts or a collar rolled on it; weights and candidates may hold them like blocks. |
+| `protection.<key>.strategy` | choice | yes | `put`, `collar`, `zero_cost_collar` | Selects the fields below. |
+| `protection.<key>(strategy = put).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = put).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = put).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = put).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = put).volatility.rule` | choice | yes | `constant`, `assumed` | Selects the fields below. |
+| `protection.<key>(strategy = put).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = put).volatility(rule = assumed).ratio` | number | yes | > 0 | The ratio times the block's assumed annual volatility. |
+| `protection.<key>(strategy = put).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = put).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = put).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = put).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = put).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
+| `protection.<key>(strategy = collar).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = collar).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = collar).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = collar).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = collar).volatility.rule` | choice | yes | `constant`, `assumed` | Selects the fields below. |
+| `protection.<key>(strategy = collar).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = collar).volatility(rule = assumed).ratio` | number | yes | > 0 | The ratio times the block's assumed annual volatility. |
+| `protection.<key>(strategy = collar).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = collar).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = collar).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = collar).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = collar).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
+| `protection.<key>(strategy = collar).call_strike` | number | yes | fraction; > 0 | The call's strike, a share at least the put's. |
+| `protection.<key>(strategy = zero_cost_collar).block` | text | yes |  | The block the sleeve holds. |
+| `protection.<key>(strategy = zero_cost_collar).put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `protection.<key>(strategy = zero_cost_collar).roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term. |
+| `protection.<key>(strategy = zero_cost_collar).volatility` | variant | yes |  | The at-the-money volatility's rule. |
+| `protection.<key>(strategy = zero_cost_collar).volatility.rule` | choice | yes | `constant`, `assumed` | Selects the fields below. |
+| `protection.<key>(strategy = zero_cost_collar).volatility(rule = constant).value` | number | yes | fraction; > 0 | The at-the-money volatility, a year. |
+| `protection.<key>(strategy = zero_cost_collar).volatility(rule = assumed).ratio` | number | yes | > 0 | The ratio times the block's assumed annual volatility. |
+| `protection.<key>(strategy = zero_cost_collar).skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `protection.<key>(strategy = zero_cost_collar).spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `protection.<key>(strategy = zero_cost_collar).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
+| `protection.<key>(strategy = zero_cost_collar).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
+| `protection.<key>(strategy = zero_cost_collar).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
 
 Seed: required.
 
