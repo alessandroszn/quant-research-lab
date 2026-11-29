@@ -1,0 +1,50 @@
+# Example experiment: equities in euros held with a 90 % put rolled quarterly, against the same
+# equities unprotected, through history (design note 17.7, step 17.7b).
+# Run with: uv run qrlab run configs/experiments/example_history_lab_protection.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch` (design note 14.1). The example data
+# have no European equities, so the sleeve holds developed-market equities in euros.
+# The option is hypothetical and priced by the stated rule, not by quotes.
+
+[experiment]
+name = "example-history-lab-protection"
+kind = "history_lab"
+hypothesis = "descriptive"
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+hicp = "../../examples/data/blocks/hicp_euro_area.csv"
+
+[parameters]
+blocks = ["developed_equity"]
+currency = "EUR"
+real = true
+capital_gains_tax = 0.0
+initial_value = 10000
+horizons = [1, 3, 5]
+
+[parameters.weights]
+equity_put90 = 1.0
+
+[parameters.policy]
+type = "buy_and_hold"
+
+[parameters.costs]
+proportional = 0.0
+fixed = 0.0
+
+[parameters.protection.equity_put90]
+block = "developed_equity"
+strategy = "put"
+put_strike = 0.90
+roll_every = 3
+volatility = { rule = "realised", window = 36, ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[output]
+directory = "../../results/example-history-lab-protection"

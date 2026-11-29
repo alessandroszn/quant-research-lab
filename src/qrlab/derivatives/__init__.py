@@ -17,8 +17,10 @@ Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, pr
 characteristic function, by COS and by Lewis's integral, and calibrated to quotes, and
 :mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
 full-truncation Euler (17.6); :mod:`qrlab.derivatives.hedging` delta hedging simulated on
-discrete dates with costs, in a GBM or a Heston world (17.7). The tests check every value
-against published ones (Hull; Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
+discrete dates with costs, in a GBM or a Heston world, and
+:mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
+stated rule (17.7). The tests check every value against published ones (Hull; Haug; Fang and
+Oosterlee; Andersen), against QuantLib (a test-only
 dependency, never imported here) and against the model's identities (put-call parity,
 finite-difference Greeks).
 
@@ -184,6 +186,18 @@ from qrlab.derivatives.pde import (
     crank_nicolson,
     pde_value,
 )
+from qrlab.derivatives.protection import (
+    STRATEGIES,
+    VOLATILITY_FLOOR,
+    Sleeve,
+    Strategy,
+    bsm_values,
+    cash_rate,
+    protected_returns,
+    skewed_volatility,
+    trailing_volatility,
+    zero_cost_strike,
+)
 from qrlab.derivatives.surface import (
     ButterflyCheck,
     CalendarCheck,
@@ -231,7 +245,9 @@ __all__ = [
     "PSI_CRITICAL",
     "SCHEMES",
     "SENSITIVITY_STEP",
+    "STRATEGIES",
     "VEGA_SHIFT",
+    "VOLATILITY_FLOOR",
     "Asian",
     "Average",
     "Barrier",
@@ -281,8 +297,10 @@ __all__ = [
     "Payoff",
     "Position",
     "Scheme",
+    "Sleeve",
     "SsviFit",
     "SsviParameters",
+    "Strategy",
     "SurfaceCheck",
     "SviFit",
     "SviSlice",
@@ -307,10 +325,12 @@ __all__ = [
     "bs_delta",
     "bsm_implied_volatility",
     "bsm_value",
+    "bsm_values",
     "butterfly_check",
     "calendar_check",
     "calibrate_heston",
     "cash_or_nothing_value",
+    "cash_rate",
     "check_heston_contract",
     "check_settings",
     "check_surface",
@@ -353,16 +373,20 @@ __all__ = [
     "parity_forward",
     "path_dimensions",
     "pde_value",
+    "protected_returns",
     "pseudo_normals",
     "require_vanilla",
     "sample_estimate",
+    "skewed_volatility",
     "sobol_normals",
     "ssvi_phi",
     "ssvi_slice",
     "synthetic_quotes",
     "time_nodes",
+    "trailing_volatility",
     "tree_value",
     "trinomial_value",
     "world_paths",
     "year_fraction",
+    "zero_cost_strike",
 ]

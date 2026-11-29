@@ -1,0 +1,79 @@
+# Example experiment: equities in euros unprotected, with a 90 % put and with a zero-cost collar,
+# projected on the same simulated paths (design note 17.7, step 17.7b).
+# Run with: uv run qrlab run configs/experiments/example_future_lab_protection.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch` (design note 14.1). The options are
+# hypothetical and priced at a stated ratio times the equities' assumed volatility, not by
+# quotes; the euro cash block is simulated only to give the options their rate.
+
+[experiment]
+name = "example-future-lab-protection"
+kind = "future_lab"
+hypothesis = "descriptive"
+seed = 20261129
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+hicp = "../../examples/data/blocks/hicp_euro_area.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_cash"]
+currency = "EUR"
+paths = 2000
+start = 2026-12-31
+goal_real = 150000
+percentiles = [5, 25, 50, 75, 95]
+early_periods = 60
+flows = []
+sensitivity = true
+
+[parameters.candidates.equity]
+developed_equity = 1.0
+
+[parameters.candidates.put90]
+equity_put90 = 1.0
+
+[parameters.candidates.collar]
+equity_collar = 1.0
+
+[parameters.assumptions]
+method = "estimated"
+window_start = 2015-01-01
+window_end = 2021-12-31
+engine = "student_t"
+dof = 5
+
+[parameters.plan]
+initial_wealth = 100000
+flow_timing = "start"
+rebalance_every = 0
+annual_cost = 0.002
+capital_gains_tax = 0.0
+wealth_tax = 0.0
+horizon_years = 10
+
+[parameters.protection.equity_put90]
+block = "developed_equity"
+strategy = "put"
+put_strike = 0.90
+roll_every = 3
+volatility = { rule = "assumed", ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[parameters.protection.equity_collar]
+block = "developed_equity"
+strategy = "zero_cost_collar"
+put_strike = 0.90
+roll_every = 3
+volatility = { rule = "assumed", ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[output]
+directory = "../../results/example-future-lab-protection"

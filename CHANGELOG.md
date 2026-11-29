@@ -8,6 +8,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Protection in the Portfolio Lab** (phase 17.7, step 17.7b, design note
+  `docs/design/17.7-hedging-and-protection.md`).
+  - **`qrlab.derivatives.protection`:** `protected_returns` holds a block with a put, or a
+    collar, rolled every h months and marked monthly at mid, vectorised over paths; the price
+    is a stated rule (an at-the-money volatility per date, a skew, a spread in volatility
+    points, a rate per date); `zero_cost_strike` solves a collar's call so that its bid pays
+    the put's ask; `trailing_volatility` and `cash_rate` give the history's volatility and
+    rate from the months before each date; `bsm_values`, Black-Scholes vectorised.
+  - **Protected sleeves in `history_lab` and `future_lab`** (`[parameters.protection]`, up to
+    three): a derived block that weights and candidates hold by its name. In `history_lab`
+    the run starts at the first roll and writes `protection` (with and without, each sleeve
+    replaced by its block: returns, falls, worst windows, episodes, the cost a year), `rolls`
+    and `protection_sensitivity` (the volatility ratio 0.2 lower and higher, and no skew);
+    the path gains the value without protection. In `future_lab` the sleeves share the
+    candidates' paths and the sensitivity recomputes them on the changed paths.
+  - **`drawdowns` in every `future_lab` run:** per candidate, the percentiles of the deepest
+    real fall over the horizon and the chance of a fall beyond 20 % and 30 %, of one unit
+    invested without flows or taxes. The other tables are unchanged.
+  - **`qrlab.lab.sensitivity_table`** takes an optional `derive`, which adds derived blocks
+    to each changed scenario.
+  - **Two examples:** `example_history_lab_protection.toml` and
+    `example_future_lab_protection.toml`; the options guide gains *Protection on a building
+    block* with a figure.
+  - No new dependency.
 - **Delta hedging simulated** (phase 17.7, step 17.7a, design note
   `docs/design/17.7-hedging-and-protection.md`).
   - **`qrlab.derivatives.hedging`:**

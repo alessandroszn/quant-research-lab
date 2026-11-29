@@ -37,12 +37,24 @@ existed. Nothing is adjusted in the blocks' months (no costs, no measured differ
 fund needs 36 months of its own. ``episodes`` then has a ``source`` column (``fund``,
 ``blocks`` or ``both``) and the notice says where each series' blocks end. The blocks named in
 ``against`` need their inputs, not a place in ``blocks``.
+
+**Protection** (17.7b, ``docs/design/17.7-hedging-and-protection.md``): up to three protected
+sleeves in ``[parameters.protection]``, each a block with puts or a collar rolled on it and
+priced by a stated rule (:mod:`qrlab.experiments.kinds._protection`). A sleeve is a derived
+block the weights may hold; a block held only through a sleeve may be left out of the weights.
+The run then starts at the sleeves' first roll, when the volatility window and the rate have
+their months, and writes three more tables, and the path's value without protection
+(``net_without``, ``net_real_without``): ``protection`` (the portfolio with and without its
+sleeves, each sleeve replaced by its block: returns, volatility, drawdowns, worst windows,
+episodes, and each sleeve's cost a year), ``rolls`` (every roll's strikes, volatilities, rate,
+premiums and payoffs) and ``protection_sensitivity`` (the comparison at the volatility ratio
+less and plus 0.2 and with no skew). Protection needs monthly blocks.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -51,13 +63,24 @@ import pandas as pd
 
 from qrlab.backtest import BacktestSummary, LedgerSummary, summarize_backtest
 from qrlab.backtest.engine import BacktestResult, Policy
-from qrlab.blocks import NATIVE, Splice, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import (
+    NATIVE,
+    BlockHistory,
+    BuildingBlock,
+    Splice,
+    block_returns,
+    needed_datasets,
+    request_inflation,
+)
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
+from qrlab.data.provenance import Dataset
+from qrlab.derivatives.protection import Sleeve
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _protection as pr
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import boolean, choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
@@ -65,6 +88,7 @@ from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.lab import (
     EPISODES,
     PERIODS_PER_YEAR,
+    Episode,
     Plan,
     check_weights,
     cohort_summary,
@@ -126,6 +150,10 @@ class _Parameters:
     own: tuple[b.Own, ...]
     plan: Plan | None = None
     cohort_years: int | None = None
+    protection: tuple[pr.SleeveSpec, ...] = ()
+
+
+_RULES = ("constant", "realised")
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -133,7 +161,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "weights", "currency", "real", "policy", "costs",
                   "capital_gains_tax", "initial_value"},
-        optional={"start", "end", "horizons", "episodes", "own_series", "plan"},
+        optional={"start", "end", "horizons", "episodes", "own_series", "plan", "protection"},
         where="[parameters]",
     )  # fmt: skip
     own = b.parse_own(parameters, spliced=True)
@@ -154,7 +182,18 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if not isinstance(raw_weights, dict) or not raw_weights:
         raise ValidationError("weights must be a table: block = weight")
     weights = {str(k): number(raw_weights, k) for k in raw_weights}
-    check_weights(weights, [c.id for c in chosen] + [o.key for o in own])
+    columns = [c.id for c in chosen] + [o.key for o in own]
+    protection = pr.parse_protection(parameters, columns=columns, rules=_RULES)
+    if protection:
+        if any(c.frequency is Frequency.ANNUAL for c in chosen):
+            raise ValidationError("protection needs monthly blocks: a JST block is annual")
+        if any(spec.rate is None for spec in protection) and currency != "EUR":
+            raise ValidationError(
+                'a rate from the euro cash block prices options in euros: set currency = "EUR"'
+            )
+        for spec in protection:  # a block held only through its sleeve needs no weight
+            weights.setdefault(spec.block, 0.0)
+    check_weights(weights, columns + [spec.name for spec in protection])
     start = day(parameters, "start") if "start" in parameters else None
     end = day(parameters, "end") if "end" in parameters else None
     if start is not None and end is not None and start > end:
@@ -183,6 +222,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         own=own,
         plan=plan,
         cohort_years=cohort_years,
+        protection=protection,
     )
 
 
@@ -241,8 +281,94 @@ def _episodes(parameters: Mapping[str, object]) -> tuple[str, ...]:
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
-    needed = sorted({*needed, *b.against_datasets(parameters.own)})
+    needed = sorted({*needed, *b.against_datasets(parameters.own), *_cash_datasets(parameters)})
     b.check_inputs(needed, given, parameters.own, _NAME)
+
+
+def _cash_datasets(p: _Parameters) -> list[str]:
+    """Return the euro cash block's datasets when a sleeve's rate comes from it."""
+    if any(spec.rate is None for spec in p.protection):
+        return list(needed_datasets((pr.CASH,), currency="EUR", real=False))
+    return []
+
+
+def _dates(index: pd.Index) -> pd.DatetimeIndex:
+    """Return a monthly history's month ends: the one before its first return, then each."""
+    months = pd.DatetimeIndex(index)
+    return pd.DatetimeIndex([months[0] - pd.offsets.MonthEnd(1), *months])
+
+
+@dataclass(frozen=True)
+class _Protected:
+    """The sleeves of a run: how to build them, and the run's dates from the first roll."""
+
+    build: Callable[[str], dict[str, Sleeve] | None]
+    labels: tuple[str, ...]
+
+
+def _protect(
+    p: _Parameters, datasets: Mapping[str, Dataset], history: BlockHistory,
+    real_history: BlockHistory | None, own: Sequence[BuildingBlock],
+) -> tuple[BlockHistory, BlockHistory | None, _Protected]:  # fmt: skip
+    """Price the sleeves on the full history and start the run at their first roll."""
+    full = history.returns
+    cash = None
+    if _cash_datasets(p):
+        series = block_returns((pr.CASH,), datasets, currency="EUR", real=False).returns[pr.CASH]
+        cash = series.reindex(_dates(full.index)).to_numpy(dtype=np.float64)
+    inputs = {
+        spec.name: pr.history_inputs(spec, full[spec.block].to_numpy(dtype=np.float64), cash)
+        for spec in p.protection
+    }
+    first = pr.first_date(list(inputs.values()), len(full) + 1)
+    window = {"currency": p.currency, "start": pd.Timestamp(full.index[first]).date(),
+              "end": pd.Timestamp(full.index[-1]).date(), "own": own}  # fmt: skip
+    if real_history is not None:
+        real_history = block_returns(p.blocks, datasets, real=True, **window)  # type: ignore[arg-type]
+    history = block_returns(p.blocks, datasets, real=False, **window)  # type: ignore[arg-type]
+    assert history.returns.index.equals(full.index[first:])
+
+    def build(key: str) -> dict[str, Sleeve] | None:
+        out = {}
+        for spec in p.protection:
+            scale = pr.sensitivity_scale(spec, key)
+            if scale is None:
+                return None
+            rates, vol = inputs[spec.name]
+            out[spec.name] = pr.sleeve(
+                spec, full[spec.block].to_numpy(dtype=np.float64)[first:], rates[first:],
+                vol[first:], scale=scale, skew=key != "no_skew",
+            )  # fmt: skip
+        return out
+
+    labels = tuple(label(d, Frequency.MONTHLY) for d in _dates(history.returns.index))
+    return history, real_history, _Protected(build, labels)
+
+
+def _with_sleeves(
+    frame: pd.DataFrame, sleeves: Mapping[str, Sleeve], specs: tuple[pr.SleeveSpec, ...],
+    nominal: pd.DataFrame | None = None,
+) -> pd.DataFrame:  # fmt: skip
+    """Return ``frame`` with each sleeve as a column; real terms deflate it like its block."""
+    out = frame.copy()
+    for spec in specs:
+        values = sleeves[spec.name].returns
+        if nominal is not None:
+            block = spec.block
+            values = (1.0 + values) / (1.0 + nominal[block].to_numpy()) * (
+                1.0 + frame[block].to_numpy()
+            ) - 1.0
+        out[spec.name] = values
+    return out
+
+
+def _unprotected(weights: pd.Series, specs: tuple[pr.SleeveSpec, ...]) -> pd.Series:
+    """Return the same weights with each sleeve replaced by its block."""
+    out = weights.copy()
+    for spec in specs:
+        out[spec.block] += out[spec.name]
+        out[spec.name] = 0.0
+    return out
 
 
 def _sources(episodes: pd.DataFrame, splices: Mapping[str, Splice]) -> pd.DataFrame:
@@ -334,7 +460,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
     needed = needed_datasets(p.blocks, currency=p.currency, real=p.real, own=own)
-    needed = sorted({*needed, *b.splice_datasets(p.own, own)})
+    needed = sorted({*needed, *b.splice_datasets(p.own, own), *_cash_datasets(p)})
     if own:
         currencies = sorted({o.currency for o in own})
         b.missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", _NAME)
@@ -351,22 +477,32 @@ def _run(context: RunContext) -> ExperimentOutput:
     history = block_returns(
         p.blocks, datasets, currency=p.currency, real=False, start=start, end=end, own=own
     )
+    protected = None
+    if p.protection:
+        history, real_history, protected = _protect(p, datasets, history, real_history, own)
+    frame = history.returns
+    real_frame = None if real_history is None else real_history.returns
+    sleeves = None if protected is None else protected.build("base")
+    if sleeves is not None:
+        frame = _with_sleeves(history.returns, sleeves, p.protection)
+        if real_frame is not None:
+            real_frame = _with_sleeves(real_frame, sleeves, p.protection, history.returns)
     in_use = {item.currency for item in history.blocks}
     if p.currency == NATIVE and len(in_use) > 1:
         raise ValidationError(
             f"a portfolio has one currency: the blocks are in {sorted(in_use)}; set currency"
         )
     code = p.currency if p.currency != NATIVE else in_use.pop()
-    weights = check_weights(p.weights, list(history.returns.columns))
+    weights = check_weights(p.weights, list(frame.columns))
     frequency = history.frequency
     ppy = PERIODS_PER_YEAR[frequency]
-    periods = pd.DatetimeIndex(history.returns.index)
+    periods = pd.DatetimeIndex(frame.index)
     inflation = request_inflation(history.blocks, datasets) if p.real else None
     index = None if inflation is None else price_index(inflation, periods)
     initial = Money.of(str(p.initial_value), code)
     flows = None if p.plan is None else plan_flows(periods, p.plan, index)
     result = hold(
-        history.returns,
+        frame,
         weights,
         policy=p.policy,
         costs=p.costs,
@@ -406,7 +542,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     episodes = episode_table(alive, real_alive, chosen, frequency)
     if splices:
         episodes = _sources(episodes, splices)
-    block_terms = history.returns if real_history is None else real_history.returns
+    block_terms = frame if real_frame is None else real_frame
     trades = pd.DataFrame(
         [(e.executed, e.turnover, e.traded, e.cost, e.tax, e.trades) for e in result.executions],
         columns=["executed", "turnover", "traded", "cost", "tax", "trades"],
@@ -427,7 +563,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         tables["flows"] = Tagged(plan_records(result, frequency), tag)
     if p.plan is not None and p.cohort_years is not None:
         table_ = cohorts(
-            history.returns, weights, policy=p.policy, costs=p.costs, tax=p.tax,
+            frame, weights, policy=p.policy, costs=p.costs, tax=p.tax,
             initial_value=initial, plan=p.plan, horizon_years=p.cohort_years,
             frequency=frequency, inflation=inflation,
         )  # fmt: skip
@@ -435,7 +571,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         tables["cohort_summary"] = Tagged(cohort_summary(table_, real=p.real), tag)
     activity = _activity(result, ppy)
     unit = "year" if frequency is Frequency.ANNUAL else "month"
-    returns_index = pd.DatetimeIndex(history.returns.index)
+    returns_index = pd.DatetimeIndex(frame.index)
     scalars = {
         f"{unit}s": Tagged(float(len(returns_index)), tag),
         f"first_{unit}": Tagged(label(returns_index[0], frequency), tag),
@@ -474,8 +610,130 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(_PLAN_NOTICE)
     if p.cohort_years is not None:
         notice.append(_COHORT_NOTICE)
+    if protected is not None and sleeves is not None:
+        run = _Run(frame, weights, p, initial, flows, index, frequency, planned, chosen)
+        extra, more, without = _protection_tables(run, protected, sleeves)
+        unprotected, _, _, _ = _path(without, index, frequency, flows=planned)
+        path = path.copy()
+        path["net_without"] = unprotected["net"]
+        if "net_real" in unprotected:
+            path["net_real_without"] = unprotected["net_real"]
+        tables["path"] = Tagged(path, tag)
+        tables |= {name: Tagged(table_, tag) for name, table_ in extra.items()}
+        scalars |= {name: Tagged(value, tag) for name, value in more.items()}
+        notice.append(pr.notice(history=True))
     notice.append(ADVICE)
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+@dataclass(frozen=True)
+class _Run:
+    """What the protection tables rerun: the frame, the weights and the plan."""
+
+    frame: pd.DataFrame
+    weights: pd.Series
+    p: _Parameters
+    initial: Money
+    flows: pd.Series | None
+    index: pd.Series | None
+    frequency: Frequency
+    planned: bool
+    episodes: list[Episode]
+
+    def hold(self, frame: pd.DataFrame, weights: pd.Series) -> BacktestResult:
+        """Hold ``weights`` through ``frame`` with the run's policy, costs, taxes and flows."""
+        p = self.p
+        return hold(frame, weights, policy=p.policy, costs=p.costs, tax=p.tax,
+                    initial_value=self.initial, flows=self.flows)  # fmt: skip
+
+    def terms(self, result: BacktestResult) -> tuple[pd.Series, pd.Series | None]:
+        """Return the living periods' net nominal returns, and net real ones in a real run."""
+        _, _, _, real = _path(result, self.index, self.frequency, flows=self.planned)
+        return result.net_returns.dropna(), None if real is None else real.dropna()
+
+
+def _measures(run: _Run, result: BacktestResult, *, full: bool) -> dict[str, tuple[str, float]]:
+    """Return the comparison's measures of one run, group and value, in the run's terms."""
+    nominal, real = run.terms(result)
+    lab = nominal if real is None else real
+    ppy = PERIODS_PER_YEAR[run.frequency]
+    try:
+        volatility = annualised_volatility(lab, periods_per_year=ppy)
+    except UndefinedMetricError:
+        volatility = math.nan
+    out = {
+        "annualised_return": ("portfolio", annualised_geometric_return(lab, periods_per_year=ppy)),
+        "annualised_volatility": ("portfolio", volatility),
+        "max_drawdown": ("portfolio", max_drawdown(lab)),
+    }
+    if not full:
+        return out
+    rolling = rolling_table(lab, horizons=run.p.horizons, frequency=run.frequency)
+    for years, row in rolling.iterrows():
+        out[f"worst_{years}y"] = ("portfolio", float(row["worst"]))
+    episodes = episode_table(nominal, real, run.episodes, run.frequency)
+    for name, row in episodes.iterrows():
+        if row["covered"]:
+            terms = row["nominal_return"] if real is None else row["real_return"]
+            out[f"{name}_return"] = ("episode", float(terms))
+            out[f"{name}_worst_drawdown"] = ("episode", float(row["worst_drawdown"]))
+    return out
+
+
+def _protection_tables(
+    run: _Run, protected: _Protected, sleeves: Mapping[str, Sleeve]
+) -> tuple[dict[str, pd.DataFrame], dict[str, float | str], BacktestResult]:
+    """Return the three protection tables, their scalars, and the run without protection."""
+    specs = run.p.protection
+    unprotected = run.hold(run.frame, _unprotected(run.weights, specs))
+    without = _measures(run, unprotected, full=True)
+    with_ = _measures(run, run.hold(run.frame, run.weights), full=True)
+    rows = {
+        key: {"group": group, "without": value, "with": with_[key][1],
+              "difference": with_[key][1] - value}
+        for key, (group, value) in without.items()
+        if key in with_
+    }  # fmt: skip
+    for spec in specs:
+        cost = pr.cost_rows(spec.name, sleeves[spec.name], spec.strategy.roll_every)
+        for key, value in cost.items():
+            rows[key] = {"group": "cost", "without": math.nan, "with": value,
+                         "difference": math.nan}  # fmt: skip
+    protection = pd.DataFrame.from_dict(rows, orient="index")
+    protection.index.name = "measure"
+    rolls = pd.concat(
+        [pr.rolls_frame(spec.name, sleeves[spec.name], protected.labels) for spec in specs],
+        ignore_index=True,
+    )
+    rolls.index = pd.RangeIndex(1, len(rolls) + 1, name="roll")
+    sensitivity = []
+    for key, description in pr.SENSITIVITY:
+        built = protected.build(key)
+        row: dict[str, object] = {"change": key, "description": description,
+                                  "applicable": built is not None}  # fmt: skip
+        if built is not None:
+            frame = _with_sleeves(run.frame.drop(columns=[s.name for s in specs]), built, specs)
+            measured = _measures(run, run.hold(frame, run.weights), full=False)
+            for name, (_, value) in measured.items():
+                row[name] = value
+            row["return_difference"] = (
+                measured["annualised_return"][1] - without["annualised_return"][1]
+            )
+            row["drawdown_difference"] = measured["max_drawdown"][1] - without["max_drawdown"][1]
+        sensitivity.append(row)
+    columns = ["change", "description", "applicable", "annualised_return",
+               "annualised_volatility", "max_drawdown", "return_difference",
+               "drawdown_difference"]  # fmt: skip
+    table = pd.DataFrame(sensitivity).reindex(columns=columns).set_index("change")
+    scalars: dict[str, float | str] = {
+        "protection_first_roll": protected.labels[0],
+        "protected_max_drawdown": with_["max_drawdown"][1],
+        "unprotected_max_drawdown": without["max_drawdown"][1],
+        "protection_return_difference": with_["annualised_return"][1]
+        - without["annualised_return"][1],
+    }
+    tables = {"protection": protection, "rolls": rolls, "protection_sensitivity": table}
+    return tables, scalars, unprotected
 
 
 def _activity(result: BacktestResult, ppy: int) -> BacktestSummary:
@@ -604,6 +862,7 @@ SCHEMA = KindSchema(
             required=False,
         ),
         b.OWN_SERIES_SPLICED_FIELD,
+        pr.protection_field(_RULES),
         s.table(
             "plan",
             "Optional: the same flow at the start of every period, and cohorts.",
@@ -655,7 +914,15 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("start", "end", "horizons", "episodes", "own_series", "plan"),
+    optional_parameters=(
+        "start",
+        "end",
+        "horizons",
+        "episodes",
+        "own_series",
+        "plan",
+        "protection",
+    ),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,
