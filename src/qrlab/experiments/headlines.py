@@ -32,6 +32,7 @@ __all__ = [
     "LONG_CHARTS",
     "MAIN_CHARTS",
     "MAX_HEADLINES",
+    "WIDE_CHARTS",
     "Band",
     "ChartPlan",
     "Headline",
@@ -136,6 +137,12 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
 }
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
+
+WIDE_CHARTS: Mapping[tuple[str, str], tuple[str, ...]] = {
+    ("option_pricing", "position"): ("value", "payoff_at_expiry", "profit_at_expiry"),  # 17.7c
+}
+"""(kind, table) -> the columns drawn of a table over a numeric index with no grouping column:
+one line per column (a position across the spot, 17.7c)."""
 
 LOG_AXES: frozenset[tuple[str, str]] = frozenset(
     {

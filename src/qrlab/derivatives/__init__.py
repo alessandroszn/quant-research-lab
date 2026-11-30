@@ -19,8 +19,9 @@ characteristic function, by COS and by Lewis's integral, and calibrated to quote
 full-truncation Euler (17.6); :mod:`qrlab.derivatives.hedging` delta hedging simulated on
 discrete dates with costs, in a GBM or a Heston world, and
 :mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
-stated rule (17.7). The tests check every value against published ones (Hull; Haug; Fang and
-Oosterlee; Andersen), against QuantLib (a test-only
+stated rule, and :mod:`qrlab.derivatives.positions` the payoff of a position of options at
+expiry, its bounds and its break-evens (17.7). The tests check every value against published
+ones (Hull; Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
 dependency, never imported here) and against the model's identities (put-call parity,
 finite-difference Greeks).
 
@@ -186,6 +187,7 @@ from qrlab.derivatives.pde import (
     crank_nicolson,
     pde_value,
 )
+from qrlab.derivatives.positions import ExpiryProfile, Leg, expiry_profile, payoff_at_expiry
 from qrlab.derivatives.protection import (
     STRATEGIES,
     VOLATILITY_FLOOR,
@@ -265,6 +267,7 @@ __all__ = [
     "ExerciseStyle",
     "ExoticMonteCarloValue",
     "ExoticValue",
+    "ExpiryProfile",
     "FlatRate",
     "GbmWorld",
     "GridValue",
@@ -280,6 +283,7 @@ __all__ = [
     "HestonStep",
     "HestonValue",
     "HestonWorld",
+    "Leg",
     "LewisValue",
     "LocalVolGridValue",
     "LocalVolMonteCarlo",
@@ -345,6 +349,7 @@ __all__ = [
     "european_estimators",
     "exotic_monte_carlo_value",
     "exotic_value",
+    "expiry_profile",
     "fit_ssvi",
     "fit_svi",
     "gbm_paths",
@@ -372,6 +377,7 @@ __all__ = [
     "monte_carlo_value",
     "parity_forward",
     "path_dimensions",
+    "payoff_at_expiry",
     "pde_value",
     "protected_returns",
     "pseudo_normals",

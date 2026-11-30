@@ -145,3 +145,45 @@ def test_a_convergence_chart_runs_over_a_log_axis() -> None:
     profiles = ChartModel.for_table("option_pricing", "profiles", _long().rename_axis("spot"))
     assert profiles is not None
     assert not profiles.log_x
+
+
+def _wide(spots: list[float]) -> pd.DataFrame:
+    """Return a position over the spot, as ``position`` writes it (by hand: a 90/110 collar)."""
+    frame = pd.DataFrame({
+        "spot": spots,
+        "value": [91.0, 98.0, 108.0][: len(spots)],
+        "payoff_at_expiry": [90.0, 100.0, 110.0][: len(spots)],
+        "profit_at_expiry": [-8.0, 2.0, 12.0][: len(spots)],
+    })  # fmt: skip
+    return frame.set_index("spot")
+
+
+def test_a_wide_table_is_one_line_per_column_copied() -> None:
+    chart = ChartModel.from_wide(_wide([80.0, 100.0, 120.0]), ("value", "payoff_at_expiry"),
+                                 {"value": "Value today"}, x_name="Spot")  # fmt: skip
+    assert chart is not None
+    assert chart.numeric
+    assert chart.numbers == (80.0, 100.0, 120.0)
+    assert chart.columns == ("Value today", "payoff_at_expiry")
+    assert chart.series["payoff_at_expiry"] == (90.0, 100.0, 110.0)
+    assert chart.x_name == "Spot"
+    plain = ChartModel.from_wide(_wide([80.0, 100.0, 120.0]), ("value", "absent"))
+    assert plain is not None
+    assert plain.columns == ("value",)
+    assert plain.x_name == "spot"
+
+
+def test_a_wide_table_that_cannot_be_drawn() -> None:
+    assert ChartModel.from_wide(_wide([100.0, 80.0, 120.0]), ("value",)) is None  # unsorted
+    assert ChartModel.from_wide(_wide([80.0, 80.0, 120.0]), ("value",)) is None  # repeated
+    assert ChartModel.from_wide(_wide([80.0]), ("value",)) is None  # one row
+    assert ChartModel.from_wide(_wide([80.0, 100.0]), ("absent",)) is None
+    dated = _wide([80.0, 100.0]).set_axis(["2026-01-01", "2026-02-01"])
+    assert ChartModel.from_wide(dated, ("value",)) is None  # not numbers
+
+
+def test_the_results_draw_the_position_over_the_spot() -> None:
+    chart = ChartModel.for_table("option_pricing", "position", _wide([80.0, 100.0, 120.0]))
+    assert chart is not None
+    assert chart.columns == ("value", "payoff_at_expiry", "profit_at_expiry")
+    assert ChartModel.for_table("option_pricing", "position_summary", _wide([80.0, 100.0])) is None

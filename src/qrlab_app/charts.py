@@ -26,7 +26,7 @@ from datetime import date
 
 import pandas as pd
 
-from qrlab.experiments.headlines import LOG_AXES, LONG_CHARTS, ChartPlan
+from qrlab.experiments.headlines import LOG_AXES, LONG_CHARTS, WIDE_CHARTS, ChartPlan
 from qrlab.experiments.labels import Unit, format_value
 from qrlab_app.display import cell_text, date_text
 
@@ -127,6 +127,8 @@ class ChartModel:
         columns that it has and that are not all missing, one line per group.
         """
         chart = cls.from_frame(frame)
+        if chart is None and (kind, table) in WIDE_CHARTS:
+            return cls.from_wide(frame, WIDE_CHARTS[(kind, table)])
         if chart is not None or (kind, table) not in LONG_CHARTS:
             return chart
         by, declared = LONG_CHARTS[(kind, table)]
@@ -138,6 +140,40 @@ class ChartModel:
         if chart is None or (kind, table) not in LOG_AXES:
             return chart
         return replace(chart, log_x=True)
+
+    @classmethod
+    def from_wide(
+        cls,
+        frame: pd.DataFrame,
+        columns: Sequence[str],
+        names: Mapping[str, str] | None = None,
+        *,
+        x_name: str | None = None,
+    ) -> ChartModel | None:
+        """Return one line per column over a numeric index (a position across the spot, 17.7c).
+
+        ``names`` labels the columns and ``x_name`` the axis (by default the column and index
+        names). ``None`` when the index is not numbers strictly increasing, there are fewer
+        than two rows, or none of ``columns`` is in the table.
+        """
+        labels = {} if names is None else names
+        drawn = [c for c in columns if c in frame.columns]
+        if not drawn or len(frame) < 2 or not pd.api.types.is_numeric_dtype(frame.index):
+            return None
+        xs = tuple(float(x) for x in frame.index)
+        if any(b <= a for a, b in itertools.pairwise(xs)):
+            return None
+        order = tuple(labels.get(c, c) for c in drawn)
+        series = {
+            name: tuple(float(v) for v in frame[column])
+            for name, column in zip(order, drawn, strict=True)
+        }
+        axis = (
+            (str(frame.index.name) if frame.index.name is not None else "")
+            if x_name is None
+            else x_name
+        )
+        return cls((), order, series, numbers=xs, x_name=axis)
 
     @classmethod
     def from_long_frame(cls, frame: pd.DataFrame) -> ChartModel | None:

@@ -36,6 +36,8 @@ from qrlab_app.compare_widgets import CompareView
 from qrlab_app.display import date_text, run_time_text, timestamp_text
 from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
+from qrlab_app.explorer import ExplorerInputs, keep
+from qrlab_app.explorer_widgets import ExplorerView, Submit
 from qrlab_app.form import FormModel
 from qrlab_app.form_widgets import FormView
 from qrlab_app.guided_widgets import GuidedView
@@ -364,6 +366,7 @@ class ExperimentScreen(QWidget):
     TOML_TAB = 2
     RESULTS_VIEW = 0
     SETTINGS_VIEW = 1
+    EXPLORE_VIEW = 2  # the Options screen only (design note 17.7c)
 
     def __init__(
         self,
@@ -372,11 +375,16 @@ class ExperimentScreen(QWidget):
         language: str,
         queue: RunQueue,
         on_queue: Callable[[list[QueueEntry]], None],
+        *,
+        explore: bool = False,
+        submit: Submit | None = None,
     ) -> None:
         """Build the screen around its view-model.
 
         *Run* adds the selected config to ``queue`` (design 12.2b); ``on_queue`` is called
-        with the entries this screen changed, so the window can start the next run.
+        with the entries this screen changed, so the window can start the next run. With
+        ``explore``, the screen gains the options explorer's tab (17.7c), whose runs start
+        through ``submit`` (a worker thread by default).
         """
         super().__init__()
         self.model = model
@@ -470,6 +478,10 @@ class ExperimentScreen(QWidget):
         self.views = QTabWidget()
         self.views.addTab(results_page, tr("screen.results_tab", language))
         self.views.addTab(centre, tr("screen.settings_tab", language))
+        self.explorer: ExplorerView | None = None
+        if explore:
+            self.explorer = ExplorerView(language, self.keep_explored, submit=submit)
+            self.views.addTab(self.explorer, tr("screen.explore_tab", language))
         splitter = QSplitter()
         for part in (left, self.views):
             splitter.addWidget(part)
@@ -708,6 +720,24 @@ class ExperimentScreen(QWidget):
         else:
             chosen = examples[options.index(start)]
             self._guard(lambda: self.model.new_from_example(name, chosen))
+
+    def keep_explored(self, inputs: ExplorerInputs) -> None:
+        """Save the explorer's inputs as an analysis of this screen and show its settings."""
+        if not self.confirm_discard():
+            return
+        name = self.dialogs.ask_text(tr("explore.keep_name", self.language))
+        if name is None:
+            return
+        try:
+            path = keep(inputs, self.model, name)
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+            return
+        self.refresh()
+        self._show_text(self.model.text)
+        self._show_result(self.model.result)
+        self.views.setCurrentIndex(self.SETTINGS_VIEW)
+        self.message.setText(tr("explore.kept", self.language, name=path.stem))
 
     def _duplicate(self) -> None:
         if not self.confirm_discard():

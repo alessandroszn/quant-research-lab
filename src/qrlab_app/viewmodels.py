@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import pandas as pd
 import tomli_w
@@ -396,11 +396,22 @@ class ExperimentViewModel:
         The values are the example's, shown in the form as example values; the output goes to
         ``results/<file_name>``, so the example's results are never overwritten.
         """
+        return self.new_from_config(
+            file_name, tomllib.loads(Path(example).read_text(encoding="utf-8"))
+        )
+
+    def new_from_config(self, file_name: str, config: Mapping[str, Any]) -> Path:
+        """Write a config's tables to ``configs/<file_name>.toml`` and select it.
+
+        The experiment takes the file's name and its output goes to ``results/<file_name>``
+        (also the explorer's *Keep as an analysis*, design note 17.7c); a taken name is
+        refused.
+        """
         path = self._new_path(file_name)
-        config = tomllib.loads(Path(example).read_text(encoding="utf-8"))
-        config["experiment"]["name"] = path.stem
-        config["output"] = {"directory": f"../results/{path.stem}"}
-        path.write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        content = dict(config)
+        content["experiment"] = {**content["experiment"], "name": path.stem}
+        content["output"] = {"directory": f"../results/{path.stem}"}
+        path.write_text(tomli_w.dumps(content), encoding="utf-8", newline="\n")
         self.select(path)
         return path
 

@@ -695,6 +695,52 @@ was worth its cost on real data is Study 5's question, pre-registered in its own
 **Monthly marks.** The labs see month ends only: a fall inside a month is not seen, with or
 without protection.
 
+## Positions and the explorer
+
+A strategy of several options is one **position**: `[parameters.position]` names the run's
+contracts with a quantity each (above 0 bought, below 0 sold) and the units of the underlying
+held. The legs are European calls and puts on one expiry, valued by the Black-Scholes or
+Black-76 closed forms (with Black-76 the position holds options only: a futures price is not
+something a position holds). The run writes two more tables:
+
+- `position`: across the spot (the profiles' spots and every strike, so the payoff's kinks are
+  drawn where they are), the value today, the payoff and the profit at expiry, and delta,
+  gamma, vega and theta;
+- `position_summary`: at the run's spot, the cost and the Greeks; at expiry, the largest gain
+  and loss and every break-even, each with a note.
+
+**The bounds and the break-evens are exact.** The payoff at expiry is linear between strikes,
+so its extremes are among its values at 0 and at the strikes, and the slope beyond the last
+strike (the underlying's units plus the calls') says whether the gain or the loss is
+unbounded: the value is then empty and the note says so.
+
+**The profit is at face value:** the payoff at expiry less the cost today, as textbook
+diagrams draw it. The cost is not carried at the rate and the underlying's dividends are not
+counted, so a synthetic forward (a call bought and a put sold at 100, with S = 100, r = 2 %,
+T = 1) breaks even at 101.98, not at the forward 102.02.
+
+**Two checks join the run's:** the position against its legs' profiles at every spot, and,
+for a call bought and a put sold in equal number at one strike, the synthetic forward: worth
+the forward gap, with gamma and vega zero.
+
+**`example_option_pricing_position.toml`:** one unit of a synthetic index at 4,200, a put
+bought at 3,800 and a call sold at 4,600, a year less two weeks, at 18 % volatility. The
+collar costs 4,188 today; at expiry it can gain 412 and lose 388, and it breaks even at
+4,188. Its delta is 0.43: it holds less than half the index's moves today. Below the put the
+value today sits under the floor, because the floor is paid at expiry.
+
+![A collar as one position across the spot](../_static/options/position-collar.png)
+
+**The *Explore* tab** of the app's *Options* screen draws a position as its inputs move. Ten
+strategies are ready (long call and put, covered call, protective put, collar, bull call and
+bear put spreads, long straddle and strangle, long butterfly), with *Sell it* and their
+strikes, the spot, the volatility, the rate, the dividend yield and the days left. Each change
+is the same kind of config, run by the same runner, in the app's own process and into a
+temporary folder (0.13 to 0.14 s on the owner's computer). Nothing is saved until *Keep as an
+analysis* writes it to the workspace, where a run records it with the tables the explorer
+drew. The valuation date is fixed at 2026-01-01 and only the days to expiry matter
+(ACT/365F).
+
 ## The checks
 
 **Every run checks its own values** in the `checks` table. With the closed forms:

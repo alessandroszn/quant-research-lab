@@ -8,6 +8,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The options explorer** (phase 17.7, step 17.7c, design note
+  `docs/design/17.7c-options-explorer-and-lab-protection.md`).
+  - **Positions in `option_pricing`:** `[parameters.position]` combines the run's contracts
+    (a quantity each, above 0 bought, below 0 sold) and units of the underlying; one expiry,
+    European calls and puts, the Black-Scholes and Black-76 closed forms only. Two new
+    tables: `position` (across the profiles' spots and every strike: the value today, the
+    payoff and the profit at expiry, delta, gamma, vega, theta) and `position_summary` (the
+    cost and the Greeks at the spot; the largest gain and loss and the break-evens at expiry,
+    exact from the payoff's linear pieces). The profit is at face value (the cost not carried
+    at the rate, no dividends), as the tables' notes say. Two checks join the run's: the
+    position against its legs' profiles, and the synthetic forward. A run without the table
+    writes exactly what it wrote before.
+  - **`qrlab.derivatives.positions`:** `Leg`, `payoff_at_expiry`, `expiry_profile` and
+    `ExpiryProfile`.
+  - **`qrlab.experiments.explorer`:** ten strategy presets and `strategy_config`, which turns
+    a preset and its inputs into an ordinary `option_pricing` config.
+  - **The *Explore* tab of the *Options* screen:** a strategy's controls, two charts over the
+    spot and the readout. Each change runs the config with the runner's `run_experiment` in
+    the app's process, on a worker thread, into a temporary folder (0.13 to 0.14 s); *Keep as
+    an analysis* writes the same config to the workspace. The results' details chart a
+    `position` table over the spot.
+  - **An example** (`example_option_pricing_position.toml`, a collar on a synthetic index) and
+    the options guide's section *Positions and the explorer* with a figure.
+  - No new dependency.
 - **Protection in the Portfolio Lab** (phase 17.7, step 17.7b, design note
   `docs/design/17.7-hedging-and-protection.md`).
   - **`qrlab.derivatives.protection`:** `protected_returns` holds a block with a put, or a

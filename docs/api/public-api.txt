@@ -284,6 +284,7 @@ qrlab.derivatives.ExoticMonteCarloValue  class(price: 'Estimate', delta: 'Estima
 qrlab.derivatives.ExoticValue  class(price: 'float', delta: 'float', gamma: 'float', vega: 'float', theta: 'float', rho: 'float', time: 'float', days_per_year: 'int', approximation: 'bool') -> None
 qrlab.derivatives.ExoticValue.theta_per_day  property
 qrlab.derivatives.ExoticValue.vega_per_point  property
+qrlab.derivatives.ExpiryProfile  class(max_gain: 'float | None', max_loss: 'float | None', break_evens: 'tuple[float, ...]', zero_pieces: 'tuple[tuple[float, float], ...]') -> None
 qrlab.derivatives.FlatRate  class(rate: 'float') -> None
 qrlab.derivatives.FlatRate.discount  method(time: 'float') -> 'float'
 qrlab.derivatives.FlatRate.shifted  method(shift: 'float') -> 'FlatRate'
@@ -308,6 +309,7 @@ qrlab.derivatives.HestonValue  class(price: 'float', delta: 'float', gamma: 'flo
 qrlab.derivatives.HestonValue.difference  property
 qrlab.derivatives.HestonWorld  class(drift: 'float', parameters: 'HestonParameters', scheme: 'Scheme' = 'qe_m') -> None
 qrlab.derivatives.HestonWorld.scheme  attribute str = 'qe_m'
+qrlab.derivatives.Leg  class(option_type: 'OptionType', strike: 'float', quantity: 'float') -> None
 qrlab.derivatives.LewisValue  class(price: 'float', error: 'float') -> None
 qrlab.derivatives.LocalVolGridValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', vega: 'float', spot_steps: 'int', time_steps: 'int') -> None
 qrlab.derivatives.LocalVolMonteCarlo  class(price: 'Estimate', coarse: 'Estimate', bias: 'Estimate', steps: 'int', paths: 'int', antithetic: 'bool') -> None
@@ -430,6 +432,7 @@ qrlab.derivatives.density_factor  function(k: 'ArrayLike', total_variance: 'Arra
 qrlab.derivatives.european_estimators  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', accrual: 'float' = 0.0, duration: 'float' = 0.0) -> 'dict[str, np.ndarray]'
 qrlab.derivatives.exotic_monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence', terminal_control: 'bool' = False) -> 'ExoticMonteCarloValue'
 qrlab.derivatives.exotic_value  function(contract: 'OptionContract', market: 'Market') -> 'ExoticValue'
+qrlab.derivatives.expiry_profile  function(legs: 'Sequence[Leg]', underlying: 'float', cost: 'float') -> 'ExpiryProfile'
 qrlab.derivatives.fit_ssvi  function(times: 'Sequence[float]', log_moneyness: 'Sequence[ArrayLike]', total_variance: 'Sequence[ArrayLike]') -> 'SsviFit'
 qrlab.derivatives.fit_svi  function(log_moneyness: 'ArrayLike', total_variance: 'ArrayLike', *, time: 'float') -> 'SviFit'
 qrlab.derivatives.gbm_paths  function(*, spot: 'float', times: 'np.ndarray', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', bridge: 'bool', cash: 'Cash' = ()) -> 'np.ndarray'
@@ -457,6 +460,7 @@ qrlab.derivatives.lookback_value  function(option_type: 'OptionType', kind: 'Loo
 qrlab.derivatives.monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence') -> 'MonteCarloValue'
 qrlab.derivatives.parity_forward  function(strikes: 'ArrayLike', calls: 'ArrayLike', puts: 'ArrayLike', *, time: 'float', nearest: 'int') -> 'ParityForward'
 qrlab.derivatives.path_dimensions  function(contract: 'OptionContract', market: 'Market') -> 'int'
+qrlab.derivatives.payoff_at_expiry  function(legs: 'Sequence[Leg]', underlying: 'float', spots: 'np.ndarray | Sequence[float]') -> 'np.ndarray'
 qrlab.derivatives.pde_value  function(contract: 'OptionContract', market: 'Market', *, spot_steps: 'int', time_steps: 'int') -> 'NumericalValue'
 qrlab.derivatives.protected_returns  function(block_returns: 'np.ndarray', *, rates: 'np.ndarray', volatility: 'np.ndarray', strategy: 'Strategy', periods_per_year: 'int') -> 'Sleeve'
 qrlab.derivatives.pseudo_normals  function(rng: 'np.random.Generator', paths: 'int', dimensions: 'int') -> 'np.ndarray'

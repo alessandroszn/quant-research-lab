@@ -55,6 +55,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import partial
 from typing import Literal
 
 import numpy as np
@@ -86,6 +87,7 @@ from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
+from qrlab.experiments.kinds import _positions as positions
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
@@ -107,6 +109,8 @@ _TOLERANCE = {
     "rho": 1e-6,
     "theta": 1e-3,
     "implied volatility": 1e-6,
+    "position": positions.TOLERANCE,  # 17.7c: the same numbers summed by two routes
+    "forward": positions.TOLERANCE,
 }
 """Relative tolerance of each check; parity is relative to the strike."""
 _FLOOR = 1e-9  # absolute tolerance, times the spot, for Greeks near zero
@@ -150,6 +154,7 @@ class _Parameters:
     # with method = "monte_carlo": Black-Scholes's (17.3b) or Heston's paths (17.6c)
     monte_carlo: monte_carlo.Settings | heston_options.Settings | None = None
     heston: HestonParameters | None = None  # with model = "heston" (17.6c)
+    position: positions.Position | None = None  # legs combined, closed forms only (17.7c)
 
 
 def _rates(value: object) -> FlatRate | ZeroCurve:
@@ -325,6 +330,7 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
             'method = "monte_carlo" needs [parameters.monte_carlo], and the table needs that method'
         )
     settings = heston_options.parse_monte_carlo(parameters) if name == "monte_carlo" else None
+    positions.parse_position(parameters, {}, closed_form=False, futures=False)  # refused
     # The market's volatility is not used under Heston; it holds today's, the square root of v0
     market = _market(parameters, math.sqrt(model.v0 if model.v0 > 0 else model.theta),
                      _dividends(parameters))  # fmt: skip
@@ -354,7 +360,16 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "rates",
             "contracts",
         },
-        optional={"volatility", "dividends", "method", "steps", "grid", "monte_carlo", "heston"},
+        optional={
+            "volatility",
+            "dividends",
+            "method",
+            "steps",
+            "grid",
+            "monte_carlo",
+            "heston",
+            "position",
+        },
         where="[parameters]",
     )
     model = choice(parameters, "model", _MODELS)
@@ -375,6 +390,12 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     market = _market(parameters, number(parameters, "volatility"), dividends)
     contracts = _contracts(
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
+    )
+    position = positions.parse_position(
+        parameters,
+        {c.name: c.contract for c in contracts},
+        closed_form=method is None and simulated is None,
+        futures=model == "black76",
     )
     if method is None and any(exotic.is_exotic(c.contract) for c in contracts):
         _check_exotic(model, market, contracts, simulated)
@@ -403,7 +424,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             numerical.value(method, item.contract, market)
         except ValidationError as exc:
             raise ValidationError(f"contract {item.name}: {exc}") from None
-    return _Parameters(model, market, contracts, method, simulated)
+    return _Parameters(model, market, contracts, method, simulated, position=position)
 
 
 def _check_exotic(model: str, market: Market, contracts: tuple[_Contract, ...],
@@ -632,8 +653,10 @@ def _implied(p: _Parameters, contract: OptionContract, price: float) -> float:
     )
 
 
-def _checks(p: _Parameters, values: Mapping[str, OptionValue]) -> pd.DataFrame:
-    rows = [*_parity(p, values), *_greeks(p, values), *_implied_round_trip(p, values)]
+def _checks(
+    p: _Parameters, values: Mapping[str, OptionValue], extra: list[dict[str, object]]
+) -> pd.DataFrame:
+    rows = [*_parity(p, values), *_greeks(p, values), *_implied_round_trip(p, values), *extra]
     frame = pd.DataFrame(rows)
     frame.index = pd.Index([f"{r['check']}: {r['contract']}" for r in rows], name="id")
     return frame
@@ -869,12 +892,25 @@ def _run(context: RunContext) -> ExperimentOutput:
     if p.method is not None:
         return _numerical_run(p, p.method)
     prices, values = _prices(p)
-    checks = _checks(p, values)
+    profiles = _profiles(p)
     tag = "descriptive"
+    extra: list[dict[str, object]] = []
+    held: dict[str, pd.DataFrame] = {}
+    if p.position is not None:
+        contracts = {c.name: c.contract for c in p.contracts}
+        position, summary = positions.position_tables(
+            p.position, contracts, p.market, lambda c, m: _value(p.model, c, m),
+            np.linspace(0.5 * p.market.spot, 1.5 * p.market.spot, _GRID),
+        )  # fmt: skip
+        gap = partial(_escrowed_forward_gap, p)
+        extra = positions.check_rows(p.position, contracts, position, profiles, gap, values, _row)
+        held = {"position": position, "position_summary": summary}
+    checks = _checks(p, values, extra)
     tables = {
         "prices": Tagged(prices, tag),
         "checks": Tagged(checks, tag),
-        "profiles": Tagged(_profiles(p), tag),
+        "profiles": Tagged(profiles, tag),
+        **{name: Tagged(frame, tag) for name, frame in held.items()},
     }
     implied = _implied_table(p)
     if implied is not None:
@@ -890,6 +926,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     if isinstance(p.market.dividends, CashDividends):
         notice.append(_ESCROWED_NOTICE)
     notice.append(_CHECKS_NOTICE)
+    if p.position is not None:
+        notice.append(positions.NOTICE)
     if failed:
         notice.append(f"{failed} checks failed: see the checks table before using these values.")
     notice.extend((_QUOTE_NOTICE, ADVICE))
@@ -1291,6 +1329,7 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        positions.FIELD,
     ),
 )
 
@@ -1322,6 +1361,7 @@ KIND = ExperimentKind(
         "steps",
         "grid",
         "monte_carlo",
+        "position",
     ),
     schema=SCHEMA,
     seed_needed=lambda parameters: getattr(parameters, "monte_carlo", None) is not None,

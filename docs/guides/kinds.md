@@ -981,6 +981,9 @@ Seed: required.
 | `monte_carlo.replications` | integer | no | scramblings; ≥ 8 | With sobol: independent scramblings, at least 8; their spread is the error. |
 | `monte_carlo.scheme` | choice | no | `euler`, `qe`, `qe_m` | With heston: qe_m (QE with the martingale correction), qe or euler (full truncation). |
 | `monte_carlo.steps` | integer | no | steps; ≥ 2 | With heston: equal time steps to expiry, even; the bias is measured on half. |
+| `position` | table | no |  | Optional: the run's contracts combined: units of the underlying and a quantity per contract (above 0 bought, below 0 sold), one expiry, closed forms only. |
+| `position.underlying` | number | yes | units | Units of the underlying held; 0 for none (always 0 with black76). |
+| `position.legs` | map of number | yes | keys: text | Contract name -> quantity. |
 
 Seed: required with method = monte_carlo, refused otherwise.
 
