@@ -108,6 +108,7 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     assert [lab.projects.item(i).text() for i in range(lab.projects.count())] == [
         "example-my-portfolio-lab",  # the examples' second project (15.2b)
         "example-portfolio-lab",
+        "example-protection",  # and the third (17.7d)
     ]
     assert lab.model.selected == "example-portfolio-lab"  # the example copied is selected
     chosen = [

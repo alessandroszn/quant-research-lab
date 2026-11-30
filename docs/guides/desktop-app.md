@@ -140,6 +140,21 @@ through the same library as `qrlab lab --add-portfolio`:
 - **Its blocks stay chosen** while it is a candidate.
 - **Removing it** removes its source too.
 
+**Protection in the Lab** (17.7d). The *Protection* box under the blocks lists the project's
+protected sleeves, up to three: a block held with puts or a collar rolled on it, priced by a
+stated rule (the options guide, *Protection on a building block*).
+
+- **Add, Edit, Remove:** the dialog asks the block, the strategy, the strikes in %, the roll,
+  the volatility rule (scaled: the block's own volatility times a ratio over a window; or
+  constant), the skew, the spread and the rate. It only writes the table; *Check* runs the
+  library's checks and shows their message unchanged.
+- **The weights:** each sleeve is one more row, `equity_put90 (protected …)`, typed like a
+  block's. Removing a sleeve removes its weights.
+- **The comparison:** a protected candidate's past shows its return and deepest fall without
+  the protection too. The model check, the shock lab and the construction lab say *not
+  applicable* for it, with the reason. When the candidates' histories cover different
+  periods, the past says which; set `start` in the history analysis to align them.
+
 **Prices and issuer files** (holdings, NAV history) are downloaded by you from the issuer's
 website. *Import a downloaded file*, on the Data screen, copies one into the raw store,
 unchanged, with its provenance. The app never downloads them itself (see

@@ -639,7 +639,8 @@ rate = { source = "euro_cash" }  # or { source = "fixed", value = 0.02 }
   option at all. Every run with a sleeve says so.
 
 **In `history_lab`** the run starts at the first roll, when the volatility window and the rate
-have their months, and writes three more tables:
+have their months. With `start`, they read the months before it (17.7d), so the run begins at
+`start` whenever the data before it fill the window. It writes three more tables:
 
 - `protection`: the portfolio with its sleeves and with each sleeve replaced by its block,
   from the same month: the annualised return and volatility, the deepest fall, the worst
@@ -694,6 +695,9 @@ was worth its cost on real data is Study 5's question, pre-registered in its own
 
 **Monthly marks.** The labs see month ends only: a fall inside a month is not seen, with or
 without protection.
+
+**In a Lab project** (17.7d), `[protection]` holds the sleeves once, and the history and the
+future runs carry them; the experiments guide, *Portfolio Lab projects*, has the rules.
 
 ## Positions and the explorer
 
