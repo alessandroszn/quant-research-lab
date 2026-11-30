@@ -54,6 +54,7 @@ CHARTABLE = {
     "example_optimisation.toml": [],
     "example_option_pricing.toml": ["profiles"],  # over the spot (17.1c)
     "example_option_pricing_futures.toml": ["profiles"],
+    "example_option_pricing_position.toml": ["position", "profiles"],  # 17.7c
     "example_option_pricing_american.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_option_pricing_trees.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_option_pricing_monte_carlo.toml": ["convergence", "profiles"],

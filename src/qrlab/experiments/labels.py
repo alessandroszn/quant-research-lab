@@ -1596,6 +1596,36 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "closed_form_delta": _l("Closed form's delta", "Delta della formula chiusa", N),
         },
     ),
+    ("option_pricing", "position"): TableLabels(  # 17.7c
+        "The position across the spot",
+        "La posizione al variare dello spot",
+        {
+            "spot": _l("Spot", "Spot", M),
+            "value": _l("Value today", "Valore oggi", M),
+            "payoff_at_expiry": _l("Payoff at expiry", "Valore a scadenza", M),
+            "profit_at_expiry": _l(
+                "Profit at expiry, at face value",
+                "Profitto a scadenza, a valore facciale",
+                M,
+                "The payoff at expiry less the cost today, not carried at the rate, without "
+                "the underlying's dividends.",
+                "Il valore a scadenza meno il costo di oggi, non capitalizzato al tasso, senza "
+                "i dividendi del sottostante.",
+            ),
+            "delta": _l("Delta", "Delta", N),
+            "gamma": _l("Gamma", "Gamma", N),
+            "vega": _l("Vega (per 1.00 of volatility)", "Vega (per 1,00 di volatilità)", M),
+            "theta": _l("Theta (a year)", "Theta (annuo)", M),
+        },
+    ),
+    ("option_pricing", "position_summary"): TableLabels(  # 17.7c
+        "The position: cost, Greeks and expiry",
+        "La posizione: costo, greche e scadenza",
+        {
+            "measure": _l("Measure", "Misura", T),
+            "value": _l("Value", "Valore", N),
+        },
+    ),
     ("option_pricing", "implied"): TableLabels(
         "Implied volatilities",
         "Volatilità implicite",

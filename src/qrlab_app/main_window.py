@@ -227,8 +227,9 @@ class MainWindow(QMainWindow):
                 language,
                 self.queue,
                 self.tick,
+                explore=key == "nav.options",  # the options explorer (17.7c)
             )
-            for _, names in ANALYSIS_SCREENS
+            for key, names in ANALYSIS_SCREENS
         ]
         self.lab = LabScreen(
             LabViewModel(self.workspace, examples_source=examples_source, now=now, fetcher=fetcher),
@@ -563,6 +564,9 @@ class MainWindow(QMainWindow):
             return
         self.timer.stop()
         self.save_geometry()
+        for screen in self.analysis:
+            if screen.explorer is not None:
+                screen.explorer.close_session()
         event.accept()
 
     def _title(self) -> None:

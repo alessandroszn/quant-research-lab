@@ -1,0 +1,51 @@
+# Example experiment: a collar on an equity index, as one position (design note 17.7c).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_position.toml
+# Every number is made up: a synthetic index, its volatility, the rate and the dividend yield.
+# No market data, no quote. A model value is not a price, and this is not investment advice.
+#
+# One unit of the index, a put bought at 3800 and a call sold at 4600: the position table runs
+# over the spot, and position_summary gives its cost, its Greeks, its largest gain and loss and
+# its break-even at expiry, at face value (the cost not carried at the rate, no dividends).
+
+[experiment]
+name = "example-option-pricing-position"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "A euro equity index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 4200.0
+volatility = 0.18
+day_count = "ACT/365F"
+
+[parameters.rates]
+type = "flat"
+rate = 0.025
+
+[parameters.dividends]
+type = "yield"
+rate = 0.03
+
+[[parameters.contracts]]
+name = "put_3800"
+type = "put"
+strike = 3800
+expiry = 2026-12-18
+
+[[parameters.contracts]]
+name = "call_4600"
+type = "call"
+strike = 4600
+expiry = 2026-12-18
+
+[parameters.position]
+underlying = 1.0
+legs = { put_3800 = 1.0, call_4600 = -1.0 }
+
+[output]
+directory = "../../results/example-option-pricing-position"

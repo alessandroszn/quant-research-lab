@@ -644,9 +644,10 @@ note, approved before any code.
 - Discrete delta hedging with costs; protective puts and collars in the lab.
 - Two steps (design note `docs/design/17.7-hedging-and-protection.md`, approved 2026-11-29):
   17.7a, delta hedging (built 2026-11-29); 17.7b, protection in the labs (built
-  2026-11-29). Then 17.7c, the
-  *Options* screen's explorer and protection on a Lab project, and Study 5, *What protection
-  would have cost*, each with its own note.
+  2026-11-29). Then the *Options* screen's explorer and protection on a Lab project (design
+  note `docs/design/17.7c-options-explorer-and-lab-protection.md`, approved 2026-11-29):
+  17.7c, the explorer (built 2026-11-30); 17.7d, protection on a project. Then Study 5, *What
+  protection would have cost*, with its own note.
 
 **M17 — derivatives prices checked three ways, and what protection would have cost.**
 

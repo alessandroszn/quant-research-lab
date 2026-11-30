@@ -105,6 +105,32 @@ _EN = {
     "screen.configs": "Configs",
     "screen.results_tab": "Results",
     "screen.settings_tab": "Settings",
+    "screen.explore_tab": "Explore",
+    "explore.intro": (
+        "Pick a strategy and move its inputs: the charts follow. Nothing is saved until you "
+        "keep it as an analysis."
+    ),
+    "explore.strategy": "Strategy",
+    "explore.sell": "Sell it",
+    "explore.strike": "Strike {number}",
+    "explore.spot": "Spot",
+    "explore.volatility": "Volatility a year (%)",
+    "explore.rate": "Rate a year (%)",
+    "explore.dividend": "Dividend yield a year (%)",
+    "explore.days": "Days to expiry",
+    "explore.greek": "Greek drawn",
+    "explore.measure": "Measure",
+    "explore.value": "Value",
+    "explore.drawing": "Drawing…",
+    "explore.keep": "Keep as an analysis",
+    "explore.keep_name": "Name of the analysis",
+    "explore.problem": "{message}",
+    "explore.kept": "Kept as {name}: run it here to record it.",
+    "explore.face_value": (
+        "Black-Scholes values on the inputs you set, not quotes. The profit at expiry is at "
+        "face value: the payoff less the cost today, not carried at the rate, without the "
+        "underlying's dividends. Analytics, not investment advice."
+    ),
     "screen.new": "New analysis…",
     "screen.duplicate": "Duplicate",
     "screen.refresh": "Refresh",
@@ -245,8 +271,9 @@ _EN = {
     "help.nav.construction": "How candidates spread their risk, and portfolios built under "
     "constraints.",
     "help.nav.options": "Model values of European options and their Greeks, each checked a "
-    "second way in the run, and volatility surfaces with their arbitrage checks and local "
-    "volatility: model values, not quotes.",
+    "second way in the run, volatility surfaces with their arbitrage checks and local "
+    "volatility, delta hedging, and an explorer of strategies across the spot: model values, "
+    "not quotes.",
     "help.nav.optimiser": "Portfolio optimisation on your returns: its figures are in sample, "
     "so they flatter what comes next.",
     "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
@@ -567,6 +594,33 @@ _IT = {
     "screen.configs": "Configurazioni",
     "screen.results_tab": "Risultati",
     "screen.settings_tab": "Impostazioni",
+    "screen.explore_tab": "Esplora",
+    "explore.intro": (
+        "Scegli una strategia e muovi i suoi dati: i grafici seguono. Nulla viene salvato "
+        "finché non la tieni come analisi."
+    ),
+    "explore.strategy": "Strategia",
+    "explore.sell": "Vendila",
+    "explore.strike": "Strike {number}",
+    "explore.spot": "Spot",
+    "explore.volatility": "Volatilità annua (%)",
+    "explore.rate": "Tasso annuo (%)",
+    "explore.dividend": "Rendimento da dividendi annuo (%)",
+    "explore.days": "Giorni alla scadenza",
+    "explore.greek": "Greca disegnata",
+    "explore.measure": "Misura",
+    "explore.value": "Valore",
+    "explore.drawing": "Disegno in corso…",
+    "explore.keep": "Tieni come analisi",
+    "explore.keep_name": "Nome dell'analisi",
+    "explore.problem": "{message}",
+    "explore.kept": "Tenuta come {name}: avviala qui per registrarla.",
+    "explore.face_value": (
+        "Valori di Black-Scholes sui dati che hai scelto, non quotazioni. Il profitto a "
+        "scadenza è a valore facciale: il valore a scadenza meno il costo di oggi, non "
+        "capitalizzato al tasso, senza i dividendi del sottostante. Analisi, non consulenza "
+        "sugli investimenti."
+    ),
     "screen.new": "Nuova analisi…",
     "screen.duplicate": "Duplica",
     "screen.refresh": "Aggiorna",
@@ -712,8 +766,9 @@ _IT = {
     "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
     "con vincoli.",
     "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
-    "controllato in un secondo modo nel run, e superfici di volatilità con i controlli "
-    "dell'arbitraggio e la volatilità locale: valori di modello, non quotazioni.",
+    "controllato in un secondo modo nel run, superfici di volatilità con i controlli "
+    "dell'arbitraggio e la volatilità locale, la copertura delta e un esploratore di "
+    "strategie al variare dello spot: valori di modello, non quotazioni.",
     "help.nav.optimiser": "Ottimizzazione di portafoglio sui tuoi rendimenti: le cifre sono nel "
     "campione, quindi abbelliscono quello che verrà.",
     "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "

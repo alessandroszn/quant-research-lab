@@ -197,7 +197,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
     expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES
                 + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES
-                + options_figures.HEDGING_FIGURES + options_figures.PROTECTION_FIGURES)  # fmt: skip
+                + options_figures.HEDGING_FIGURES + options_figures.PROTECTION_FIGURES
+                + options_figures.POSITION_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -352,10 +353,17 @@ def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
     assert options_figures.main(args) == 0
     assert not (out / options_figures.PROTECTION_FIGURES[0]).exists()
     assert options_figures.main([*args, str(protected)]) == 0
+    assert not (out / options_figures.POSITION_FIGURES[0]).exists()
+    position = _run_example(tmp_path, "example_option_pricing_position")  # 17.7c
+    drawn = options_figures.position_figure(position)
+    assert drawn.startswith(PNG)
+    assert drawn == options_figures.position_figure(position)
+    assert options_figures.main([*args, str(protected), str(position)]) == 0
     # The committed figures are these bytes, except the calibration's: its last digits depend
     # on the SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
     for name in (*options_figures.HESTON_FIGURES[:2], *options_figures.HEDGING_FIGURES,
-                 *options_figures.PROTECTION_FIGURES):  # fmt: skip
+                 *options_figures.PROTECTION_FIGURES,
+                 *options_figures.POSITION_FIGURES):  # fmt: skip
         assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
     assert (out / options_figures.HESTON_FIGURES[2]).read_bytes().startswith(PNG)
 
