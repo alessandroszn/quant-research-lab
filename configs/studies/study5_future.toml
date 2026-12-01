@@ -1,0 +1,82 @@
+# Study 5, what protection would have cost: the future (descriptive, not tested).
+# European equities in euros unprotected, with a 90 % quarterly put and with a zero-cost collar,
+# on the same 2,000 simulated paths of 20 years. The assumptions are estimated on the tests'
+# months (February 2002 to October 2026); the options are priced at 1.2 times the equities'
+# assumed volatility. These are consequences of the assumptions, not evidence.
+# Design note: docs/design/17.7-study-5-protection.md; report: docs/studies/05-protection.md.
+# Inputs are Ken French and ECB files of 2026-12-01 in the git-ignored raw store; to reproduce,
+# download the same datasets and update the paths (the report lists the SHA-256 of every
+# file). The four configs share the experiment name, so the trial ledger counts them together.
+# The options are hypothetical and priced by the stated rule, not by quotes.
+
+[experiment]
+name = "study5-protection"
+kind = "future_lab"
+hypothesis = "descriptive"
+seed = 20261201
+
+[inputs]
+kf_europe = "../../data/raw/ken_french/Europe_3_Factors/20261201T164312Z_a8615ddb136a.zip"
+ecb_fx = "../../data/raw/ecb/eurofxref-hist/20261201T164313Z_a38f07dbc8fe.zip"
+eonia = "../../data/raw/ecb/eonia/20261201T164314Z_e3dab718d57b.bin"
+estr = "../../data/raw/ecb/estr/20261201T164316Z_44341feda59a.bin"
+hicp = "../../data/raw/ecb/hicp_euro_area/20261201T164317Z_31d69203fcf4.bin"
+
+[parameters]
+blocks = ["europe_equity", "euro_cash"]
+currency = "EUR"
+paths = 2000
+start = 2026-11-30
+goal_real = 150000
+percentiles = [5, 25, 50, 75, 95]
+early_periods = 60
+flows = []
+sensitivity = false
+
+[parameters.candidates.equity]
+europe_equity = 1.0
+
+[parameters.candidates.put90]
+europe_put90 = 1.0
+
+[parameters.candidates.collar]
+europe_collar90 = 1.0
+
+[parameters.assumptions]
+method = "estimated"
+window_start = 2002-02-01
+window_end = 2026-10-31
+engine = "student_t"
+dof = 5
+
+[parameters.plan]
+initial_wealth = 100000
+flow_timing = "start"
+rebalance_every = 0
+annual_cost = 0.0
+capital_gains_tax = 0.0
+wealth_tax = 0.0
+horizon_years = 20
+
+[parameters.protection.europe_put90]
+block = "europe_equity"
+strategy = "put"
+put_strike = 0.90
+roll_every = 3
+volatility = { rule = "assumed", ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[parameters.protection.europe_collar90]
+block = "europe_equity"
+strategy = "zero_cost_collar"
+put_strike = 0.90
+roll_every = 3
+volatility = { rule = "assumed", ratio = 1.2 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[output]
+directory = "../../results/studies/protection/future"

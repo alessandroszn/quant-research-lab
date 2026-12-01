@@ -650,7 +650,7 @@ note, approved before any code.
   Then Study 5, *What protection would have cost* (design note
   `docs/design/17.7-study-5-protection.md`, pre-registered and approved 2026-12-01): step (a),
   the module and the kind on synthetic data (built 2026-12-01); step (b), the real run and the
-  report, after the downloads are approved.
+  report (run 2026-12-01, `docs/studies/05-protection.md`).
 
 **M17 — derivatives prices checked three ways, and what protection would have cost.**
 
