@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Study 5, *What protection would have cost*: the run and the report** (step (b)): four
+  configs in `configs/studies/` (`study5_protection`, `study5_balanced_put`,
+  `study5_balanced_collar`, `study5_future`, one experiment name) and the report
+  `docs/studies/05-protection.md`, on Ken French and ECB data of 2026-12-01. Of the five
+  pre-registered hypotheses, H2 (lower volatility), H4 (a shallower deepest fall) and H5 (the
+  collar costs less than the put) are supported; H1 (the put costs return) and H3 (a lower
+  Sharpe ratio) are not. The break-even volatility ratio is 0.966. A re-run from a clean clone
+  gave byte-identical tables. No new dependency.
 - **Study 5, *What protection would have cost*: the machinery** (step (a), design note
   `docs/design/17.7-study-5-protection.md`, pre-registered and approved 2026-12-01). No real
   data has been downloaded or run.

@@ -1,0 +1,57 @@
+# Study 5, what protection would have cost: a balanced portfolio (descriptive, not tested).
+# 60 % European equities held with a 90 % quarterly zero-cost collar (the protection table
+# gives the same portfolio without it) and 40 % euro government bonds, rebalanced every 12
+# months.
+# Design note: docs/design/17.7-study-5-protection.md; report: docs/studies/05-protection.md.
+# Inputs are Ken French and ECB files of 2026-12-01 in the git-ignored raw store; to reproduce,
+# download the same datasets and update the paths (the report lists the SHA-256 of every
+# file). The four configs share the experiment name, so the trial ledger counts them together.
+# The options are hypothetical and priced by the stated rule, not by quotes.
+
+[experiment]
+name = "study5-protection"
+kind = "history_lab"
+hypothesis = "descriptive"
+
+[inputs]
+kf_europe = "../../data/raw/ken_french/Europe_3_Factors/20261201T164312Z_a8615ddb136a.zip"
+ecb_fx = "../../data/raw/ecb/eurofxref-hist/20261201T164313Z_a38f07dbc8fe.zip"
+eonia = "../../data/raw/ecb/eonia/20261201T164314Z_e3dab718d57b.bin"
+estr = "../../data/raw/ecb/estr/20261201T164316Z_44341feda59a.bin"
+hicp = "../../data/raw/ecb/hicp_euro_area/20261201T164317Z_31d69203fcf4.bin"
+yc_9y = "../../data/raw/ecb/yc_aaa_spot_9y/20261201T164319Z_c5cb40955d05.bin"
+yc_10y = "../../data/raw/ecb/yc_aaa_spot_10y/20261201T164322Z_0ec9abd8c352.bin"
+
+[parameters]
+blocks = ["europe_equity", "euro_gov_10y"]
+currency = "EUR"
+real = false
+capital_gains_tax = 0.0
+initial_value = 100000
+horizons = [1, 5, 10]
+end = 2026-10-31
+
+[parameters.weights]
+europe_collar90 = 0.6
+euro_gov_10y = 0.4
+
+[parameters.policy]
+type = "calendar"
+every = 12
+
+[parameters.costs]
+proportional = 0.001
+fixed = 0.0
+
+[parameters.protection.europe_collar90]
+block = "europe_equity"
+strategy = "zero_cost_collar"
+volatility = { rule = "realised", window = 36, ratio = 1.2 }
+put_strike = 0.90
+roll_every = 3
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[output]
+directory = "../../results/studies/protection/balanced_collar"
