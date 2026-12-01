@@ -22,6 +22,7 @@ from qrlab.experiments.config import config_hash
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.lab_projects import (
     FORMAT,
+    SOURCES_FORMAT,
     CandidateSource,
     add_portfolio_candidate,
     portfolio_candidate,
@@ -157,7 +158,7 @@ def test_adding_the_candidate_to_the_example_project(report_run: Path, tmp_path:
     """Note 15.2, example 6: the weights as written, the missing blocks and the source."""
     text = add_portfolio_candidate(EXAMPLE.read_text(encoding="utf-8"), report_run, "mine")
     raw = tomllib.loads(text)
-    assert raw["project"]["format"] == FORMAT == 2
+    assert raw["project"]["format"] == SOURCES_FORMAT == FORMAT - 1 == 2
     assert raw["portfolio"]["blocks"] == [
         "developed_equity", "euro_gov_10y", "euro_cash", "us_equity",
     ]  # fmt: skip
@@ -248,8 +249,8 @@ def test_sources_must_be_tables(tmp_path: Path) -> None:
 
 
 def test_a_newer_format_is_refused(tmp_path: Path) -> None:
-    text = EXAMPLE.read_text(encoding="utf-8").replace("format = 1", "format = 3")
-    with pytest.raises(ValidationError, match="written in format 3; this program reads format 2"):
+    text = EXAMPLE.read_text(encoding="utf-8").replace("format = 1", "format = 4")
+    with pytest.raises(ValidationError, match="written in format 4; this program reads format 3"):
         read_project(_project(tmp_path, text))
 
 

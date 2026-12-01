@@ -202,6 +202,31 @@ def test_a_later_month_never_moves_an_earlier_roll(tmp_path: Path) -> None:
     )
 
 
+def test_with_start_the_window_reads_the_months_before(tmp_path: Path) -> None:
+    """17.7d: a start after the data's first month begins the run there, priced from before."""
+    full = _run(tmp_path, HISTORY, out="full")
+    first = _path(full).index[0]  # the first roll without a start
+    later = first + pd.offsets.MonthEnd(12)  # four quarterly rolls later
+    started = _run(tmp_path, HISTORY, out="started", replace={
+        "horizons = [1, 3]": f"horizons = [1, 3]\nstart = {later + pd.Timedelta(days=1):%Y-%m-%d}",
+    })  # fmt: skip
+    assert _path(started).index[0] == later  # not 24 months after the start
+    a = pd.read_csv(full / "rolls.csv", index_col=0)
+    b = pd.read_csv(started / "rolls.csv", index_col=0)
+    columns = ["date", "put_strike", "put_volatility", "rate", "put_ask", "put_mid", "premium",
+               "put_payoff", "expired"]  # fmt: skip
+    same = a.iloc[4:][columns].reset_index(drop=True)
+    pd.testing.assert_frame_equal(same, b[columns].reset_index(drop=True))
+    assert _scalars(started)["protection_first_roll"] == f"{later:%Y-%m}"
+    # A start at the data's first month changes nothing.
+    month = _path(_run(tmp_path, PLAIN, out="plain")).index[1]  # the first month's end
+    early = _run(tmp_path, HISTORY, out="early", replace={
+        "horizons = [1, 3]": f"horizons = [1, 3]\nstart = {month:%Y-%m}-01",
+    })  # fmt: skip
+    for name in ("path.csv", "rolls.csv", "protection.csv", "summary.csv"):
+        assert (early / name).read_bytes() == (full / name).read_bytes(), name
+
+
 TWO = """[parameters]
 blocks = ["developed_equity", "euro_gov_10y"]
 currency = "EUR"

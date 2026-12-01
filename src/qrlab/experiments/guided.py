@@ -414,7 +414,10 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     The needs follow the kind's own rules: the blocks' datasets, the FX rates when a block is
     in another currency, the HICP for real results (always, for the future lab). A future lab
     with typed assumptions reads no data, nor does a shock lab without a history window (it
-    reads them in nominal terms); kinds not on building blocks read none here.
+    reads them in nominal terms); kinds not on building blocks read none here. A history lab
+    sleeve priced at the euro cash rate (17.7b) reads the euro cash block's data, EONIA and
+    €STR, even when the block is not among the blocks (design note 17.7c); a table the kind
+    would refuse adds nothing here, and the kind says what is wrong.
     """
     if kind not in BLOCK_KINDS:
         return StoredInputs()
@@ -436,6 +439,9 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
         datasets = needed_datasets(blocks, currency=currency, real=real is True)
     except ValidationError as exc:
         return StoredInputs(problem=str(exc))
+    if kind == "history_lab" and _cash_rate(parameters.get("protection")):
+        cash = needed_datasets((_CASH_BLOCK,), currency="EUR", real=False)
+        datasets = sorted({*datasets, *cash})
     found: dict[str, Path] = {}
     missing = []
     for dataset in datasets:
@@ -444,6 +450,21 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
         except DataNotFoundError:
             missing.append(dataset)
     return StoredInputs(found, tuple(missing))
+
+
+_CASH_BLOCK = "euro_cash"
+"""The block whose return prices a sleeve at the euro cash rate (``rate.source``)."""
+
+
+def _cash_rate(protection: object) -> bool:
+    """Whether some sleeve of a ``protection`` table takes its rate from the euro cash block."""
+    if not isinstance(protection, Mapping):
+        return False
+    for sleeve in protection.values():
+        rate = sleeve.get("rate") if isinstance(sleeve, Mapping) else None
+        if isinstance(rate, Mapping) and rate.get("source") == _CASH_BLOCK:
+            return True
+    return False
 
 
 def workspace_inputs(kind: str, parameters: Mapping[str, object], workspace: Path) -> StoredInputs:

@@ -43,12 +43,14 @@ sleeves in ``[parameters.protection]``, each a block with puts or a collar rolle
 priced by a stated rule (:mod:`qrlab.experiments.kinds._protection`). A sleeve is a derived
 block the weights may hold; a block held only through a sleeve may be left out of the weights.
 The run then starts at the sleeves' first roll, when the volatility window and the rate have
-their months, and writes three more tables, and the path's value without protection
-(``net_without``, ``net_real_without``): ``protection`` (the portfolio with and without its
-sleeves, each sleeve replaced by its block: returns, volatility, drawdowns, worst windows,
-episodes, and each sleeve's cost a year), ``rolls`` (every roll's strikes, volatilities, rate,
-premiums and payoffs) and ``protection_sensitivity`` (the comparison at the volatility ratio
-less and plus 0.2 and with no skew). Protection needs monthly blocks.
+their months; with ``start``, the window and the rate read the months before it (17.7d), so the
+run begins at ``start`` when the data before it suffice. It writes three more tables, and the
+path's value without protection (``net_without``, ``net_real_without``): ``protection`` (the
+portfolio with and without its sleeves, each sleeve replaced by its block: returns,
+volatility, drawdowns, worst windows, episodes, and each sleeve's cost a year), ``rolls``
+(every roll's strikes, volatilities, rate, premiums and payoffs) and ``protection_sensitivity``
+(the comparison at the volatility ratio less and plus 0.2 and with no skew). Protection needs
+monthly blocks.
 """
 
 from __future__ import annotations
@@ -310,16 +312,28 @@ def _protect(
     p: _Parameters, datasets: Mapping[str, Dataset], history: BlockHistory,
     real_history: BlockHistory | None, own: Sequence[BuildingBlock],
 ) -> tuple[BlockHistory, BlockHistory | None, _Protected]:  # fmt: skip
-    """Price the sleeves on the full history and start the run at their first roll."""
+    """Price the sleeves on the full history and start the run at their first roll.
+
+    With a ``start``, the sleeves' windows and rates read the months before it (past data
+    only, design note 17.7c, step 17.7d), so the run begins at ``start`` whenever the data
+    before it fill the window; the first roll is never before ``start``.
+    """
     full = history.returns
+    before = full
+    if p.start is not None:  # the blocks' history before the start, to the same end
+        last = pd.Timestamp(full.index[-1]).date()
+        before = block_returns(p.blocks, datasets, currency=p.currency, real=False, end=last,
+                               own=own).returns  # fmt: skip
+    offset = before.index.get_loc(full.index[0])
+    assert isinstance(offset, int)
     cash = None
     if _cash_datasets(p):
         series = block_returns((pr.CASH,), datasets, currency="EUR", real=False).returns[pr.CASH]
-        cash = series.reindex(_dates(full.index)).to_numpy(dtype=np.float64)
-    inputs = {
-        spec.name: pr.history_inputs(spec, full[spec.block].to_numpy(dtype=np.float64), cash)
-        for spec in p.protection
-    }
+        cash = series.reindex(_dates(before.index)).to_numpy(dtype=np.float64)
+    inputs = {}
+    for spec in p.protection:
+        rates, vol = pr.history_inputs(spec, before[spec.block].to_numpy(dtype=np.float64), cash)
+        inputs[spec.name] = (rates[offset:], vol[offset:])  # the dates from the start on
     first = pr.first_date(list(inputs.values()), len(full) + 1)
     window = {"currency": p.currency, "start": pd.Timestamp(full.index[first]).date(),
               "end": pd.Timestamp(full.index[-1]).date(), "own": own}  # fmt: skip

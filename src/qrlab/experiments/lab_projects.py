@@ -14,6 +14,15 @@ weights are copied from a finished portfolio report with a ``blocks`` input
 (:func:`portfolio_candidate`), and ``[sources]`` records where they came from (the report's
 run, its date and its config hash). A snapshot never follows the portfolio: a new date is a
 new candidate.
+
+Since format 3 (design note 17.7c, step 17.7d), ``[protection]`` holds up to three protected
+sleeves, and a candidate may hold a sleeve by name like a block. The project states one
+volatility rule per sleeve, ``constant`` or ``scaled`` (the block's own volatility times a
+ratio), and each analysis's config carries the rule its kind accepts (:func:`kind_protection`).
+A history run holds only the sleeves its candidate holds; the future run every sleeve some
+candidate holds. The model check, the shock lab and the construction lab model no sleeves: a
+candidate holding one is left out of their configs, and the comparison says *not applicable*
+with the reason.
 """
 
 from __future__ import annotations
@@ -41,6 +50,7 @@ from qrlab.experiments.config import config_hash, require_keys
 from qrlab.experiments.guided import stored_inputs
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _protection as pr
 from qrlab.experiments.kinds._params import number
 from qrlab.experiments.runner import RECORD, validate_experiment
 from qrlab.lab.history import check_weights
@@ -49,13 +59,19 @@ __all__ = [
     "ANALYSES",
     "FORMAT",
     "LAB_FOLDER",
+    "MAX_SLEEVES",
+    "NOT_APPLICABLE",
+    "NOT_APPLICABLE_REASON",
+    "PROTECTION_FORMAT",
     "REPORT_KIND",
     "SOURCES_FORMAT",
     "CandidateSource",
     "LabProject",
     "add_portfolio_candidate",
     "candidate_totals",
+    "kind_protection",
     "lab_comparison",
+    "lab_periods",
     "lab_workspace",
     "portfolio_candidate",
     "project_configs",
@@ -66,10 +82,18 @@ __all__ = [
     "write_project_configs",
 ]
 
-FORMAT = 2
-"""The newest project file format this program reads (2: ``[sources]``, design note 15.2)."""
+FORMAT = 3
+"""The newest project file format this program reads (3: ``[protection]``, design note 17.7c)."""
 SOURCES_FORMAT = 2
 """The first format with ``[sources]``."""
+PROTECTION_FORMAT = 3
+"""The first format with ``[protection]``."""
+MAX_SLEEVES = pr.MAX_SLEEVES
+"""At most three protected sleeves in a project, as in a run."""
+NOT_APPLICABLE = "not applicable"
+"""The comparison's status of a candidate an analysis leaves out: it holds a protected sleeve."""
+NOT_APPLICABLE_REASON = "holds a protected sleeve, which this analysis does not model"
+"""The reason, in the ``row`` column of a *not applicable* row."""
 LAB_FOLDER = "lab"
 ANALYSES: Mapping[str, str] = {
     "history": "history_lab",
@@ -80,6 +104,9 @@ ANALYSES: Mapping[str, str] = {
 }
 """Analysis name in a project -> experiment kind, in the order they are written and run."""
 _PER_CANDIDATE = frozenset({"history", "check"})  # their kinds take one portfolio
+_NO_SLEEVES = frozenset({"check", "shocks", "construction"})  # their kinds model no sleeve
+_RULES = ("constant", "scaled")  # a project's volatility rules
+_KIND_RULE = {"history": "realised", "future": "assumed"}  # what scaled is in each kind
 _SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights"})
 _NOT_IN_A_PROJECT = frozenset({"own_series"})  # own series stay on the history lab's screen
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -115,6 +142,11 @@ class LabProject:
     candidates: Mapping[str, Mapping[str, float]]
     analyses: Mapping[str, Mapping[str, object]]
     sources: Mapping[str, CandidateSource] = field(default_factory=dict)
+    protection: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)  # name -> sleeve
+
+    def sleeves_of(self, candidate: str) -> list[str]:
+        """Return the sleeves ``candidate`` holds, in the project's order."""
+        return [s for s in self.protection if s in self.candidates[candidate]]
 
 
 def read_project(path: Path) -> LabProject:
@@ -136,8 +168,8 @@ def read_project(path: Path) -> LabProject:
 def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
     """Check a project's tables; ``path`` names it (its stem is the project's id)."""
     require_keys(
-        raw, required={"project", "portfolio", "candidates", "analyses"}, optional={"sources"},
-        where=path.name,
+        raw, required={"project", "portfolio", "candidates", "analyses"},
+        optional={"sources", "protection"}, where=path.name,
     )  # fmt: skip
     for table in ("project", "portfolio", "candidates", "analyses"):
         if not isinstance(raw[table], dict):
@@ -173,13 +205,16 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
         raise ValidationError("[portfolio] currency must be text")
     if not isinstance(real, bool):
         raise ValidationError("[portfolio] real must be true or false")
-    candidates = b.parse_candidates(raw["candidates"], list(blocks))
+    analyses = raw["analyses"]
+    names = [str(c) for c in raw["candidates"]]
+    protection = _protection(raw.get("protection"), version, blocks, names, currency,
+                             "future" in analyses)  # fmt: skip
+    candidates = b.parse_candidates(raw["candidates"], list(blocks) + list(protection))
     for candidate in candidates:
         if not _SAFE.match(candidate):
             raise ValidationError(
                 f"candidate {candidate!r}: a candidate's name may use letters, digits, - and _ only"
             )
-    analyses = raw["analyses"]
     if not analyses:
         raise ValidationError("[analyses] must choose at least one analysis")
     unknown = sorted(set(analyses) - set(ANALYSES))
@@ -199,6 +234,11 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
             raise ValidationError(
                 f"[analyses.{analysis}] {barred}: own series stay on the history lab's screen"
             )
+        if "protection" in table:
+            raise ValidationError(
+                f"[analyses.{analysis}] protection: the project's [protection] sets it for every "
+                "analysis"
+            )
     return LabProject(
         path=path.resolve(),
         id=path.stem,
@@ -210,7 +250,87 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
         candidates=candidates,
         analyses={a: analyses[a] for a in ANALYSES if a in analyses},
         sources=_sources(raw.get("sources"), version, candidates),
+        protection=protection,
     )
+
+
+def _protection(
+    value: object,
+    version: int,
+    blocks: Sequence[str],
+    candidates: Sequence[str],
+    currency: object,
+    future: bool,
+) -> dict[str, dict[str, Any]]:
+    """Check ``[protection]``: the kinds' sleeves, with a project's rules (17.7d)."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or not value:
+        raise ValidationError(
+            "[protection] must be a table of sleeves: name = { block = ..., strategy = ..., ... }"
+        )
+    if version < PROTECTION_FORMAT:
+        raise ValidationError(f"[protection] needs format {PROTECTION_FORMAT} in [project]")
+    for name, spec in value.items():
+        where = f"[protection.{name}]"
+        if not _SAFE.match(name):
+            raise ValidationError(f"{where}: a sleeve's name may use letters, digits, - and _ only")
+        try:
+            block(name)
+        except ValidationError:
+            pass  # not a building block's name: good
+        else:
+            raise ValidationError(
+                f"{where}: a sleeve's name must differ from every building block's"
+            )
+        if name in candidates:
+            raise ValidationError(f"{where}: a sleeve's name must differ from every candidate's")
+        if isinstance(spec, dict) and isinstance(spec.get("volatility"), dict):
+            rule = spec["volatility"].get("rule")
+            if rule not in _RULES:
+                raise ValidationError(
+                    f"{where} volatility: a project's rule is constant or scaled, got {rule!r}"
+                )
+    # The kinds' own checks, on the history's form of each sleeve (scaled -> realised).
+    as_history = {
+        n: kind_protection(s, "history") if isinstance(s, dict) else s for n, s in value.items()
+    }
+    specs = pr.parse_protection(
+        {"protection": as_history}, columns=list(blocks), rules=("constant", "realised")
+    )
+    for spec in specs:
+        if spec.rate is not None:
+            continue
+        where = f"[protection.{spec.name}]"
+        if currency != "EUR":
+            raise ValidationError(
+                f"{where} a rate from the euro cash block prices options in euros: "
+                'set currency = "EUR"'
+            )
+        if future and pr.CASH not in blocks:
+            raise ValidationError(
+                f"{where} a rate from the euro cash block needs {pr.CASH!r} among the blocks when "
+                "the future analysis is chosen"
+            )
+    return {str(name): dict(spec) for name, spec in value.items()}
+
+
+def kind_protection(sleeve: Mapping[str, Any], analysis: str) -> dict[str, Any]:
+    """Return a project's sleeve as ``analysis``'s kind takes it (design note 17.7c).
+
+    The rule ``scaled`` (``ratio`` and ``window``) becomes ``realised`` with ``window`` and
+    ``ratio`` in the history analysis and ``assumed`` with ``ratio`` alone in the future
+    analysis; ``constant`` and every other key are copied unchanged, in their order (so a key
+    the kind does not know is still refused by the kind).
+    """
+    out = dict(sleeve)
+    volatility = sleeve.get("volatility")
+    if isinstance(volatility, Mapping) and volatility.get("rule") == "scaled":
+        rule = _KIND_RULE[analysis]
+        rest = {str(k): v for k, v in volatility.items() if k != "rule"}
+        window = {"window": rest.pop("window")} if "window" in rest else {}
+        out["volatility"] = {"rule": rule, **(window if rule == "realised" else {}), **rest}
+    return out
 
 
 def _sources(
@@ -393,27 +513,67 @@ def lab_workspace(path: Path) -> Path | None:
     return root if all((root / name).is_dir() for name in _WORKSPACE_MARKS) else None
 
 
-def _runs(project: LabProject) -> list[tuple[str, str | None, str]]:
-    """Return (analysis, candidate or None, run name) in the order they are written."""
-    out: list[tuple[str, str | None, str]] = []
+def _entries(project: LabProject) -> list[tuple[str, str | None, str | None]]:
+    """Return (analysis, candidate or None, run name or None) in the order they are written.
+
+    A run name of ``None`` is a candidate the analysis leaves out (it holds a sleeve the kind
+    does not model); an analysis that leaves out every candidate has no run.
+    """
+    out: list[tuple[str, str | None, str | None]] = []
     for analysis in project.analyses:
+        left = [c for c in project.candidates if _left_out(project, analysis, c)]
         if analysis in _PER_CANDIDATE:
-            out += [(analysis, c, f"{analysis}-{c}") for c in project.candidates]
+            out += [(analysis, c, None if c in left else f"{analysis}-{c}")
+                    for c in project.candidates]  # fmt: skip
         else:
-            out.append((analysis, None, analysis))
+            if len(left) < len(project.candidates):
+                out.append((analysis, None, analysis))
+            out += [(analysis, c, None) for c in left]
     return out
+
+
+def _runs(project: LabProject) -> list[tuple[str, str | None, str]]:
+    """Return (analysis, candidate or None, run name) of every run, in the order written."""
+    return [(a, c, r) for a, c, r in _entries(project) if r is not None]
+
+
+def _left_out(project: LabProject, analysis: str, candidate: str) -> bool:
+    return analysis in _NO_SLEEVES and bool(project.sleeves_of(candidate))
+
+
+def _held(project: LabProject, analysis: str, candidate: str | None) -> list[str]:
+    """Return the sleeves a run holds: its candidate's, or every one some candidate holds."""
+    if analysis not in _KIND_RULE:
+        return []
+    if candidate is not None:
+        return project.sleeves_of(candidate)
+    return [s for s in project.protection if any(s in w for w in project.candidates.values())]
+
+
+def _run_blocks(project: LabProject, analysis: str, candidate: str | None) -> list[str]:
+    """Return a run's blocks: all, or its candidate's and the blocks under its sleeves."""
+    if candidate is None:
+        return list(project.blocks)
+    under = {project.protection[s]["block"] for s in _held(project, analysis, candidate)}
+    weights = project.candidates[candidate]
+    return [x for x in project.blocks if x in weights or x in under]
+
+
+def _protection_of(
+    project: LabProject, analysis: str, candidate: str | None
+) -> dict[str, dict[str, Any]]:
+    held = _held(project, analysis, candidate)
+    return {s: kind_protection(project.protection[s], analysis) for s in held}
 
 
 def _inputs(
     project: LabProject,
     analysis: str,
-    blocks: list[str],
-    table: Mapping[str, object],
+    candidate: str | None,
     store: RawStore,
 ) -> dict[str, Path]:
     """Return input name -> newest stored file for the datasets this analysis needs."""
-    parameters = {"blocks": blocks, "currency": project.currency, "real": project.real, **table}
-    stored = stored_inputs(ANALYSES[analysis], parameters, store)
+    stored = stored_inputs(ANALYSES[analysis], _needs(project, analysis, candidate), store)
     assert not stored.problem, stored.problem  # read_project checked the blocks and currency
     if stored.missing:
         dataset = stored.missing[0]
@@ -426,6 +586,20 @@ def _inputs(
     return dict(stored.found)
 
 
+def _needs(project: LabProject, analysis: str, candidate: str | None) -> dict[str, object]:
+    """Return what :func:`stored_inputs` reads of a run: blocks, terms, table, sleeves."""
+    parameters: dict[str, object] = {
+        "blocks": _run_blocks(project, analysis, candidate),
+        "currency": project.currency,
+        "real": project.real,
+        **project.analyses[analysis],
+    }
+    protection = _protection_of(project, analysis, candidate)
+    if protection:
+        parameters["protection"] = protection
+    return parameters
+
+
 def project_missing(project: LabProject, workspace: Path) -> tuple[str, ...]:
     """Return every dataset the project's runs need and the workspace has not stored, sorted.
 
@@ -435,12 +609,8 @@ def project_missing(project: LabProject, workspace: Path) -> tuple[str, ...]:
     store = RawStore(Path(workspace).resolve() / "data")
     missing: set[str] = set()
     for analysis, candidate, _ in _runs(project):
-        blocks = [
-            x for x in project.blocks if candidate is None or x in project.candidates[candidate]
-        ]
-        table = project.analyses[analysis]
-        parameters = {"blocks": blocks, "currency": project.currency, "real": project.real, **table}
-        missing |= set(stored_inputs(ANALYSES[analysis], parameters, store).missing)
+        needs = _needs(project, analysis, candidate)
+        missing |= set(stored_inputs(ANALYSES[analysis], needs, store).missing)
     return tuple(sorted(missing))
 
 
@@ -458,12 +628,10 @@ def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:
         table = project.analyses[analysis]
         accepted = set(kind.parameters) | set(kind.optional_parameters)
         # A run on one candidate holds that candidate's blocks only (its kind wants a weight
-        # for every block it lists); the others compare every candidate on all the blocks.
-        blocks = [
-            x for x in project.blocks if candidate is None or x in project.candidates[candidate]
-        ]
+        # for every block it lists), and the blocks under the sleeves it holds (weighted 0);
+        # the others compare every candidate they model on all the blocks.
         parameters: dict[str, object] = {
-            "blocks": blocks,
+            "blocks": _run_blocks(project, analysis, candidate),
             "currency": project.currency,
         }
         if "real" in accepted:
@@ -471,8 +639,15 @@ def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:
         if candidate is not None:
             parameters["weights"] = dict(project.candidates[candidate])
         else:
-            parameters["candidates"] = {k: dict(v) for k, v in project.candidates.items()}
+            parameters["candidates"] = {
+                k: dict(v)
+                for k, v in project.candidates.items()
+                if not _left_out(project, analysis, k)
+            }
         parameters.update(table)
+        protection = _protection_of(project, analysis, candidate)
+        if protection:
+            parameters["protection"] = protection
         experiment: dict[str, object] = {
             "name": f"{project.id}-{run}",
             "kind": kind.name,
@@ -482,7 +657,7 @@ def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:
             experiment["seed"] = project.seed
         inputs = {
             name: _relative(path, configs)
-            for name, path in _inputs(project, analysis, blocks, table, store).items()
+            for name, path in _inputs(project, analysis, candidate, store).items()
         }
         output = _relative(workspace / "results" / LAB_FOLDER / project.id / run, configs)
         raw = {
@@ -542,14 +717,19 @@ class _Pick:
     keys: tuple[str, ...] = ()
     candidate_column: str | None = None  # None: one run per candidate
     only: Mapping[str, tuple[str, ...]] | None = None
+    optional: bool = False  # a run without the file is skipped (17.7d)
 
 
 _PICKS = (
     _Pick("history", "summary.csv", ("annualised_return", "max_drawdown"), ("ledger",),
           only={"ledger": ("net_nominal", "net_real")}),
     _Pick("history", "rolling.csv", ("worst",), ("horizon_years",)),
+    _Pick("history", "protection.csv", ("without", "difference"), ("measure",),
+          only={"measure": ("annualised_return", "max_drawdown")}, optional=True),
     _Pick("future", "candidates.csv", ("real_p50", "p_goal", "p_depleted"),
           candidate_column="candidate"),
+    _Pick("future", "drawdowns.csv", ("max_drawdown_p50", "p_deeper_30"),
+          candidate_column="candidate", optional=True),
     _Pick("check", "coverage.csv", ("nominal", "observed"), ("method", "horizon_years", "band")),
     _Pick("shocks", "shocks.csv", ("nominal_return", "real_return"), ("shock",),
           candidate_column="candidate"),
@@ -565,23 +745,35 @@ def lab_comparison(project: LabProject, workspace: Path) -> tuple[pd.DataFrame, 
     The comparison has one row per candidate, analysis and measure, with the value, its
     table's tag, the run, file, row and column it came from, and the run's status: ``current``
     when its config is the one the project stands for now, ``stale`` when the project changed
-    since, ``not run`` or ``failed``. The history paths put each candidate's net value index
-    (and its real one, for a real project) in one dated table.
+    since, ``not run`` or ``failed``. A candidate an analysis leaves out (it holds a protected
+    sleeve, which the model check, the shock lab and the construction lab do not model) has
+    one row with the status ``not applicable`` and the reason in ``row``. The history paths put
+    each candidate's net value index (and its real one, for a real project) in one dated table.
     """
     workspace = Path(workspace).resolve()
     texts = project_configs(project, workspace)
     results = workspace / "results" / LAB_FOLDER / project.id
     rows: list[dict[str, object]] = []
     paths: dict[str, pd.Series] = {}
-    for analysis, candidate, run in _runs(project):
+    for analysis, candidate, run in _entries(project):
+        if run is None:
+            assert candidate is not None
+            rows.append(_empty(candidate, analysis, "", NOT_APPLICABLE, NOT_APPLICABLE_REASON))
+            continue
         folder = results / run
         status, record = _status(folder, texts[f"{run}.toml"])
-        names = [candidate] if candidate is not None else list(project.candidates)
+        names = (
+            [candidate]
+            if candidate is not None
+            else [c for c in project.candidates if not _left_out(project, analysis, c)]
+        )
         if status in ("not run", "failed"):
             rows += [_empty(c, analysis, run, status) for c in names]
             continue
         assert record is not None
         for pick in (p for p in _PICKS if p.analysis == analysis):
+            if pick.optional and pick.file not in record["outputs"]:
+                continue  # an older run, or a run without sleeves
             tag = str(record["outputs"][pick.file]["tag"])
             frame = pd.read_csv(folder / pick.file, keep_default_na=False, dtype=str)
             rows += _picked(frame, pick, candidate, names, run, tag, status)
@@ -596,12 +788,40 @@ def lab_comparison(project: LabProject, workspace: Path) -> tuple[pd.DataFrame, 
     return comparison, history
 
 
-def write_comparison(project: LabProject, workspace: Path) -> list[Path]:
-    """Write ``comparison.csv``, ``history_paths.csv`` and ``sources.csv`` when they apply.
+_PERIODS = ("candidate", "run", "first", "last", "periods")
 
-    ``history_paths.csv`` is written when there are history runs, ``sources.csv`` (candidate,
-    its description, the report run, its date and config hash) when a candidate is the owner's
-    portfolio (15.2). They go to ``results/lab/<project>/`` and are replaced each time.
+
+def lab_periods(project: LabProject, workspace: Path) -> pd.DataFrame:
+    """Return the period each finished history run covers, copied from its ``path.csv``.
+
+    One row per history run that succeeded (``current`` or ``stale``): the candidate, the run,
+    the first and last date of its path as written, and its number of periods (the path's
+    rows less the first, which is the value before the first return: months, or years for
+    annual blocks). Candidates' histories can differ, since each runs over the months its own
+    blocks and sleeves share (design note 17.7c); the library never aligns them itself.
+    """
+    workspace = Path(workspace).resolve()
+    texts = project_configs(project, workspace)
+    results = workspace / "results" / LAB_FOLDER / project.id
+    rows = []
+    for analysis, candidate, run in _runs(project):
+        if analysis != "history":
+            continue
+        status, _ = _status(results / run, texts[f"{run}.toml"])
+        if status not in ("current", "stale"):
+            continue
+        dates = pd.read_csv(results / run / "path.csv", usecols=["date"], dtype=str)["date"]
+        rows.append((candidate, run, str(dates.iloc[0]), str(dates.iloc[-1]), len(dates) - 1))
+    return pd.DataFrame(rows, columns=list(_PERIODS))
+
+
+def write_comparison(project: LabProject, workspace: Path) -> list[Path]:
+    """Write ``comparison.csv``, and the other tables when they apply.
+
+    ``history_paths.csv`` and ``periods.csv`` (:func:`lab_periods`) are written when there are
+    finished history runs, ``sources.csv`` (candidate, its description, the report run, its
+    date and config hash) when a candidate is the owner's portfolio (15.2). They go to
+    ``results/lab/<project>/`` and are replaced each time.
     """
     comparison, history = lab_comparison(project, workspace)
     folder = Path(workspace).resolve() / "results" / LAB_FOLDER / project.id
@@ -614,6 +834,13 @@ def write_comparison(project: LabProject, workspace: Path) -> list[Path]:
     else:
         history.to_csv(paths, lineterminator="\n")
         written.append(paths)
+    periods = lab_periods(project, workspace)
+    periods_file = folder / "periods.csv"
+    if periods.empty:
+        periods_file.unlink(missing_ok=True)
+    else:
+        periods.to_csv(periods_file, index=False, lineterminator="\n")
+        written.append(periods_file)
     sources = folder / "sources.csv"
     if not project.sources:
         sources.unlink(missing_ok=True)
@@ -642,8 +869,10 @@ def _status(folder: Path, text: str) -> tuple[str, dict[str, Any] | None]:
     return ("current" if current else "stale"), record
 
 
-def _empty(candidate: str, analysis: str, run: str, status: str) -> dict[str, object]:
-    return {"candidate": candidate, "analysis": analysis, "measure": "", "row": "",
+def _empty(
+    candidate: str, analysis: str, run: str, status: str, row: str = ""
+) -> dict[str, object]:
+    return {"candidate": candidate, "analysis": analysis, "measure": "", "row": row,
             "value": math.nan, "tag": "", "status": status, "run": run, "file": ""}  # fmt: skip
 
 

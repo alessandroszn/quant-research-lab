@@ -3,13 +3,18 @@
 The screen shows a project and forwards every edit to :class:`qrlab_app.lab.LabViewModel`;
 checking it, its configs, the candidates' sums and the comparison are the library's. *Run
 all* writes the project's configs and puts them in the same queue as every other run.
+
+The *Protection* box (design note 17.7c, step 17.7d) lists the project's protected sleeves;
+its dialog (:class:`SleeveDialog`) only writes a sleeve's table, which the library checks on
+*Check*. A sleeve is one more row of the weights table.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 from PySide6.QtCore import Qt
@@ -18,16 +23,22 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
     QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -47,14 +58,19 @@ from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
 from qrlab_app.guided import percent_text
 from qrlab_app.guided_widgets import GuidedView
-from qrlab_app.lab import MAX_CANDIDATES, SHARED, LabViewModel
+from qrlab_app.lab import MAX_CANDIDATES, MAX_SLEEVES, SHARED, LabViewModel
 from qrlab_app.runs import ACTIVE, QueueEntry, RunQueue
 from qrlab_app.strings import tr, tr_value
 from qrlab_app.theme import current_palette
 from qrlab_app.viewmodels import AppError
 from qrlab_app.widgets import Dialogs, fill_table
 
-__all__ = ["LabScreen"]
+__all__ = ["LabScreen", "SleeveAsker", "SleeveDialog"]
+
+SleeveAsker = Callable[
+    [list[str], str | None, Mapping[str, Any] | None], tuple[str, dict[str, Any]] | None
+]
+"""Ask for a sleeve: the project's blocks, the name and table to edit (``None``: a new one)."""
 
 _CLASS_NAMES = {
     "equity": ("equities", "azioni"),
@@ -135,6 +151,29 @@ class LabScreen(QWidget):
         row.addWidget(self.real)
         row.addStretch(1)
         portfolio_layout.addLayout(row)
+        self.ask_sleeve: SleeveAsker = self._ask_sleeve
+        self.sleeves = QTableWidget()
+        self.sleeves.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.add_sleeve_button = QPushButton(tr("lab.add_sleeve", lang))
+        self.edit_sleeve_button = QPushButton(tr("lab.edit_sleeve", lang))
+        self.remove_sleeve_button = QPushButton(tr("lab.remove_sleeve", lang))
+        self.add_sleeve_button.clicked.connect(self._add_sleeve)
+        self.edit_sleeve_button.clicked.connect(self._edit_sleeve)
+        self.remove_sleeve_button.clicked.connect(self._remove_sleeve)
+        protection = QGroupBox(tr("lab.protection", lang))
+        protection_layout = QVBoxLayout(protection)
+        hint = QLabel(tr("lab.protection_hint", lang))
+        hint.setWordWrap(True)
+        hint.setProperty("role", "caption")
+        protection_layout.addWidget(hint)
+        protection_layout.addWidget(self.sleeves)
+        sleeve_buttons = QHBoxLayout()
+        for button in (self.add_sleeve_button, self.edit_sleeve_button,
+                       self.remove_sleeve_button):  # fmt: skip
+            sleeve_buttons.addWidget(button)
+        sleeve_buttons.addStretch(1)
+        protection_layout.addLayout(sleeve_buttons)
+        portfolio_layout.addWidget(protection)
         # ---- the project: candidates
         self.weights = QTableWidget()
         self.weights.itemChanged.connect(self._weight_changed)
@@ -178,7 +217,10 @@ class LabScreen(QWidget):
         self.editor = QPlainTextEdit()
         self.editor.textChanged.connect(self._text_edited)
         self.tabs = QTabWidget()
-        self.tabs.addTab(portfolio, tr("lab.portfolio", lang))
+        portfolio_scroll = QScrollArea()  # the Protection box must not raise the window's minimum
+        portfolio_scroll.setWidgetResizable(True)
+        portfolio_scroll.setWidget(portfolio)
+        self.tabs.addTab(portfolio_scroll, tr("lab.portfolio", lang))
         self.tabs.addTab(candidates, tr("lab.candidates", lang))
         self.tabs.addTab(analyses_scroll, tr("lab.analyses", lang))
         self.tabs.addTab(self.editor, tr("screen.toml", lang))
@@ -396,7 +438,7 @@ class LabScreen(QWidget):
         content = self.model.content()
         assert content is not None  # the table is drawn only from text it can edit
         candidate = list(content["candidates"])[item.column()]
-        block = content["portfolio"]["blocks"][item.row()]
+        block = self.model.weight_rows()[item.row()]  # a block, or a sleeve
         self._edit(lambda: self.model.set_weight(candidate, block, item.text()))
 
     def _add_candidate(self) -> None:
@@ -426,6 +468,40 @@ class LabScreen(QWidget):
         name = self.dialogs.ask_choice(tr("lab.remove_which", self.language), names)
         if name is not None:
             self._edit(lambda: self.model.remove_candidate(name))
+
+    # ------------------------------------------------------------------------ sleeves
+    def _ask_sleeve(
+        self, blocks: list[str], name: str | None, table: Mapping[str, Any] | None
+    ) -> tuple[str, dict[str, Any]] | None:  # pragma: no cover - needs a user
+        dialog = SleeveDialog(self.language, blocks, name, table, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        return dialog.result_table() if accepted else None
+
+    def _project_blocks(self) -> list[str]:
+        content = self.model.content()
+        return [] if content is None else list(content["portfolio"]["blocks"])
+
+    def _add_sleeve(self) -> None:
+        answer = self.ask_sleeve(self._project_blocks(), None, None)
+        if answer is not None:
+            name, table = answer
+            self._edit(lambda: self.model.set_sleeve(name, table))
+
+    def _edit_sleeve(self) -> None:
+        sleeves = self.model.sleeves()
+        old = self.dialogs.ask_choice(tr("lab.edit_which", self.language), list(sleeves))
+        if old is None:
+            return
+        answer = self.ask_sleeve(self._project_blocks(), old, sleeves[old])
+        if answer is not None:
+            name, table = answer
+            self._edit(lambda: self.model.set_sleeve(name, table, old=old))
+
+    def _remove_sleeve(self) -> None:
+        names = list(self.model.sleeves())
+        name = self.dialogs.ask_choice(tr("lab.remove_sleeve_which", self.language), names)
+        if name is not None:
+            self._edit(lambda: self.model.remove_sleeve(name))
 
     def _analysis_ticked(self, analysis: str, on: bool) -> None:
         self._edit(lambda: self.model.set_analysis(analysis, on))
@@ -474,7 +550,9 @@ class LabScreen(QWidget):
             item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
         self.currency.setCurrentText(str(portfolio.get("currency", "")))
         self.real.setChecked(bool(portfolio.get("real", False)))
-        self._render_weights(content, chosen)
+        sleeves = self.model.sleeves() if content is not None else {}
+        self._render_sleeves(sleeves)
+        self._render_weights(content, chosen, sleeves)
         analyses = {} if content is None else content["analyses"]
         for analysis, tick in self.ticks.items():
             tick.setChecked(analysis in analyses)
@@ -488,24 +566,50 @@ class LabScreen(QWidget):
                 form.show_model(None)
                 self.message.setText(exc.text(self.language))
 
-    def _render_weights(self, content: dict[str, object] | None, blocks: list[str]) -> None:
+    def _render_sleeves(self, sleeves: Mapping[str, Mapping[str, Any]]) -> None:
+        lang = self.language
+        names = {f.id: f.name(lang) for f in block_facts()}
+        self.sleeves.clear()
+        self.sleeves.setColumnCount(6)
+        self.sleeves.setHorizontalHeaderLabels(tr("lab.sleeve_columns", lang).split("|"))
+        self.sleeves.setRowCount(len(sleeves))
+        for row, (name, table) in enumerate(sleeves.items()):
+            block = str(table.get("block", ""))
+            cells = (name, names.get(block, block), _strategy_text(table, lang),
+                     _strikes_text(table, lang), tr("lab.sleeve_roll", lang,
+                     months=table.get("roll_every", "")), _rule_text(table, lang))  # fmt: skip
+            for column, text in enumerate(cells):
+                self.sleeves.setItem(row, column, QTableWidgetItem(text))
+        self.sleeves.resizeColumnsToContents()
+
+    def _render_weights(
+        self,
+        content: dict[str, object] | None,
+        blocks: list[str],
+        sleeves: Mapping[str, Mapping[str, Any]],
+    ) -> None:
         candidates = {} if content is None else content["candidates"]
         assert isinstance(candidates, dict)
         names = {f.id: f.name(self.language) for f in block_facts()}
         self.weights.clear()
         self.weights.setColumnCount(len(candidates))
-        self.weights.setRowCount(len(blocks) + 1)
+        rows = [*blocks, *sleeves]
+        self.weights.setRowCount(len(rows) + 1)
         sources = self.model.sources() if content is not None else {}
         self.weights.setHorizontalHeaderLabels([
             name if name not in sources
             else f"{name}\n{tr('lab.portfolio_on', self.language, date=sources[name])}"
             for name in candidates
         ])  # fmt: skip
-        self.weights.setVerticalHeaderLabels([names.get(b, b) for b in blocks]
-                                             + [tr("lab.total", self.language)])  # fmt: skip
+        labels = [names.get(b, b) for b in blocks] + [
+            tr("lab.sleeve_row", self.language, name=s,
+               block=names.get(str(t.get("block", "")), str(t.get("block", ""))))
+            for s, t in sleeves.items()
+        ]  # fmt: skip
+        self.weights.setVerticalHeaderLabels([*labels, tr("lab.total", self.language)])
         totals = self.model.totals() if content is not None else {}
         for column, (name, weights) in enumerate(candidates.items()):
-            for row, block in enumerate(blocks):
+            for row, block in enumerate(rows):
                 text = percent_text(weights.get(block), self.language)
                 item = QTableWidgetItem(text)
                 if name in sources:  # a portfolio from a report keeps the report's weights
@@ -519,7 +623,7 @@ class LabScreen(QWidget):
             cell.setData(Qt.ItemDataRole.UserRole, problem)
             if problem:
                 cell.setForeground(QColor(current_palette(QApplication.instance()).danger))  # type: ignore[arg-type]
-            self.weights.setItem(len(blocks), column, cell)
+            self.weights.setItem(len(rows), column, cell)
         self.weights.resizeColumnsToContents()
 
     def _enable(self) -> None:
@@ -529,13 +633,15 @@ class LabScreen(QWidget):
             button.setEnabled(open_workspace)
         for button in (self.duplicate_button, self.save_button, self.check_button,
                        self.run_button, self.add_candidate_button, self.add_portfolio_button,
-                       self.remove_candidate_button):  # fmt: skip
+                       self.remove_candidate_button, self.add_sleeve_button,
+                       self.edit_sleeve_button, self.remove_sleeve_button):  # fmt: skip
             button.setEnabled(selected)
         content = self.model.content() if selected else None
         if content is not None:
             room = len(content["candidates"]) < MAX_CANDIDATES
             self.add_candidate_button.setEnabled(room)
             self.add_portfolio_button.setEnabled(room)
+            self.add_sleeve_button.setEnabled(len(self.model.sleeves()) < MAX_SLEEVES)
 
     # ------------------------------------------------------------------------ actions
     def _save(self) -> None:
@@ -638,6 +744,11 @@ class LabScreen(QWidget):
     def _question_box(self, question: LabQuestion, paths: pd.DataFrame) -> QGroupBox:
         box = QGroupBox(question.text(self.language))
         layout = QVBoxLayout(box)
+        if question.notice(self.language):  # e.g. the histories cover different periods
+            notice = QLabel(question.notice(self.language))
+            notice.setProperty("role", "banner")
+            notice.setWordWrap(True)
+            layout.addWidget(notice)
         grid = QGridLayout()
         for position, card in enumerate(question.cards):
             grid.addWidget(self._card(card), position // 3, position % 3)
@@ -675,10 +786,210 @@ class LabScreen(QWidget):
             layout.addWidget(tag, alignment=Qt.AlignmentFlag.AlignLeft)
             spoken.append(f"{words.text()}: {value.text()} ({tag.text()})")
         if card.status != "current":
-            status = QLabel(tr(f"lab.status.{card.status.replace(' ', '_')}", self.language))
+            key = f"lab.status.{card.status.replace(' ', '_')}"
+            text = (
+                tr(key, self.language, reason=card.reason(self.language))
+                if card.reason(self.language)
+                else tr(key, self.language)
+            )
+            status = QLabel(text)
             status.setProperty("role", "banner")
             status.setWordWrap(True)
             layout.addWidget(status)
             spoken.append(status.text())
         frame.setAccessibleName("; ".join(spoken))
         return frame
+
+
+# ---------------------------------------------------------------------------- sleeves
+_STRATEGIES = ("put", "collar", "zero_cost_collar")
+_ROLLS = (1, 3, 6, 12)
+_RULES = ("scaled", "constant")
+_RATES = ("euro_cash", "fixed")
+
+
+def _number(value: object, language: str) -> str:
+    """Return a number as typed (``1.2``, ``1,2`` in Italian); anything else as it is."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return str(value)
+    text = f"{value:.10g}"
+    return text.replace(".", ",") if language == "it" else text
+
+
+def _strategy_text(table: Mapping[str, Any], language: str) -> str:
+    strategy = str(table.get("strategy", ""))
+    key = f"sleeve.strategy.{strategy}"
+    return tr(key, language) if strategy in _STRATEGIES else strategy
+
+
+def _strikes_text(table: Mapping[str, Any], language: str) -> str:
+    put = percent_text(table.get("put_strike"), language)
+    if table.get("strategy") == "collar":
+        call = percent_text(table.get("call_strike"), language)
+        return tr("lab.sleeve_strikes_call", language, put=put, call=call)
+    return tr("lab.sleeve_strikes", language, put=put)
+
+
+def _rule_text(table: Mapping[str, Any], language: str) -> str:
+    volatility = table.get("volatility")
+    if not isinstance(volatility, Mapping):
+        return str(volatility)
+    rule = volatility.get("rule")
+    if rule == "scaled":
+        return tr("lab.sleeve_scaled", language, ratio=_number(volatility.get("ratio"), language),
+                  window=volatility.get("window", ""))  # fmt: skip
+    if rule == "constant":
+        return tr("lab.sleeve_constant", language,
+                  value=percent_text(volatility.get("value"), language))  # fmt: skip
+    return str(rule)
+
+
+def _spin(low: float, high: float, decimals: int, value: float) -> QDoubleSpinBox:
+    box = QDoubleSpinBox()
+    box.setRange(low, high)
+    box.setDecimals(decimals)
+    box.setValue(value)
+    return box
+
+
+def _choose(box: QComboBox, value: object) -> None:
+    """Select ``value`` in ``box``, adding it when the list lacks it (the library judges it)."""
+    index = box.findData(value)
+    if index < 0:
+        box.addItem(str(value), value)
+        index = box.count() - 1
+    box.setCurrentIndex(index)
+
+
+def _fraction(percent: float) -> float:
+    return round(percent / 100.0, 10)
+
+
+class SleeveDialog(QDialog):
+    """A protected sleeve's fields; it writes the table and checks nothing (the library does).
+
+    Strikes, a constant volatility and a fixed rate are typed in percent; the defaults are the
+    note's sleeve: a 90 % put rolled every 3 months, the block's volatility scaled by 1.2 over
+    36 months, a skew of 0.15, a spread of 1 point and the euro cash rate.
+    """
+
+    def __init__(
+        self,
+        language: str,
+        blocks: Sequence[str],
+        name: str | None = None,
+        table: Mapping[str, Any] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        """Show ``table`` under ``name``, or a new sleeve on the first of ``blocks``."""
+        super().__init__(parent)
+        lang = language
+        self.setWindowTitle(tr("sleeve.title", lang))
+        names = {f.id: f.name(lang) for f in block_facts()}
+        self.name = QLineEdit(name or "")
+        self.block = QComboBox()
+        for item in blocks:
+            self.block.addItem(names.get(item, item), item)
+        self.strategy = QComboBox()
+        for strategy in _STRATEGIES:
+            self.strategy.addItem(tr(f"sleeve.strategy.{strategy}", lang), strategy)
+        self.put_strike = _spin(1.0, 200.0, 2, 90.0)
+        self.call_strike = _spin(1.0, 300.0, 2, 110.0)
+        self.roll_every = QComboBox()
+        for months in _ROLLS:
+            self.roll_every.addItem(str(months), months)
+        self.rule = QComboBox()
+        for rule in _RULES:
+            self.rule.addItem(tr(f"sleeve.rule.{rule}", lang), rule)
+        self.ratio = _spin(0.001, 10.0, 3, 1.2)
+        self.window_months = QSpinBox()
+        self.window_months.setRange(2, 600)
+        self.window_months.setValue(36)
+        self.value = _spin(0.01, 300.0, 2, 18.0)
+        self.skew = _spin(0.0, 5.0, 3, 0.15)
+        self.spread_points = _spin(0.0, 50.0, 2, 1.0)
+        self.rate = QComboBox()
+        for source in _RATES:
+            self.rate.addItem(tr(f"sleeve.rate.{source}", lang), source)
+        self.rate_value = _spin(-50.0, 50.0, 3, 2.0)
+        _choose(self.roll_every, 3)
+        form = QFormLayout()
+        for key, widget in (
+            ("sleeve.name", self.name), ("sleeve.block", self.block),
+            ("sleeve.strategy", self.strategy), ("sleeve.put_strike", self.put_strike),
+            ("sleeve.call_strike", self.call_strike), ("sleeve.roll_every", self.roll_every),
+            ("sleeve.rule", self.rule), ("sleeve.ratio", self.ratio),
+            ("sleeve.window", self.window_months), ("sleeve.value", self.value),
+            ("sleeve.skew", self.skew), ("sleeve.spread_points", self.spread_points),
+            ("sleeve.rate", self.rate), ("sleeve.rate_value", self.rate_value),
+        ):  # fmt: skip
+            form.addRow(tr(key, lang), widget)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(buttons)
+        if table is not None:
+            self.load(table)
+        for box in (self.strategy, self.rule, self.rate):
+            box.currentIndexChanged.connect(self._enable)
+        self._enable()
+
+    def load(self, table: Mapping[str, Any]) -> None:
+        """Show a sleeve's table; a value the lists lack is added, for the library to judge."""
+        _choose(self.block, table.get("block"))
+        _choose(self.strategy, table.get("strategy"))
+        self.put_strike.setValue(100.0 * float(table.get("put_strike", 0.9)))
+        if "call_strike" in table:
+            self.call_strike.setValue(100.0 * float(table["call_strike"]))
+        _choose(self.roll_every, table.get("roll_every"))
+        volatility = table.get("volatility", {})
+        _choose(self.rule, volatility.get("rule"))
+        if "ratio" in volatility:
+            self.ratio.setValue(float(volatility["ratio"]))
+        if "window" in volatility:
+            self.window_months.setValue(int(volatility["window"]))
+        if "value" in volatility:
+            self.value.setValue(100.0 * float(volatility["value"]))
+        self.skew.setValue(float(table.get("skew", 0.15)))
+        self.spread_points.setValue(float(table.get("spread_points", 1.0)))
+        rate = table.get("rate", {})
+        _choose(self.rate, rate.get("source"))
+        if "value" in rate:
+            self.rate_value.setValue(100.0 * float(rate["value"]))
+
+    def _enable(self) -> None:
+        self.call_strike.setEnabled(self.strategy.currentData() == "collar")
+        scaled = self.rule.currentData() == "scaled"
+        self.ratio.setEnabled(scaled)
+        self.window_months.setEnabled(scaled)
+        self.value.setEnabled(not scaled)
+        self.rate_value.setEnabled(self.rate.currentData() == "fixed")
+
+    def result_table(self) -> tuple[str, dict[str, Any]]:
+        """Return the name and the table, as the project's ``[protection]`` holds them."""
+        strategy = self.strategy.currentData()
+        table: dict[str, Any] = {
+            "block": self.block.currentData(),
+            "strategy": strategy,
+            "put_strike": _fraction(self.put_strike.value()),
+        }
+        if strategy == "collar":
+            table["call_strike"] = _fraction(self.call_strike.value())
+        table["roll_every"] = self.roll_every.currentData()
+        if self.rule.currentData() == "scaled":
+            table["volatility"] = {"rule": "scaled", "ratio": self.ratio.value(),
+                                   "window": self.window_months.value()}  # fmt: skip
+        else:
+            table["volatility"] = {"rule": self.rule.currentData(),
+                                   "value": _fraction(self.value.value())}  # fmt: skip
+        table["skew"] = self.skew.value()
+        table["spread_points"] = self.spread_points.value()
+        if self.rate.currentData() == "fixed":
+            table["rate"] = {"source": "fixed", "value": _fraction(self.rate_value.value())}
+        else:
+            table["rate"] = {"source": self.rate.currentData()}
+        return self.name.text().strip(), table

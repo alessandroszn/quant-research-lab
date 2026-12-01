@@ -12,6 +12,10 @@ here, and removing it removes its source.
 
 A project file from outside the workspace (a double click, design note 14.6c) is copied into
 ``lab/`` byte for byte by :meth:`LabViewModel.import_project`; nothing is ever overwritten.
+
+Protected sleeves (design note 17.7c, step 17.7d) are written to ``[protection]`` as the
+screen's dialog gives them; a candidate holds one by name, like a block. The library checks the
+table on *Check* and maps each sleeve's rule to each analysis's own (``kind_protection``).
 """
 
 from __future__ import annotations
@@ -32,9 +36,12 @@ from qrlab.experiments.lab_cards import LabQuestion, lab_questions
 from qrlab.experiments.lab_projects import (
     ANALYSES,
     LAB_FOLDER,
+    MAX_SLEEVES,
+    PROTECTION_FORMAT,
     REPORT_KIND,
     add_portfolio_candidate,
     candidate_totals,
+    kind_protection,
     project_configs,
     project_missing,
     read_project,
@@ -49,6 +56,7 @@ from qrlab_app.viewmodels import AppError, WorkspaceViewModel, check_file_name
 __all__ = [
     "EXAMPLE_PROJECT",
     "MAX_CANDIDATES",
+    "MAX_SLEEVES",
     "SHARED",
     "LabViewModel",
     "new_project_text",
@@ -57,8 +65,9 @@ __all__ = [
 MAX_CANDIDATES = 6
 """The labs' limit (``parse_candidates``); the screen offers no seventh."""
 
-SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights"})
+SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights", "protection"})
 """Keys the project sets for every analysis: its short forms never ask them."""
+_SLEEVE_KINDS = frozenset({"history", "future"})  # the analyses that model sleeves
 
 EXAMPLE_PROJECT = Path("examples") / "lab" / "example-portfolio-lab.qrlab"
 """The shipped example project, relative to the examples' folder (``examples_source``)."""
@@ -223,7 +232,7 @@ class LabViewModel:
     def set_blocks(self, blocks: list[str]) -> None:
         """Choose the blocks; a candidate keeps its weights on the blocks still chosen.
 
-        A block that a portfolio from a report holds cannot be dropped.
+        A block that a portfolio from a report holds cannot be dropped. Weights on sleeves stay.
         """
         content = self._content()
         for name in self.sources():
@@ -231,10 +240,57 @@ class LabViewModel:
                 if block not in blocks:
                     raise AppError("lab.portfolio_blocks", name=name, block=block)
         content["portfolio"]["blocks"] = list(blocks)
+        sleeves = self.sleeves()
         for weights in content["candidates"].values():
-            for block in [b for b in weights if b not in blocks]:
+            for block in [b for b in weights if b not in blocks and b not in sleeves]:
                 del weights[block]
         self._write(content)
+
+    def sleeves(self) -> dict[str, dict[str, Any]]:
+        """Return the project's protected sleeves, name -> table, as written."""
+        content = self.content()
+        protection = {} if content is None else content.get("protection", {})
+        if not isinstance(protection, dict):
+            return {}
+        return {str(k): dict(v) for k, v in protection.items() if isinstance(v, dict)}
+
+    def set_sleeve(self, name: str, table: Mapping[str, Any], old: str | None = None) -> None:
+        """Add a sleeve, or replace ``old`` (renamed: the candidates' weights follow).
+
+        At most three sleeves, names unique. The project's format becomes at least 3.
+        """
+        content = self._content()
+        clean = check_file_name(name)
+        protection = content.get("protection")
+        sleeves: dict[str, Any] = dict(protection) if isinstance(protection, dict) else {}
+        if clean != old and clean in sleeves:
+            raise AppError("error.exists", name=clean)
+        if old is None and len(sleeves) >= MAX_SLEEVES:
+            raise AppError("lab.too_many_sleeves", count=MAX_SLEEVES)
+        if old is not None and old in sleeves:
+            sleeves = {clean if k == old else k: v for k, v in sleeves.items()}
+            candidates = content["candidates"]
+            for candidate, weights in candidates.items():
+                candidates[candidate] = {clean if k == old else k: v for k, v in weights.items()}
+        sleeves[clean] = dict(table)
+        version = content["project"].get("format", 1)
+        if isinstance(version, int):
+            content["project"]["format"] = max(version, PROTECTION_FORMAT)
+        self._write(_with_protection(content, sleeves))
+
+    def remove_sleeve(self, name: str) -> None:
+        """Remove a sleeve and every candidate's weight on it."""
+        content = self._content()
+        sleeves = dict(self.sleeves())
+        sleeves.pop(name, None)
+        for weights in content["candidates"].values():
+            weights.pop(name, None)
+        self._write(_with_protection(content, sleeves))
+
+    def weight_rows(self) -> list[str]:
+        """Return the weights table's rows: the blocks, then the sleeves."""
+        content = self._content()
+        return list(content["portfolio"]["blocks"]) + list(self.sleeves())
 
     def set_currency(self, currency: str) -> None:
         """Set the project's currency."""
@@ -321,7 +377,7 @@ class LabViewModel:
     def totals(self) -> dict[str, tuple[float | None, str]]:
         """Return each candidate's sum and what is wrong with it, from the library."""
         content = self._content()
-        return candidate_totals(content["candidates"], content["portfolio"]["blocks"])
+        return candidate_totals(content["candidates"], self.weight_rows())
 
     def set_analysis(self, analysis: str, on: bool) -> None:
         """Choose an analysis (from the example project's table) or drop it."""
@@ -359,14 +415,25 @@ class LabViewModel:
         parameters: dict[str, Any] = {"blocks": blocks, "currency": portfolio["currency"]}
         if "real" in set(kind.parameters) | set(kind.optional_parameters):
             parameters["real"] = portfolio["real"]
-        candidates = content["candidates"]
+        sleeves = self.sleeves()
+        models = analysis in _SLEEVE_KINDS
+        candidates = {  # an analysis without sleeves leaves out the candidates holding one
+            k: v for k, v in content["candidates"].items()
+            if models or not any(s in v for s in sleeves)
+        }  # fmt: skip
+        held: list[str]
         if "weights" in kind.parameters:
             first: dict[str, Any] = next(iter(candidates.values()), {})
+            held = [s for s in sleeves if s in first]
+            under = {sleeves[s].get("block") for s in held}
             parameters["weights"] = dict(first)
-            parameters["blocks"] = [b for b in blocks if b in first] or blocks
+            parameters["blocks"] = [b for b in blocks if b in first or b in under] or blocks
         else:
             parameters["candidates"] = {k: dict(v) for k, v in candidates.items()}
+            held = [s for s in sleeves if any(s in v for v in candidates.values())]
         parameters.update(content["analyses"][analysis])
+        if models and held:
+            parameters["protection"] = {s: kind_protection(sleeves[s], analysis) for s in held}
         config = {
             "experiment": {
                 "name": f"lab-{analysis}",
@@ -441,7 +508,9 @@ class LabViewModel:
         table = pd.read_csv(files[0], keep_default_na=False, na_values=[""])
         history = [f for f in files if f.name == "history_paths.csv"]
         paths = pd.read_csv(history[0], index_col="date") if history else pd.DataFrame()
-        return lab_questions(table, real=project.real), table, paths
+        found = [f for f in files if f.name == "periods.csv"]
+        periods = pd.read_csv(found[0], dtype=str) if found else None
+        return lab_questions(table, real=project.real, periods=periods), table, paths
 
     # ------------------------------------------------------------------------ helpers
     def _require(self) -> str:
@@ -467,3 +536,15 @@ class LabViewModel:
         self.refresh()
         self.select(clean)
         return clean
+
+
+def _with_protection(content: Mapping[str, Any], sleeves: Mapping[str, Any]) -> dict[str, Any]:
+    """Return ``content`` with ``[protection]`` after ``[portfolio]`` (none when empty)."""
+    out: dict[str, Any] = {}
+    for key, value in content.items():
+        if key == "protection":
+            continue
+        out[key] = value
+        if key == "portfolio" and sleeves:
+            out["protection"] = dict(sleeves)
+    return out

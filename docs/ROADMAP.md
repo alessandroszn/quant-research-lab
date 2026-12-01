@@ -646,8 +646,8 @@ note, approved before any code.
   17.7a, delta hedging (built 2026-11-29); 17.7b, protection in the labs (built
   2026-11-29). Then the *Options* screen's explorer and protection on a Lab project (design
   note `docs/design/17.7c-options-explorer-and-lab-protection.md`, approved 2026-11-29):
-  17.7c, the explorer (built 2026-11-30); 17.7d, protection on a project. Then Study 5, *What
-  protection would have cost*, with its own note.
+  17.7c, the explorer (built 2026-11-30); 17.7d, protection on a project (built 2026-11-30).
+  Next: Study 5, *What protection would have cost*, with its own pre-registered note.
 
 **M17 — derivatives prices checked three ways, and what protection would have cost.**
 

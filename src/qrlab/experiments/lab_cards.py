@@ -6,15 +6,21 @@ them first, as cards grouped by the question they answer, and the full table und
 This module says which rows: it picks and copies, and computes nothing.
 
 - **The past** (history): the net annualised return and the deepest fall, after inflation for
-  a real project, in nominal terms otherwise.
-- **The future** (future): the chance of the goal and the median final wealth in today's money.
+  a real project, in nominal terms otherwise; for a candidate holding a protected sleeve, the
+  same two without the protection (17.7d).
+- **The future** (future): the chance of the goal, the median final wealth in today's money,
+  the median deepest fall after inflation and the chance of a fall beyond 30 %.
 - **Trust in the models** (check): the share of outcomes the 90 % band held, per method and
   horizon.
 - **What if** (shocks): each candidate's worst shock, the row with the lowest nominal return;
   its value is that row's own cell.
 - **Construction** (construction): the annual volatility and the effective number of bets.
 
-A run that did not finish, or whose project changed since, keeps its status on its card.
+A run that did not finish, or whose project changed since, keeps its status on its card. A
+candidate an analysis leaves out (it holds a protected sleeve the analysis does not model) has
+a card with the status *not applicable* and the reason instead of numbers. When the history
+runs cover different periods (``periods.csv``), the past's question carries a notice naming
+them (design note 17.7c).
 """
 
 from __future__ import annotations
@@ -28,7 +34,13 @@ import pandas as pd
 
 from qrlab.experiments.labels import Unit
 
-__all__ = ["CardValue", "LabCard", "LabQuestion", "lab_questions"]
+__all__ = ["NOT_APPLICABLE", "CardValue", "LabCard", "LabQuestion", "lab_questions"]
+
+NOT_APPLICABLE = (
+    "holds a protected sleeve, which this analysis does not model",
+    "detiene una sleeve protetta, che questa analisi non modella",
+)
+"""The reason on a *not applicable* card, in English and Italian."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +65,12 @@ class LabCard:
     candidate: str
     status: str
     numbers: tuple[CardValue, ...]
+    reason_en: str = ""  # why there are no numbers (a candidate the analysis leaves out)
+    reason_it: str = ""
+
+    def reason(self, language: str) -> str:
+        """Return the reason in ``language`` (empty when the card has numbers to show)."""
+        return self.reason_it if language == "it" else self.reason_en
 
 
 @dataclass(frozen=True)
@@ -63,10 +81,16 @@ class LabQuestion:
     en: str
     it: str
     cards: tuple[LabCard, ...]
+    notice_en: str = ""  # e.g. the candidates' histories cover different periods
+    notice_it: str = ""
 
     def text(self, language: str) -> str:
         """Return the question in ``language``."""
         return self.it if language == "it" else self.en
+
+    def notice(self, language: str) -> str:
+        """Return the question's notice in ``language`` (empty when there is none)."""
+        return self.notice_it if language == "it" else self.notice_en
 
 
 _Rows = pd.DataFrame
@@ -94,6 +118,12 @@ def _history(rows: _Rows, real: bool) -> list[CardValue]:
         *_value(ledger, "annualised_return", f"Net annualised return{terms[0]}",
                 f"Rendimento annualizzato netto{terms[1]}", Unit.PERCENT),
         *_value(ledger, "max_drawdown", "Deepest fall", "Caduta massima", Unit.PERCENT),
+        *_value(rows[rows["row"] == "measure=annualised_return"], "without",
+                f"Without protection: net annualised return{terms[0]}",
+                f"Senza protezione: rendimento annualizzato netto{terms[1]}", Unit.PERCENT),
+        *_value(rows[rows["row"] == "measure=max_drawdown"], "without",
+                "Without protection: deepest fall", "Senza protezione: caduta massima",
+                Unit.PERCENT),
     ]  # fmt: skip
 
 
@@ -102,6 +132,10 @@ def _future(rows: _Rows, real: bool) -> list[CardValue]:
         *_value(rows, "p_goal", "Chance of the goal", "Probabilità dell'obiettivo", Unit.PERCENT),
         *_value(rows, "real_p50", "Median final wealth, in today's money",
                 "Patrimonio finale mediano, a prezzi di oggi", Unit.MONEY),
+        *_value(rows, "max_drawdown_p50", "Median deepest fall, after inflation",
+                "Caduta massima mediana, al netto dell'inflazione", Unit.PERCENT),
+        *_value(rows, "p_deeper_30", "Chance of a fall beyond 30%",
+                "Probabilità di una caduta oltre il 30 %", Unit.PERCENT),
     ]  # fmt: skip
 
 
@@ -159,14 +193,21 @@ _QUESTIONS: tuple[tuple[str, str, str, _Picker], ...] = (
 )  # fmt: skip
 """Analysis -> its question (English, Italian) and the rows its cards show."""
 
-_STATUS_ORDER: Mapping[str, int] = {"failed": 0, "not run": 1, "stale": 2, "current": 3}
+_STATUS_ORDER: Mapping[str, int] = {
+    "failed": 0, "not run": 1, "stale": 2, "current": 3, "not applicable": 4,
+}  # fmt: skip
+_LEFT_OUT = "not applicable"
 
 
-def lab_questions(comparison: pd.DataFrame, *, real: bool) -> list[LabQuestion]:
+def lab_questions(
+    comparison: pd.DataFrame, *, real: bool, periods: pd.DataFrame | None = None
+) -> list[LabQuestion]:
     """Return the cards of every analysis in ``comparison``, in the order of the questions.
 
     A candidate's card carries the least favourable status of its rows (a failed or stale run
-    is never hidden behind a current one) and the values above, copied with their tags.
+    is never hidden behind a current one) and the values above, copied with their tags; a
+    *not applicable* card carries its reason. ``periods`` (``periods.csv``) adds the notice to
+    the past's question when the history runs' first or last dates differ.
     """
     out = []
     for analysis, en, it, picker in _QUESTIONS:
@@ -179,6 +220,38 @@ def lab_questions(comparison: pd.DataFrame, *, real: bool) -> list[LabQuestion]:
             status = min(own["status"], key=lambda s: _STATUS_ORDER.get(str(s), -1))
             picked = picker(own[own["measure"] != ""], real)
             shown = tuple(v for v in picked if not math.isnan(v.value))
-            cards.append(LabCard(str(candidate), str(status), shown))
-        out.append(LabQuestion(analysis, en, it, tuple(cards)))
+            reason = NOT_APPLICABLE if status == _LEFT_OUT else ("", "")
+            cards.append(LabCard(str(candidate), str(status), shown, *reason))
+        notice = _periods_notice(periods) if analysis == "history" else ("", "")
+        out.append(LabQuestion(analysis, en, it, tuple(cards), *notice))
     return out
+
+
+def _periods_notice(periods: pd.DataFrame | None) -> tuple[str, str]:
+    """Name the history runs' periods when they differ; the dates are copied as written."""
+    if periods is None or len(periods) < 2:
+        return "", ""
+    firsts, lasts = periods["first"].astype(str), periods["last"].astype(str)
+    if _same(firsts) and _same(lasts):
+        return "", ""
+    names = periods["candidate"].astype(str).tolist()
+    if _same(lasts):
+        en = ", ".join(f"{n} from {f}" for n, f in zip(names, firsts, strict=True))
+        it = ", ".join(f"{n} dal {f}" for n, f in zip(names, firsts, strict=True))
+        keys = ("start", "start")
+    else:
+        triples = list(zip(names, firsts, lasts, strict=True))
+        en = ", ".join(f"{n} from {f} to {la}" for n, f, la in triples)
+        it = ", ".join(f"{n} dal {f} al {la}" for n, f, la in triples)
+        keys = ("start and end", "start e end")
+    return (
+        f"The candidates' histories cover different periods ({en}): set {keys[0]} in the "
+        "history analysis to compare them over the same months.",
+        f"Le storie dei candidati coprono periodi diversi ({it}): imposta {keys[1]} "
+        "nell'analisi storica per confrontarli sugli stessi mesi.",
+    )
+
+
+def _same(values: pd.Series) -> bool:
+    """Whether every value is the first one."""
+    return bool((values == values.iloc[0]).all())

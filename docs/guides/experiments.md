@@ -75,10 +75,12 @@ A project is one file, `<name>.qrlab`, in a workspace's `lab/` folder (design no
 holds what the lab's analyses share and, for each analysis chosen, the rest of that kind's
 parameters, unchanged:
 
-- **`[project]`:** `format` (1, or 2 with `[sources]`), a `name` and the `seed` of every
-  seeded analysis.
+- **`[project]`:** `format` (1; 2 with `[sources]`; 3 with `[protection]`), a `name` and the
+  `seed` of every seeded analysis.
 - **`[portfolio]`:** `blocks`, `currency` and `real`, written once.
-- **`[candidates]`:** up to six, each `name = { block = weight }`, adding up to 1.
+- **`[protection]`:** up to three protected sleeves (see below).
+- **`[candidates]`:** up to six, each `name = { block = weight }`, adding up to 1; a candidate
+  may hold a sleeve by its name, like a block.
 - **`[analyses.history]`, `[analyses.future]`, `[analyses.check]`, `[analyses.shocks]`,
   `[analyses.construction]`:** the parameters of `history_lab`, `future_lab`,
   `model_check`, `shock_lab` and `construction_lab`, without the shared keys.
@@ -99,12 +101,60 @@ are ordinary configs, and `qrlab run` reproduces any result from them alone.
 analysis and measure:
 
 - each row carries its table's tag and the run, file, row and column it came from;
-- its status is `current`, `stale` (the project changed since that run), `not run` or
-  `failed`;
+- its status is `current`, `stale` (the project changed since that run), `not run`,
+  `failed`, or `not applicable` (a candidate the analysis leaves out, with the reason in
+  `row`);
 - nothing in it is computed.
 
-`history_paths.csv` puts each candidate's history value index in one dated table. Example
-projects are in `examples/lab/`.
+`history_paths.csv` puts each candidate's history value index in one dated table, and
+`periods.csv` gives each history run's first and last date and its number of periods, copied
+from its path. Each candidate's history runs over the months its own blocks (and sleeves)
+share, so two candidates can cover different periods; the Lab screen then says so, and
+`start` in `[analyses.history]` puts them on the same months. The library never chooses a
+common start itself. Example projects are in `examples/lab/`.
+
+**Protection in a project** (design note 17.7c, step 17.7d). `[protection]` holds up to three
+protected sleeves, each the table of the kinds' `[parameters.protection]` (the options guide,
+*Protection on a building block*), with one difference: a project's volatility rule is
+`constant` (`value`) or `scaled` (`ratio` and `window`), the block's own volatility times the
+ratio. Each config carries the rule its kind accepts: `realised` over `window` months in the
+history, `assumed` in the future.
+
+```toml
+[protection.equity_put90]
+block = "developed_equity"
+strategy = "put"
+put_strike = 0.9
+roll_every = 3
+volatility = { rule = "scaled", ratio = 1.2, window = 36 }
+skew = 0.15
+spread_points = 1.0
+rate = { source = "euro_cash" }
+
+[candidates]
+balanced = { developed_equity = 0.6, euro_gov_10y = 0.4 }
+balanced_protected = { equity_put90 = 0.6, euro_gov_10y = 0.4 }
+```
+
+- **The history** runs each candidate with the sleeves it holds only, on its blocks and the
+  blocks under its sleeves; the comparison adds, for a protected candidate, the annualised
+  return and the deepest fall without the protection and the difference, from
+  `protection.csv`.
+- **The future** runs every candidate with every sleeve some candidate holds; every project's
+  comparison now copies `drawdowns.csv`'s median deepest fall and chance of a fall beyond
+  30 %.
+- **The model check, the shock lab and the construction lab** model no sleeves: a candidate
+  holding one is left out of their configs and has a `not applicable` row. Replacing the
+  sleeve by its block would compare another candidate without saying so.
+- **The checks:** a sleeve's name is not a block's or a candidate's; its block is among the
+  project's; a euro cash rate needs `currency = "EUR"` and, with the future analysis,
+  `euro_cash` among the blocks; `[analyses.*]` may not set `protection`. The kinds' own checks
+  run on the configs.
+- **The euro cash data:** a history sleeve priced at the euro cash rate reads EONIA and €STR,
+  which the project (and the guided form) find in the workspace's store.
+
+`examples/lab/example-protection.qrlab` holds the two candidates above through the history and
+the future.
 
 **Your portfolio as a candidate** (design note 15.2). A portfolio report with a `blocks` input
 writes the portfolio's block weights on its last valuation date.

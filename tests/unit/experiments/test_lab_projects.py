@@ -112,7 +112,7 @@ TABLES = '[project]\nformat = 1\nname = "p"\nseed = 1\n'
 @pytest.mark.parametrize(
     ("replace", "message"),
     [
-        ({"format = 1": "format = 3"}, "written in format 3; this program reads format 2"),
+        ({"format = 1": "format = 4"}, "written in format 4; this program reads format 3"),
         ({"format = 1": "format = 0"}, "format must be a whole number"),
         ({"format = 1": 'format = "1"'}, "format must be a whole number"),
         ({'name = "Three candidates, euro investor"': 'name = " "'}, "name must be non-empty"),
@@ -370,6 +370,7 @@ def test_the_comparison_copies_what_the_runs_wrote(ran: Path) -> None:
             key, value = part.split("=", 1)
             frame = frame[frame[key] == value]
         column = {"candidates.csv": "candidate", "shocks.csv": "candidate",
+                  "drawdowns.csv": "candidate",
                   "portfolios.csv": "portfolio"}.get(str(row.file))  # fmt: skip
         if column:
             frame = frame[frame[column] == row.candidate]
@@ -380,10 +381,11 @@ def test_the_comparison_copies_what_the_runs_wrote(ran: Path) -> None:
         assert (math.isnan(number) and cell == "") or number == float(cell), row
         record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
         assert row.tag == record["outputs"][str(row.file)]["tag"]
-    # What each analysis contributes (history: 2 ledgers x 2 measures + 3 rolling windows),
-    # and only candidates, not constructed portfolios.
+    # What each analysis contributes (history: 2 ledgers x 2 measures + 3 rolling windows;
+    # future: 3 measures + 2 drawdowns since 17.7d), and only candidates, not constructed
+    # portfolios.
     counts = comparison.groupby("analysis").size().to_dict()
-    assert counts == {"history": 3 * 7, "future": 3 * 3, "check": 3 * 12, "shocks": 3 * 8,
+    assert counts == {"history": 3 * 7, "future": 3 * 5, "check": 3 * 12, "shocks": 3 * 8,
                       "construction": 3 * 3}  # fmt: skip
     assert set(comparison[comparison["analysis"] == "history"]["row"]) >= {
         "ledger=net_real",
@@ -394,6 +396,10 @@ def test_the_comparison_copies_what_the_runs_wrote(ran: Path) -> None:
     own = pd.read_csv(results / "history-growth" / "path.csv", index_col="date")
     assert paths["growth_net"].tolist() == own["net"].tolist()
     assert paths["growth_net_real"].tolist() == own["net_real"].tolist()
+    # The periods (17.7d): the candidates share their blocks' months, so no notice.
+    periods = pd.read_csv(results / "periods.csv", dtype=str)
+    assert periods["candidate"].tolist() == ["balanced", "growth", "cautious"]
+    assert periods["first"].nunique() == periods["last"].nunique() == 1
 
 
 def test_stale_not_run_and_failed(ran: Path, tmp_path: Path) -> None:

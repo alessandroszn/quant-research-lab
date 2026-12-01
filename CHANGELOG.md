@@ -8,6 +8,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Protection on a Portfolio Lab project** (phase 17.7, step 17.7d, design note
+  `docs/design/17.7c-options-explorer-and-lab-protection.md`).
+  - **Project format 3:** `[protection]` holds up to three protected sleeves, and a candidate
+    holds a sleeve by name like a block. A project's volatility rule is `constant` or
+    `scaled` (the block's own volatility times a ratio, over a window), which each config
+    carries as its kind's rule: `realised` in the history, `assumed` in the future
+    (`kind_protection`). `read_project` checks the sleeves' names, blocks and rates, and the
+    kinds' own checks; a program that reads format 2 says *update the program*.
+  - **The configs:** a history run holds only the sleeves its candidate holds, on its blocks
+    and the blocks under them; the future run every sleeve some candidate holds. The model
+    check, the shock lab and the construction lab leave out a candidate holding a sleeve, and
+    the comparison gives it the status `not applicable` with the reason; an analysis with no
+    candidate left writes no config.
+  - **The comparison:** for a protected candidate, the history's return and deepest fall
+    without protection and the differences (`protection.csv`); for every candidate, the
+    future's median deepest fall and chance of a fall beyond 30 % (`drawdowns.csv`); and
+    `periods.csv` (`lab_periods`), each history run's first and last date and its number of
+    periods, copied from its path. The cards show the new numbers, the *not applicable*
+    reason and, when the history runs cover different periods, a notice that names them
+    (`lab_questions(..., periods=...)`).
+  - **The Lab screen:** a *Protection* box under the blocks with *Add*, *Edit* and *Remove*
+    and a dialog that writes a sleeve's table (the library checks it on *Check*); a row per
+    sleeve in the weights table.
+  - **A second example project,** `examples/lab/example-protection.qrlab`: a balanced
+    portfolio with and without a 90 % put on its equities, through the history and the
+    future.
+  - No new dependency.
 - **The options explorer** (phase 17.7, step 17.7c, design note
   `docs/design/17.7c-options-explorer-and-lab-protection.md`).
   - **Positions in `option_pricing`:** `[parameters.position]` combines the run's contracts
@@ -119,6 +146,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - `check_heston_contract` refuses, without simulating, what `heston_monte_carlo` refuses.
 
 ### Changed
+
+- **`history_lab` with protection and a `start`** (17.7d): the sleeves' volatility window and
+  rate read the months before `start` (past data only), so the run begins at `start` whenever
+  those months suffice; before, the window counted from `start`, and a protected run began a
+  window's length after an unprotected one. A run without `start` is unchanged, and so are
+  all the examples' outputs.
+- **Every Portfolio Lab comparison** gains, per candidate, the future's `max_drawdown_p50` and
+  `p_deeper_30` rows (from `drawdowns.csv`, written by every `future_lab` run since 17.7b), and
+  `periods.csv` when there are history runs. The earlier rows are unchanged, byte for byte and
+  in their order.
+- **`stored_inputs`** adds EONIA and €STR for a `history_lab` sleeve priced at the euro cash
+  rate, so the guided form and a project find them in the workspace's store (*Download missing
+  data* offers them).
 
 - `option_pricing`'s `volatility` is optional in the schema: it is still required by
   `black_scholes` and `black76`, and refused by `heston`.
