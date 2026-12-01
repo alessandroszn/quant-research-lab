@@ -350,6 +350,7 @@ def test_cli_runs_every_example(tmp_path: Path, capsys: pytest.CaptureFixture[st
         "shock_lab",
         "study_factor_zoo",
         "study_one_over_n",
+        "study_protection",
         "study_rebalancing",
         "study_volatility_managed",
     } == set(KINDS)

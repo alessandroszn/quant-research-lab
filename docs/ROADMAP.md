@@ -647,7 +647,10 @@ note, approved before any code.
   2026-11-29). Then the *Options* screen's explorer and protection on a Lab project (design
   note `docs/design/17.7c-options-explorer-and-lab-protection.md`, approved 2026-11-29):
   17.7c, the explorer (built 2026-11-30); 17.7d, protection on a project (built 2026-11-30).
-  Next: Study 5, *What protection would have cost*, with its own pre-registered note.
+  Then Study 5, *What protection would have cost* (design note
+  `docs/design/17.7-study-5-protection.md`, pre-registered and approved 2026-12-01): step (a),
+  the module and the kind on synthetic data (built 2026-12-01); step (b), the real run and the
+  report, after the downloads are approved.
 
 **M17 — derivatives prices checked three ways, and what protection would have cost.**
 
