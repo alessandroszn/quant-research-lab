@@ -28,6 +28,7 @@ GENERAL = (
 )  # fmt: skip
 STUDIES = (
     "study_volatility_managed", "study_one_over_n", "study_factor_zoo", "study_rebalancing",
+    "study_protection",
 )  # fmt: skip
 INTRO = """# Experiment kinds
 

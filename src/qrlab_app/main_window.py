@@ -98,6 +98,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "study_one_over_n",
             "study_factor_zoo",
             "study_rebalancing",
+            "study_protection",
         ),
     ),
 )

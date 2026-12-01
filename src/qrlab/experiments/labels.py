@@ -799,6 +799,81 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "supported": _l("Supported", "Confermata", B),
         },
     ),
+    ("study_protection", "hypotheses"): TableLabels(
+        "Pre-registered hypotheses",
+        "Ipotesi pre-registrate",
+        {
+            "hypothesis": _l("Hypothesis", "Ipotesi", T),
+            "statement": _l("Statement", "Enunciato", T),
+            "estimate": _l(
+                "Estimate",
+                "Stima",
+                N,
+                "H1, H4 and H5 in returns; H2 a ratio; H3 a Sharpe ratio.",
+                "H1, H4 e H5 in rendimenti; H2 un rapporto; H3 uno Sharpe.",
+            ),
+            "null": _l("Null value", "Valore nullo", N),
+            "side": _l("Side", "Lato", T),
+            "low": _l("Interval, 5th percentile", "Intervallo, 5° percentile", N),
+            "high": _l("Interval, 95th percentile", "Intervallo, 95° percentile", N),
+            "p_value": _l("p-value", "p-value", PV),
+            "adjusted": _l("p-value, Holm", "p-value, Holm", PV),
+            "supported": _l("Supported", "Confermata", B),
+            "per_year": _l("A year", "All'anno", P),
+        },
+    ),
+    ("study_protection", "measures"): TableLabels(
+        "The three series",
+        "Le tre serie",
+        {
+            "series": _l("Series", "Serie", T),
+            "annualised_return": _l("Return a year", "Rendimento annuo", P),
+            "annualised_volatility": _l("Volatility a year", "Volatilità annua", P),
+            "sharpe": _l("Sharpe ratio", "Indice di Sharpe", R),
+            "max_drawdown": _l("Deepest fall", "Caduta massima", P),
+            "real_annualised_return": _l("Real return a year", "Rendimento reale annuo", P),
+            "real_max_drawdown": _l("Deepest real fall", "Caduta massima reale", P),
+            "real_months": _l("Months in real terms", "Mesi in termini reali", K),
+        },
+    ),
+    ("study_protection", "path"): TableLabels(
+        "Growth of 1",
+        "Crescita di 1",
+        {
+            "unprotected": _l("Unprotected", "Senza protezione", IDX),
+            "put": _l("With the put", "Con la put", IDX),
+            "collar": _l("With the collar", "Con il collar", IDX),
+            "cash": _l("Euro cash", "Liquidità in euro", IDX),
+        },
+    ),
+    ("study_protection", "sensitivity"): TableLabels(
+        "One choice changed at a time",
+        "Una scelta cambiata alla volta",
+        {
+            "change": _l("Change", "Modifica", T),
+            "value": _l("Value", "Valore", N),
+            "strategy": _l("Strategy", "Strategia", T),
+            "applicable": _l("Applicable", "Applicabile", B),
+            "return_difference": _l(
+                "Return difference a year", "Differenza di rendimento annua", P
+            ),
+            "volatility_ratio": _l("Volatility ratio", "Rapporto di volatilità", R),
+            "sharpe_difference": _l("Sharpe difference", "Differenza di Sharpe", R),
+            "drawdown_difference": _l("Deepest fall difference", "Differenza di caduta massima", P),
+            "note": _l("Note", "Nota", T),
+        },
+    ),
+    ("study_protection", "break_even"): TableLabels(
+        "Break-even volatility ratio",
+        "Rapporto di volatilità di pareggio",
+        {
+            "strategy": _l("Strategy", "Strategia", T),
+            "low": _l("Searched from", "Cercato da", R),
+            "high": _l("Searched to", "Cercato fino a", R),
+            "ratio": _l("Ratio", "Rapporto", R),
+            "note": _l("Note", "Nota", T),
+        },
+    ),
     ("study_volatility_managed", "in_sample"): TableLabels(
         "In sample",
         "In campione",
@@ -2676,6 +2751,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ),
 }
 """(kind, table) -> its title and the columns that differ from :data:`COMMON`."""
+TABLES = {**TABLES, ("study_protection", "rolls"): TABLES[("history_lab", "rolls")]}
 
 _PERCENTILE = re.compile(r"^(?P<name>.+)_p(?P<q>5|25|50|75|95)$")
 _UPPER = re.compile(r"^P(?P<q>5|25|50|75|95)$")
@@ -2741,6 +2817,13 @@ def table_title(kind: str, table: str, language: str) -> str | None:
 
 SCALARS: Mapping[str, Label] = {
     "protection_first_roll": _l("First roll of the options", "Primo rinnovo delle opzioni", T),
+    "roll_periods": _l("Roll periods", "Periodi di rinnovo", K),
+    "break_even_ratio": _l("Break-even volatility ratio", "Rapporto di volatilità di pareggio", R),
+    "drawdown_avoided_per_return_given_up": _l(
+        "Deepest fall avoided per point of return given up a year",
+        "Caduta massima evitata per punto di rendimento annuo ceduto",
+        R,
+    ),
     "protected_max_drawdown": _l("Deepest fall, protected", "Caduta massima, con protezione", P),
     "unprotected_max_drawdown": _l(
         "Deepest fall, unprotected", "Caduta massima, senza protezione", P
@@ -3209,6 +3292,13 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
     "study_one_over_n": (_STUDY,),
     "study_factor_zoo": (_STUDY,),
     "study_rebalancing": (_STUDY,),
+    "study_protection": (
+        _STUDY,
+        Note(
+            "The options are hypothetical, priced by a stated rule, not by quotes.",
+            "Le opzioni sono ipotetiche, prezzate con una regola dichiarata, non con quotazioni.",
+        ),
+    ),
 }
 """Kind -> the points of its notice that hold for every run; the run's full notice stays too."""
 

@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Study 5, *What protection would have cost*: the machinery** (step (a), design note
+  `docs/design/17.7-study-5-protection.md`, pre-registered and approved 2026-12-01). No real
+  data has been downloaded or run.
+  - **`qrlab.studies.protection`:** the paired sample of whole roll periods, the five
+    hypotheses' statistics (the mean return difference per roll period, the volatility ratio,
+    the Sharpe ratio difference, the drawdown difference), one-sided p-values by a stationary
+    bootstrap of roll periods, Holm's correction, and a break-even search by bisection.
+  - **The kind `study_protection`:** European equities in euros unprotected, with a rolled put
+    and with a zero-cost collar priced by 17.7b's rule; the tables `hypotheses`, `measures`,
+    `path`, `rolls`, `sensitivity` (one choice changed at a time) and `break_even`, and an HTML
+    report. Its put equals `history_lab`'s protected sleeve on the same data to 1e-12. It is on
+    the app's *Backtests and studies* screen.
+  - No new dependency.
 - **Protection on a Portfolio Lab project** (phase 17.7, step 17.7d, design note
   `docs/design/17.7c-options-explorer-and-lab-protection.md`).
   - **Project format 3:** `[protection]` holds up to three protected sleeves, and a candidate

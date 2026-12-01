@@ -1250,3 +1250,49 @@ Seed: required.
    :no-members:
    :no-index:
 ```
+
+### `study_protection`
+
+*Study 5: what protective puts and collars on European equities would have cost.*
+
+**Inputs**
+
+- `kf_europe` (required): Ken French Europe three-factor file, monthly, the zip as downloaded.
+- `ecb_fx` (required): ECB euro reference exchange rates (eurofxref-hist.zip), as downloaded.
+- `eonia` (required): ECB EONIA, daily (Data Portal CSV), as downloaded.
+- `estr` (required): ECB euro short-term rate (€STR), daily (Data Portal CSV), as downloaded.
+- `hicp` (required): Euro-area HICP, monthly index (Data Portal CSV), as downloaded.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `end` | date | yes |  | Last day of the history; months after it are not used. |
+| `put_strike` | number | yes | fraction; > 0 | The put's strike, a share of the value at the roll. |
+| `roll_every` | integer | yes | months; ≥ 1 | Months between rolls, also the options' term and the tests' unit. |
+| `window` | integer | yes | months; ≥ 2 | Months of the trailing realised volatility. |
+| `ratio` | number | yes | > 0 | The at-the-money volatility over the realised one. |
+| `skew` | number | yes | ≥ 0 | The smile's slope: sigma(K) = sigma_atm - skew ln(K/F). |
+| `spread_points` | number | yes | volatility points; ≥ 0 | The bid-ask width in volatility points. |
+| `grid` | table | yes |  | The descriptive grid: each list changes one choice of the main specification. |
+| `grid.ratios` | list of number | yes |  | Values of ratios. |
+| `grid.skews` | list of number | yes |  | Values of skews. |
+| `grid.spreads` | list of number | yes |  | Values of spreads. |
+| `grid.put_strikes` | list of number | yes |  | Values of put_strikes. |
+| `grid.rolls` | list of number | yes |  | Values of rolls. |
+| `grid.call_strikes` | list of number | yes |  | Values of call_strikes. |
+| `break_even` | table | yes |  | The search for the ratio at which the put cost nothing on average. |
+| `break_even.low` | number | yes | > 0 | Lowest ratio searched. |
+| `break_even.high` | number | yes | > 0 | Highest ratio searched. |
+| `break_even.tolerance` | number | yes | > 0 | How close to the root the search stops. |
+| `n_resamples` | integer | yes | ≥ 99 | Bootstrap resamples. |
+| `mean_block_length` | number | yes | ≥ 1 | Mean block of the stationary bootstrap, in roll periods. |
+| `alpha` | number | yes | fraction; > 0 and < 1 | Family-wise level of the five tests (Holm). |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.study_protection
+   :no-members:
+   :no-index:
+```
