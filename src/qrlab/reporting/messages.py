@@ -162,6 +162,17 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
     ),
     (r"a series has zero variance", "una serie ha varianza nulla", {}),
     (
+        r"a resample has zero variance; use a longer sample",
+        "un ricampionamento ha varianza nulla; usa un campione più lungo",
+        {},
+    ),
+    (
+        r"a resample's Sharpe difference has zero variance; use a longer sample",
+        "in un ricampionamento la differenza degli Sharpe ratio ha varianza nulla; usa un "
+        "campione più lungo",
+        {},
+    ),
+    (
         r"a Sharpe-ratio test needs at least 3 observations",
         "un test sullo Sharpe ratio richiede almeno 3 osservazioni",
         {},

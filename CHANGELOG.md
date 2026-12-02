@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Ledoit and Wolf's (2008) studentized bootstrap test of a Sharpe difference** (step 13.1a,
+  design note `docs/design/13.1-inference-across-strategies.md`, approved 2026-12-02).
+  - **`qrlab.stats`:** `circular_block_bootstrap_indices` (Politis and Romano 1992, fixed
+    block length), `natural_block_covariance` (the block-sum covariance inside a resample),
+    `studentized_bootstrap_pvalue` (two-sided, greater or less) and `ALTERNATIVES`.
+  - **`qrlab.metrics.sharpe_difference_studentized_bootstrap`:** the HAC test's statistic on
+    the sample, the delta method with the natural covariance on each circular block resample,
+    an explicit alternative, null, block length and lags; result `SharpeDifferenceTest`. On
+    300 null samples of 120 months with t(5) shocks and GARCH(1, 1) volatility it rejected
+    5.7 % at 5 %, against 7.3 % for the HAC test on the same samples.
+  - `sharpe_difference_hac`'s Bartlett covariance moved to a shared private helper; its
+    results are unchanged.
+  - No new dependency.
 - **Study 5, *What protection would have cost*: the run and the report** (step (b)): four
   configs in `configs/studies/` (`study5_protection`, `study5_balanced_put`,
   `study5_balanced_collar`, `study5_future`, one experiment name) and the report

@@ -100,8 +100,9 @@ annualised_geometric_return(r, periods_per_year=1)  # -0.1339745962
 - **√P assumes serially uncorrelated returns.** Smoothed or autocorrelated series (for
   example appraisal-based NAVs) get a misstated annual volatility and Sharpe ratio. There is no
   autocorrelation adjustment of the scaling. The HAC test
-  {py:func}`qrlab.metrics.sharpe_difference_hac` addresses inference on Sharpe differences,
-  not the annualisation itself.
+  {py:func}`qrlab.metrics.sharpe_difference_hac` and its studentized bootstrap version
+  {py:func}`qrlab.metrics.sharpe_difference_studentized_bootstrap` (better size in short
+  samples) address inference on Sharpe differences, not the annualisation itself.
 - **Different day counts coexist.** Return statistics use the caller's *P*. XIRR, the
   tracking difference and the trading-cost check use 365 days; the fund-age check uses 365.25.
   Each is documented where it is used, but they are not unified.

@@ -749,6 +749,8 @@ qrlab.metrics.CapmEstimate  class(alpha_annualised: 'float', beta: 'float', se_a
 qrlab.metrics.EULER_GAMMA  constant float = 0.5772156649015329
 qrlab.metrics.ProbabilisticSharpe  class(sharpe: 'float', benchmark: 'float', z: 'float', probability: 'float', skewness: 'float', kurtosis: 'float', n: 'int') -> None
 qrlab.metrics.SharpeDifference  class(sharpe_1: 'float', sharpe_2: 'float', difference: 'float', standard_error: 'float', z: 'float', pvalue: 'float', method: 'str', n: 'int') -> None
+qrlab.metrics.SharpeDifferenceTest  class(sharpe_1: 'float', sharpe_2: 'float', difference: 'float', null: 'float', standard_error: 'float', statistic: 'float', pvalue: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', method: 'str' = 'ledoit_wolf_studentized_bootstrap') -> None
+qrlab.metrics.SharpeDifferenceTest.method  attribute str = 'ledoit_wolf_studentized_bootstrap'
 qrlab.metrics.SharpeEstimate  class(value: 'float', standard_error: 'float', n: 'int', method: 'SharpeSE') -> None
 qrlab.metrics.SharpeSE  enum
 qrlab.metrics.SharpeSE.IID_NORMAL  member = 'iid_normal'
@@ -781,6 +783,7 @@ qrlab.metrics.probabilistic_sharpe_ratio  function(returns: 'pd.Series', *, benc
 qrlab.metrics.sharpe_difference_bootstrap  function(first: 'pd.Series', second: 'pd.Series', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.metrics.sharpe_difference_hac  function(first: 'pd.Series', second: 'pd.Series', *, hac_lags: 'int') -> 'SharpeDifference'
 qrlab.metrics.sharpe_difference_jkm  function(first: 'pd.Series', second: 'pd.Series') -> 'SharpeDifference'
+qrlab.metrics.sharpe_difference_studentized_bootstrap  function(first: 'pd.Series', second: 'pd.Series', *, alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'SharpeDifferenceTest'
 qrlab.metrics.sharpe_ratio  function(excess_returns: 'pd.Series', *, periods_per_year: 'float', se_method: 'SharpeSE') -> 'SharpeEstimate'
 qrlab.metrics.skewness  function(returns: 'pd.Series') -> 'float'
 qrlab.metrics.sortino_ratio  function(excess_returns: 'pd.Series', *, target: 'float', periods_per_year: 'float') -> 'float'
@@ -1003,6 +1006,7 @@ qrlab.simulation.sensitivity  function(plan: 'Plan', simulate: 'Callable[[float,
 qrlab.simulation.shifted_moments  function(moments: 'LogMoments', *, annual_mean_shift: 'float', vol_scale: 'float', periods_per_year: 'int') -> 'LogMoments'
 qrlab.simulation.student_t_returns  function(moments: 'LogMoments', *, dof: 'float', n_paths: 'int', n_periods: 'int', rng: 'np.random.Generator', max_cells: 'int') -> 'SimulatedReturns'
 qrlab.simulation.summarize  function(projection: 'Projection', returns: 'SimulatedReturns', *, start: 'date', goal_real: 'float', percentiles: 'Sequence[float]', early_periods: 'int') -> 'ProjectionSummary'
+qrlab.stats.ALTERNATIVES  constant tuple = ['two-sided', 'greater', 'less']
 qrlab.stats.BootstrapResult  class(estimate: 'float', low: 'float', high: 'float', confidence: 'float', mean_block_length: 'float', n_resamples: 'int', method: 'str' = 'percentile', distribution: 'np.ndarray' = <factory>) -> None
 qrlab.stats.BootstrapResult.method  attribute str = 'percentile'
 qrlab.stats.Correction  enum
@@ -1028,14 +1032,17 @@ qrlab.stats.OlsResult.interval  method(confidence: 'float') -> 'tuple[pd.Series,
 qrlab.stats.PanelResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', covariance: 'pd.DataFrame', nobs: 'int', n_entities: 'int', n_clusters: 'int') -> None
 qrlab.stats.RollingResult  class(params: 'pd.DataFrame', std_errors: 'pd.DataFrame', window: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
 qrlab.stats.adjust_pvalues  function(pvalues: 'pd.Series', *, method: 'Correction', alpha: 'float') -> 'CorrectionResult'
+qrlab.stats.circular_block_bootstrap_indices  function(n: 'int', *, block_length: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.contrast  function(result: 'PanelResult', weights: 'pd.Series') -> 'LinearContrast'
 qrlab.stats.factor_exposures  function(excess_returns: 'pd.Series', factors: 'pd.DataFrame', *, model: 'FactorSet', periods_per_year: 'float', cov_type: 'CovType', hac_lags: 'int | None', momentum_column: 'str | None') -> 'FactorResult'
 qrlab.stats.fixed_effects_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, entity: 'pd.Series', cluster: 'pd.Series') -> 'PanelResult'
+qrlab.stats.natural_block_covariance  function(centred: 'np.ndarray', *, block_length: 'int') -> 'np.ndarray'
 qrlab.stats.newey_west_lags  function(n: 'int') -> 'int'
 qrlab.stats.ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'OlsResult'
 qrlab.stats.rolling_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, window: 'int', add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'RollingResult'
 qrlab.stats.stationary_bootstrap  function(data: 'pd.Series | pd.DataFrame', statistic: 'Callable[[np.ndarray], float]', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.stats.stationary_bootstrap_indices  function(n: 'int', *, mean_block_length: 'float', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
+qrlab.stats.studentized_bootstrap_pvalue  function(statistic: 'float', draws: 'np.ndarray', *, alternative: 'str') -> 'float'
 qrlab.tax.CUSTOM  constant CustomRegime
 qrlab.tax.Category  enum
 qrlab.tax.Category.CAPITAL_INCOME  member = 'redditi_di_capitale'

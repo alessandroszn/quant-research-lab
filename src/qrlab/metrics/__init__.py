@@ -49,6 +49,7 @@ from qrlab.metrics.sharpe_inference import (
     EULER_GAMMA,
     ProbabilisticSharpe,
     SharpeDifference,
+    SharpeDifferenceTest,
     deflated_sharpe_ratio,
     expected_max_sharpe,
     jkm_statistic,
@@ -57,6 +58,7 @@ from qrlab.metrics.sharpe_inference import (
     sharpe_difference_bootstrap,
     sharpe_difference_hac,
     sharpe_difference_jkm,
+    sharpe_difference_studentized_bootstrap,
 )
 
 __all__ = [
@@ -64,6 +66,7 @@ __all__ = [
     "CapmEstimate",
     "ProbabilisticSharpe",
     "SharpeDifference",
+    "SharpeDifferenceTest",
     "SharpeEstimate",
     "SharpeSE",
     "UndefinedMetricError",
@@ -94,6 +97,7 @@ __all__ = [
     "sharpe_difference_bootstrap",
     "sharpe_difference_hac",
     "sharpe_difference_jkm",
+    "sharpe_difference_studentized_bootstrap",
     "sharpe_ratio",
     "skewness",
     "sortino_ratio",
