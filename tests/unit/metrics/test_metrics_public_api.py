@@ -16,7 +16,10 @@ def test_every_exported_name_is_documented() -> None:
 
 def test_conventions_are_keyword_only_without_defaults() -> None:
     """periods_per_year, confidence, target, se_method and tolerances are never positional."""
-    conventions = {"periods_per_year", "confidence", "target", "se_method", "weight_tolerance"}
+    conventions = {
+        "periods_per_year", "confidence", "target", "se_method", "weight_tolerance",
+        "block_length", "alternative", "null",
+    }  # fmt: skip
     checked = 0
     for name in metrics.__all__:
         obj = getattr(metrics, name)

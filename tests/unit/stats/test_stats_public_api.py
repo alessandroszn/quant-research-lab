@@ -18,6 +18,7 @@ def test_conventions_are_keyword_only_without_defaults() -> None:
     conventions = {
         "add_intercept", "cov_type", "hac_lags", "window", "model", "periods_per_year",
         "momentum_column", "mean_block_length", "n_resamples", "confidence", "rng",
+        "block_length", "alternative",
     }  # fmt: skip
     checked = 0
     for name in stats.__all__:

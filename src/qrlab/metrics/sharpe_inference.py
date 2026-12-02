@@ -14,6 +14,13 @@ are the bias-corrected estimators of :mod:`qrlab.metrics.moments`.
 - **Ledoit-Wolf (2008) HAC test:** delta method on the first and second moments of both series,
   with a Bartlett-kernel HAC covariance and explicit lags; Sharpe ratios use the ``ddof=0``
   variance there, as in the paper.
+- **Ledoit-Wolf (2008) studentized bootstrap test** (their section 3.2, design note 13.1):
+  the HAC test's statistic on the sample; on each circular block resample, the same delta
+  method with the *natural* block covariance; the p-value counts the resampled
+  :math:`|\hat\Delta^*-\hat\Delta|/s(\hat\Delta^*)` at least as large as
+  :math:`|\hat\Delta-\Delta_0|/s(\hat\Delta)` (or the one-sided versions). It keeps its size
+  better than the HAC test in short samples with fat tails or volatility clustering. The block
+  length is explicit (their calibration, Algorithm 3.1, is not implemented).
 - **Stationary-bootstrap percentile interval** of the difference (``ddof=1`` Sharpe ratios).
 
 Not rejecting a difference is not evidence that the two Sharpe ratios are equal.
@@ -33,12 +40,22 @@ from qrlab.core.series import NanPolicy, require_same_index, validate_series
 from qrlab.metrics._inputs import returns_array
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.moments import excess_kurtosis, skewness
-from qrlab.stats.bootstrap import BootstrapResult, stationary_bootstrap
+from qrlab.stats._long_run import bartlett_covariance
+from qrlab.stats.bootstrap import (
+    BootstrapResult,
+    check_alternative,
+    check_block_length,
+    circular_block_bootstrap_indices,
+    natural_block_covariance,
+    stationary_bootstrap,
+    studentized_bootstrap_pvalue,
+)
 
 __all__ = [
     "EULER_GAMMA",
     "ProbabilisticSharpe",
     "SharpeDifference",
+    "SharpeDifferenceTest",
     "deflated_sharpe_ratio",
     "expected_max_sharpe",
     "jkm_statistic",
@@ -47,6 +64,7 @@ __all__ = [
     "sharpe_difference_bootstrap",
     "sharpe_difference_hac",
     "sharpe_difference_jkm",
+    "sharpe_difference_studentized_bootstrap",
 ]
 
 EULER_GAMMA = 0.5772156649015329
@@ -77,6 +95,29 @@ class SharpeDifference:
     pvalue: float
     method: str
     n: int
+
+
+@dataclass(frozen=True)
+class SharpeDifferenceTest:
+    r"""Studentized bootstrap test of :math:`SR_1 - SR_2 = \Delta_0` (Ledoit and Wolf 2008).
+
+    The Sharpe ratios are per period with ``ddof = 0``; ``standard_error`` is the HAC test's;
+    ``statistic`` is ``(difference - null) / standard_error``.
+    """
+
+    sharpe_1: float
+    sharpe_2: float
+    difference: float
+    null: float
+    standard_error: float
+    statistic: float
+    pvalue: float
+    alternative: str
+    block_length: int
+    hac_lags: int
+    n_resamples: int
+    n: int
+    method: str = "ledoit_wolf_studentized_bootstrap"
 
 
 def probabilistic_sharpe(
@@ -173,26 +214,79 @@ def sharpe_difference_hac(
     n = len(a)
     if hac_lags >= n:
         raise ValidationError("hac_lags must be smaller than the number of observations")
-    mu1, mu2 = a.mean(), b.mean()
-    g1, g2 = (a**2).mean(), (b**2).mean()
-    v1, v2 = g1 - mu1**2, g2 - mu2**2
-    if not (v1 > 0 and v2 > 0):
-        raise UndefinedMetricError("a series has zero variance")
-    s1, s2 = mu1 / math.sqrt(v1), mu2 / math.sqrt(v2)
-    gradient = np.array([g1 / v1**1.5, -g2 / v2**1.5, -0.5 * mu1 / v1**1.5, 0.5 * mu2 / v2**1.5])
-    y = np.column_stack([a - mu1, b - mu2, a**2 - g1, b**2 - g2])
-    psi = y.T @ y / n
-    for lag in range(1, hac_lags + 1):
-        weight = 1.0 - lag / (hac_lags + 1.0)
-        gamma = y[lag:].T @ y[:-lag] / n
-        psi += weight * (gamma + gamma.T)
-    variance = float(gradient @ psi @ gradient) / n
-    if not variance > 1e-300:
-        raise UndefinedMetricError("the difference of the Sharpe ratios has zero variance")
-    se = math.sqrt(variance)
+    s1, s2, se = _hac_parts(a, b, hac_lags)
     z = (s1 - s2) / se
     return SharpeDifference(
         s1, s2, s1 - s2, se, z, _two_sided(z), f"ledoit_wolf_hac({hac_lags})", n
+    )
+
+
+def sharpe_difference_studentized_bootstrap(
+    first: pd.Series,
+    second: pd.Series,
+    *,
+    alternative: str,
+    null: float,
+    block_length: int,
+    hac_lags: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+) -> SharpeDifferenceTest:
+    r"""Ledoit-Wolf (2008) studentized circular block bootstrap test of a Sharpe difference.
+
+    Parameters
+    ----------
+    first, second
+        Returns on the same sorted, unique index, without NaN (at least 3).
+    alternative
+        ``"two-sided"``, ``"greater"`` (first above second plus ``null``) or ``"less"``.
+    null
+        The difference under the null hypothesis, :math:`\Delta_0` (usually 0).
+    block_length
+        Fixed block length of the circular bootstrap, an int from 1 to half the sample.
+    hac_lags
+        Bartlett lags of the sample's HAC standard error (as :func:`sharpe_difference_hac`).
+    n_resamples
+        Number of resamples (>= 100).
+    rng
+        Seeded generator, e.g. ``np.random.default_rng(seed)``.
+
+    Notes
+    -----
+    Not rejecting is not evidence that the two Sharpe ratios are equal.
+    """
+    check_alternative(alternative)
+    if type(null) not in (int, float) or not math.isfinite(null):
+        raise ValidationError(f"null must be a finite number, got {null!r}")
+    if type(hac_lags) is not int or hac_lags < 0:
+        raise ValidationError("hac_lags must be an int >= 0")
+    a, b = _pair(first, second)
+    n = len(a)
+    if hac_lags >= n:
+        raise ValidationError("hac_lags must be smaller than the number of observations")
+    check_block_length(block_length, n)
+    s1, s2, se = _hac_parts(a, b, hac_lags)
+    difference = s1 - s2
+    statistic = (difference - float(null)) / se
+    indices = circular_block_bootstrap_indices(
+        n, block_length=block_length, n_resamples=n_resamples, rng=rng
+    )
+    pairs = np.column_stack([a, b])[indices]  # (resamples, n, 2)
+    resampled, resampled_se = _resampled_parts(pairs, block_length)
+    draws = (resampled - difference) / resampled_se
+    return SharpeDifferenceTest(
+        sharpe_1=s1,
+        sharpe_2=s2,
+        difference=difference,
+        null=float(null),
+        standard_error=se,
+        statistic=statistic,
+        pvalue=studentized_bootstrap_pvalue(statistic, draws, alternative=alternative),
+        alternative=alternative,
+        block_length=block_length,
+        hac_lags=hac_lags,
+        n_resamples=n_resamples,
+        n=n,
     )
 
 
@@ -220,6 +314,62 @@ def sharpe_difference_bootstrap(
         confidence=confidence,
         rng=rng,
     )
+
+
+def _moments(pairs: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return the means, mean squares, Sharpe ratios and gradients of ``(..., n, 2)`` pairs.
+
+    Returns ``mu (..., 2)``, ``gamma (..., 2)``, ``sharpe (..., 2)`` and ``gradient (..., 4)``;
+    a zero variance is refused by the caller.
+    """
+    mu = pairs.mean(axis=-2)
+    gamma = (pairs**2).mean(axis=-2)
+    variance = gamma - mu**2
+    root = np.sqrt(np.where(variance > 0, variance, np.nan))
+    sharpe = mu / root
+    cube = np.where(variance > 0, variance, np.nan) ** 1.5
+    gradient = np.stack(
+        [
+            gamma[..., 0] / cube[..., 0],
+            -gamma[..., 1] / cube[..., 1],
+            -0.5 * mu[..., 0] / cube[..., 0],
+            0.5 * mu[..., 1] / cube[..., 1],
+        ],
+        axis=-1,
+    )
+    return mu, gamma, sharpe, gradient
+
+
+def _centred(pairs: np.ndarray, mu: np.ndarray, gamma: np.ndarray) -> np.ndarray:
+    """Return the rows (r1 - mu1, r2 - mu2, r1^2 - gamma1, r2^2 - gamma2), ``(..., n, 4)``."""
+    return np.concatenate([pairs - mu[..., None, :], pairs**2 - gamma[..., None, :]], axis=-1)
+
+
+def _hac_parts(a: np.ndarray, b: np.ndarray, hac_lags: int) -> tuple[float, float, float]:
+    """Return the two Sharpe ratios (``ddof = 0``) and the HAC standard error of the difference."""
+    pairs = np.column_stack([a, b])
+    mu, gamma, sharpe, gradient = _moments(pairs)
+    if not np.isfinite(sharpe).all():
+        raise UndefinedMetricError("a series has zero variance")
+    psi = bartlett_covariance(_centred(pairs, mu, gamma), lags=hac_lags)
+    variance = float(gradient @ psi @ gradient) / len(a)
+    if not variance > 1e-300:
+        raise UndefinedMetricError("the difference of the Sharpe ratios has zero variance")
+    return float(sharpe[0]), float(sharpe[1]), math.sqrt(variance)
+
+
+def _resampled_parts(pairs: np.ndarray, block_length: int) -> tuple[np.ndarray, np.ndarray]:
+    """Return each resample's Sharpe difference and its natural-covariance standard error."""
+    mu, gamma, sharpe, gradient = _moments(pairs)
+    if not np.isfinite(sharpe).all():
+        raise UndefinedMetricError("a resample has zero variance; use a longer sample")
+    psi = natural_block_covariance(_centred(pairs, mu, gamma), block_length=block_length)
+    variance = np.einsum("ri,rij,rj->r", gradient, psi, gradient) / pairs.shape[-2]
+    if not (variance > 1e-300).all():
+        raise UndefinedMetricError(
+            "a resample's Sharpe difference has zero variance; use a longer sample"
+        )
+    return sharpe[:, 0] - sharpe[:, 1], np.sqrt(variance)
 
 
 def _sharpe(returns: pd.Series) -> tuple[float, int]:
