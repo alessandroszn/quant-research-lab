@@ -178,7 +178,7 @@ def test_a_break_even_outside_the_search(tmp_path: Path) -> None:
     config = _config(tmp_path, out="narrow", **{"low = 0.2\nhigh = 3.0": "low = 2.9\nhigh = 3.0"})
     assert main(["run", str(config)]) == 0
     search = pd.read_csv(tmp_path / "results" / "narrow" / "break_even.csv", index_col=0)
-    assert np.isnan(search.loc["put", "ratio"])
+    assert search["ratio"].isna()["put"]
     assert "does not change sign" in str(search.loc["put", "note"])
 
 

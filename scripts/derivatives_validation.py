@@ -882,7 +882,9 @@ def page(ql: Any) -> str:
         "",
         "The table below is the first two. *Rounds to printed* is whether our value, rounded to",
         "the book's decimals, is the book's value; the last column is our difference from",
-        "QuantLib, relative to its value.",
+        "QuantLib, relative to its value. Here and below, a gap under 1e-12 is printed as",
+        "`< 1e-12`: at that size it is rounding in the last bits, which differ between",
+        "platforms.",
         "",
         "| Case | Quantity | Source | Printed | Ours | QuantLib | Rounds to printed |"
         " Relative to QuantLib |",
@@ -895,7 +897,7 @@ def page(ql: Any) -> str:
             f"{_cell(row['printed'], f'.{decimals}f')} | {float(row['ours']):.6f} | "  # type: ignore[arg-type]
             f"{_cell(row['quantlib'], '.6f')} | "
             f"{_YES_NO.get(row['rounds_to_printed'], _DASH)} | "
-            f"{_cell(row['relative_to_quantlib'], '.1e')} |"
+            f"{_tiny(row['relative_to_quantlib'], '.1e')} |"
         )
     lines += [
         "",
@@ -1011,7 +1013,7 @@ def page(ql: Any) -> str:
         parameters = ", ".join(f"{v:.6g}" for v in row["parameters"])  # type: ignore[attr-defined]
         lines.append(
             f"| {row['case']} | {row['source']} | {float(row['time']):g} | "  # type: ignore[arg-type]
-            f"({parameters}) | {float(row['largest_gap']):.1e} | "  # type: ignore[arg-type]
+            f"({parameters}) | {_tiny(row['largest_gap'], '.1e')} | "
             f"{float(row['minimum']):.6f} | {float(row['at']):.4f} | "  # type: ignore[arg-type]
             f"{float(row['left_wing']):.4f}, {float(row['right_wing']):.4f} | "  # type: ignore[arg-type]
             f"{'yes' if row['passed'] else 'no'} |"
@@ -1041,7 +1043,7 @@ def page(ql: Any) -> str:
         lines.append(
             f"| {float(row['time']):g} | {float(row['strike']):g} | "  # type: ignore[arg-type]
             f"{float(row['ours']):.6f} | {float(row['quantlib']):.6f} | "  # type: ignore[arg-type]
-            f"{float(row['ours']) - float(row['quantlib']):+.1e} |"  # type: ignore[arg-type]
+            f"{_tiny(float(row['ours']) - float(row['quantlib']), '+.1e')} |"  # type: ignore[arg-type]
         )
     lines += [
         "",
@@ -1108,8 +1110,8 @@ def page(ql: Any) -> str:
             f"{float(row['feller_gap']):.4f} | {float(row['time']):g} | "  # type: ignore[arg-type]
             f"{float(row['strike']):g} | {printed} | {cos:.10f} ({row['terms']}) | "  # type: ignore[arg-type]
             f"{lewis:.10f} | {float(row['analytic']):.10f} | "  # type: ignore[arg-type]
-            f"{float(row['quantlib_cos']):.10f} | {cos - lewis:+.1e} | "  # type: ignore[arg-type]
-            f"{float(row['quantlib_cos']) - lewis:+.1e} |"  # type: ignore[arg-type]
+            f"{float(row['quantlib_cos']):.10f} | {_tiny(cos - lewis, '+.1e')} | "  # type: ignore[arg-type]
+            f"{_tiny(float(row['quantlib_cos']) - lewis, '+.1e')} |"  # type: ignore[arg-type]
         )
     lines += [
         "",
@@ -1428,6 +1430,22 @@ _DASH = "\u2014"
 def _cell(value: object, spec: str) -> str:
     """Return a number in ``spec``, or a dash where QuantLib has no such method."""
     return "\u2014" if value is None else format(float(value), spec)  # type: ignore[arg-type]
+
+
+_LAST_BITS = 1e-12
+
+
+def _tiny(value: object, spec: str) -> str:
+    """Return a gap in ``spec``, ``< 1e-12`` below that, or a dash where there is none.
+
+    Below 1e-12 a gap is rounding in the last bits, and those differ between platforms
+    (CI, 2026-12-02: 1.4e-14 on Windows, 1.3e-14 on Linux). The checks keep their own
+    tolerances; only the printing stops at 1e-12.
+    """
+    if value is None:
+        return "\u2014"
+    number = float(value)  # type: ignore[arg-type]
+    return f"< {_LAST_BITS:.0e}" if abs(number) < _LAST_BITS else format(number, spec)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

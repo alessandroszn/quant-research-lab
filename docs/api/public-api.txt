@@ -797,7 +797,8 @@ qrlab.optimization.CalendarPolicy.due  method(period: 'int', current: 'pd.Series
 qrlab.optimization.Constraints  class(long_only: 'bool', bounds: 'Mapping[str, tuple[float, float]]', groups: 'Mapping[str, tuple[tuple[str, ...], float, float]]', turnover: 'float | None', current: 'pd.Series | None') -> None
 qrlab.optimization.Constraints.describe  method() -> 'str'
 qrlab.optimization.CostModel  class(proportional: 'float', fixed: 'float') -> None
-qrlab.optimization.OptimizationResult  class(weights: 'pd.Series', method: 'str', objective: 'float', inputs: 'Mapping[str, str | float]', contributions: 'RiskContributions | None', active: 'tuple[str, ...]', iterations: 'int') -> None
+qrlab.optimization.OptimizationResult  class(weights: 'pd.Series', method: 'str', objective: 'float', inputs: 'Mapping[str, str | float]', contributions: 'RiskContributions | None', active: 'tuple[str, ...]', iterations: 'int', restarted: 'bool' = False) -> None
+qrlab.optimization.OptimizationResult.restarted  attribute bool = False
 qrlab.optimization.TOLERANCE  constant float = 1e-08
 qrlab.optimization.ThresholdPolicy  class(band: 'float', to: 'str') -> None
 qrlab.optimization.ThresholdPolicy.destination  method(current: 'pd.Series', target: 'pd.Series') -> 'pd.Series'

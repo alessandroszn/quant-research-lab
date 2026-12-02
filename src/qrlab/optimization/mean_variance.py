@@ -59,6 +59,8 @@ class OptimizationResult:
     contributions: RiskContributions | None
     active: tuple[str, ...]
     iterations: int
+    restarted: bool = False
+    """Whether SLSQP was run a second time after exit mode 8 (:mod:`.constraints`)."""
 
 
 def equal_weights(covariance: CovarianceEstimate, constraints: Constraints) -> OptimizationResult:
@@ -96,6 +98,7 @@ def minimum_variance(
         {},
         outcome.active,
         outcome.iterations,
+        restarted=outcome.restarted,
     )
 
 
@@ -131,6 +134,7 @@ def mean_variance(
         inputs,
         outcome.active,
         outcome.iterations,
+        restarted=outcome.restarted,
     )
 
 
@@ -171,6 +175,7 @@ def maximum_sharpe(
             {},
             outcome.active,
             outcome.iterations,
+            restarted=outcome.restarted,
         )
     ratios = np.where(mu > 0, mu / np.sqrt(variances), -np.inf)
     start = np.zeros(len(assets))
@@ -256,6 +261,7 @@ def efficient_frontier(
                 {"target_return": float(target)},
                 outcome.active,
                 outcome.iterations,
+                restarted=outcome.restarted,
             )
         )
     return tuple(results)
@@ -293,6 +299,8 @@ def _result(
     extra: Mapping[str, str | float],
     active: tuple[str, ...],
     iterations: int,
+    *,
+    restarted: bool = False,
 ) -> OptimizationResult:
     weights = pd.Series(w, index=covariance.matrix.index, name="weight")
     sigma = covariance.matrix.to_numpy(dtype=np.float64)
@@ -305,4 +313,6 @@ def _result(
         "constraints": constraints.describe(),
         **extra,
     }
-    return OptimizationResult(weights, method, objective, inputs, contributions, active, iterations)
+    return OptimizationResult(
+        weights, method, objective, inputs, contributions, active, iterations, restarted
+    )

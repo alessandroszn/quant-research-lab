@@ -209,6 +209,18 @@ def test_euro_blocks_kept_native_can_be_real(tmp_path: Path) -> None:
     assert result.succeeded, result.record["error"]
 
 
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_the_example_files_are_the_same_on_every_platform(
+    platform: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (CI, 2026-12-02): zipfile wrote the creating system, so Linux differed."""
+    import make_example_blocks
+
+    monkeypatch.setattr("sys.platform", platform)
+    for name, content in make_example_blocks.files().items():
+        assert (BLOCKS / name).read_bytes() == content, name
+
+
 def test_the_example_files_are_the_generated_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

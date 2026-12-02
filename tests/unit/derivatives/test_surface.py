@@ -32,6 +32,7 @@ from qrlab.derivatives import (
     ssvi_slice,
     synthetic_quotes,
 )
+from qrlab.derivatives.surface import _CONSTRAINTS, _bounds, _inner, _solved
 
 CALL, PUT = OptionType.CALL, OptionType.PUT
 VOGT = SviSlice(time=1.0, a=-0.0410, b=0.1331, m=0.3586, rho=0.3060, sigma=0.4153)
@@ -460,6 +461,33 @@ def test_the_svi_fit_of_a_flat_smile_is_flat() -> None:
     assert fit.slice.b >= 0.0
     assert abs(fit.slice.rho) < 1.0
     np.testing.assert_allclose(fit.slice.implied_volatility(np.array(k)), 0.2, atol=1e-12)
+
+
+def test_the_inner_problem_survives_a_degenerate_sigma() -> None:
+    """Regression (CI, 2026-12-02): a singular KKT system made the batched solve raise.
+
+    At sigma = 1e12 every y is below 1e-12, so sqrt(y^2 + 1) is exactly 1: the design's
+    first and third columns are equal and the Gram matrix is singular. The model is then the
+    constant a + c (d y is below 1e-12), and the best constant is the quotes' mean.
+    """
+    k = np.linspace(-0.4, 0.4, 7)
+    w = 0.04 + 0.1 * k * k  # mean 0.04 + 0.1 * 0.4978 / 7 = 0.0471111
+    beta, sse = _inner(k, w, 0.0, 1e12)
+    assert np.all(beta @ _CONSTRAINTS.T <= _bounds(1e12) + 1e-12)
+    assert beta[0] + beta[2] == pytest.approx(0.04 + 0.1 * 0.4977777777777778 / 7, abs=1e-12)
+    assert sse == pytest.approx(float(np.sum((w - w.mean()) ** 2)), rel=1e-9)
+
+
+def test_a_singular_system_is_left_out_and_the_others_are_solved_as_in_a_batch() -> None:
+    systems = np.array(
+        [[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [2.0, 4.0]], [[4.0, 0.0], [1.0, 1.0]]]
+    )
+    rhs = np.array([[[1.0], [2.0]], [[1.0], [1.0]], [[2.0], [3.0]]])
+    kept = _solved(systems, rhs)
+    assert kept.shape == (2, 2, 1)
+    np.testing.assert_array_equal(kept, np.linalg.solve(systems[[0, 2]], rhs[[0, 2]]))
+    np.testing.assert_allclose(kept[:, :, 0], [[0.2, 0.6], [0.5, 2.5]])  # by hand
+    assert _solved(systems[[1]], rhs[[1]]).shape == (0, 2, 1)
 
 
 def test_the_svi_fit_is_deterministic_and_reports_its_errors(rng: np.random.Generator) -> None:

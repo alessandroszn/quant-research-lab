@@ -425,7 +425,7 @@ def _floored(covs: np.ndarray, floor: float) -> tuple[np.ndarray, np.ndarray]:
     bound = (values < floor).any(axis=-1)
     values = np.maximum(values, floor)
     fixed = np.matmul(vectors * values[..., None, :], np.swapaxes(vectors, -1, -2))
-    return np.asarray(fixed, dtype=np.float64), bound
+    return np.asarray(fixed, dtype=np.float64), np.asarray(bound, dtype=bool)
 
 
 def _grouped(

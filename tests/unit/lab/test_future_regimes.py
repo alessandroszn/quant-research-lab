@@ -160,6 +160,7 @@ def test_what_is_refused(rng: np.random.Generator) -> None:
 def test_the_regime_example_files_are_the_generated_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("sys.platform", "linux")  # the bytes must not depend on it (CI, 2026-12-02)
     generated = regime_data.files()
     assert sorted(generated) == sorted(regime_data.FILES)
     folder = ROOT / "examples" / "data" / "blocks_regimes"

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import math
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import derivatives_validation
+import matplotlib.image
+import numpy as np
 import options_figures
 import pandas as pd
 import pytest
@@ -20,6 +24,49 @@ ql = pytest.importorskip("QuantLib")
 
 ROOT = Path(__file__).parents[3]
 PNG = b"\x89PNG\r\n\x1a\n"
+LEVELS = 0.1 / 255  # the largest RMS pixel difference allowed off Windows
+
+
+def _assert_committed(drawn: bytes, name: str, platform: str = sys.platform) -> None:
+    """Assert that the committed figure ``name`` is the one just drawn.
+
+    The figures are made on Windows, where the bytes must be the same. Elsewhere zlib compresses
+    the same pixels differently, so the bytes differ (CI, 2026-12-02); there the decoded images
+    must have the same size and differ by at most 0.1 of 255 levels in RMS. On Linux most
+    figures are the same to the pixel, and one differs by one level in 25 pixels.
+    """
+    committed = (ROOT / "docs/_static/options" / name).read_bytes()
+    if platform == "win32":
+        assert drawn == committed, name
+        return
+    mine, theirs = (matplotlib.image.imread(io.BytesIO(png)) for png in (drawn, committed))
+    assert mine.shape == theirs.shape, name
+    assert float(np.sqrt(np.mean((mine - theirs) ** 2))) <= LEVELS, name
+
+
+def _encoded(pixels: np.ndarray) -> bytes:
+    """Return 8-bit pixels as a PNG compressed at level 1, unlike matplotlib's default 6."""
+    buffer = io.BytesIO()
+    matplotlib.image.imsave(buffer, pixels, format="png", pil_kwargs={"compress_level": 1})
+    return buffer.getvalue()
+
+
+def test_off_windows_a_figure_is_compared_by_its_pixels() -> None:
+    """Regression (CI, 2026-12-02): the same pixels compressed otherwise are the same figure."""
+    name = "smiles.png"
+    committed = (ROOT / "docs/_static/options" / name).read_bytes()
+    pixels = np.round(matplotlib.image.imread(io.BytesIO(committed)) * 255).astype(np.uint8)
+    recompressed = _encoded(pixels)
+    assert recompressed != committed
+    _assert_committed(recompressed, name, platform="linux")
+    with pytest.raises(AssertionError):
+        _assert_committed(recompressed, name, platform="win32")
+    changed = pixels.copy()
+    changed[:40, :40, :3] = 255 - changed[:40, :40, :3]  # a 40-pixel square, inverted
+    with pytest.raises(AssertionError):
+        _assert_committed(_encoded(changed), name, platform="linux")
+    with pytest.raises(AssertionError):
+        _assert_committed(_encoded(pixels[:, :-1]), name, platform="linux")
 
 
 def test_the_committed_page_is_the_generated_one() -> None:
@@ -291,8 +338,8 @@ def test_the_exotic_figures(run: Path, tmp_path: Path) -> None:
     expected = (options_figures.FIGURES + options_figures.NUMERICAL_FIGURES
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES)  # fmt: skip
     assert sorted(p.name for p in out.iterdir()) == sorted(expected)
-    for name in options_figures.EXOTIC_FIGURES:  # the committed figures are these bytes
-        assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+    for name in options_figures.EXOTIC_FIGURES:  # the committed figures are these
+        _assert_committed((out / name).read_bytes(), name)
 
 
 def test_the_surface_figures(run: Path, tmp_path: Path) -> None:
@@ -313,8 +360,8 @@ def test_the_surface_figures(run: Path, tmp_path: Path) -> None:
         "example_option_pricing_exotics_mc")]  # fmt: skip
     out = tmp_path / "all"
     assert options_figures.main([str(run), str(out), *map(str, runs), str(ssvi), str(svi)]) == 0
-    for name in options_figures.SURFACE_FIGURES:  # the committed figures are these bytes
-        assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+    for name in options_figures.SURFACE_FIGURES:  # the committed figures are these
+        _assert_committed((out / name).read_bytes(), name)
 
 
 def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
@@ -359,12 +406,12 @@ def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
     assert drawn.startswith(PNG)
     assert drawn == options_figures.position_figure(position)
     assert options_figures.main([*args, str(protected), str(position)]) == 0
-    # The committed figures are these bytes, except the calibration's: its last digits depend
-    # on the SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
+    # The committed figures are these, except the calibration's: its last digits depend on the
+    # SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
     for name in (*options_figures.HESTON_FIGURES[:2], *options_figures.HEDGING_FIGURES,
                  *options_figures.PROTECTION_FIGURES,
                  *options_figures.POSITION_FIGURES):  # fmt: skip
-        assert (out / name).read_bytes() == (ROOT / "docs/_static/options" / name).read_bytes()
+        _assert_committed((out / name).read_bytes(), name)
     assert (out / options_figures.HESTON_FIGURES[2]).read_bytes().startswith(PNG)
 
 

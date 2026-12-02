@@ -267,6 +267,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **The CI failures of 2026-12-02** (run 46895886551, design note
+  `docs/design/ci-2026-12-portability.md`). No study result or formula changes.
+  - **mypy on both numpy versions.** On Python 3.11 the lock resolves numpy 2.4.6, whose
+    stubs rejected five lines that 2.5.4 accepts; explicit conversions fix them. The local
+    gate now runs mypy on 3.11 too.
+  - **The example zips are the same on every system.** `zipfile` records the creating
+    system (0 on Windows, 3 elsewhere); the generators now fix it at 0. The committed files
+    are unchanged.
+  - **The derivatives validation page prints a gap below 1e-12 as `< 1e-12`.** Gaps of
+    1e-14 differed in their last bits between Windows and Linux. The checks keep their
+    tolerances; the page is regenerated.
+  - **The option figures are compared byte for byte on Windows only.** Elsewhere zlib
+    compresses the same pixels into other bytes; there the decoded images must have the same
+    size and an RMS difference of at most 0.1 of 255 levels.
+  - **`fit_svi` survives a singular KKT system.** At a degenerate sigma the design's third
+    column equals the constant one to the last bit, and one batched solve failed for all
+    the active sets. A singular system is now left out of the candidates; every other
+    system is solved by the same LAPACK call, so the fits are unchanged.
+  - **SLSQP's exit mode 8 at a feasible point gets one restart** from that point, in
+    `qrlab.optimization`; a second failure is refused as before. `OptimizationResult` gains
+    `restarted` (default `False`).
+  - No new dependency.
+
 - **`fit_svi` on a flat smile** (found in 17.5c). Rounding in the inner least squares could
   leave c at −1.6e-17, so b was negative and `SviSlice` refused the fit. c and |d| are now
   restored to their constraints before the slice is built. A regression test holds the case.

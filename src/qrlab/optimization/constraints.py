@@ -11,6 +11,12 @@ Weights always sum to 1 (cash, if wanted, is an explicit asset). Optional constr
 Feasibility is checked with a linear program before solving. The solver is SciPy SLSQP; after
 solving, every constraint is checked within ``TOLERANCE`` and a failure raises with the
 solver's message.
+
+SLSQP can stop with exit mode 8 ("positive directional derivative for linesearch") at a point
+that already meets every constraint: its line search found no descent from there, often only
+because of the tight ``ftol``. It is then run once more from that point. If the second run
+succeeds, its point is used and the outcome says ``restarted``; if not, the run is refused as
+any other failure.
 """
 
 from __future__ import annotations
@@ -88,12 +94,49 @@ class Constraints:
 
 @dataclass(frozen=True)
 class SolverOutcome:
-    """Weights found by the solver, with diagnostics."""
+    """Weights found by the solver, with diagnostics.
+
+    ``iterations`` counts both runs when SLSQP was ``restarted`` (module note).
+    """
 
     weights: np.ndarray
     objective: float
     iterations: int
     active: tuple[str, ...]
+    restarted: bool = False
+
+
+_LINE_SEARCH = 8
+"""SLSQP's exit mode for a positive directional derivative in the line search."""
+
+
+def _slsqp(
+    fun: Callable[[np.ndarray], float],
+    start: np.ndarray,
+    meets_constraints: Callable[[np.ndarray], bool],
+    *,
+    jac: Callable[[np.ndarray], np.ndarray],
+    bounds: list[Any],
+    constraints: list[Any],
+) -> tuple[Any, int, bool]:
+    """Return SLSQP's result, its iterations, and whether it was restarted (module note)."""
+
+    def run(x0: np.ndarray) -> Any:
+        return optimize.minimize(
+            fun,
+            x0,
+            jac=jac,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-15, "maxiter": 2000},
+        )
+
+    result = run(start)
+    if result.status != _LINE_SEARCH or not meets_constraints(result.x):
+        return result, int(result.nit), False
+    again = run(np.asarray(result.x, dtype=np.float64))
+    return again, int(result.nit) + int(again.nit), True
 
 
 def solve(
@@ -176,20 +219,18 @@ def solve(
         (lo if math.isfinite(lo) else None, hi if math.isfinite(hi) else None)
         for lo, hi in zip(lower, upper, strict=True)
     ] + [(0.0, None)] * extra
-    result = optimize.minimize(
-        f,
-        start,
-        jac=g,
-        method="SLSQP",
-        bounds=box,
-        constraints=cons,
-        options={"ftol": 1e-15, "maxiter": 2000},
+
+    def checked(x: np.ndarray) -> tuple[np.ndarray, list[str]]:
+        w = np.asarray(x[:n], dtype=np.float64)
+        # snap solver noise (|w - bound| <= SNAP) onto the bound, so a weight meant to be 0 is 0
+        w = np.where(np.abs(w - lower) <= SNAP, lower, w)
+        w = np.where(np.abs(w - upper) <= SNAP, upper, w)
+        return w, _violations(w, lower, upper, groups, w0, constraints.turnover, equalities)
+
+    result, iterations, restarted = _slsqp(
+        f, start, lambda x: not checked(x)[1], jac=g, bounds=box, constraints=cons
     )
-    w = np.asarray(result.x[:n], dtype=np.float64)
-    # snap solver noise (|w - bound| <= SNAP) onto the bound, so that a weight meant to be 0 is 0
-    w = np.where(np.abs(w - lower) <= SNAP, lower, w)
-    w = np.where(np.abs(w - upper) <= SNAP, upper, w)
-    problems = _violations(w, lower, upper, groups, w0, constraints.turnover, equalities)
+    w, problems = checked(result.x)
     if not result.success or problems:
         raise ValidationError(
             f"optimisation failed: {result.message}; {problems or 'no violations'}"
@@ -199,7 +240,7 @@ def solve(
         for a, wi, lo, hi in zip(assets, w, lower, upper, strict=True)
         if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
     )
-    return SolverOutcome(w, float(objective(w)), int(result.nit), active)
+    return SolverOutcome(w, float(objective(w)), iterations, active, restarted)
 
 
 def solve_ratio(
@@ -266,20 +307,22 @@ def solve_ratio(
     def gradient(y: np.ndarray) -> np.ndarray:
         return np.asarray(2.0 * sigma @ y, dtype=np.float64)
 
-    result = optimize.minimize(
+    def checked(x: np.ndarray) -> tuple[np.ndarray, list[str]]:
+        y = np.clip(np.asarray(x, dtype=np.float64), 0.0, None)
+        w = y / y.sum()
+        w = np.where(np.abs(w - lower) <= SNAP, lower, w)
+        w = np.where(np.abs(w - upper) <= SNAP, upper, w)
+        return w, _violations(w, lower, upper, groups, None, None, ())
+
+    result, iterations, restarted = _slsqp(
         variance,
         np.asarray(lp.x, dtype=np.float64) / best,
+        lambda x: not checked(x)[1],
         jac=gradient,
-        method="SLSQP",
         bounds=[(0.0, None)] * n,
         constraints=cons,
-        options={"ftol": 1e-15, "maxiter": 2000},
     )
-    y = np.clip(np.asarray(result.x, dtype=np.float64), 0.0, None)
-    w = y / y.sum()
-    w = np.where(np.abs(w - lower) <= SNAP, lower, w)
-    w = np.where(np.abs(w - upper) <= SNAP, upper, w)
-    problems = _violations(w, lower, upper, groups, None, None, ())
+    w, problems = checked(result.x)
     if not result.success or problems:
         raise ValidationError(
             f"optimisation failed: {result.message}; {problems or 'no violations'}"
@@ -289,7 +332,8 @@ def solve_ratio(
         for a, wi, lo, hi in zip(assets, w, lower, upper, strict=True)
         if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
     )
-    return SolverOutcome(w, float(w @ mu / math.sqrt(w @ sigma @ w)), int(result.nit), active)
+    ratio = float(w @ mu / math.sqrt(w @ sigma @ w))
+    return SolverOutcome(w, ratio, iterations, active, restarted)
 
 
 def _pad(row: np.ndarray, extra: int) -> np.ndarray:
