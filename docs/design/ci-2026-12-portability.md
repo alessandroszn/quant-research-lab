@@ -123,3 +123,103 @@ The six fixes are in, with these corrections to the note:
 passed on each version, coverage 100 %, Sphinx and doctest clean.
 
 The dispatched CI run remains the check of record.
+
+## Addendum — the restart is not enough (run 46940016794, proposal to approve)
+
+**What failed.** The dispatched run on `fix/ci-portability` (f6b7b63) passed four of five jobs:
+Windows 3.13 and 3.11, Ubuntu 3.13, docs. Ubuntu 3.11 failed one test of 5,749,
+`test_typed_expected_returns_are_descriptive`: maximum Sharpe stopped in SLSQP mode 8 again
+after the one restart, and the run was refused. The same test had failed on Windows in run
+46895886551; it passed on every local run.
+
+**Measurements** (Windows, Python 3.13, the failing test's config; scratch probes, not in the
+repository). One run of this config makes about 210 calls of the ratio optimiser (maximum Sharpe
+and the stability resamples). Other platforms round differently; to see that spread, the start
+of every SLSQP run was perturbed by a relative 1e-13 in 60 runs:
+
+- 6 % of the first runs stop in mode 8. A restart ends in mode 0 in two cases of three, in mode
+  8 or 9 (iteration limit) in the others. Maximum Sharpe itself failed in 5 of the 60 runs:
+  the CI failure, reproduced.
+- Even without perturbation, 10 of the ~210 solves of one run fail after the restart. They are
+  stability resamples, which are counted in the stability table's `failed` column, so the
+  column has been reporting solver stops as failures.
+- The stops are at the optimum. Against the best mode-0 point of the same problem, mode-8 stops
+  differ by at most 2.6e-9 in any weight (mode-0 stops by up to 7.9e-9) and by at most 8e-16 in
+  relative objective. The first-order (KKT) residual defined below is at most 2.1e-10 at mode-8
+  stops and 1.1e-10 at mode-9 stops. At mode-0 stops it is at most 8.1e-9 for the ratio
+  optimiser and 1.0e-6 on the frontier (whose weights sit within the active tolerance of a
+  bound). At the starts and at the midpoints between start and stop it is 0.21 or more, except
+  where the start is already the optimum (residual 2e-16).
+- Scaling the objective to 1 at the start does not help (58 of 60 runs pass instead of 55).
+
+**Cause.** `ftol = 1e-15` sits at the rounding level of the objective. Near the optimum no step
+lowers it by more than rounding, so SLSQP ends with "positive directional derivative" (mode 8) or
+runs to `maxiter` (mode 9). The exit code says the solver could not certify the point, not that
+the point is wrong. A restart retries the same test, so it only sometimes passes.
+
+**Proposal.** Replace the restart with an independent first-order check:
+
+- When SLSQP stops in mode 8 or 9 at a point that meets every constraint (as checked now), compute
+  the KKT residual: the gradient minus the best combination of the equality-constraint gradients
+  (free multipliers) and of the active inequality and bound gradients (multipliers >= 0; active
+  means within 1e-7, the tolerance already used for `active`), found by bounded least squares
+  (`scipy.optimize.lsq_linear`, already a dependency through SciPy). Divide by the largest
+  absolute gradient, so the check does not depend on the objective's units (a zero gradient is
+  stationary).
+- Accept the point if that residual is at most 1e-5; otherwise refuse it as today. 1e-5 leaves a
+  margin of 10 over the largest residual of any mode-0 stop measured, and lies four orders of
+  magnitude below the smallest residual of a point that could still be improved.
+- For the convex problems (minimum variance, the frontier, the ratio optimisers' quadratic
+  programme), a point meeting the constraints with zero KKT residual is the global optimum. For
+  any other objective it is a stationary point, which is all SLSQP's own success promises.
+- The field `restarted` (not yet released) becomes `verified_stop`: `True` when SLSQP stopped in
+  mode 8 or 9 and the point was accepted by the check. Same default `False`, same one line in
+  the API snapshot.
+- Mode-0 results do not change. What changes: runs refused today for a mode 8 or 9 at the
+  optimum now pass, and the stability `failed` counts drop to the real failures. The committed
+  example outputs and report pages that include a stability table are regenerated, and every
+  difference is listed in the results.
+
+**Tests, written first, with hand-worked values.**
+
+1. Two assets, minimum variance with sum 1: at the hand-solved optimum the residual is 0; at a
+   feasible non-optimal point it equals the hand-computed value and is refused.
+2. A corner solution on a bound, where a non-negative bound multiplier balances the gradient:
+   accepted. The same point when the needed multiplier is negative (moving inward lowers the
+   objective): refused.
+3. A stubbed `minimize` returning mode 8, and separately mode 9, at the optimum: accepted, with
+   `verified_stop`. At a feasible non-optimal point: refused. With a violation: refused without
+   the check.
+4. The four restart tests are replaced by these.
+
+**Checks.** The full gate on Windows (3.13 and 3.11), the Linux checks in WSL, the perturbed
+probe again (target: 60 of 60, and no stability failures from mode 8 or 9), then a new
+dispatched run on the branch as the check of record.
+
+### Results of the addendum (2026-12-03)
+
+- **Implemented as proposed.** `_kkt_residual` in `qrlab.optimization.constraints` uses
+  `lsq_linear(method="bvls")`; `ACTIVE = 1e-7` and `FIRST_ORDER = 1e-5` are module constants,
+  and the two `1e-7` literals for `active` now use `ACTIVE`. The restart is gone, so
+  `iterations` is again one run's. A refused mode 8 or 9 stop says why, for example
+  "first-order residual 3.8e-01 above 1e-05".
+- **Tests** (in `test_solver_restart.py`, rewritten; the file name is kept): the residual by
+  hand at the optimum, at an interior point (0.375), held by a floor and by a cap (0), on the
+  wrong side of a floor and of a cap (0.375), an inequality active and slack (0.02 / 0.048), no
+  constraints (1) and a zero gradient (0); stops in mode 8 and 9 at the optimum accepted with
+  `verified_stop` and no second run; the ratio optimiser likewise; stops short of the optimum
+  refused; a violation refused without the check, for both optimisers; mode 4 refused.
+- **The perturbed probe again**: 60 of 60 runs pass. Of about 12,500 solves, 521 stopped in
+  mode 8 and 9 in mode 9; all were accepted by the check, none refused.
+- **Committed outputs**: no committed file holds a stability table, and the committed study
+  reports were made with every solve in mode 0, which is unchanged. Nothing to regenerate.
+- **Windows**: ruff and format clean; mypy clean on 3.13 and on 3.11 (the gate's first 3.11
+  environment broke, with mypy unable to find its own typeshed, and a fresh one is clean);
+  5,762 tests passed on 3.11 with the final tests; on 3.13 the full run (5,758 passed, coverage
+  100 %) preceded the last four test cases, which pass with the solver module at 100 %
+  coverage; Sphinx and doctest clean.
+- **Linux (WSL)**: Python 3.13.16 (numpy 2.5.4) and 3.11.17 (numpy 2.4.6): ruff, format and
+  mypy clean, 5,757 of 5,758 passed on each, the git test failing as before. This copy also
+  preceded the last four test cases.
+
+A new dispatched CI run on the branch remains the check of record.

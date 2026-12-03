@@ -59,8 +59,9 @@ class OptimizationResult:
     contributions: RiskContributions | None
     active: tuple[str, ...]
     iterations: int
-    restarted: bool = False
-    """Whether SLSQP was run a second time after exit mode 8 (:mod:`.constraints`)."""
+    verified_stop: bool = False
+    """Whether SLSQP stopped in exit mode 8 or 9 and the first-order check accepted the point
+    (:mod:`.constraints`)."""
 
 
 def equal_weights(covariance: CovarianceEstimate, constraints: Constraints) -> OptimizationResult:
@@ -98,7 +99,7 @@ def minimum_variance(
         {},
         outcome.active,
         outcome.iterations,
-        restarted=outcome.restarted,
+        verified_stop=outcome.verified_stop,
     )
 
 
@@ -134,7 +135,7 @@ def mean_variance(
         inputs,
         outcome.active,
         outcome.iterations,
-        restarted=outcome.restarted,
+        verified_stop=outcome.verified_stop,
     )
 
 
@@ -175,7 +176,7 @@ def maximum_sharpe(
             {},
             outcome.active,
             outcome.iterations,
-            restarted=outcome.restarted,
+            verified_stop=outcome.verified_stop,
         )
     ratios = np.where(mu > 0, mu / np.sqrt(variances), -np.inf)
     start = np.zeros(len(assets))
@@ -261,7 +262,7 @@ def efficient_frontier(
                 {"target_return": float(target)},
                 outcome.active,
                 outcome.iterations,
-                restarted=outcome.restarted,
+                verified_stop=outcome.verified_stop,
             )
         )
     return tuple(results)
@@ -300,7 +301,7 @@ def _result(
     active: tuple[str, ...],
     iterations: int,
     *,
-    restarted: bool = False,
+    verified_stop: bool = False,
 ) -> OptimizationResult:
     weights = pd.Series(w, index=covariance.matrix.index, name="weight")
     sigma = covariance.matrix.to_numpy(dtype=np.float64)
@@ -314,5 +315,5 @@ def _result(
         **extra,
     }
     return OptimizationResult(
-        weights, method, objective, inputs, contributions, active, iterations, restarted
+        weights, method, objective, inputs, contributions, active, iterations, verified_stop
     )

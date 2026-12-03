@@ -285,9 +285,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     column equals the constant one to the last bit, and one batched solve failed for all
     the active sets. A singular system is now left out of the candidates; every other
     system is solved by the same LAPACK call, so the fits are unchanged.
-  - **SLSQP's exit mode 8 at a feasible point gets one restart** from that point, in
-    `qrlab.optimization`; a second failure is refused as before. `OptimizationResult` gains
-    `restarted` (default `False`).
+  - **SLSQP stops in exit mode 8 or 9 are checked, not refused**, in `qrlab.optimization`.
+    `ftol` is at the rounding level of the objective, so SLSQP can stop at its optimum
+    without certifying it; a restart (the first fix) did not always help. Such a stop is now
+    accepted when the point meets every constraint and its first-order (KKT) residual,
+    relative to the largest gradient component, is at most 1e-5; otherwise it is refused
+    with that residual. `OptimizationResult` gains `verified_stop` (default `False`).
+    Mode-0 results are unchanged; the construction lab's stability table no longer counts
+    these stops as failed resamples.
   - No new dependency.
 
 - **`fit_svi` on a flat smile** (found in 17.5c). Rounding in the inner least squares could
