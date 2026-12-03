@@ -40,6 +40,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from typing import cast
 
 import numpy as np
 from scipy.special import ndtr
@@ -184,7 +185,8 @@ def _digital(contract: OptionContract, payoff: Digital, market: Market, t: float
     def pay(x: np.ndarray, x0: float, sigma: float, u: np.ndarray | None) -> dict[str, np.ndarray]:
         terminal = np.exp(x[:, -1])
         itm = phi * (terminal - contract.strike) > 0
-        paid = payoff.amount if payoff.kind is DigitalKind.CASH else terminal
+        # a cash digital's amount is checked when the contract is made
+        paid = cast(float, payoff.amount) if payoff.kind is DigitalKind.CASH else terminal
         return {"price": d * np.where(itm, paid, 0.0), "control": d * terminal}
 
     return _Plan(np.array([t]), market.rates.discount, q, spot, pay, True, False, "terminal",

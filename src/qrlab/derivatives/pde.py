@@ -36,6 +36,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from scipy.linalg import solve_banded
@@ -104,8 +105,9 @@ def _digital_payoff(option_type: OptionType, digital: Digital, x: np.ndarray, dx
     """Return a digital's payoff at the nodes, the cell that holds the strike averaged."""
     k = math.log(strike)
     call = option_type is OptionType.CALL
-    paid = digital.amount if digital.kind is DigitalKind.CASH else np.exp(x)
-    values = np.asarray(np.where((x > k) if call else (x < k), paid, 0.0), dtype=float)
+    # a cash digital's amount is checked when the contract is made
+    paid = cast(float, digital.amount) if digital.kind is DigitalKind.CASH else np.exp(x)
+    values = np.asarray(np.where((x > k) if call else (x < k), paid, 0.0), dtype=np.float64)
     lo, hi = x - dx / 2, x + dx / 2
     cell = int(np.argmax((lo <= k) & (k < hi))) if np.any((lo <= k) & (k < hi)) else -1
     if cell >= 0:

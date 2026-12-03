@@ -11,6 +11,16 @@ Weights always sum to 1 (cash, if wanted, is an explicit asset). Optional constr
 Feasibility is checked with a linear program before solving. The solver is SciPy SLSQP; after
 solving, every constraint is checked within ``TOLERANCE`` and a failure raises with the
 solver's message.
+
+SLSQP can stop with exit mode 8 ("positive directional derivative for linesearch") or 9
+(iteration limit) at its optimum: ``ftol`` is at the rounding level of the objective, so near
+the optimum no step lowers it by more than rounding. Such a stop is accepted only when the point
+meets every constraint and passes a first-order (KKT) check: the gradient, less the best
+combination of the equality gradients (free multipliers) and of the active inequality and bound
+gradients (multipliers >= 0, active within ``ACTIVE``), leaves a residual of at most
+``FIRST_ORDER`` relative to the largest gradient component. For a convex problem this is the
+global optimum; otherwise a stationary point, as SLSQP's own success. The outcome then says
+``verified_stop``; any other failure is refused with the solver's message.
 """
 
 from __future__ import annotations
@@ -31,6 +41,10 @@ __all__ = ["TOLERANCE", "Constraints", "SolverOutcome", "solve", "solve_ratio"]
 TOLERANCE = 1e-8
 SNAP = 1e-12
 """Weights this close to a bound are set exactly to it after solving."""
+ACTIVE = 1e-7
+"""A constraint or bound within this of its limit is active."""
+FIRST_ORDER = 1e-5
+"""Largest relative KKT residual at which a mode 8 or 9 stop is accepted (module note)."""
 
 
 @dataclass(frozen=True)
@@ -88,12 +102,100 @@ class Constraints:
 
 @dataclass(frozen=True)
 class SolverOutcome:
-    """Weights found by the solver, with diagnostics."""
+    """Weights found by the solver, with diagnostics.
+
+    ``verified_stop`` is True when SLSQP stopped in exit mode 8 or 9 and the point was
+    accepted by the first-order check (module note).
+    """
 
     weights: np.ndarray
     objective: float
     iterations: int
     active: tuple[str, ...]
+    verified_stop: bool = False
+
+
+_CHECKED_STOPS = (8, 9)
+"""SLSQP's exit modes for a failed line search and for the iteration limit."""
+
+
+def _kkt_residual(
+    x: np.ndarray,
+    jac: Callable[[np.ndarray], np.ndarray],
+    bounds: list[Any],
+    constraints: list[Any],
+) -> float:
+    """Return the first-order residual at ``x``, relative to the largest gradient (module note).
+
+    ``bounds`` and ``constraints`` are in SLSQP's form: ``(low, high)`` with None for no
+    limit, and dicts with ``type`` ("eq" or "ineq", meaning ``fun(x) >= 0``), ``fun`` and
+    ``jac``. A zero gradient is stationary.
+    """
+    g = np.asarray(jac(x), dtype=np.float64)
+    scale = float(np.max(np.abs(g)))
+    if scale == 0.0:
+        return 0.0
+    free: list[np.ndarray] = []
+    signed: list[np.ndarray] = []
+    for c in constraints:
+        rows = np.atleast_2d(np.asarray(c["jac"](x), dtype=np.float64))
+        if c["type"] == "eq":
+            free.extend(rows)
+        else:
+            values = np.atleast_1d(np.asarray(c["fun"](x), dtype=np.float64))
+            signed.extend(rows[values <= ACTIVE])
+    for i, (low, high) in enumerate(bounds):
+        unit = np.zeros(len(x))
+        unit[i] = 1.0
+        if low is not None and x[i] - low <= ACTIVE:
+            signed.append(unit)
+        if high is not None and high - x[i] <= ACTIVE:
+            signed.append(-unit)
+    if not free and not signed:
+        return 1.0
+    columns = np.array(free + signed).T
+    fit = optimize.lsq_linear(
+        columns,
+        g,
+        bounds=([-np.inf] * len(free) + [0.0] * len(signed), np.inf),
+        method="bvls",
+    )
+    return float(np.max(np.abs(g - columns @ fit.x))) / scale
+
+
+def _slsqp(
+    fun: Callable[[np.ndarray], float],
+    start: np.ndarray,
+    meets_constraints: Callable[[np.ndarray], bool],
+    *,
+    jac: Callable[[np.ndarray], np.ndarray],
+    bounds: list[Any],
+    constraints: list[Any],
+) -> tuple[Any, str | None, bool]:
+    """Return SLSQP's result, why it is refused (None if not), and whether it was verified."""
+    result = optimize.minimize(
+        fun,
+        start,
+        jac=jac,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=constraints,
+        options={"ftol": 1e-15, "maxiter": 2000},
+    )
+    if result.success:
+        return result, None, False
+    refusal = f"optimisation failed: {result.message}"
+    x = np.asarray(result.x, dtype=np.float64)
+    if result.status not in _CHECKED_STOPS or not meets_constraints(x):
+        return result, refusal, False
+    residual = _kkt_residual(x, jac, bounds, constraints)
+    if residual > FIRST_ORDER:
+        return (
+            result,
+            f"{refusal}; first-order residual {residual:.1e} above {FIRST_ORDER:.0e}",
+            False,
+        )
+    return result, None, True
 
 
 def solve(
@@ -176,30 +278,28 @@ def solve(
         (lo if math.isfinite(lo) else None, hi if math.isfinite(hi) else None)
         for lo, hi in zip(lower, upper, strict=True)
     ] + [(0.0, None)] * extra
-    result = optimize.minimize(
-        f,
-        start,
-        jac=g,
-        method="SLSQP",
-        bounds=box,
-        constraints=cons,
-        options={"ftol": 1e-15, "maxiter": 2000},
+
+    def checked(x: np.ndarray) -> tuple[np.ndarray, list[str]]:
+        w = np.asarray(x[:n], dtype=np.float64)
+        # snap solver noise (|w - bound| <= SNAP) onto the bound, so a weight meant to be 0 is 0
+        w = np.where(np.abs(w - lower) <= SNAP, lower, w)
+        w = np.where(np.abs(w - upper) <= SNAP, upper, w)
+        return w, _violations(w, lower, upper, groups, w0, constraints.turnover, equalities)
+
+    result, refusal, verified = _slsqp(
+        f, start, lambda x: not checked(x)[1], jac=g, bounds=box, constraints=cons
     )
-    w = np.asarray(result.x[:n], dtype=np.float64)
-    # snap solver noise (|w - bound| <= SNAP) onto the bound, so that a weight meant to be 0 is 0
-    w = np.where(np.abs(w - lower) <= SNAP, lower, w)
-    w = np.where(np.abs(w - upper) <= SNAP, upper, w)
-    problems = _violations(w, lower, upper, groups, w0, constraints.turnover, equalities)
-    if not result.success or problems:
-        raise ValidationError(
-            f"optimisation failed: {result.message}; {problems or 'no violations'}"
-        )
+    w, problems = checked(result.x)
+    if problems:
+        raise ValidationError(f"optimisation failed: {result.message}; {problems}")
+    if refusal is not None:
+        raise ValidationError(refusal)
     active = tuple(
         a
         for a, wi, lo, hi in zip(assets, w, lower, upper, strict=True)
-        if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
+        if abs(wi - lo) <= ACTIVE or abs(wi - hi) <= ACTIVE
     )
-    return SolverOutcome(w, float(objective(w)), int(result.nit), active)
+    return SolverOutcome(w, float(objective(w)), int(result.nit), active, verified)
 
 
 def solve_ratio(
@@ -266,30 +366,33 @@ def solve_ratio(
     def gradient(y: np.ndarray) -> np.ndarray:
         return np.asarray(2.0 * sigma @ y, dtype=np.float64)
 
-    result = optimize.minimize(
+    def checked(x: np.ndarray) -> tuple[np.ndarray, list[str]]:
+        y = np.clip(np.asarray(x, dtype=np.float64), 0.0, None)
+        w = y / y.sum()
+        w = np.where(np.abs(w - lower) <= SNAP, lower, w)
+        w = np.where(np.abs(w - upper) <= SNAP, upper, w)
+        return w, _violations(w, lower, upper, groups, None, None, ())
+
+    result, refusal, verified = _slsqp(
         variance,
         np.asarray(lp.x, dtype=np.float64) / best,
+        lambda x: not checked(x)[1],
         jac=gradient,
-        method="SLSQP",
         bounds=[(0.0, None)] * n,
         constraints=cons,
-        options={"ftol": 1e-15, "maxiter": 2000},
     )
-    y = np.clip(np.asarray(result.x, dtype=np.float64), 0.0, None)
-    w = y / y.sum()
-    w = np.where(np.abs(w - lower) <= SNAP, lower, w)
-    w = np.where(np.abs(w - upper) <= SNAP, upper, w)
-    problems = _violations(w, lower, upper, groups, None, None, ())
-    if not result.success or problems:
-        raise ValidationError(
-            f"optimisation failed: {result.message}; {problems or 'no violations'}"
-        )
+    w, problems = checked(result.x)
+    if problems:
+        raise ValidationError(f"optimisation failed: {result.message}; {problems}")
+    if refusal is not None:
+        raise ValidationError(refusal)
     active = tuple(
         a
         for a, wi, lo, hi in zip(assets, w, lower, upper, strict=True)
-        if abs(wi - lo) <= 1e-7 or abs(wi - hi) <= 1e-7
+        if abs(wi - lo) <= ACTIVE or abs(wi - hi) <= ACTIVE
     )
-    return SolverOutcome(w, float(w @ mu / math.sqrt(w @ sigma @ w)), int(result.nit), active)
+    ratio = float(w @ mu / math.sqrt(w @ sigma @ w))
+    return SolverOutcome(w, ratio, int(result.nit), active, verified)
 
 
 def _pad(row: np.ndarray, extra: int) -> np.ndarray:

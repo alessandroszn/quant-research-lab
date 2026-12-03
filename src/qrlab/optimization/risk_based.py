@@ -113,6 +113,7 @@ def maximum_diversification(
             {"diversification_ratio": outcome.objective},
             outcome.active,
             outcome.iterations,
+            verified_stop=outcome.verified_stop,
         )
     corr = sigma / np.outer(vol, vol)
     on_corr = minimum_variance(
@@ -136,6 +137,7 @@ def maximum_diversification(
         {"diversification_ratio": ratio},
         on_corr.active,
         on_corr.iterations,
+        verified_stop=on_corr.verified_stop,
     )
 
 

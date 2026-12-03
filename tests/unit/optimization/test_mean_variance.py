@@ -222,8 +222,8 @@ def test_solver_failures_raise(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def broken(*args: object, **kwargs: object) -> SimpleNamespace:
         return SimpleNamespace(
-            x=np.array([0.7, 0.7]), success=False, message="iteration limit", nit=1
-        )
+            x=np.array([0.7, 0.7]), success=False, status=9, message="iteration limit", nit=1
+        )  # status 9 at a point with violations: refused before the first-order check
 
     monkeypatch.setattr(optimize, "minimize", broken)
     with pytest.raises(ValidationError, match="iteration limit"):

@@ -12,21 +12,23 @@ Every price and Greek of `qrlab.derivatives` is checked three ways (design note 
 
 The table below is the first two. *Rounds to printed* is whether our value, rounded to
 the book's decimals, is the book's value; the last column is our difference from
-QuantLib, relative to its value.
+QuantLib, relative to its value. Here and below, a gap under 1e-12 is printed as
+`< 1e-12`: at that size it is rounding in the last bits, which differ between
+platforms.
 
 | Case | Quantity | Source | Printed | Ours | QuantLib | Rounds to printed | Relative to QuantLib |
 |---|---|---|---:|---:|---:|:---:|---:|
-| A European call | price | Hull, Example 15.6 | 4.76 | 4.759422 | 4.759422 | yes | 9.3e-16 |
-| A European put | price | Hull, Example 15.6 | 0.81 | 0.808599 | 0.808599 | yes | 5.5e-16 |
-| The Greeks of a call | delta | Hull, chapter 19 | 0.522 | 0.521605 | 0.521605 | yes | 2.6e-15 |
-| The Greeks of a call | gamma | Hull, chapter 19 | 0.066 | 0.065544 | 0.065544 | yes | 0.0e+00 |
-| The Greeks of a call | vega (per 1.00) | Hull, chapter 19 | 12.1 | 12.105480 | 12.105480 | yes | 0.0e+00 |
-| The Greeks of a call | theta (a year) | Hull, chapter 19 | -4.31 | -4.305330 | -4.305330 | yes | 2.3e-15 |
-| The Greeks of a call | rho (per 1.00) | Hull, chapter 19 | 8.91 | 8.906962 | 8.906962 | yes | 1.0e-15 |
-| A put on oil futures (Black-76) | price | Hull, chapter 18 | 1.12 | 1.116641 | 1.116641 | yes | 0.0e+00 |
-| An implied volatility | volatility | Hull, chapter 15 | 0.235 | 0.234513 | 0.234513 | yes | 1.3e-14 |
-| An index option with a dividend yield | price | Hull, chapter 17 | 51.83 | 51.832957 | 51.832957 | yes | 0.0e+00 |
-| A call with two cash dividends (escrowed) | price | Hull, chapter 15 | 3.67 | 3.671233 | 3.671233 | yes | 1.5e-15 |
+| A European call | price | Hull, Example 15.6 | 4.76 | 4.759422 | 4.759422 | yes | < 1e-12 |
+| A European put | price | Hull, Example 15.6 | 0.81 | 0.808599 | 0.808599 | yes | < 1e-12 |
+| The Greeks of a call | delta | Hull, chapter 19 | 0.522 | 0.521605 | 0.521605 | yes | < 1e-12 |
+| The Greeks of a call | gamma | Hull, chapter 19 | 0.066 | 0.065544 | 0.065544 | yes | < 1e-12 |
+| The Greeks of a call | vega (per 1.00) | Hull, chapter 19 | 12.1 | 12.105480 | 12.105480 | yes | < 1e-12 |
+| The Greeks of a call | theta (a year) | Hull, chapter 19 | -4.31 | -4.305330 | -4.305330 | yes | < 1e-12 |
+| The Greeks of a call | rho (per 1.00) | Hull, chapter 19 | 8.91 | 8.906962 | 8.906962 | yes | < 1e-12 |
+| A put on oil futures (Black-76) | price | Hull, chapter 18 | 1.12 | 1.116641 | 1.116641 | yes | < 1e-12 |
+| An implied volatility | volatility | Hull, chapter 15 | 0.235 | 0.234513 | 0.234513 | yes | < 1e-12 |
+| An index option with a dividend yield | price | Hull, chapter 17 | 51.83 | 51.832957 | 51.832957 | yes | < 1e-12 |
+| A call with two cash dividends (escrowed) | price | Hull, chapter 15 | 3.67 | 3.671233 | 3.671233 | yes | < 1e-12 |
 | A two-step tree, European put | price | Hull, chapter 13 (p rounded to 0.6282) | 4.1923 | 4.192654 | — | yes | — |
 | A two-step tree, American put | price | Hull, chapter 13 (p rounded to 0.6282) | 5.0894 | 5.089632 | — | yes | — |
 | An American put, CRR, 5 steps | price | Hull, Example 21.1 | 4.49 | 4.488459 | 4.490501 | yes | 4.5e-04 |
@@ -34,20 +36,20 @@ QuantLib, relative to its value.
 | An American put, CRR, 50 steps | price | Hull, chapter 21 | 4.272 | 4.272021 | 4.272195 | yes | 4.1e-05 |
 | An American put, CRR, 100 steps | price | Hull, chapter 21 | 4.278 | 4.278059 | 4.278146 | yes | 2.0e-05 |
 | An American put with a known dividend, 5 steps | price | Hull, chapter 21 | 4.44 | 4.440360 | — | yes | — |
-| A down-and-out call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.7924 | 6.792437 | 6.792437 | yes | 2.1e-15 |
-| An up-and-out call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 2.3580 | 2.358020 | 2.358020 | yes | 4.7e-15 |
-| A down-and-in call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 4.0109 | 4.010942 | 4.010942 | yes | 0.0e+00 |
-| An up-and-in call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 8.4482 | 8.448206 | 8.448206 | yes | 4.2e-16 |
-| A down-and-out put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 2.2947 | 2.294750 | 2.294750 | yes | 2.9e-15 |
-| An up-and-out put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 5.4932 | 5.493228 | 5.493228 | yes | 4.9e-16 |
-| A down-and-in put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.5677 | 6.567705 | 6.567705 | yes | 2.2e-15 |
-| An up-and-in put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 3.3721 | 3.372075 | 3.372075 | yes | 9.2e-16 |
-| A cash-or-nothing put (cash 10) | price | Haug, digital options | 2.6710 | 2.671046 | 2.671046 | yes | 3.3e-16 |
-| An asset-or-nothing put | price | Haug, digital options | 20.2069 | 20.206947 | 20.206947 | yes | 7.0e-16 |
-| A continuous geometric Asian put | price | Haug, Kemna and Vorst | 4.6922 | 4.692221 | 4.692221 | yes | 2.7e-15 |
-| A discrete geometric Asian call, 12 fixings | price | QuantLib only | — | 5.940200 | 5.940200 | — | 1.5e-16 |
-| A floating-strike lookback call | price | QuantLib only (see below) | — | 26.284160 | 26.284160 | — | 1.2e-15 |
-| A fixed-strike lookback call | price | QuantLib only (see below) | — | 15.851199 | 15.851199 | — | 4.5e-16 |
+| A down-and-out call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.7924 | 6.792437 | 6.792437 | yes | < 1e-12 |
+| An up-and-out call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 2.3580 | 2.358020 | 2.358020 | yes | < 1e-12 |
+| A down-and-in call, barrier 95 | price | Haug, standard barrier options (rebate 3) | 4.0109 | 4.010942 | 4.010942 | yes | < 1e-12 |
+| An up-and-in call, barrier 105 | price | Haug, standard barrier options (rebate 3) | 8.4482 | 8.448206 | 8.448206 | yes | < 1e-12 |
+| A down-and-out put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 2.2947 | 2.294750 | 2.294750 | yes | < 1e-12 |
+| An up-and-out put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 5.4932 | 5.493228 | 5.493228 | yes | < 1e-12 |
+| A down-and-in put, barrier 95 | price | Haug, standard barrier options (rebate 3) | 6.5677 | 6.567705 | 6.567705 | yes | < 1e-12 |
+| An up-and-in put, barrier 105 | price | Haug, standard barrier options (rebate 3) | 3.3721 | 3.372075 | 3.372075 | yes | < 1e-12 |
+| A cash-or-nothing put (cash 10) | price | Haug, digital options | 2.6710 | 2.671046 | 2.671046 | yes | < 1e-12 |
+| An asset-or-nothing put | price | Haug, digital options | 20.2069 | 20.206947 | 20.206947 | yes | < 1e-12 |
+| A continuous geometric Asian put | price | Haug, Kemna and Vorst | 4.6922 | 4.692221 | 4.692221 | yes | < 1e-12 |
+| A discrete geometric Asian call, 12 fixings | price | QuantLib only | — | 5.940200 | 5.940200 | — | < 1e-12 |
+| A floating-strike lookback call | price | QuantLib only (see below) | — | 26.284160 | 26.284160 | — | < 1e-12 |
+| A fixed-strike lookback call | price | QuantLib only (see below) | — | 15.851199 | 15.851199 | — | < 1e-12 |
 | A put on a call (Geske) | price | Haug, compound options (see below) | 21.1965 | 21.196350 | 21.196483 | yes | 6.3e-06 |
 
 **The barriers.** Haug's table: spot and strike 100, rebate 3, half a year, rate 8 %,
@@ -147,9 +149,9 @@ Parameters are (a, b, m, rho, sigma).
 
 | Slice | Source | Expiry | Parameters | Largest gap | Smallest g | At k | Wings | Free of butterfly arbitrage |
 |---|---|---:|---|---:|---:|---:|---|:---:|
-| Vogt's slice | Gatheral and Jacquier 2014, Example 3.1 | 1 | (-0.041, 0.1331, 0.3586, 0.306, 0.4153) | 0.0e+00 | -0.032864 | 0.8793 | 0.0924, 0.1738 | no |
-| SSVI slice | note 17.5, hand example 2 | 1 | (0.0128, 0.0707923, 0.16951, -0.6, 0.226013) | 0.0e+00 | 0.287102 | -3.0000 | 0.1133, 0.0283 | yes |
-| SSVI slice, short and skewed up | ours | 0.25 | (0.0055055, 0.0656043, -0.0276659, 0.3, 0.0879719) | 0.0e+00 | 0.258121 | 3.0000 | 0.0459, 0.0853 | yes |
+| Vogt's slice | Gatheral and Jacquier 2014, Example 3.1 | 1 | (-0.041, 0.1331, 0.3586, 0.306, 0.4153) | < 1e-12 | -0.032864 | 0.8793 | 0.0924, 0.1738 | no |
+| SSVI slice | note 17.5, hand example 2 | 1 | (0.0128, 0.0707923, 0.16951, -0.6, 0.226013) | < 1e-12 | 0.287102 | -3.0000 | 0.1133, 0.0283 | yes |
+| SSVI slice, short and skewed up | ours | 0.25 | (0.0055055, 0.0656043, -0.0276659, 0.3, 0.0879719) | < 1e-12 | 0.258121 | 3.0000 | 0.0459, 0.0853 | yes |
 
 Vogt's slice is the published example of butterfly arbitrage: its g is negative
 between k = 0.64 and 1.26, so its implied density is negative there, although its
@@ -216,10 +218,10 @@ where its gap, 2 kappa theta - sigma^2, is below zero.
 | Case | Source | Parameters | Feller gap | Years | Strike | Printed | COS (terms) | Lewis | QuantLib, analytic | QuantLib, COS | COS - Lewis | QuantLib COS - Lewis |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Fang and Oosterlee | 2008, §5.2 | (0.0175, 1.5768, 0.0398, 0.5751, -0.5711) | -0.2052 | 1 | 100 | 5.785155435 | 5.7851554340 (1024) | 5.7851554344 | 5.7851554344 | 5.7851546970 | -4.2e-10 | -7.4e-07 |
-| Fang and Oosterlee | 2008, §5.2 | (0.0175, 1.5768, 0.0398, 0.5751, -0.5711) | -0.2052 | 10 | 100 | 22.31894579147459 | 22.3189457912 (512) | 22.3189457912 | 22.3189457912 | 22.3189457911 | -1.1e-14 | -8.9e-12 |
+| Fang and Oosterlee | 2008, §5.2 | (0.0175, 1.5768, 0.0398, 0.5751, -0.5711) | -0.2052 | 10 | 100 | 22.31894579147459 | 22.3189457912 (512) | 22.3189457912 | 22.3189457912 | 22.3189457911 | < 1e-12 | -8.9e-12 |
 | Andersen's case I | note 17.6, example 3 | (0.04, 0.5, 0.04, 1, -0.9) | -0.9600 | 10 | 100 | — | 13.0846701341 (8192) | 13.0846701370 | 13.0846701370 | 13.0470731413 | -2.9e-09 | -3.8e-02 |
 | Andersen's case II | note 17.6, example 3 | (0.04, 0.3, 0.04, 0.9, -0.5) | -0.7860 | 15 | 100 | — | 16.6492229129 (8192) | 16.6492229204 | 16.6492229204 | 16.6435244969 | -7.5e-09 | -5.7e-03 |
-| Andersen's case III | note 17.6, example 3 | (0.09, 1, 0.09, 1, -0.3) | -0.8200 | 5 | 100 | — | 21.7952877425 (1024) | 21.7952877425 | 21.7952877425 | 21.7952872542 | -5.4e-13 | -4.9e-07 |
+| Andersen's case III | note 17.6, example 3 | (0.09, 1, 0.09, 1, -0.3) | -0.8200 | 5 | 100 | — | 21.7952877425 (1024) | 21.7952877425 | 21.7952877425 | 21.7952872542 | < 1e-12 | -4.9e-07 |
 | A skewed smile | note 17.6, example 4 | (0.04, 1.5, 0.04, 0.5, -0.7) | -0.1300 | 1 | 80 | — | 21.8573185367 (1024) | 21.8573185367 | 21.8573185367 | 21.8573184729 | -2.4e-11 | -6.4e-08 |
 | A skewed smile | note 17.6, example 4 | (0.04, 1.5, 0.04, 0.5, -0.7) | -0.1300 | 1 | 120 | — | 0.6914085078 (1024) | 0.6914085079 | 0.6914085079 | 0.6914085138 | -2.4e-11 | +6.0e-09 |
 

@@ -512,13 +512,38 @@ def _bounds(sigma: float) -> Array:
     return np.array([0.0, 0.0, _WING * sigma, _WING * sigma, 0.0, 0.0])
 
 
+def _solved(systems: Array, rhs: Array) -> Array:
+    """Return the solutions of the non-singular systems among ``systems``, one row each.
+
+    The systems are solved in one batch. If one of them is singular, which happens only at
+    a degenerate ``sigma`` (the design's third column is then the constant one, to the last
+    bit), the batch fails as a whole; each system is then solved on its own and a singular
+    one is left out. A system that solves is solved by the same LAPACK call either way.
+    """
+    try:
+        return np.asarray(np.linalg.solve(systems, rhs), dtype=np.float64)
+    except np.linalg.LinAlgError:
+        kept: list[Array] = []
+        for system, right in zip(systems, rhs, strict=True):
+            try:
+                kept.append(np.linalg.solve(system, right))
+            except np.linalg.LinAlgError:
+                continue  # that active set has no unique point at this sigma
+        return np.array(kept).reshape(-1, *rhs.shape[1:])
+
+
 def _inner(k: Array, w: Array, m: float, sigma: float) -> tuple[Array, float]:
-    """Return the best feasible :math:`(a, d, c)` for fixed ``m``, ``sigma``, and its SSE."""
+    """Return the best feasible :math:`(a, d, c)` for fixed ``m``, ``sigma``, and its SSE.
+
+    The candidates are the unconstrained least-squares point and the KKT point of every set
+    of active constraints; a singular system gives no candidate (:func:`_solved`). The
+    constraints' vertex at zero is always solvable and feasible, so a candidate remains.
+    """
     y = (k - m) / sigma
     design = np.column_stack([np.ones_like(y), y, np.sqrt(y * y + 1.0)])
     gram, moment = design.T @ design, design.T @ w
     bounds = _bounds(sigma)
-    candidates = [np.linalg.solve(gram, moment)[None, :]]
+    candidates = [_solved(gram[None, :, :], moment[None, :, None])[:, :, 0]]
     for subsets in _SUBSETS:
         count, size = subsets.shape
         rows = _CONSTRAINTS[subsets]
@@ -529,7 +554,7 @@ def _inner(k: Array, w: Array, m: float, sigma: float) -> tuple[Array, float]:
         rhs = np.zeros((count, 3 + size))
         rhs[:, :3] = moment
         rhs[:, 3:] = bounds[subsets]
-        candidates.append(np.linalg.solve(system, rhs[..., None])[:, :3, 0])
+        candidates.append(_solved(system, rhs[..., None])[:, :3, 0])
     every = np.vstack(candidates)
     feasible = np.all(every @ _CONSTRAINTS.T <= bounds + 1e-12 * (1.0 + _WING * sigma), axis=1)
     errors = np.sum((every @ design.T - w) ** 2, axis=1)

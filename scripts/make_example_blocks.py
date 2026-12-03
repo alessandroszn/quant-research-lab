@@ -85,11 +85,22 @@ price_type = "price"
 """
 
 
+def _member(name: str, date_time: tuple[int, int, int, int, int, int]) -> zipfile.ZipInfo:
+    """Return a zip member with a fixed timestamp and creating system, on every platform.
+
+    ``zipfile`` records the creating system as 0 (MS-DOS) on Windows and 3 (Unix) elsewhere;
+    the files were first made on Windows, so 0 is fixed here.
+    """
+    member = zipfile.ZipInfo(name, date_time=date_time)
+    member.create_system = 0
+    return member
+
+
 def _zip(name: str, text: str) -> bytes:
     """One member with a fixed timestamp, so the bytes never change."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(zipfile.ZipInfo(name, date_time=(2026, 11, 17, 0, 0, 0)), text)
+        archive.writestr(_member(name, (2026, 11, 17, 0, 0, 0)), text)
     return buffer.getvalue()
 
 
@@ -130,7 +141,7 @@ def _xlsx(rows: list[list[object]]) -> bytes:
                     data.decode("utf-8"),
                 )  # fmt: skip
                 data = text.encode("utf-8")
-            member = zipfile.ZipInfo(info.filename, date_time=_FIXED)
+            member = _member(info.filename, _FIXED)
             member.compress_type = zipfile.ZIP_DEFLATED
             target.writestr(member, data)
     return out.getvalue()
