@@ -21,6 +21,10 @@ are the bias-corrected estimators of :mod:`qrlab.metrics.moments`.
   :math:`|\hat\Delta-\Delta_0|/s(\hat\Delta)` (or the one-sided versions). It keeps its size
   better than the HAC test in short samples with fat tails or volatility clustering. The block
   length is explicit (their calibration, Algorithm 3.1, is not implemented).
+- **Romano-Wolf on Sharpe ratios against a benchmark** (design note 13.1, step 13.1b): each
+  column's difference with the benchmark gets the studentized test's statistic and draws, all
+  on the same resampled rows, and :mod:`qrlab.stats.multiple_testing`'s stepdown adjusts the
+  p-values for the family-wise error rate.
 - **Stationary-bootstrap percentile interval** of the difference (``ddof=1`` Sharpe ratios).
 
 Not rejecting a difference is not evidence that the two Sharpe ratios are equal.
@@ -29,6 +33,8 @@ Not rejecting a difference is not evidence that the two Sharpe ratios are equal.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -36,7 +42,7 @@ import pandas as pd
 from scipy import stats
 
 from qrlab.core.errors import ValidationError
-from qrlab.core.series import NanPolicy, require_same_index, validate_series
+from qrlab.core.series import NanPolicy, require_same_index, validate_frame, validate_series
 from qrlab.metrics._inputs import returns_array
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.moments import excess_kurtosis, skewness
@@ -50,6 +56,13 @@ from qrlab.stats.bootstrap import (
     stationary_bootstrap,
     studentized_bootstrap_pvalue,
 )
+from qrlab.stats.multiple_testing import (
+    RomanoWolfTest,
+    check_alpha,
+    check_hac_lags,
+    check_null,
+    romano_wolf_table,
+)
 
 __all__ = [
     "EULER_GAMMA",
@@ -61,6 +74,7 @@ __all__ = [
     "jkm_statistic",
     "probabilistic_sharpe",
     "probabilistic_sharpe_ratio",
+    "romano_wolf_sharpe",
     "sharpe_difference_bootstrap",
     "sharpe_difference_hac",
     "sharpe_difference_jkm",
@@ -68,6 +82,8 @@ __all__ = [
 ]
 
 EULER_GAMMA = 0.5772156649015329
+_CHUNK_CELLS = 2_000_000
+"""Resampled rows times observations per chunk of :func:`romano_wolf_sharpe`'s draws."""
 
 
 @dataclass(frozen=True)
@@ -290,6 +306,106 @@ def sharpe_difference_studentized_bootstrap(
     )
 
 
+def romano_wolf_sharpe(
+    returns: pd.DataFrame,
+    benchmark: pd.Series,
+    *,
+    null: float,
+    alternative: str,
+    block_length: int,
+    hac_lags: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+    alpha: float,
+) -> RomanoWolfTest:
+    r"""Romano-Wolf tests of each column's Sharpe ratio less the benchmark's.
+
+    Parameters
+    ----------
+    returns
+        Strategies' returns as columns, on one sorted, unique index without NaN.
+    benchmark
+        The benchmark's returns on the same index (at least 3 observations).
+    null
+        The difference under the null hypothesis, :math:`\Delta_0`, the same for every column.
+    alternative
+        ``"two-sided"``, ``"greater"`` (a column above the benchmark plus ``null``) or
+        ``"less"``.
+    block_length
+        Fixed block length of the circular bootstrap, an int from 1 to half the sample.
+    hac_lags
+        Bartlett lags of the sample's HAC standard errors (as :func:`sharpe_difference_hac`).
+    n_resamples
+        Number of resamples (>= 100), shared by every column.
+    rng
+        Seeded generator, e.g. ``np.random.default_rng(seed)``.
+    alpha
+        Family-wise error rate, a float in (0, 1).
+
+    Returns
+    -------
+    RomanoWolfTest
+        The ``estimate`` column holds the per-period Sharpe difference (``ddof = 0``) and
+        ``standard_error`` its HAC standard error, as :func:`sharpe_difference_hac`.
+
+    Notes
+    -----
+    With one column this is :func:`sharpe_difference_studentized_bootstrap` with the same
+    generator. Not rejecting is not evidence that the Sharpe ratios are equal.
+    """
+    check_alternative(alternative)
+    check_null(null)
+    check_alpha(alpha)
+    frame = validate_frame(returns, nan_policy=NanPolicy.RAISE, name="returns")
+    base = validate_series(benchmark, nan_policy=NanPolicy.RAISE, name="benchmark")
+    if frame.shape[1] == 0:
+        raise ValidationError("returns must have at least one column")
+    require_same_index(frame, base)
+    n = len(frame)
+    if n < 3:
+        raise UndefinedMetricError("a Sharpe-ratio test needs at least 3 observations")
+    check_hac_lags(hac_lags, n)
+    check_block_length(block_length, n)
+    b = base.to_numpy()
+    labels = [str(label) for label in frame.columns]
+    columns = [frame.iloc[:, j].to_numpy() for j in range(frame.shape[1])]
+    # Every column's sample is checked before any resample, so a refusal names the column at
+    # fault whatever the draws.
+    estimates, errors = np.empty(len(columns)), np.empty(len(columns))
+    for j, (label, a) in enumerate(zip(labels, columns, strict=True)):
+        if np.array_equal(a, b):
+            raise UndefinedMetricError(f"column {label!r} is identical to the benchmark")
+        with _naming(label):
+            s1, s2, se = _hac_parts(a, b, hac_lags)
+        estimates[j], errors[j] = s1 - s2, se
+    indices = circular_block_bootstrap_indices(
+        n, block_length=block_length, n_resamples=n_resamples, rng=rng
+    )
+    chunk = max(1, _CHUNK_CELLS // n)
+    draws = np.empty((n_resamples, len(columns)))
+    for j, (label, a) in enumerate(zip(labels, columns, strict=True)):
+        pairs = np.column_stack([a, b])
+        for start in range(0, n_resamples, chunk):
+            rows = indices[start : start + chunk]
+            with _naming(label):
+                resampled, resampled_se = _resampled_parts(pairs[rows], block_length)
+            draws[start : start + chunk, j] = (resampled - estimates[j]) / resampled_se
+    return romano_wolf_table(
+        frame.columns,
+        estimates=estimates,
+        errors=errors,
+        statistics=(estimates - float(null)) / errors,
+        draws=draws,
+        alternative=alternative,
+        null=float(null),
+        block_length=block_length,
+        hac_lags=hac_lags,
+        n=n,
+        alpha=alpha,
+        method="romano_wolf_sharpe",
+    )
+
+
 def sharpe_difference_bootstrap(
     first: pd.Series,
     second: pd.Series,
@@ -314,6 +430,15 @@ def sharpe_difference_bootstrap(
         confidence=confidence,
         rng=rng,
     )
+
+
+@contextmanager
+def _naming(label: str) -> Iterator[None]:
+    """Prefix an :class:`UndefinedMetricError` raised inside with the column's label."""
+    try:
+        yield
+    except UndefinedMetricError as error:
+        raise UndefinedMetricError(f"column {label!r}: {error}") from error
 
 
 def _moments(pairs: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

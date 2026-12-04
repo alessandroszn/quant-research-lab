@@ -12,7 +12,8 @@ Returns are rarely independent, so inference here is explicit about dependence:
   :func:`studentized_bootstrap_pvalue` for studentized bootstrap tests.
 
 - ``multiple_testing``: :func:`adjust_pvalues` with Holm, Benjamini-Hochberg and
-  Benjamini-Yekutieli corrections.
+  Benjamini-Yekutieli corrections; Romano and Wolf's stepdown, generic (:func:`romano_wolf`)
+  and on means (:func:`romano_wolf_means`).
 - ``panel``: :func:`fixed_effects_ols` with entity fixed effects and cluster-robust errors.
 
 Sharpe-ratio inference (PSR, DSR, tests of differences) is in :mod:`qrlab.metrics`.
@@ -28,7 +29,15 @@ from qrlab.stats.bootstrap import (
     studentized_bootstrap_pvalue,
 )
 from qrlab.stats.factors import FactorResult, FactorSet, factor_exposures
-from qrlab.stats.multiple_testing import Correction, CorrectionResult, adjust_pvalues
+from qrlab.stats.multiple_testing import (
+    Correction,
+    CorrectionResult,
+    RomanoWolfTest,
+    StepdownResult,
+    adjust_pvalues,
+    romano_wolf,
+    romano_wolf_means,
+)
 from qrlab.stats.panel import LinearContrast, PanelResult, contrast, fixed_effects_ols
 from qrlab.stats.regression import CovType, OlsResult, newey_west_lags, ols
 from qrlab.stats.rolling import RollingResult, rolling_ols
@@ -45,6 +54,8 @@ __all__ = [
     "OlsResult",
     "PanelResult",
     "RollingResult",
+    "RomanoWolfTest",
+    "StepdownResult",
     "adjust_pvalues",
     "circular_block_bootstrap_indices",
     "contrast",
@@ -54,6 +65,8 @@ __all__ = [
     "newey_west_lags",
     "ols",
     "rolling_ols",
+    "romano_wolf",
+    "romano_wolf_means",
     "stationary_bootstrap",
     "stationary_bootstrap_indices",
     "studentized_bootstrap_pvalue",
