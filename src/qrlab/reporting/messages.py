@@ -5,7 +5,9 @@ apply, metric errors and measurement details. A report in Italian translates the
 
 Each entry matches one whole English message with a regular expression; the captured values
 (names, counts, numbers) are carried over, decimals with the Italian comma. Only whole
-messages are translated, never fragments, so text written by the user is never touched. A
+messages are translated, never fragments, so text written by the user is never touched; a
+message that wraps another whole library message (``column 's0': ...``) is translated only
+when the inner one is in the catalog, and the inner one by the same catalog. A
 message with no entry is shown as it is: ``tests/unit/reporting/test_messages.py`` scans the
 library's source and fails if a message template has no entry here.
 """
@@ -29,6 +31,8 @@ _DIMENSIONS = {
     "issuer": "emittente",
 }
 _DIRECTIONS = {"up": "positivi", "down": "negativi"}
+_INNER: Mapping[str, str] = MappingProxyType({})
+"""Marks a group that is itself a whole library message, translated by the same catalog."""
 
 # (English pattern, Italian template, word maps for some groups by position)
 _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
@@ -172,6 +176,12 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         "campione più lungo",
         {},
     ),
+    (
+        r"column (.+) is identical to the benchmark",
+        "la colonna {0} è identica al benchmark",
+        {},
+    ),
+    (r"column (.+?): (.+)", "colonna {0}: {1}", {1: _INNER}),
     (
         r"a Sharpe-ratio test needs at least 3 observations",
         "un test sullo Sharpe ratio richiede almeno 3 osservazioni",
@@ -354,7 +364,11 @@ _DETAIL_WORDS = {"cash": "liquidità"}
 def _match(text: str) -> tuple[re.Match[str], str, Mapping[int, Mapping[str, str]]] | None:
     for pattern, template, maps in CATALOG:
         found = pattern.fullmatch(text)
-        if found is not None:
+        # A wrapper applies only when the message it wraps is itself in the catalog, so a
+        # message is never half translated.
+        if found is not None and all(
+            _match(found.group(i + 1)) is not None for i, words in maps.items() if words is _INNER
+        ):
             return found, template, maps
     return None
 
@@ -374,7 +388,9 @@ def translate(text: str, language: Language) -> str:
     match, template, maps = found
     values = []
     for i, group in enumerate(match.groups()):
-        if i in maps:
+        if maps.get(i) is _INNER:
+            values.append(translate(group, language))
+        elif i in maps:
             values.append(maps[i].get(group, group))
         elif _DECIMAL.match(group):
             values.append(group.replace(".", ","))

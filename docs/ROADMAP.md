@@ -660,7 +660,7 @@ note, approved before any code.
 - Romano-Wolf stepdown; the studentized bootstrap for Sharpe differences (Ledoit-Wolf 2008).
 - Two steps (design note `docs/design/13.1-inference-across-strategies.md`, approved
   2026-12-02): 13.1a, the circular block bootstrap and the studentized Sharpe test (built
-  2026-12-02); 13.1b, Romano-Wolf.
+  2026-12-02); 13.1b, Romano-Wolf (details approved and built 2026-12-04).
 
 ### 13.2 Fama-MacBeth regressions (10–14 h)
 - Newey-West standard errors and the Shanken correction, cross-checked on known premia.

@@ -780,6 +780,7 @@ qrlab.metrics.parametric_es  function(returns: 'pd.Series', *, confidence: 'floa
 qrlab.metrics.parametric_var  function(returns: 'pd.Series', *, confidence: 'float') -> 'float'
 qrlab.metrics.probabilistic_sharpe  function(sharpe: 'float', *, n: 'int', skew: 'float', kurtosis: 'float', benchmark: 'float') -> 'ProbabilisticSharpe'
 qrlab.metrics.probabilistic_sharpe_ratio  function(returns: 'pd.Series', *, benchmark: 'float') -> 'ProbabilisticSharpe'
+qrlab.metrics.romano_wolf_sharpe  function(returns: 'pd.DataFrame', benchmark: 'pd.Series', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float') -> 'RomanoWolfTest'
 qrlab.metrics.sharpe_difference_bootstrap  function(first: 'pd.Series', second: 'pd.Series', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.metrics.sharpe_difference_hac  function(first: 'pd.Series', second: 'pd.Series', *, hac_lags: 'int') -> 'SharpeDifference'
 qrlab.metrics.sharpe_difference_jkm  function(first: 'pd.Series', second: 'pd.Series') -> 'SharpeDifference'
@@ -1032,6 +1033,9 @@ qrlab.stats.OlsResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalu
 qrlab.stats.OlsResult.interval  method(confidence: 'float') -> 'tuple[pd.Series, pd.Series]'
 qrlab.stats.PanelResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', covariance: 'pd.DataFrame', nobs: 'int', n_entities: 'int', n_clusters: 'int') -> None
 qrlab.stats.RollingResult  class(params: 'pd.DataFrame', std_errors: 'pd.DataFrame', window: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
+qrlab.stats.RomanoWolfTest  class(table: 'pd.DataFrame', alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', alpha: 'float', method: 'str') -> None
+qrlab.stats.StepdownResult  class(statistics: 'pd.Series', pvalues: 'pd.Series', adjusted: 'pd.Series', rejected: 'pd.Series', alternative: 'str', alpha: 'float', n_resamples: 'int', method: 'str' = 'romano_wolf') -> None
+qrlab.stats.StepdownResult.method  attribute str = 'romano_wolf'
 qrlab.stats.adjust_pvalues  function(pvalues: 'pd.Series', *, method: 'Correction', alpha: 'float') -> 'CorrectionResult'
 qrlab.stats.circular_block_bootstrap_indices  function(n: 'int', *, block_length: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.contrast  function(result: 'PanelResult', weights: 'pd.Series') -> 'LinearContrast'
@@ -1041,6 +1045,8 @@ qrlab.stats.natural_block_covariance  function(centred: 'np.ndarray', *, block_l
 qrlab.stats.newey_west_lags  function(n: 'int') -> 'int'
 qrlab.stats.ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'OlsResult'
 qrlab.stats.rolling_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, window: 'int', add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'RollingResult'
+qrlab.stats.romano_wolf  function(statistics: 'pd.Series', null_draws: 'pd.DataFrame', *, alternative: 'str', alpha: 'float') -> 'StepdownResult'
+qrlab.stats.romano_wolf_means  function(returns: 'pd.DataFrame', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float') -> 'RomanoWolfTest'
 qrlab.stats.stationary_bootstrap  function(data: 'pd.Series | pd.DataFrame', statistic: 'Callable[[np.ndarray], float]', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.stats.stationary_bootstrap_indices  function(n: 'int', *, mean_block_length: 'float', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.studentized_bootstrap_pvalue  function(statistic: 'float', draws: 'np.ndarray', *, alternative: 'str') -> 'float'

@@ -17,6 +17,10 @@ from qrlab.reporting.messages import DETAIL_KEYS, detail_key, detail_value, is_k
 ROOT = Path(__file__).parents[3]
 SOURCE = ROOT / "src" / "qrlab"
 NOTE_FILES = {"portfolio/broker_import.py", "data/user_csv.py", "instruments/io.py"}
+# Templates that only wrap another library message, e.g. romano_wolf_sharpe's
+# f"column {label!r}: {error}". Each wrapped message is scanned on its own, and the wrapper's
+# translation is checked on real messages in test_messages_in_italian.
+WRAPPERS = {"column 1: 1"}
 
 
 @pytest.mark.parametrize(
@@ -57,6 +61,12 @@ NOTE_FILES = {"portfolio/broker_import.py", "data/user_csv.py", "instruments/io.
             "security, not issuer (no issuer map)",
             "titolo, non emittente (nessuna mappa degli emittenti)",
         ),
+        ("column 's1' is identical to the benchmark", "la colonna 's1' è identica al benchmark"),
+        ("column 's0': a series has zero variance", "colonna 's0': una serie ha varianza nulla"),
+        (
+            "column 'flat': a resample has zero variance; use a longer sample",
+            "colonna 'flat': un ricampionamento ha varianza nulla; usa un campione più lungo",
+        ),
     ],
 )
 def test_messages_in_italian(english: str, italian: str) -> None:
@@ -70,6 +80,8 @@ def test_text_outside_the_catalog_is_left_alone() -> None:
         "Synthetic example",
         "no benchmark given, really",
         "Example World Equity UCITS ETF",
+        # A wrapper around a message outside the catalog is not half translated.
+        "column 'px': unknown price_type 'close'",
     ):
         assert translate(text, Language.IT) == text
         assert not is_known(text)
@@ -141,7 +153,11 @@ def _library_messages() -> list[tuple[str, str]]:
 def test_every_library_message_has_an_italian_form() -> None:
     messages = _library_messages()
     assert len(messages) > 50  # the scan really finds the messages
-    missing = [f"{where}: {text!r}" for where, text in messages if not is_known(text)]
+    missing = [
+        f"{where}: {text!r}"
+        for where, text in messages
+        if not is_known(text) and text not in WRAPPERS
+    ]
     assert not missing, "add these to qrlab.reporting.messages:\n" + "\n".join(missing)
 
 

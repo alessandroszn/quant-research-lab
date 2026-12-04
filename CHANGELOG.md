@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Romano and Wolf's stepdown across many strategies** (step 13.1b, design note
+  `docs/design/13.1-inference-across-strategies.md`, details approved 2026-12-04).
+  - **`qrlab.stats.romano_wolf`:** the generic step. It takes statistics, their null draws on
+    shared resamples and an explicit alternative, and gives adjusted p-values by Romano and
+    Wolf's (2016) formula. The result is `StepdownResult`.
+  - **`qrlab.stats.romano_wolf_means`:** each column's mean against a null. It uses Bartlett
+    HAC standard errors on the sample and the natural block variance on each circular block
+    resample, with one index array for every column.
+  - **`qrlab.metrics.romano_wolf_sharpe`:** each column's Sharpe ratio less a benchmark's,
+    with 13.1a's statistic and draws. With one column it equals
+    `sharpe_difference_studentized_bootstrap` for the same seed.
+  - Both return `RomanoWolfTest`, with one table row per column.
+  - Results agree with Romano and Wolf's 2005 algorithm and with `arch`'s `StepM` (already a
+    dev dependency).
+  - On 4,000 null samples of five correlated strategies, the family-wise error was 4.2 % at
+    5 %.
+  - The Italian report catalog translates the new messages; a message wrapped with a column's
+    label translates the inner message through the same catalog.
+  - No new dependency.
 - **Ledoit and Wolf's (2008) studentized bootstrap test of a Sharpe difference** (step 13.1a,
   design note `docs/design/13.1-inference-across-strategies.md`, approved 2026-12-02).
   - **`qrlab.stats`:** `circular_block_bootstrap_indices` (Politis and Romano 1992, fixed
