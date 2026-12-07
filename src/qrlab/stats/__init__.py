@@ -15,6 +15,9 @@ Returns are rarely independent, so inference here is explicit about dependence:
   Benjamini-Yekutieli corrections; Romano and Wolf's stepdown, generic (:func:`romano_wolf`)
   and on means (:func:`romano_wolf_means`).
 - ``panel``: :func:`fixed_effects_ols` with entity fixed effects and cluster-robust errors.
+- ``cross_section``: :func:`fama_macbeth`, the two-pass regressions with Fama-MacBeth
+  (Newey-West) and Shanken standard errors side by side, and :func:`cross_sectional_premia`,
+  the second pass on given exposures.
 
 Sharpe-ratio inference (PSR, DSR, tests of differences) is in :mod:`qrlab.metrics`.
 """
@@ -27,6 +30,12 @@ from qrlab.stats.bootstrap import (
     stationary_bootstrap,
     stationary_bootstrap_indices,
     studentized_bootstrap_pvalue,
+)
+from qrlab.stats.cross_section import (
+    CrossSectionResult,
+    FamaMacBethResult,
+    cross_sectional_premia,
+    fama_macbeth,
 )
 from qrlab.stats.factors import FactorResult, FactorSet, factor_exposures
 from qrlab.stats.multiple_testing import (
@@ -48,8 +57,10 @@ __all__ = [
     "Correction",
     "CorrectionResult",
     "CovType",
+    "CrossSectionResult",
     "FactorResult",
     "FactorSet",
+    "FamaMacBethResult",
     "LinearContrast",
     "OlsResult",
     "PanelResult",
@@ -59,7 +70,9 @@ __all__ = [
     "adjust_pvalues",
     "circular_block_bootstrap_indices",
     "contrast",
+    "cross_sectional_premia",
     "factor_exposures",
+    "fama_macbeth",
     "fixed_effects_ols",
     "natural_block_covariance",
     "newey_west_lags",

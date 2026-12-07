@@ -50,7 +50,7 @@ together with its layering rule.
 | 0 | `core` | Validated time series, frequencies and calendars, return conventions, currency-aware amounts, errors |
 | 1 | `data` | Raw store with provenance and vintages, strict parsers; Ken French, ECB (FX, €STR, HICP), user price CSV |
 | 1 | `instruments` | ETF/asset master data (ISIN, TER, domicile, replication, distribution), holdings snapshots with as-of dates |
-| 2 | `stats` | HAC regressions, fixed-effects panel regressions with clustered errors, factor exposures, bootstrap, multiple-testing corrections |
+| 2 | `stats` | HAC regressions, fixed-effects panel regressions with clustered errors, factor exposures, Fama-MacBeth regressions with Shanken errors, bootstrap, multiple-testing corrections |
 | 2 | `metrics` | Performance, risk and benchmark-relative metrics with standard errors |
 | 3 | `risk` | Covariance estimators, risk decomposition, factor risk model, VaR/ES and VaR backtests |
 | 3 | `validation` | Walk-forward, purged and embargoed time-series splits |
@@ -92,6 +92,7 @@ earlier versions promised more than the code does.
 | Dividends / distributions | Price type required for user price files and tracking series; valuation refuses total-return prices; returns files of the backtest, risk, optimisation and scenario kinds declare total or price returns, and price returns are stated in the notice (7.3) | The returns declaration is trusted, one per file, and nothing is converted; no ex-dates |
 | Stale look-through data | Holdings carry as-of dates; future-dated holdings are refused; stale ones are flagged by checks, also in the `portfolio_report` kind (7.4b) | Stale holdings are flagged, not refused; `as_of` is the holdings date, not the publication date |
 | Overfitting / multiple testing | Trial ledger and `configurations_tried` in every record; Holm/BH/BY and Romano-Wolf; deflated Sharpe in studies 1 and 2; sample tags | The count covers only runs through the runner; tags are checked for validity, not truth |
+| Errors in variables (cross-sectional tests) | Fama-MacBeth and Shanken standard errors side by side, with `c`, the factor means, pricing errors and the cross-sectional R² (13.2) | The attenuation bias of the premia is shown in the methodology page, not corrected; Shanken's errors assume iid errors |
 | Unrealistic costs and taxes | Cost and tax models have no defaults; gross and net side by side in backtests | Linear costs only; one flat capital-gains rate without loss offsets; zero costs are accepted |
 | Benchmark mismatch | Tracking difference and error check currency, hedging and price type | Relative metrics and attribution check dates only; currency and return type are left to the caller |
 | Projection overconfidence | Distributions only, with Monte Carlo standard errors; optional parameter sensitivity; a "not a forecast" notice in `NOTICE.txt`, the record and the fan chart (7.2) | Sensitivity can be switched off (the notice then says so); the CSV tables themselves carry no note |

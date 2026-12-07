@@ -22,6 +22,7 @@ performance-measures
 dividends
 stale-look-through
 overfitting
+cross-sectional-tests
 costs-and-taxes
 benchmark-mismatch
 projections

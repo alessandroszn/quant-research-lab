@@ -1,0 +1,101 @@
+# Errors in variables in cross-sectional tests
+
+A Fama-MacBeth test asks what expected return a unit of exposure to a factor earns across
+assets. It does so in two passes: first each asset's betas, from its own time series, then one
+cross-sectional regression of returns on those betas per period. The second pass treats the
+betas as known, but they are estimated. That has two consequences, and they are different:
+
+- **The usual standard errors are too small.** The Fama-MacBeth errors come from the spread of
+  the per-period coefficients, which does not include the uncertainty of the betas. Shanken
+  (1992) derived the correction.
+- **The premium itself is biased towards zero.** Noise in the betas attenuates the slope, as in
+  any regression on a noisy regressor. The bias is of order 1/T. No standard error fixes it.
+
+## How it goes wrong
+
+One non-traded factor with σ_f = 0.5 and a premium λ = 1, so c = λ²/σ_f² = 4. There are 25
+assets with betas evenly spread from 0.2 to 1.8 and idiosyncratic σ = 1, over 240 periods.
+With 1,000 simulated panels (the unit test's seeded run):
+
+| | Value |
+|---|---:|
+| Spread of the estimated premium (standard deviation) | 0.0599 |
+| Mean Fama-MacBeth standard error, as a share of that spread | 0.69 |
+| Mean Shanken standard error, as a share of that spread | 1.08 |
+| Mean bias of the premium at T = 240 | −0.058 |
+| Mean bias of the premium at T = 2,400 (300 panels) | −0.007 |
+
+The Fama-MacBeth errors understate the uncertainty by about 30 %, so their t-statistics are
+about 45 % too large. Shanken's errors are about right. The premium is still 6 % short of its
+true value at T = 240, and Shanken's correction does not change that.
+
+## How qrlab prevents it
+
+- **Both standard errors, side by side.** {py:func}`qrlab.stats.fama_macbeth` reports the
+  Fama-MacBeth errors and Shanken's in one table, with `c`. Neither replaces the other:
+  - **Fama-MacBeth**, with explicit Newey-West lags (`hac_lags`, no default). With 0 lags these
+    are the classic errors; with lags they are robust to autocorrelation in the per-period
+    coefficients.
+  - **Shanken**, which corrects for the estimated betas but assumes errors that are iid over
+    time. It takes no lags.
+- **Factor means beside the premia.** For a traded factor, a premium far from the factor's
+  mean return is a sign of misspecification.
+- **The pricing errors and the cross-sectional R²** are reported with every test.
+- **Exposures the caller knows.** {py:func}`qrlab.stats.cross_sectional_premia` runs the second
+  pass on given exposures, with no errors in variables.
+- **Refusals instead of silent answers:**
+  - exactly collinear betas or factors;
+  - a factor with zero variance;
+  - no more assets than coefficients;
+  - missing values (only balanced panels);
+  - a coefficient that does not vary over time, whose standard error would be zero.
+
+## What guards it
+
+`tests/unit/stats/test_cross_section.py`:
+
+- **The note's seven hand examples:**
+  - `test_example_1_first_pass_betas`;
+  - `test_example_2_gammas_and_premia`;
+  - `test_example_3_pricing_errors`;
+  - `test_example_4_cross_sectional_r_squared`;
+  - `test_example_5_fama_macbeth_errors_without_lags`;
+  - `test_example_6_newey_west_with_one_lag`;
+  - `test_example_7_shanken`.
+- **statsmodels and the library's own routes:**
+  - `test_every_regression_equals_statsmodels`, for every first-pass and second-pass
+    regression;
+  - `test_errors_equal_statsmodels_on_the_gamma_series`, for 0, 1, 3 and 6 lags;
+  - `test_without_intercept_equals_statsmodels`;
+  - `test_first_pass_equals_factor_exposures`.
+- **An exact identity:** `test_shanken_equals_its_fama_macbeth_form`. In sample, Shanken's
+  variance equals (1 + c)(T − 1)/T times the Fama-MacBeth variance, less c Σ_f/T.
+- **Simulations, seeded:**
+  - `test_known_exposures_recover_the_premium`: with known exposures, the bias is within three
+    Monte Carlo standard errors and the 95 % coverage lies in [93 %, 97 %]. The run gave
+    +0.003 (SE 0.003) and 95.0 %.
+  - `test_shanken_matches_the_simulated_spread`: Shanken's ratio lies in [0.90, 1.15], and the
+    Fama-MacBeth ratio is below it.
+  - `test_the_attenuation_bias_shrinks_with_the_sample`: the bias at T = 2,400 is under a third
+    of the bias at T = 240.
+
+## Limits
+
+- **The bias is reported, not corrected.** Estimators that correct it (for example Shanken's
+  1992 adjusted estimator) are not implemented. Test assets with a wide spread of betas keep it
+  small, which is the usual reason for using portfolios rather than single stocks.
+- **Shanken's errors assume iid errors.** With autocorrelated or heteroskedastic errors, only
+  the Fama-MacBeth errors with lags are robust, and they still ignore the estimated betas.
+  Jagannathan and Wang's (1998) GMM errors handle both and are in `docs/IDEAS.md`.
+- **Weak factors.** A factor whose betas barely differ across assets can show a large
+  t-statistic by accident (Kan and Zhang 1999). Only exact collinearity is refused.
+- **Misspecification.** If the model is wrong, both sets of errors are wrong (Kan, Robotti and
+  Shanken 2013). Misspecification-robust errors are in `docs/IDEAS.md`.
+- **The cross-sectional R² flatters.** A few test assets that line up on one characteristic
+  give a high R² to almost any factor that is correlated with it (Lewellen, Nagel and Shanken
+  2010).
+- **Not yet supported:**
+  - full-sample betas only (Fama and MacBeth's rolling betas are in IDEAS);
+  - balanced panels only;
+  - exposures that do not change over time;
+  - no joint test of the pricing errors.

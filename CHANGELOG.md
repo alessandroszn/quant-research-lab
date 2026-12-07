@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Fama-MacBeth regressions with Shanken's correction** (step 13.2a, design note
+  `docs/design/13.2-fama-macbeth.md`, approved 2026-12-07).
+  - **`qrlab.stats.fama_macbeth`:** the two passes, with full-sample betas. It reports the
+    premia with Fama-MacBeth standard errors (explicit Newey-West lags; 0 gives the classic
+    ones) and Shanken's (1992) errors side by side, plus `c`, the factor means, each asset's
+    pricing error and the cross-sectional R². The result is `FamaMacBethResult`.
+  - **`qrlab.stats.cross_sectional_premia`:** the second pass on exposures the caller gives.
+    The result is `CrossSectionResult`.
+  - Balanced panels only. Collinear betas or factors, a factor with zero variance, too few
+    assets or periods, and a coefficient that does not vary over time are refused.
+  - **Tests:** the note's seven hand examples; statsmodels for every regression and for the
+    errors with 0, 1, 3 and 6 lags; `factor_exposures` for the betas; Shanken's identity with
+    the Fama-MacBeth variance; and seeded simulations. With known exposures the premium is
+    unbiased and its 95 % coverage was 95.0 %; with c = 4 the Fama-MacBeth errors were 0.69
+    and Shanken's 1.08 times the premium's spread; the attenuation bias fell from −0.058 at
+    T = 240 to −0.007 at T = 2,400.
+  - **Docs:** a methodology page, *Errors in variables in cross-sectional tests*, a row in
+    the risk register, and four entries in IDEAS (rolling betas, unbalanced panels and
+    characteristics, Jagannathan-Wang and misspecification-robust errors, a joint test of
+    the pricing errors).
+  - No new dependency.
+
 ## [1.3.0] - 2026-12-07
 
 Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*
