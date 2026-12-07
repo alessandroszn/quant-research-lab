@@ -6,6 +6,59 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*
+(15.1 to 15.4), M16, *deeper risk* (16.1 to 16.5), and M17, *derivatives* (17.1 to 17.7 and
+Study 5), with phase 13.1 of Level 13.
+
+- **The Portfolio Lab:**
+  - building blocks of asset classes with their monthly history, JST's annual history since
+    1870 and your own series;
+  - a history lab with episodes, plans and cohorts;
+  - a future lab on shared simulated paths;
+  - checks of the simulators against history;
+  - what-if shocks and construction under bounds;
+  - the Lab screen, with projects saved as one `.qrlab` file.
+- **Your portfolio in the lab:** your funds in building blocks, next to the alternatives, and
+  compared with and continued by those blocks.
+- **Deeper risk:**
+  - extreme value theory;
+  - GARCH and DCC;
+  - copulas;
+  - regimes;
+  - reverse and factor stress tests.
+- **Derivatives pricing:**
+  - Black-Scholes and the Greeks, checked against trees, finite differences and Monte Carlo;
+  - exotic options;
+  - volatility surfaces (SVI) and Dupire's local volatility;
+  - Heston's model, priced, simulated and calibrated;
+  - delta hedging with costs, protective puts and collars in the labs, and the *Options*
+    screen.
+- **Study 5, *What protection would have cost*,** pre-registered and run on public data.
+- **Inference across many strategies** (phase 13.1): Ledoit and Wolf's studentized bootstrap
+  test of a Sharpe difference, and Romano and Wolf's stepdown.
+- **The app was redesigned**, and downloads its data itself.
+- **Fixed:** the CI failures of 2026-12-02 on Linux and with NumPy's stubs on Python 3.11, and
+  SLSQP stops now accepted by a first-order check.
+
+The macOS build planned as 14.7 was dropped by the owner's decision (no paid Apple
+signing): the app stays Windows-only and the macOS build is back in `docs/IDEAS.md`.
+Mappings for issuers other than Vanguard and iShares (15.3b) are written when a fund of
+theirs is held, from its own files. Level 13 continues: 13.2 to 13.4 go into the next minor
+release.
+
+Every change to the public API is an addition (docs/compatibility.md):
+- new names in `qrlab.blocks`, `qrlab.lab`, `qrlab.risk` and other packages;
+- new parameters with defaults on twelve existing signatures, such as `flows` on
+  `run_backtest_targets`, `constraints` on `maximum_sharpe`, `source` on the price and
+  holdings mappings and `verified_stop` on `OptimizationResult`;
+- new experiment kinds and optional config keys;
+- Portfolio Lab projects in format 3 (`[protection]`); formats 1 and 2 are read as before.
+
+Released on GitHub only, like 1.0.0 to 1.2.0. `tomli-w` became a dependency of the library
+(it was the app's).
+
 ### Added
 
 - **Romano and Wolf's stepdown across many strategies** (step 13.1b, design note
@@ -2362,7 +2415,8 @@ Milestones M1 (Analytics core) and M2 (Portfolio X-ray): phases 1.1 to 2.5.
 - GitHub Actions CI on Linux and Windows for Python 3.11 and 3.13.
 - Project documentation: `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`.
 
-[Unreleased]: https://github.com/alessandroszn/quant-research-lab/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/alessandroszn/quant-research-lab/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.0.0rc1...v1.0.0

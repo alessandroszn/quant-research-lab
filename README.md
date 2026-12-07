@@ -6,8 +6,8 @@ reproducibility and methodological rigour come before speed or feature count.
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24289229.svg)](https://doi.org/10.5281/zenodo.24289229)
 
-> **Status:** version 1.2.0, released on 2026-11-17
-> ([release](https://github.com/alessandroszn/quant-research-lab/releases/tag/v1.2.0)). The
+> **Status:** version 1.3.0, released on 2026-12-07
+> ([release](https://github.com/alessandroszn/quant-research-lab/releases/tag/v1.3.0)). The
 > public API is frozen ([compatibility policy](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/compatibility.md)). See [`CHANGELOG.md`](https://github.com/alessandroszn/quant-research-lab/blob/main/CHANGELOG.md) and the
 > [roadmap](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/ROADMAP.md).
 
@@ -34,7 +34,18 @@ reproducibility and methodological rigour come before speed or feature count.
     parity, maximum diversification, HRP.
   - Look-ahead-free backtests with execution lags, costs and taxes, gross and net side by side.
   - Time-ordered validation; attribution; inference with HAC errors and the bootstrap;
-    multiple-testing corrections and the deflated Sharpe ratio.
+    multiple-testing corrections, Romano and Wolf's stepdown and the deflated Sharpe ratio.
+- **A Portfolio Lab** of asset-class building blocks:
+  - an allocation through history, with named episodes, plans and cohorts;
+  - candidates compared on the same simulated futures, with the simulators checked against
+    history;
+  - what-if shocks and construction under bounds;
+  - your own funds in blocks, compared with them and continued by them.
+- **Deeper risk:** extreme value theory, GARCH and DCC, copulas, regimes, and reverse and
+  factor stress tests, each backtested where it forecasts.
+- **Derivatives pricing:** Black-Scholes and the Greeks, checked against trees, finite
+  differences and Monte Carlo; exotics; volatility surfaces; Heston's model; delta hedging,
+  protective puts and collars in the labs.
 - **One experiment runner.** Every analysis is a config file. The runner records:
   - its inputs and their hashes;
   - the code version;
@@ -44,7 +55,7 @@ reproducibility and methodological rigour come before speed or feature count.
   desktop app and scripts all use it.
 - **A Windows desktop app** with no financial logic of its own, in English and Italian.
 
-## Four reproducible studies
+## Five reproducible studies
 
 Each study was specified in a design note before any result was seen, then run on public data
 through the experiment runner. Null results are reported as results.
@@ -55,6 +66,7 @@ through the experiment runner. Null results are reported as results.
 | [2. 1/N against optimised portfolios](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/02-one-over-n.md) | No optimised strategy has a significantly higher net Sharpe ratio than 1/N, in either universe, window or cost level. |
 | [3. The factor zoo](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/03-factor-zoo.md) | Most published predictors pass a single test; a third to a half would fail a multiple-testing bar. Returns fall 35 % after the sample and 58 % after publication. |
 | [4. Rebalancing for a EUR ETF investor](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/04-rebalancing.md) | Under Italian capital-gains tax, monthly rebalancing costs about €14k over 20 years against annual and buys almost no risk control. |
+| [5. What protection would have cost](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/05-protection.md) | On European equities over 25 years, a 90 % quarterly put (hypothetical, priced by a stated rule) cost about 1 point of return a year, not significant; it cut the deepest fall from −53.5 % to −39.4 % and left the Sharpe ratio almost unchanged. |
 
 ![Study 3: returns of published predictors after the sample and after publication](https://raw.githubusercontent.com/alessandroszn/quant-research-lab/main/docs/_static/readme/factor-zoo.png)
 
@@ -65,10 +77,10 @@ The figures are drawn from the study records by `scripts/readme_figures.py`.
 ## Install
 
 ```bash
-pip install "quant-research-lab[app,parquet] @ https://github.com/alessandroszn/quant-research-lab/releases/download/v1.2.0/quant_research_lab-1.2.0-py3-none-any.whl"
+pip install "quant-research-lab[app,parquet] @ https://github.com/alessandroszn/quant-research-lab/releases/download/v1.3.0/quant_research_lab-1.3.0-py3-none-any.whl"
 ```
 
-Version 1.2.0 is not on PyPI yet: the wheel comes from the GitHub release. A later version
+Version 1.3.0 is not on PyPI yet: the wheel comes from the GitHub release. A later version
 will be installable as `pip install quant-research-lab`.
 
 The extras:

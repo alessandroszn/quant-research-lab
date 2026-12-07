@@ -64,7 +64,10 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Trading costs of anomalies | 5.3 study 3 | Chen and Velikov (2023) estimate effective spreads; net-of-cost survival of the factor zoo needs their cost data. |
 | Return kind carried by the data | 6.3b methodology | Metrics assume simple returns by contract; a series that carries its `ReturnKind` would catch log returns passed by mistake. |
 | Code signing of the Windows build | 6.2 build | Removes the SmartScreen warning; needs a paid certificate or Azure Trusted Signing. |
-| macOS build | 6.2 build | A PyInstaller `.app` and a disk image, built on a macOS runner with the same source-versus-frozen check. |
+| macOS build | 6.2 build, 14.7 | A PyInstaller `.app` and a disk image, built on a macOS runner with the same source-versus-frozen check. Planned as 14.7 and dropped on 2026-11-24: the owner will not pay for Apple's signing, and an unsigned app warns at every first opening. |
+| Mappings for other issuers' price files | 15.3b | Amundi, Xtrackers, Invesco and the exchanges' histories have their terms recorded (15.3a); a mapping is written only from a real file, when a fund of that issuer is held. |
+| A large- and mid-cap developed block | 15.4 | Ken French's market returns hold every listed stock; cap-weighted indices such as MSCI World or FTSE All-World hold large and mid caps, so part of a block difference is the small caps. A block from Ken French's size portfolios (the big ones) would sit closer to those indices. |
+| A fund's TER over time | 15.4 | `ter` is one number shown beside the whole window; a dated TER schedule would match funds whose TER was cut. |
 | Rebalancing with contributions | 5.3 study 4 | Monthly savings can rebalance without selling (cash-flow rebalancing), which avoids realising gains under Italian tax. |
 | Hedged equity and loss carry-forward in study 4 | 5.3 study 4 | EUR-hedged equity (needs USD and EUR short rates) and the four-year carry-forward of capital losses (the engine has it since 8.6b, as `LossRules`). |
 | `qrlab fetch --blocks` | 14.1a `qrlab fetch` | Download the files a choice of building blocks needs in one step; today `qrlab fetch` takes dataset names (built in 14.1a). |
