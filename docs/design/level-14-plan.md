@@ -129,6 +129,8 @@ Each phase ends usable on its own. The estimates are indicative, as everywhere i
 - **Apple's signing:** without the Apple Developer Program (99 USD a year), macOS warns at the
   first opening and the user has to allow it once. The owner decides; the build works either
   way.
+- **Dropped on 2026-11-24:** the owner will not pay for the signing; the macOS build is back in
+  `docs/IDEAS.md` and M14 is complete on Windows.
 
 **Total: 96–142 h.**
 

@@ -61,10 +61,10 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 10 Publication | the Linux check, ready for readers, release 1.0.0 | **M10 v1.0 public** (done) | 12–22 |
 | 11 Complete report | total returns, benchmark, stamp duty and IVAFE, VaR backtest and proxies, small items | **M11 Complete report** (done) | 30–48 |
 | 12 Usable app | forms from parameter schemas, cancel and queue, interactive charts, PDF and icon | **M12 App 1.x** (done) | 36–52 |
-| 14 Portfolio Lab | building blocks and their history, the history lab, the future lab, trust in the models, what-if and construction, the lab in the app, macOS | **M14 Portfolio Lab** | 96–142 |
-| 15 Your portfolio and outside data | download from the app, your portfolio in the lab, fund-price sources and terms, real funds against their blocks | **M15 Your portfolio in the lab** | 30–45 |
-| 16 Deeper risk | extreme value theory, GARCH and DCC, copulas, regimes, reverse stress tests | **M16 Deeper risk** | 45–65 |
-| 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** | 70–100 |
+| 14 Portfolio Lab | building blocks and their history, the history lab, the future lab, trust in the models, what-if and construction, the lab in the app (macOS dropped) | **M14 Portfolio Lab** (done) | 96–142 |
+| 15 Your portfolio and outside data | download from the app, your portfolio in the lab, fund-price sources and terms, real funds against their blocks | **M15 Your portfolio in the lab** (done) | 30–45 |
+| 16 Deeper risk | extreme value theory, GARCH and DCC, copulas, regimes, reverse stress tests | **M16 Deeper risk** (done) | 45–65 |
+| 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** (done) | 70–100 |
 | 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** | 38–56 |
 
 Level 14 comes before Level 13, by the owner's decision of 2026-11-17. Levels 15 to 17 follow
@@ -78,7 +78,9 @@ now, before 16.2b and the rest of Level 16. Built so far: R4 to R11 (R7 as R7a a
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
 it, each of Levels 11 to 13 ends in a minor release (`v1.1.0`, `v1.2.0`, `v1.3.0`); `v1.1.0`
-was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub.
+was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub. Level 14 came first, so
+`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-07; `v1.4.0`
+follows M13.
 
 ---
 
@@ -533,11 +535,13 @@ double click on a project (built 2026-11-22, `docs/design/14.6c-double-click-on-
 
 - A screen to build and compare up to six candidates; a project saved as one `.qrlab` file.
 
-### 14.7 The same program on macOS (10–16 h)
+### 14.7 The same program on macOS (10–16 h) — dropped
 - A `.app` in a disk image, built and self-tested in CI.
+- Dropped on 2026-11-24 by the owner's decision: no paid Apple signing. Back in
+  `docs/IDEAS.md`.
 
 **M14 — a lab to build and test a portfolio of asset classes against history and simulated
-futures, on Windows and macOS.**
+futures, on Windows (done).**
 
 ## Level 15 — Your portfolio and outside data → M15
 
@@ -559,6 +563,8 @@ note, approved before any code.
 - Two steps (design note `docs/design/15.3-fund-price-sources.md`, approved 2026-11-23):
   15.3a, the survey and the source named in every result (built 2026-11-23); 15.3b, the
   mappings written from files the owner downloads.
+- Closed with 15.3a on 2026-11-24: the owner's funds are Vanguard's and iShares', which have
+  mappings. 15.3b is in `docs/IDEAS.md`, for when a fund of another issuer is held.
 
 ### 15.4 Real funds against their blocks (10–15 h)
 - Tracking difference and error against the blocks; a fund's own history in the lab.
@@ -567,7 +573,7 @@ note, approved before any code.
   15.4b, a fund continued by its blocks in `asset_history` and `history_lab` (built
   2026-11-23).
 
-**M15 — the owner's real portfolio in the lab next to the alternatives.**
+**M15 — the owner's real portfolio in the lab next to the alternatives (done).**
 
 ## Level 16 — Deeper risk → M16
 
@@ -599,7 +605,7 @@ note, approved before any code.
 - In the shock lab, on building blocks (design note `docs/design/16.5-reverse-and-factor-stress.md`,
   built 2026-11-21); factor stresses on funds wait for Level 15.
 
-**M16 — tails, clustering, joint crashes and regimes, each backtested.**
+**M16 — tails, clustering, joint crashes and regimes, each backtested (done).**
 
 ## Level 17 — Derivatives pricing → M17
 
@@ -652,7 +658,7 @@ note, approved before any code.
   the module and the kind on synthetic data (built 2026-12-01); step (b), the real run and the
   report (run 2026-12-01, `docs/studies/05-protection.md`).
 
-**M17 — derivatives prices checked three ways, and what protection would have cost.**
+**M17 — derivatives prices checked three ways, and what protection would have cost (done).**
 
 ## Level 13 — Deeper research → M13
 
