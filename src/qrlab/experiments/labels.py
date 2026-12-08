@@ -1195,6 +1195,87 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("model_check", "coverage"): TableLabels("Coverage of the bands", "Copertura delle bande"),
     ("model_check", "pit"): TableLabels("PIT histogram", "Istogramma PIT"),
     ("model_check", "scores"): TableLabels("Scores", "Punteggi"),
+    ("fama_macbeth", "premia"): TableLabels(
+        "Factor premia, per month",
+        "Premi dei fattori, al mese",
+        {
+            "coefficient": _l("Coefficient", "Coefficiente", T),
+            "premium": _l(
+                "Premium a month",
+                "Premio al mese",
+                P,
+                "The mean of the monthly cross-sectional coefficients (const: the zero-beta rate "
+                "in excess of the risk-free rate).",
+                "La media dei coefficienti cross-section mensili (const: il tasso a beta zero "
+                "oltre il tasso privo di rischio).",
+            ),
+            "std_error": _l(
+                "Standard error (Fama-MacBeth)",
+                "Errore standard (Fama-MacBeth)",
+                P,
+                "From the spread of the monthly coefficients, with the stated Newey-West lags; "
+                "it ignores that the betas are estimated.",
+                "Dalla dispersione dei coefficienti mensili, con i ritardi di Newey-West "
+                "indicati; ignora che le beta sono stimate.",
+            ),
+            "tvalue": _l("t (Fama-MacBeth)", "t (Fama-MacBeth)", R),
+            "pvalue": _l("p-value (Fama-MacBeth)", "p-value (Fama-MacBeth)", PV),
+            "std_error_shanken": _l(
+                "Standard error (Shanken)",
+                "Errore standard (Shanken)",
+                P,
+                "Corrected for the estimated betas; it assumes errors that are iid over time.",
+                "Corretto per le beta stimate; presuppone errori iid nel tempo.",
+            ),
+            "tvalue_shanken": _l("t (Shanken)", "t (Shanken)", R),
+            "pvalue_shanken": _l("p-value (Shanken)", "p-value (Shanken)", PV),
+            "factor_mean": _l(
+                "Factor's mean a month",
+                "Media del fattore al mese",
+                P,
+                "For a traded factor, a premium far from it is a sign of misspecification.",
+                "Per un fattore negoziato, un premio lontano da questa media indica un modello "
+                "mal specificato.",
+            ),
+        },
+    ),
+    ("fama_macbeth", "assets"): TableLabels(
+        "Test portfolios: average and fitted returns",
+        "Portafogli di prova: rendimenti medi e stimati",
+        {
+            "mean_excess_return": _l(
+                "Mean excess return a month", "Rendimento medio in eccesso al mese", P
+            ),
+            "fitted": _l("Fitted a month", "Stimato al mese", P),
+            "pricing_error": _l(
+                "Pricing error a month",
+                "Errore di prezzo al mese",
+                P,
+                "The mean excess return the factors leave unexplained.",
+                "Il rendimento medio in eccesso che i fattori non spiegano.",
+            ),
+            **{
+                f"beta_{name}": _l(f"Beta on {name}", f"Beta su {name}", N)
+                for name in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
+            },
+        },
+    ),
+    ("fama_macbeth", "per_period"): TableLabels(
+        "Cross-sectional coefficients, month by month",
+        "Coefficienti cross-section, mese per mese",
+        {
+            name: _l(name, name, P)
+            for name in ("const", "Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
+        },
+    ),
+    ("fama_macbeth", "cumulative"): TableLabels(
+        "Cross-sectional coefficients, summed over time",
+        "Coefficienti cross-section, sommati nel tempo",
+        {
+            name: _l(name, name, P)
+            for name in ("const", "Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
+        },
+    ),
     ("option_pricing", "prices"): TableLabels(
         "Values and Greeks",
         "Valori e greche",
@@ -2936,6 +3017,28 @@ SCALARS: Mapping[str, Label] = {
     "first_year": COMMON["first_year"],
     "last_year": COMMON["last_year"],
     "months": COMMON["months"],
+    "cross_sectional_r_squared": _l(
+        "Cross-sectional R-squared",
+        "R quadro cross-section",
+        R,
+        "How much of the spread in mean returns the factors' betas explain; it flatters with few "
+        "portfolios lined up on one characteristic.",
+        "Quanta parte delle differenze tra i rendimenti medi spiegano le beta dei fattori; "
+        "lusinga con pochi portafogli allineati su una caratteristica.",
+    ),
+    "mean_absolute_pricing_error": _l(
+        "Mean absolute pricing error a month", "Errore di prezzo assoluto medio al mese", P
+    ),
+    "shanken_c": _l(
+        "Shanken's c",
+        "c di Shanken",
+        R,
+        "The squared premia over the factors' variance: how much the estimated betas widen the "
+        "errors.",
+        "I premi al quadrato sulla varianza dei fattori: quanto le beta stimate allargano gli "
+        "errori.",
+    ),
+    "test_portfolios": _l("Test portfolios", "Portafogli di prova", K),
     "years": COMMON["years"],
     "depleted_on": COMMON["depleted_on"],
     "method": COMMON["method"],
@@ -3286,6 +3389,23 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         Note(
             "The stability table shows how much of each weight is the window's noise.",
             "La tabella di stabilità mostra quanto di ogni peso è rumore della finestra.",
+        ),
+    ),
+    "fama_macbeth": (
+        Note(
+            "Full-sample betas and premia: every number is in sample, per month, not annualised.",
+            "Beta e premi sull'intero campione: ogni numero è in campione, al mese, non "
+            "annualizzato.",
+        ),
+        Note(
+            "Shanken's errors allow for the estimated betas but assume iid errors; neither set "
+            "corrects the pull of the premia towards zero.",
+            "Gli errori di Shanken tengono conto delle beta stimate ma presuppongono errori iid; "
+            "nessuno dei due corregge lo spostamento dei premi verso zero.",
+        ),
+        Note(
+            "A factor whose betas barely differ can look priced by accident.",
+            "Un fattore le cui beta quasi non differiscono può sembrare remunerato per caso.",
         ),
     ),
     "study_volatility_managed": (_STUDY,),

@@ -90,6 +90,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
     ("nav.options", ("option_pricing", "vol_surface", "hedging_lab")),
+    ("nav.premia", ("fama_macbeth",)),  # factor premia across portfolios (13.2b)
     (
         "nav.backtests",
         (
@@ -119,7 +120,7 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
             "nav.construction",
         ),
     ),
-    ("nav.group.research", ("nav.optimiser", "nav.options", "nav.backtests")),
+    ("nav.group.research", ("nav.optimiser", "nav.options", "nav.premia", "nav.backtests")),
     ("nav.group.other", ("nav.data", "nav.activity", "nav.settings")),
 )
 """The side bar: group heading (none for Home) -> its pages, in order (design note 14.6b)."""
@@ -139,6 +140,7 @@ NAV_ICONS: dict[str, str] = {
     "nav.construction": "adjustments",
     "nav.optimiser": "chart-dots",
     "nav.options": "payoff",
+    "nav.premia": "chart-dots",
     "nav.backtests": "microscope",
     "nav.data": "database",
     "nav.activity": "activity",

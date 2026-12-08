@@ -8,6 +8,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The kind `fama_macbeth`** (step 13.2b, details approved 2026-12-08). It runs the
+  Fama-MacBeth test from a config on Ken French files.
+  - **Test assets:** the 25 size and book-to-market portfolios or the 10 industries,
+    value- or equal-weighted.
+  - **Models:** CAPM, FF3, FF5, and FF3 or FF5 with momentum. The momentum file is required
+    exactly when the model has momentum.
+  - **Excess returns:** each portfolio less RF from the factor file, in the same month.
+    A window outside a file, a missing month or a missing value inside it is refused, with
+    the file, column and month named. Nothing is trimmed or filled.
+  - **Outputs,** all in sample, per month, not annualised:
+    - the premia with both sets of errors;
+    - per portfolio, the mean, fitted and pricing error and the betas;
+    - the monthly coefficients and their running sums, the main chart;
+    - the cross-sectional R², the mean absolute pricing error, c, the months and the
+      portfolios.
+  - **The app:** a screen *Factor premia* / *Premi dei fattori* in Advanced research, with
+    guided questions, headline numbers and an answer in a sentence.
+  - **Examples:**
+    - `configs/experiments/example_fama_macbeth.toml`, on a synthetic
+      `25_Portfolios_5x5_CSV.zip` added to `scripts/make_example_blocks.py`, on which FF3
+      holds exactly;
+    - `configs/studies/fama_macbeth_ff3_25.toml` on the real files, reported as
+      descriptive in the methodology page.
+  - **Tests:** hand example 8 (the excess-return step); the kind's tables equal the
+    library's exactly for every model; the refusals; the synthetic example's premia within
+    three Shanken standard errors of the factor means.
+  - No new dependency.
 - **Fama-MacBeth regressions with Shanken's correction** (step 13.2a, design note
   `docs/design/13.2-fama-macbeth.md`, approved 2026-12-07).
   - **`qrlab.stats.fama_macbeth`:** the two passes, with full-sample betas. It reports the

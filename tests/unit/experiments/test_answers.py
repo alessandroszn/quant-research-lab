@@ -413,6 +413,7 @@ def test_nothing_for_a_failure_a_study_or_a_missing_number(tmp_path: Path) -> No
     assert answer(_run(tmp_path / "x", "scenario_analysis", {})) is None
     assert answer(_run(tmp_path / "y", "construction_lab", {})) is None
     assert answer(_run(tmp_path / "z", "model_check", {})) is None
+    assert answer(_run(tmp_path / "f", "fama_macbeth", {})) is None
 
 
 def test_every_kind_with_headlines_has_an_answer() -> None:

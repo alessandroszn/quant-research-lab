@@ -9,6 +9,7 @@ from qrlab.experiments.kinds import (
     asset_history,
     backtest,
     construction_lab,
+    fama_macbeth,
     future_lab,
     hedging_lab,
     history_lab,
@@ -55,6 +56,7 @@ KINDS: Mapping[str, ExperimentKind] = MappingProxyType(
             option_pricing.KIND,
             vol_surface.KIND,
             hedging_lab.KIND,
+            fama_macbeth.KIND,
         )
     }
 )

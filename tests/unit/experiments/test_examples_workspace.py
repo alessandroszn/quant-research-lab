@@ -37,7 +37,8 @@ def test_the_repository_holds_the_examples(tmp_path: Path) -> None:
         for name in ("gold", "world_fund", "balanced_fund")
         for suffix in (".csv", "_mapping.toml")
     }
-    assert set(BLOCK_FILES.values()) == blocks - own
+    portfolios = {"25_Portfolios_5x5_CSV.zip"}  # the fama_macbeth example's, not a block
+    assert set(BLOCK_FILES.values()) == blocks - own - portfolios
 
 
 @pytest.fixture(scope="module")

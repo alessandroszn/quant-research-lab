@@ -1,0 +1,28 @@
+# Fama-MacBeth regressions of the 25 size and book-to-market portfolios on the three factors,
+# 1963-07 to the end of the 2026-11-12 vintage (design note 13.2, step 13.2b).
+# Descriptive: no claim is tested. The results are in docs/methodology/cross-sectional-tests.md.
+# Inputs are Ken French files of the 2026-11-12 vintage in the git-ignored raw store, the same
+# files as Study 2; to reproduce, download the same datasets and update the paths (the page
+# lists the SHA-256 of every file).
+# Lags: Newey and West's (1994) rule, floor(4 (T/100)^(2/9)) = 6 for T = 759 months.
+
+[experiment]
+name = "fama-macbeth-ff3-25"
+kind = "fama_macbeth"
+hypothesis = "Descriptive: what FF3 prices in the 25 size and book-to-market portfolios; no claim is tested"
+
+[inputs]
+portfolios = "../../data/raw/ken_french/25_Portfolios_5x5/20261112T144224Z_ec3a80f94edf.zip"
+factors = "../../data/raw/ken_french/F-F_Research_Data_Factors/20261112T134510Z_b03d39e4bb25.zip"
+
+[parameters]
+test_assets = "size_bm_25"
+weighting = "value"
+model = "ff3"
+start = 1963-07-01
+end = 2026-09-30
+intercept = true
+hac_lags = 6
+
+[output]
+directory = "../../results/fama-macbeth-ff3-25"

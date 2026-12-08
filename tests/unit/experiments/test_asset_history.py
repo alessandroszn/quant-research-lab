@@ -240,7 +240,7 @@ def test_the_example_files_are_the_generated_ones(
     assert sorted(p.name for p in (tmp_path / "examples" / "blocks").iterdir()) == sorted(
         make_example_blocks.FILES
     )
-    assert "wrote 17 files" in capsys.readouterr().out
+    assert "wrote 18 files" in capsys.readouterr().out
     assert make_example_blocks.main(["extra"]) == 2
 
 
