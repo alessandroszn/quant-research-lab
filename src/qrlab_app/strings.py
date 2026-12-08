@@ -29,6 +29,7 @@ _EN = {
     "nav.projections": "Projections",
     "nav.optimiser": "Optimiser",
     "nav.options": "Options",
+    "nav.premia": "Factor premia",
     "nav.assets": "Asset classes",
     "nav.lab": "The past",
     "nav.future": "The future",
@@ -56,6 +57,7 @@ _EN = {
     "nav.construction.question": "Where does the risk come from, and how could it be built?",
     "nav.optimiser.question": "Portfolio weights by a construction method, in sample.",
     "nav.options.question": "What is an option worth, and how does its value move?",
+    "nav.premia.question": "What does a unit of exposure to a factor earn across portfolios?",
     "nav.backtests.question": "Strategies tested on history, and the reproduced studies.",
     "nav.data.question": "The data files of this workspace: source, date and terms.",
     "nav.activity.question": "The analyses running now, and every analysis run so far.",
@@ -310,6 +312,9 @@ _EN = {
     "probabilities.",
     "help.nav.construction": "How candidates spread their risk, and portfolios built under "
     "constraints.",
+    "help.nav.premia": "Fama-MacBeth regressions on Ken French portfolios: the premium each "
+    "factor earns, with Fama-MacBeth and Shanken errors side by side, and what the factors "
+    "leave unexplained.",
     "help.nav.options": "Model values of European options and their Greeks, each checked a "
     "second way in the run, volatility surfaces with their arbitrage checks and local "
     "volatility, delta hedging, and an explorer of strategies across the spot: model values, "
@@ -554,6 +559,7 @@ _IT = {
     "nav.projections": "Proiezioni",
     "nav.optimiser": "Ottimizzatore",
     "nav.options": "Opzioni",
+    "nav.premia": "Premi dei fattori",
     "nav.assets": "Classi di attivo",
     "nav.lab": "Il passato",
     "nav.future": "Il futuro",
@@ -581,6 +587,7 @@ _IT = {
     "nav.construction.question": "Da dove viene il rischio, e come si potrebbe costruire?",
     "nav.optimiser.question": "Pesi di portafoglio da un metodo di costruzione, in campione.",
     "nav.options.question": "Quanto vale un'opzione, e come si muove il suo valore?",
+    "nav.premia.question": "Quanto rende un'unità di esposizione a un fattore tra i portafogli?",
     "nav.backtests.question": "Strategie provate sulla storia, e gli studi riprodotti.",
     "nav.data.question": "I file di dati di questo workspace: fonte, data e condizioni d'uso.",
     "nav.activity.question": "Le analisi in corso ora, e tutte quelle eseguite finora.",
@@ -846,6 +853,9 @@ _IT = {
     "probabilità.",
     "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
     "con vincoli.",
+    "help.nav.premia": "Regressioni di Fama-MacBeth sui portafogli Ken French: il premio che "
+    "ogni fattore rende, con gli errori di Fama-MacBeth e di Shanken affiancati, e quello che "
+    "i fattori lasciano inspiegato.",
     "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
     "controllato in un secondo modo nel run, superfici di volatilità con i controlli "
     "dell'arbitraggio e la volatilità locale, la copertura delta e un esploratore di "

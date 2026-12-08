@@ -79,6 +79,47 @@ true value at T = 240, and Shanken's correction does not change that.
   - `test_the_attenuation_bias_shrinks_with_the_sample`: the bias at T = 2,400 is under a third
     of the bias at T = 240.
 
+`tests/unit/experiments/test_fama_macbeth_kind.py` checks the kind `fama_macbeth`, which runs
+the test from a config on Ken French files. Its tables must equal the library's exactly, and the
+synthetic example's premia must lie within three Shanken standard errors of the factor means.
+
+## On real data (descriptive)
+
+`configs/studies/fama_macbeth_ff3_25.toml` runs the three-factor model on the 25 size and
+book-to-market portfolios (value-weighted), with an intercept and 6 Newey-West lags. The sample
+is 1963-07 to 2026-09, 759 months, from Ken French's files of the 2026-11-12 vintage:
+
+- `25_Portfolios_5x5`, SHA-256 `ec3a80f94edf…`;
+- `F-F_Research_Data_Factors`, SHA-256 `b03d39e4bb25…`.
+
+This is a description, not a test of a claim. In percent a month:
+
+| Coefficient | Premium | SE (FM, 6 lags) | SE (Shanken) | Factor mean |
+|---|---:|---:|---:|---:|
+| const | 1.161 | 0.266 | 0.261 | |
+| Mkt-RF | −0.555 | 0.296 | 0.306 | 0.600 |
+| SMB | 0.114 | 0.117 | 0.113 | 0.143 |
+| HML | 0.326 | 0.134 | 0.110 | 0.292 |
+
+The cross-sectional R² is 0.66, the mean absolute pricing error is 0.071 % a month, and
+c = 0.030.
+
+How to read it:
+
+- **The market premium comes out negative, against a factor mean of +0.60 %, and the
+  intercept is large.** The portfolios' market betas only run from 0.89 to 1.14. With so
+  little spread, the cross-section can hardly tell the market premium from the zero-beta
+  rate, and the two estimates offset each other. Average returns have long been known to be
+  flat in market beta (Fama and French 1992). This is a pattern of the data and of this
+  design, not a finding about the market.
+- **HML's premium is close to its mean.** That fits a traded factor that prices the
+  book-to-market spread. SMB's premium is also close to its mean, and small.
+- **Shanken's error on HML is below the Fama-MacBeth error.** c is small (0.03), so the
+  errors-in-variables correction barely matters here. The difference comes from the 6 lags in
+  the Fama-MacBeth errors, which Shanken's errors do not use.
+- **The R² of 0.66 flatters** (Lewellen, Nagel and Shanken 2010). The 25 portfolios line up
+  on two characteristics, and the factors were built from the same characteristics.
+
 ## Limits
 
 - **The bias is reported, not corrected.** Estimators that correct it (for example Shanken's

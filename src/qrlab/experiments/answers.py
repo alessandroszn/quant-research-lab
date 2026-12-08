@@ -543,6 +543,22 @@ def _optimisation(record: _Record, folder: Path, w: _Writer) -> str | None:
             f"e {w(bets, R)} scommesse effettive.")  # fmt: skip
 
 
+def _fama_macbeth(record: _Record, folder: Path, w: _Writer) -> str | None:
+    months, portfolios = _scalar(record, "months"), _scalar(record, "test_portfolios")
+    r_squared = _scalar(record, "cross_sectional_r_squared")
+    error = _scalar(record, "mean_absolute_pricing_error")
+    if months is None or portfolios is None or r_squared is None or error is None:
+        return None
+    if w.en:
+        return (f"Over {w(months, K)} months and {w(portfolios, K)} portfolios, the factors' betas "
+                f"explain {w(r_squared, P)} of the spread in mean excess returns, in sample; the "
+                f"pricing errors average {w(error, P)} a month in absolute value.")  # fmt: skip
+    return (f"Su {w(months, K)} mesi e {w(portfolios, K)} portafogli, le beta dei fattori spiegano "
+            f"{w.article('', r_squared, P)} delle differenze tra i rendimenti medi in eccesso, in "
+            f"campione; gli errori di prezzo valgono in media {w(error, P)} al mese in valore "
+            "assoluto.")  # fmt: skip
+
+
 ANSWERS: Mapping[str, _Template] = {
     "future_lab": _future_lab,
     "projection": _projection,
@@ -553,6 +569,7 @@ ANSWERS: Mapping[str, _Template] = {
     "option_pricing": _option_pricing,
     "vol_surface": _vol_surface,
     "hedging_lab": _hedging_lab,
+    "fama_macbeth": _fama_macbeth,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "portfolio_report": _portfolio_report,

@@ -10,6 +10,11 @@ checks that the committed files equal this script's output.
 The two synthetic funds of 15.4a (``own_world_fund``, ``own_balanced_fund``) are priced from the
 example's own blocks, built by the library from the files above, minus a yearly cost and plus
 seeded noise, so the example can compare a fund with its blocks.
+
+The 25 size and book-to-market portfolios of 13.2b (``25_Portfolios_5x5_CSV.zip``) are built
+from the synthetic US factors so that the three-factor model holds exactly: each portfolio's
+excess return is its fixed betas times the factors plus seeded noise, with no alpha. The
+``fama_macbeth`` example should then find premia near the factors' means.
 """
 
 from __future__ import annotations
@@ -29,6 +34,11 @@ import pandas as pd
 from qrlab.blocks import block_returns
 from qrlab.core.calendar import target2_calendar
 from qrlab.data.jst import JST_HEADER
+from qrlab.data.ken_french import (
+    EQUAL_WEIGHTED_MONTHLY,
+    KEN_FRENCH_DATASETS,
+    VALUE_WEIGHTED_MONTHLY,
+)
 from qrlab.experiments.kinds._blocks import load
 
 __all__ = ["FILES", "OUTPUT", "files", "main"]
@@ -53,6 +63,7 @@ FILES = (
     "own_world_fund_mapping.toml",
     "own_balanced_fund.csv",
     "own_balanced_fund_mapping.toml",
+    "25_Portfolios_5x5_CSV.zip",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
@@ -110,6 +121,38 @@ def _ken_french(title: str, months: pd.DatetimeIndex, rng: np.random.Generator) 
         market, smb, hml = rng.normal([0.6, 0.1, 0.0], [4.0, 2.0, 2.0])
         lines.append(f"{month:%Y%m},{market:8.2f},{smb:8.2f},{hml:8.2f},{0.10:8.2f}")
     return "\r\n".join([*lines, "", "Synthetic data for the qrlab example; not real.", ""])
+
+
+def _portfolios(factors: str, rng: np.random.Generator) -> str:
+    """Write 25 portfolios on which the three factors of ``factors`` hold exactly (13.2b).
+
+    SMB's betas fall from small to big and HML's rise from growth to value. The market's run
+    from 0.6 to 1.5 in a pattern unrelated to either, so the cross-section can tell the three
+    apart (betas that barely differ, or that move with size, would not). Each section has
+    its own noise, 1 % a month.
+    """
+    rows = [line.split(",") for line in factors.split("\r\n")[3:] if line[:1].isdigit()]
+    months = [row[0] for row in rows]
+    values = np.array([[float(v) for v in row[1:]] for row in rows])
+    drivers, rf = values[:, :3], values[:, 3]
+    size, value = np.divmod(np.arange(25), 5)
+    betas = np.column_stack(
+        [0.6 + 0.9 * ((3 * size + value) % 5) / 4, 1.0 - 0.4 * size, -0.4 + 0.3 * value]
+    )
+    columns = KEN_FRENCH_DATASETS["25_Portfolios_5x5"].columns
+    lines = [
+        "This file was created using synthetic data for the qrlab example; not real.",
+        "  Missing data are indicated by -99.99 or -999.",
+        "",
+    ]
+    for title in (VALUE_WEIGHTED_MONTHLY, EQUAL_WEIGHTED_MONTHLY):
+        returns = drivers @ betas.T + rng.normal(0.0, 1.0, (len(months), 25)) + rf[:, None]
+        lines += ["", f"  {title}", "," + ",".join(f"{c:>9}" for c in columns)]
+        lines += [
+            m + "," + ",".join(f"{v:9.2f}" for v in row)
+            for m, row in zip(months, returns, strict=True)
+        ]
+    return "\r\n".join([*lines, "", ""])
 
 
 def _sdmx(key: str, unit: tuple[str, str], rows: list[tuple[str, float]], base: str = "") -> str:
@@ -327,6 +370,8 @@ def files() -> dict[str, bytes]:
         "own_gold_mapping.toml": _GOLD_MAPPING.encode(),
         "JSTdatasetR6.xlsx": _jst(np.random.default_rng(_SEED + 1)),  # its own stream
     }
+    portfolios = _portfolios(us, np.random.default_rng(_SEED + 3))  # its own stream
+    base["25_Portfolios_5x5_CSV.zip"] = _zip("25_Portfolios_5x5.csv", portfolios)
     return base | _funds(base)
 
 

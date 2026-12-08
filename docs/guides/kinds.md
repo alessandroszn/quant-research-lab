@@ -1103,6 +1103,36 @@ Seed: required.
    :no-index:
 ```
 
+### `fama_macbeth`
+
+*Fama-MacBeth regressions on Ken French portfolios: factor premia with Fama-MacBeth and Shanken errors, pricing errors, in sample.*
+
+**Inputs**
+
+- `portfolios` (required): Ken French test portfolios, monthly (25 size and book-to-market, or 10 industries), the zip file as downloaded.
+- `factors` (required): Ken French factor file, monthly: three factors for capm, ff3 and ff3_mom, five factors for ff5 and ff5_mom; the zip as downloaded.
+- `momentum` (optional): Ken French momentum factor, monthly; only with ff3_mom and ff5_mom.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `test_assets` | choice | yes | `size_bm_25`, `industries_10` | The test portfolios: size_bm_25 or industries_10. |
+| `weighting` | choice | yes | `value`, `equal` | The portfolios' value-weighted or equal-weighted returns. |
+| `model` | choice | yes | `capm`, `ff3`, `ff5`, `ff3_mom`, `ff5_mom` | The factors: capm, ff3, ff5, ff3_mom or ff5_mom. |
+| `start` | date | yes |  | First month of the sample (any day of it). |
+| `end` | date | yes |  | Last month of the sample (any day of it), after start's month. |
+| `intercept` | boolean | yes |  | Whether the cross-sectional regressions have a zero-beta rate (an intercept). |
+| `hac_lags` | integer | yes | months; ≥ 0 | Lags of the Newey-West (HAC) standard errors; 0 means no autocorrelation correction. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.fama_macbeth
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

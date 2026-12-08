@@ -50,6 +50,7 @@ CHARTABLE = {
     "example_shock_lab.toml": [],
     "example_shock_lab_stress.toml": [],
     "example_construction_lab.toml": [],
+    "example_fama_macbeth.toml": ["cumulative", "per_period"],  # 13.2b
     "example_backtest.toml": ["values", "weights"],
     "example_optimisation.toml": [],
     "example_option_pricing.toml": ["profiles"],  # over the spot (17.1c)

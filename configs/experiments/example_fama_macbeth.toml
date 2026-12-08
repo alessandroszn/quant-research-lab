@@ -1,0 +1,30 @@
+# Example experiment: Fama-MacBeth regressions of 25 portfolios on three factors (design note
+# 13.2, step 13.2b).
+# Run with: uv run qrlab run configs/experiments/example_fama_macbeth.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. The portfolios were built so that the three factors price them exactly, with no
+# alpha: the premia should lie near the factors' means and the zero-beta rate near zero. With
+# seven years of data, the standard errors are wide. The portfolios' market betas run from
+# 0.6 to 1.5, unrelated to size and value; real portfolios' market betas barely differ, which
+# makes the market premium and the zero-beta rate hard to tell apart.
+
+[experiment]
+name = "example-fama-macbeth"
+kind = "fama_macbeth"
+hypothesis = "On portfolios built to satisfy FF3, the premia lie near the factors' means"
+
+[inputs]
+portfolios = "../../examples/data/blocks/25_Portfolios_5x5_CSV.zip"
+factors = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+
+[parameters]
+test_assets = "size_bm_25"
+weighting = "value"
+model = "ff3"
+start = 2015-01-01
+end = 2021-12-31
+intercept = true
+hac_lags = 0
+
+[output]
+directory = "../../results/example-fama-macbeth"
