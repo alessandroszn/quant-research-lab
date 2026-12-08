@@ -670,6 +670,8 @@ note, approved before any code.
 
 ### 13.2 Fama-MacBeth regressions (10–14 h)
 - Newey-West standard errors and the Shanken correction, cross-checked on known premia.
+- Two steps (design note `docs/design/13.2-fama-macbeth.md`, approved 2026-12-07): 13.2a, the
+  library (built 2026-12-07); 13.2b, a kind `fama_macbeth`, with its details approved first.
 
 ### 13.3 Daily international factors (4–6 h)
 - Ken French's daily Developed and Europe factors.
