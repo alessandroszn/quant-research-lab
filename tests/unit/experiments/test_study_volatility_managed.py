@@ -16,11 +16,19 @@ import pytest
 from labelled import assert_labelled
 from qrlab.cli import main
 from qrlab.core.errors import ValidationError
-from qrlab.data.ken_french import ken_french_url
+from qrlab.data.errors import ParseError
+from qrlab.data.ken_french import KEN_FRENCH_DATASETS, ken_french_url
 from qrlab.data.provenance import Provenance
 from qrlab.experiments import run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
-from qrlab.experiments.kinds.study_volatility_managed import FACTORS, INPUTS
+from qrlab.experiments.kinds.study_volatility_managed import (
+    DATASETS,
+    FACTORS,
+    INPUTS,
+    REGIONS,
+    read_factor,
+)
+from qrlab.studies.volatility_managed import inverse_variance_signal, realized_variance
 
 COLUMNS = {
     "ff3": ("Mkt-RF", "SMB", "HML", "RF"),
@@ -45,7 +53,12 @@ def _section(frame: pd.DataFrame, date_format: str) -> str:
 
 
 def _write_files(
-    folder: Path, rng: np.random.Generator, *, months: int = 216, edit: object = None
+    folder: Path,
+    rng: np.random.Generator,
+    *,
+    months: int = 216,
+    edit: object = None,
+    mom_column: str = "Mom",
 ) -> dict[str, Path]:
     """Synthetic factor files: persistent monthly volatility, constant mean (percent)."""
     month_ends = pd.date_range("1990-01-31", periods=months, freq="ME")
@@ -73,7 +86,8 @@ def _write_files(
             ("daily", daily_frame, "%Y%m%d"),
             ("monthly", monthly_frame, "%Y%m"),
         ):
-            text = f"Synthetic test file.\n\n{_section(frame[cols], fmt)}\n\nCopyright test\n"
+            data = frame[cols].rename(columns={"Mom": mom_column})
+            text = f"Synthetic test file.\n\n{_section(data, fmt)}\n\nCopyright test\n"
             path = folder / f"{family}_{suffix}.zip"
             path.write_bytes(_zip(text))
             paths[f"{family}_{suffix}"] = path
@@ -280,6 +294,8 @@ def test_leading_missing_values_are_trimmed_inner_ones_fail(
         ("significance = 0.05", "significance = 1.5", "significance must be in"),
         ("burn_in_months = 60", "burn_in_months = 1", "burn_in_months"),
         ("n_resamples = 200", "n_resamples = 20", "n_resamples"),
+        ("significance = 0.05", 'significance = 0.05\nregion = "asia"', "region"),
+        ("significance = 0.05", "significance = 0.05\nregion = 1", "region"),
     ],
 )
 def test_parameters_are_validated(
@@ -290,3 +306,170 @@ def test_parameters_are_validated(
         path.write_bytes(b"x")
     with pytest.raises(ValidationError, match=message):
         validate_experiment(_config(tmp_path, paths, **{old: new}), kinds=KINDS)
+
+
+# --------------------------------------------------------------------------- region (13.3b)
+def _sidecars(paths: dict[str, Path], region: str) -> None:
+    """Write raw-store provenance sidecars naming the region's datasets."""
+    for name, path in paths.items():
+        content = path.read_bytes()
+        dataset = DATASETS[region][name]
+        provenance = Provenance(
+            source="ken_french",
+            dataset=dataset,
+            url=ken_french_url(dataset),
+            retrieved_at=datetime(2026, 12, 8, tzinfo=UTC),
+            sha256=hashlib.sha256(content).hexdigest(),
+            size_bytes=len(content),
+            terms="test",
+        )
+        path.with_name(path.name + ".provenance.json").write_text(
+            provenance.to_json(), encoding="utf-8"
+        )
+
+
+def test_regions_map_the_six_inputs_to_their_datasets() -> None:
+    """Design note 13.3, step 13.3b: the table of inputs by region."""
+    assert set(DATASETS) == set(REGIONS) == {"us", "developed", "europe"}
+    assert DATASETS["us"] == INPUTS
+    assert dict(DATASETS["developed"]) == {
+        "ff3_daily": "Developed_3_Factors_Daily",
+        "ff3_monthly": "Developed_3_Factors",
+        "ff5_daily": "Developed_5_Factors_Daily",
+        "ff5_monthly": "Developed_5_Factors",
+        "mom_daily": "Developed_Mom_Factor_Daily",
+        "mom_monthly": "Developed_Mom_Factor",
+    }
+    assert dict(DATASETS["europe"]) == {
+        k: v.replace("Developed", "Europe") for k, v in DATASETS["developed"].items()
+    }
+    for datasets in DATASETS.values():
+        assert set(datasets) == set(INPUTS)
+        assert set(datasets.values()) <= set(KEN_FRENCH_DATASETS)
+
+
+def _hand_files(folder: Path, column: str) -> dict[str, Path]:
+    """Two months of daily momentum: July +1 %, -1 %; August +2 %, 0, -2 % (the hand example)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    daily = "\n".join(
+        [
+            f",{column}",
+            "19900702,1.00",
+            "19900703,-1.00",
+            "19900801,2.00",
+            "19900802,0.00",
+            "19900803,-2.00",
+        ]
+    )
+    monthly = f",{column}\n199007,0.00\n199008,0.00"
+    paths = {}
+    for name, body in (("mom_daily", daily), ("mom_monthly", monthly)):
+        path = folder / f"{name}.zip"
+        path.write_bytes(_zip(f"Synthetic test file.\n\n{body}\n\nCopyright test\n"))
+        paths[name] = path
+    return paths
+
+
+def test_hand_example_europe_reads_wml_from_the_files(tmp_path: Path) -> None:
+    """Realised variance 0.0002 and 0.0008, so signals 5000 (August) and 1250 (September)."""
+    paths = _hand_files(tmp_path / "eu", "WML")
+    daily, monthly = read_factor(paths, "Mom", region="europe")
+    assert daily.tolist() == pytest.approx([0.01, -0.01, 0.02, 0.0, -0.02])
+    assert len(monthly) == 2
+    variance = realized_variance(daily, demean=True)
+    assert variance.tolist() == pytest.approx([0.0002, 0.0008])
+    signal = inverse_variance_signal(variance, lag=1)
+    assert signal.loc["1990-08-31"] == pytest.approx(5000.0)
+    assert signal.loc["1990-09-30"] == pytest.approx(1250.0)
+    # The same files are refused as US files (the US momentum column is Mom), and vice versa.
+    with pytest.raises(ParseError, match="columns"):
+        read_factor(paths, "Mom", region="us")
+    with pytest.raises(ParseError, match="columns"):
+        read_factor(_hand_files(tmp_path / "us", "Mom"), "Mom", region="developed")
+
+
+def test_read_factor_refuses_unknown_factors_and_regions(tmp_path: Path) -> None:
+    paths = _hand_files(tmp_path / "eu", "WML")
+    with pytest.raises(ValidationError, match="unknown factor 'WML'"):
+        read_factor(paths, "WML", region="europe")
+    with pytest.raises(ValidationError, match="region must be one of"):
+        read_factor(paths, "Mom", region="asia")
+
+
+def test_europe_run_equals_the_us_run_on_the_same_numbers(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    seed = int(rng.integers(1_000_000))
+    us = _write_files(tmp_path / "us", np.random.default_rng(seed))
+    eu = _write_files(tmp_path / "eu", np.random.default_rng(seed), mom_column="WML")
+    _sidecars(eu, "europe")
+    plain = run_experiment(_config(tmp_path, us, out="us"), kinds=KINDS, overwrite=False)
+    europe = run_experiment(
+        _config(
+            tmp_path,
+            eu,
+            out="eu",
+            **{"significance = 0.05": 'significance = 0.05\nregion = "europe"'},
+        ),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    assert plain.succeeded, plain.record["error"]
+    assert europe.succeeded, europe.record["error"]
+    for table in ("in_sample.csv", "out_of_sample.csv", "weights.csv"):
+        assert (plain.output_dir / table).read_bytes() == (europe.output_dir / table).read_bytes()
+    html = (europe.output_dir / "report.html").read_text(encoding="utf-8")
+    assert "Europe (Kenneth R. French, Bloomberg data)" in html
+    assert "momentum column WML" in html
+    assert "every weekday" in html
+    assert ken_french_url("Europe_Mom_Factor_Daily") in html
+    us_html = (plain.output_dir / "report.html").read_text(encoding="utf-8")
+    assert "Bloomberg data" not in us_html  # region absent: the US report as before
+
+
+def test_region_us_names_itself_and_absent_region_does_not(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    paths = _write_files(tmp_path / "data", rng, months=90)
+    short = {"end = 2007-12-31": "end = 1997-06-30", "burn_in_months = 60": "burn_in_months = 24"}
+    explicit = run_experiment(
+        _config(
+            tmp_path,
+            paths,
+            out="explicit",
+            **short,
+            **{"significance = 0.05": 'significance = 0.05\nregion = "us"'},
+        ),
+        kinds=KINDS,
+        overwrite=False,
+    )
+    absent = run_experiment(
+        _config(tmp_path, paths, out="absent", **short), kinds=KINDS, overwrite=False
+    )
+    assert explicit.succeeded, explicit.record["error"]
+    assert absent.succeeded, absent.record["error"]
+    explicit_html = (explicit.output_dir / "report.html").read_text(encoding="utf-8")
+    absent_html = (absent.output_dir / "report.html").read_text(encoding="utf-8")
+    assert "US (Kenneth R. French, CRSP data)" in explicit_html
+    assert "momentum column Mom" in explicit_html
+    assert "CRSP data" not in absent_html
+    for table in ("in_sample.csv", "out_of_sample.csv"):
+        assert (explicit.output_dir / table).read_bytes() == (
+            absent.output_dir / table
+        ).read_bytes()
+
+
+def test_a_developed_file_in_a_europe_run_is_refused(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    paths = _write_files(tmp_path / "data", rng, mom_column="WML")
+    _sidecars(paths, "europe")
+    _sidecars({"ff3_daily": paths["ff3_daily"]}, "developed")
+    config = _config(
+        tmp_path, paths, **{"significance = 0.05": 'significance = 0.05\nregion = "europe"'}
+    )
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    error = str(result.record["error"])
+    assert "provenance says ken_french/Developed_3_Factors_Daily" in error
+    assert "expected ken_french/Europe_3_Factors_Daily" in error

@@ -6,6 +6,13 @@ Inputs: the six Ken French zip files, unchanged (``ff3_daily``, ``ff3_monthly``,
 local file. Mkt-RF, SMB and HML come from the three-factor files, RMW and CMA from the
 five-factor files, Mom from the momentum files.
 
+The optional parameter ``region`` (design note 13.3) picks whose files the six inputs are:
+``us``, ``developed`` or ``europe`` (:data:`DATASETS`). Absent, the inputs are the US files,
+exactly as Study 1 pre-registered them, and the report is unchanged. In the international
+files the momentum column is ``WML``; the factor is still called ``Mom`` here. Which file is
+which is checked through the raw store's provenance sidecars: without a sidecar, a Developed
+file and a Europe file look alike (same columns), so the label is the caller's.
+
 Monthly factor returns come from the monthly files and realised variances from the daily files,
 as in Moreira and Muir (2017). The signal lag is one month. In-sample results (full-sample scale)
 are tagged ``in_sample``; real-time results ``out_of_sample``.
@@ -16,6 +23,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
+from types import MappingProxyType
 
 import numpy as np
 import pandas as pd
@@ -25,7 +34,7 @@ from qrlab.core.errors import ValidationError
 from qrlab.data.ken_french import parse_ken_french
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
-from qrlab.experiments.kinds._params import boolean, day, number, whole
+from qrlab.experiments.kinds._params import boolean, choice, day, number, whole
 from qrlab.experiments.kinds._studies import (
     BOOTSTRAP,
     HAC_LAGS,
@@ -54,7 +63,7 @@ from qrlab.studies.volatility_managed import (
 )
 from qrlab.studies.volatility_managed_report import build_volatility_managed_report
 
-__all__ = ["FACTORS", "INPUTS", "KIND", "SCHEMA"]
+__all__ = ["DATASETS", "FACTORS", "INPUTS", "KIND", "REGIONS", "SCHEMA", "read_factor"]
 
 PERIODS_PER_YEAR = 12  # monthly factor files
 SIGNAL_LAG = 1  # months (design note 5.3, study 1)
@@ -67,7 +76,48 @@ INPUTS: Mapping[str, str] = {
     "mom_daily": "F-F_Momentum_Factor_daily",
     "mom_monthly": "F-F_Momentum_Factor",
 }
-"""Input name -> Ken French dataset."""
+"""Input name -> Ken French dataset: the US files, read when ``region`` is absent."""
+
+REGIONS = ("us", "developed", "europe")
+"""The values of ``region``."""
+
+
+def _international(region: str) -> Mapping[str, str]:
+    return MappingProxyType(
+        {
+            "ff3_daily": f"{region}_3_Factors_Daily",
+            "ff3_monthly": f"{region}_3_Factors",
+            "ff5_daily": f"{region}_5_Factors_Daily",
+            "ff5_monthly": f"{region}_5_Factors",
+            "mom_daily": f"{region}_Mom_Factor_Daily",
+            "mom_monthly": f"{region}_Mom_Factor",
+        }
+    )
+
+
+DATASETS: Mapping[str, Mapping[str, str]] = MappingProxyType(
+    {
+        "us": INPUTS,
+        "developed": _international("Developed"),
+        "europe": _international("Europe"),
+    }
+)
+"""Region -> input name -> Ken French dataset (design note 13.3, step 13.3b)."""
+
+_MOMENTUM_COLUMN = {"us": "Mom", "developed": "WML", "europe": "WML"}
+_REGION_FACT = {
+    "us": "US (Kenneth R. French, CRSP data); daily rows are trading days",
+    "developed": (
+        "Developed (Kenneth R. French, Bloomberg data); daily rows are every weekday, holidays "
+        "included, with zero or near-zero returns when markets are closed (they add almost "
+        "nothing to a realised variance, a sum of squares)"
+    ),
+    "europe": (
+        "Europe (Kenneth R. French, Bloomberg data); daily rows are every weekday, holidays "
+        "included, with zero or near-zero returns when markets are closed (they add almost "
+        "nothing to a realised variance, a sum of squares)"
+    ),
+}
 
 FACTORS: Mapping[str, str] = {
     "Mkt-RF": "ff3",
@@ -91,13 +141,16 @@ _PARAMETERS = (
     "significance",
     "bootstrap",
 )
+_OPTIONAL = ("region",)
 
 
 def _kf_file(name: str, en: str, it: str) -> InputSpec:
     return s.file(
         name,
-        f"Ken French {en}, the zip file as downloaded.",
-        f"Ken French {it}, il file zip così come scaricato.",
+        f"Ken French {en}, for the region chosen (the US when region is absent), the zip file "
+        "as downloaded.",
+        f"Ken French {it}, della regione scelta (gli USA se region manca), il file zip così "
+        "come scaricato.",
     )
 
 
@@ -178,6 +231,17 @@ SCHEMA = KindSchema(
         ),
         SIGNIFICANCE,
         BOOTSTRAP,
+        s.choice(
+            "region",
+            "Whose factor files the six inputs are: us, developed or europe; absent, the US "
+            "files, as Study 1 pre-registered them. International returns are in USD, over the "
+            "US one-month T-bill, from July 1990.",
+            "Di quale regione sono i sei file dei fattori: us, developed o europe; se manca, i "
+            "file USA, come li ha pre-registrati lo Studio 1. I rendimenti internazionali sono in "
+            "USD, rispetto al T-bill USA a un mese, da luglio 1990.",
+            REGIONS,
+            required=False,
+        ),
     ),
 )
 
@@ -194,10 +258,13 @@ class _Parameters:
     costs: tuple[float, ...]  # per unit traded, decimals
     significance: float
     bootstrap: BootstrapSettings
+    region: str | None  # None: the US files, and no region line in the report
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
-    require_keys(parameters, required=set(_PARAMETERS), optional=set(), where="[parameters]")
+    require_keys(
+        parameters, required=set(_PARAMETERS), optional=set(_OPTIONAL), where="[parameters]"
+    )
     factors = names(parameters, "factors")
     unknown = sorted(set(factors) - set(FACTORS))
     if unknown:
@@ -225,19 +292,56 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         costs=tuple(c / 1e4 for c in costs),
         significance=significance,
         bootstrap=bootstrap_settings(parameters),
+        region=choice(parameters, "region", set(REGIONS)) if "region" in parameters else None,
     )
 
 
-def _load(context: RunContext, family: str) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+def _load(
+    inputs: Mapping[str, Path], family: str, region: str
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     frames = []
     facts = []
     for frequency, suffix in ((Frequency.DAILY, "daily"), (Frequency.MONTHLY, "monthly")):
         name = f"{family}_{suffix}"
-        path = context.inputs[name]
-        provenance = ken_french_provenance(path, INPUTS[name])
+        path = inputs[name]
+        provenance = ken_french_provenance(path, DATASETS[region][name])
         frames.append(parse_ken_french(path.read_bytes(), provenance, frequency=frequency).data)
         facts.append(describe(provenance))
     return frames[0], frames[1], facts
+
+
+def _column(factor: str, region: str) -> str:
+    return _MOMENTUM_COLUMN[region] if factor == "Mom" else factor
+
+
+def read_factor(
+    inputs: Mapping[str, Path], factor: str, *, region: str
+) -> tuple[pd.Series, pd.Series]:
+    """Return one factor's daily and monthly returns, as the kind reads them.
+
+    Parameters
+    ----------
+    inputs
+        Input name -> zip file; only the factor's two files (``<family>_daily`` and
+        ``<family>_monthly``) are read.
+    factor
+        A key of :data:`FACTORS`; ``Mom`` reads the region's momentum column (``Mom`` in the
+        US files, ``WML`` in the international ones).
+    region
+        One of :data:`REGIONS`: whose datasets the files must be.
+
+    Returns
+    -------
+    tuple of pandas.Series
+        Daily and monthly returns in decimals, whole files, missing values as NaN.
+    """
+    if factor not in FACTORS:
+        raise ValidationError(f"unknown factor {factor!r}; known: {list(FACTORS)}")
+    if region not in DATASETS:
+        raise ValidationError(f"region must be one of {list(REGIONS)}, got {region!r}")
+    daily, monthly, _ = _load(inputs, FACTORS[factor], region)
+    column = _column(factor, region)
+    return daily[column], monthly[column]
 
 
 def _window(series: pd.Series, start: date, end: date, name: str) -> pd.Series:
@@ -261,14 +365,16 @@ def _run(context: RunContext) -> ExperimentOutput:
     p: _Parameters = context.parameters  # type: ignore[assignment]
     rng = np.random.default_rng(int(context.seed))  # type: ignore[arg-type]
     families = sorted({FACTORS[f] for f in p.factors})
-    loaded = {family: _load(context, family) for family in families}
+    region = p.region or "us"
+    loaded = {family: _load(context.inputs, family, region) for family in families}
     in_sample: dict[str, InSampleResult] = {}
     out: list[tuple[str, OutOfSampleResult]] = []
     weights: dict[str, pd.Series] = {}
     for factor in p.factors:
         daily_frame, monthly_frame, _ = loaded[FACTORS[factor]]
-        daily = _window(daily_frame[factor], p.start, p.end, f"{factor} daily")
-        monthly = _window(monthly_frame[factor], p.start, p.end, f"{factor} monthly")
+        column = _column(factor, region)
+        daily = _window(daily_frame[column], p.start, p.end, f"{factor} daily")
+        monthly = _window(monthly_frame[column], p.start, p.end, f"{factor} monthly")
         signal = inverse_variance_signal(realized_variance(daily, demean=p.demean), lag=SIGNAL_LAG)
         in_sample[factor] = in_sample_spanning(
             monthly, signal, hac_lags=p.hac_lags, periods_per_year=PERIODS_PER_YEAR
@@ -302,6 +408,17 @@ def _run(context: RunContext) -> ExperimentOutput:
             f"{[round(c * 1e4, 6) for c in p.costs]}",
         ),
         ("Configurations tried", str(tried)),
+        *(
+            [
+                (
+                    "Region",
+                    f"{_REGION_FACT[region]}; returns in USD, RF the US one-month T-bill; "
+                    f"momentum column {_MOMENTUM_COLUMN[region]}",
+                )
+            ]
+            if p.region is not None
+            else []
+        ),
         *(("Data", line) for family in families for line in loaded[family][2]),
     ]
     report = build_volatility_managed_report(
@@ -344,6 +461,7 @@ KIND = ExperimentKind(
     inputs=tuple(INPUTS),
     needs_seed=True,
     parameters=_PARAMETERS,
+    optional_parameters=_OPTIONAL,
     parse=_parse,
     run=_run,
     schema=SCHEMA,

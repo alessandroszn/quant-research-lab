@@ -8,6 +8,8 @@ Hand calculations (from the approved design note):
 - ``202601,    1.23,   -0.45,    0.10,    0.33`` -> 2026-01-31: 0.0123, -0.0045, 0.0010, 0.0033
 - ``-99.99`` and ``-999`` -> NaN
 - annual ``2026,   10.00, ...`` -> 2026-12-31: 0.10
+- daily international (design note 13.3): ``19900702    ,0.52   ,-0.10    ,0.21    ,0.03``
+  -> 1990-07-02: 0.0052, -0.0010, 0.0021, 0.0003
 """
 
 from __future__ import annotations
@@ -269,6 +271,12 @@ def test_catalogue_and_urls() -> None:
         "Europe_5_Factors",
         "Europe_Mom_Factor",
         "Emerging_5_Factors",
+        "Developed_3_Factors_Daily",
+        "Developed_5_Factors_Daily",
+        "Developed_Mom_Factor_Daily",
+        "Europe_3_Factors_Daily",
+        "Europe_5_Factors_Daily",
+        "Europe_Mom_Factor_Daily",
         "10_Industry_Portfolios",
         "10_Industry_Portfolios_daily",
         "25_Portfolios_5x5",
@@ -496,3 +504,132 @@ def test_emerging_markets_parse_with_missing_early_columns() -> None:
     assert data["Mkt-RF"].tolist() == pytest.approx([0.0060, 0.0163])
     assert data["RF"].tolist() == pytest.approx([0.0070, 0.0074])
     assert data["RMW"].isna().all()  # -99.99 is missing, never a return
+
+
+# --------------------------------------------------------------------- daily international (13.3)
+DAILY_DEVELOPED = """This file was created using the 202610 Bloomberg database.
+
+Missing data are indicated by -99.99.
+
+
+
+,Mkt-RF,SMB,HML,RF
+19900702    ,0.52   ,-0.10    ,0.21    ,0.03
+19900703   ,-1.25    ,0.40  ,-99.99    ,0.03
+19900704    ,0.00    ,0.05    ,0.10    ,0.03
+"""
+
+DAILY_WML = """This file was created using the 202610 Bloomberg database.
+
+Missing data are indicated by -99.99.
+
+
+
+,WML
+19901101    ,0.83
+19901102   ,-0.41
+"""
+
+DAILY_INTERNATIONAL = (
+    "Developed_3_Factors_Daily",
+    "Developed_5_Factors_Daily",
+    "Developed_Mom_Factor_Daily",
+    "Europe_3_Factors_Daily",
+    "Europe_5_Factors_Daily",
+    "Europe_Mom_Factor_Daily",
+)
+
+
+def test_daily_international_hand_example() -> None:
+    """Design note 13.3, step 13.3a: the hand-calculated table."""
+    content = _zip(DAILY_DEVELOPED, name="Developed_3_Factors_Daily.csv")
+    ds = parse_ken_french(
+        content, _prov(content, "Developed_3_Factors_Daily"), frequency=Frequency.DAILY
+    )
+    data = ds.data
+    assert list(data.columns) == ["Mkt-RF", "SMB", "HML", "RF"]
+    assert list(data.index) == list(pd.DatetimeIndex(["1990-07-02", "1990-07-03", "1990-07-04"]))
+    np.testing.assert_allclose(data.iloc[0].to_numpy(), [0.0052, -0.0010, 0.0021, 0.0003])
+    np.testing.assert_allclose(data.iloc[2].to_numpy(), [0.0, 0.0005, 0.0010, 0.0003])
+    assert data.loc["1990-07-03", "Mkt-RF"] == pytest.approx(-0.0125)
+    assert data["HML"].isna().tolist() == [False, True, False]  # -99.99 is missing, not filled
+    assert ds.frequency is Frequency.DAILY
+    assert ds.currency == Currency("USD")
+    assert ds.return_kind is ReturnKind.SIMPLE
+
+
+def test_daily_international_notes_name_the_weekday_calendar() -> None:
+    """13.3a's check on the real files: a row for every weekday, holidays included."""
+    content = _zip(DAILY_DEVELOPED)
+    notes = parse_ken_french(
+        content, _prov(content, "Europe_3_Factors_Daily"), frequency=Frequency.DAILY
+    ).notes
+    assert any("every weekday" in note for note in notes)
+    us = _zip(DAILY_FF3)
+    us_notes = parse_ken_french(
+        us, _prov(us, "F-F_Research_Data_Factors_daily"), frequency=Frequency.DAILY
+    ).notes
+    assert not any("every weekday" in note for note in us_notes)
+
+
+def test_daily_international_momentum_keeps_wml() -> None:
+    content = _zip(DAILY_WML, name="Europe_MOM_Factor_Daily.csv")
+    ds = parse_ken_french(
+        content, _prov(content, "Europe_Mom_Factor_Daily"), frequency=Frequency.DAILY
+    )
+    assert list(ds.data.columns) == ["WML"]
+    assert ds.data["WML"].tolist() == pytest.approx([0.0083, -0.0041])
+    assert any("long-short" in note for note in ds.notes)
+    with pytest.raises(ParseError, match="columns"):
+        _parse(
+            DAILY_WML.replace(",WML", ",Mom"),
+            frequency=Frequency.DAILY,
+            dataset="Developed_Mom_Factor_Daily",
+        )
+
+
+def test_daily_international_five_factors() -> None:
+    text = DAILY_DEVELOPED.replace(",Mkt-RF,SMB,HML,RF", ",Mkt-RF,SMB,HML,RMW,CMA,RF").replace(
+        "    ,0.03\n", "    ,0.11   ,-0.07    ,0.03\n"
+    )
+    data = _parse(text, frequency=Frequency.DAILY, dataset="Europe_5_Factors_Daily")
+    assert list(data.columns) == ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF"]
+    np.testing.assert_allclose(data["RMW"].to_numpy(), [0.0011] * 3)
+    np.testing.assert_allclose(data["CMA"].to_numpy(), [-0.0007] * 3)
+    with pytest.raises(ParseError, match="columns"):
+        _parse(DAILY_DEVELOPED, frequency=Frequency.DAILY, dataset="Europe_5_Factors_Daily")
+
+
+@pytest.mark.parametrize("dataset", DAILY_INTERNATIONAL)
+def test_daily_international_offer_daily_only(dataset: str) -> None:
+    assert KEN_FRENCH_DATASETS[dataset].frequencies == frozenset({Frequency.DAILY})
+    content = _zip(DAILY_DEVELOPED)
+    with pytest.raises(ParseError, match="not MONTHLY"):
+        parse_ken_french(content, _prov(content, dataset), frequency=Frequency.MONTHLY)
+    assert ken_french_url(dataset) == (
+        f"https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/{dataset}_CSV.zip"
+    )
+
+
+def test_daily_international_with_monthly_dates_has_no_daily_section() -> None:
+    text = DAILY_DEVELOPED.replace("19900702", "199007").replace("19900703", "199008")
+    text = text.replace("19900704", "199009")
+    with pytest.raises(ParseError, match="found 0"):
+        _parse(text, frequency=Frequency.DAILY, dataset="Developed_3_Factors_Daily")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [
+        ("19900703", "19900230", "invalid DAILY date"),  # 30 February
+        ("19900704", "19900701", "not increasing"),
+        ("19900703", "19900702", "not increasing"),  # duplicated day
+    ],
+)
+def test_daily_international_bad_dates_raise(old: str, new: str, match: str) -> None:
+    with pytest.raises(ParseError, match=match):
+        _parse(
+            DAILY_DEVELOPED.replace(old, new),
+            frequency=Frequency.DAILY,
+            dataset="Europe_3_Factors_Daily",
+        )

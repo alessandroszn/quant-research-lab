@@ -60,6 +60,13 @@ store. They are not redistributed.
 The sensitivity run differs from the main run only in using demeaned daily returns for the
 realised variance.
 
+**Other regions (added 2026-12-08, after this study).** Since phase 13.3, the kind takes an
+optional `region`: `developed` or `europe` reads Ken French's international factor files, in
+USD over the US T-bill, from July 1990. The configs above set no region, so they read the US
+files exactly as pre-registered, and every result on this page is US-only and unchanged. A run
+on Developed or Europe data would test H1 and H2 on a new sample. It would need its own
+pre-registration, written before its results are seen, and none has been made.
+
 ## 3. Specification
 
 The specification was fixed in the design note:

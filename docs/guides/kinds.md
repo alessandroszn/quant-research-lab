@@ -1144,12 +1144,12 @@ data must be downloaded first (see {doc}`reproducing-studies`).
 
 **Inputs**
 
-- `ff3_daily` (required): Ken French three-factor file, daily, the zip file as downloaded.
-- `ff3_monthly` (required): Ken French three-factor file, monthly, the zip file as downloaded.
-- `ff5_daily` (required): Ken French five-factor file (2x3), daily, the zip file as downloaded.
-- `ff5_monthly` (required): Ken French five-factor file (2x3), monthly, the zip file as downloaded.
-- `mom_daily` (required): Ken French momentum factor file, daily, the zip file as downloaded.
-- `mom_monthly` (required): Ken French momentum factor file, monthly, the zip file as downloaded.
+- `ff3_daily` (required): Ken French three-factor file, daily, for the region chosen (the US when region is absent), the zip file as downloaded.
+- `ff3_monthly` (required): Ken French three-factor file, monthly, for the region chosen (the US when region is absent), the zip file as downloaded.
+- `ff5_daily` (required): Ken French five-factor file (2x3), daily, for the region chosen (the US when region is absent), the zip file as downloaded.
+- `ff5_monthly` (required): Ken French five-factor file (2x3), monthly, for the region chosen (the US when region is absent), the zip file as downloaded.
+- `mom_daily` (required): Ken French momentum factor file, daily, for the region chosen (the US when region is absent), the zip file as downloaded.
+- `mom_monthly` (required): Ken French momentum factor file, monthly, for the region chosen (the US when region is absent), the zip file as downloaded.
 
 **Parameters**
 
@@ -1168,6 +1168,7 @@ data must be downloaded first (see {doc}`reproducing-studies`).
 | `bootstrap.mean_block_length` | number | yes | months; ≥ 1 | Average length of the resampled blocks. |
 | `bootstrap.n_resamples` | integer | yes | ≥ 100 | Number of bootstrap resamples. |
 | `bootstrap.confidence` | number | yes | fraction; > 0 and < 1 | Confidence level of the bootstrap intervals, between 0 and 1 (e.g. 0.95). |
+| `region` | choice | no | `us`, `developed`, `europe` | Whose factor files the six inputs are: us, developed or europe; absent, the US files, as Study 1 pre-registered them. International returns are in USD, over the US one-month T-bill, from July 1990. |
 
 Seed: required.
 
