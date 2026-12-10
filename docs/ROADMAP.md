@@ -683,6 +683,9 @@ note, approved before any code.
 ### 13.4 The factor-zoo study, again (14–22 h)
 - Romano-Wolf on the zoo, time effects in the decay regression, decay by category; an honest
   write-up.
+- Three steps (design note `docs/design/13.4-factor-zoo-again.md`, approved 2026-12-10, which
+  pre-registers H4-H6): 13.4a, the library (built 2026-12-10); 13.4b, the kind and the round-2
+  configs; 13.4c, the real run and the write-up.
 
 **M13 — research results that hold up under multiple testing and cross-sectional tests.**
 

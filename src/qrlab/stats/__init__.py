@@ -13,8 +13,11 @@ Returns are rarely independent, so inference here is explicit about dependence:
 
 - ``multiple_testing``: :func:`adjust_pvalues` with Holm, Benjamini-Hochberg and
   Benjamini-Yekutieli corrections; Romano and Wolf's stepdown, generic (:func:`romano_wolf`)
-  and on means (:func:`romano_wolf_means`).
-- ``panel``: :func:`fixed_effects_ols` with entity fixed effects and cluster-robust errors.
+  on means (:func:`romano_wolf_means`) and on means of an unbalanced panel
+  (:func:`romano_wolf_panel_means`).
+- ``panel``: :func:`fixed_effects_ols` with entity fixed effects and cluster-robust errors,
+  :func:`two_way_fixed_effects_ols` with entity and time effects, :func:`contrast` and the joint
+  :func:`wald` test.
 - ``cross_section``: :func:`fama_macbeth`, the two-pass regressions with Fama-MacBeth
   (Newey-West) and Shanken standard errors side by side, and :func:`cross_sectional_premia`,
   the second pass on given exposures.
@@ -46,8 +49,17 @@ from qrlab.stats.multiple_testing import (
     adjust_pvalues,
     romano_wolf,
     romano_wolf_means,
+    romano_wolf_panel_means,
 )
-from qrlab.stats.panel import LinearContrast, PanelResult, contrast, fixed_effects_ols
+from qrlab.stats.panel import (
+    LinearContrast,
+    PanelResult,
+    WaldTest,
+    contrast,
+    fixed_effects_ols,
+    two_way_fixed_effects_ols,
+    wald,
+)
 from qrlab.stats.regression import CovType, OlsResult, newey_west_lags, ols
 from qrlab.stats.rolling import RollingResult, rolling_ols
 
@@ -67,6 +79,7 @@ __all__ = [
     "RollingResult",
     "RomanoWolfTest",
     "StepdownResult",
+    "WaldTest",
     "adjust_pvalues",
     "circular_block_bootstrap_indices",
     "contrast",
@@ -80,7 +93,10 @@ __all__ = [
     "rolling_ols",
     "romano_wolf",
     "romano_wolf_means",
+    "romano_wolf_panel_means",
     "stationary_bootstrap",
     "stationary_bootstrap_indices",
     "studentized_bootstrap_pvalue",
+    "two_way_fixed_effects_ols",
+    "wald",
 ]

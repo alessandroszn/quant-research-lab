@@ -8,6 +8,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The factor zoo's second round, the library** (step 13.4a, design note
+  `docs/design/13.4-factor-zoo-again.md`, approved 2026-12-10, which pre-registers H4-H6).
+  - **`qrlab.stats.romano_wolf_panel_means`:** Romano-Wolf on an unbalanced panel.
+    - Each column is tested on its own rows.
+    - One circular block bootstrap of the whole index draws the rows jointly. Each column
+      keeps the drawn rows where it has a value, studentized by their Bartlett HAC error.
+    - A draw that keeps fewer than `min_rows` rows, or has zero variance, counts against
+      rejection. `RomanoWolfTest.thin_draws` reports such draws per column.
+  - **`qrlab.stats.two_way_fixed_effects_ols`:** entity and time fixed effects by alternating
+    projections, with errors clustered.
+    - The absorbed effects are counted as entities + times − connected components.
+    - `PanelResult` gains `n_times` and `n_components`, which stay `None` for one-way fits.
+  - **`qrlab.stats.wald` and `WaldTest`:** a joint test of Rβ = r on the clustered covariance,
+    F with (q, G − 1) degrees of freedom.
+  - **`qrlab.studies.factor_zoo`:**
+    - `romano_wolf_counts`;
+    - `decay_with_trend` (a linear calendar trend in decades from 1926, returning `Trend`);
+    - `decay_with_month_effects`;
+    - `decay_by_category` (`CategoryDecay`: a row per group and the Wald test).
+
+    `decay_regression` is unchanged in what it returns.
+  - **Tests:**
+    - hand examples 1-10 of the note;
+    - two-way effects, Wald F, the trend and category regressions cross-checked against
+      statsmodels with dummies;
+    - a disconnected panel;
+    - a size check of the unbalanced Romano-Wolf (300 replications, 8 correlated columns with
+      staggered windows: any rejection at 10 % in 0.10 of them).
+  - No kind, config or study result yet: those are 13.4b and 13.4c. No new dependency.
 - **Study 1's kind on Developed and Europe** (step 13.3b, same design note).
   - **`study_volatility_managed`** takes an optional `region`: `us`, `developed` or `europe`.
     It picks whose Ken French files the six inputs must be, checked through their provenance
