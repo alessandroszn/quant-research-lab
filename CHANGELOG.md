@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Study 1's kind on Developed and Europe** (step 13.3b, same design note).
+  - **`study_volatility_managed`** takes an optional `region`: `us`, `developed` or `europe`.
+    It picks whose Ken French files the six inputs must be, checked through their provenance
+    sidecars.
+  - **Momentum:** the factor is still called `Mom`; in the international files the kind reads
+    the `WML` column.
+  - **The report** gains a *Region* line when `region` is set. It names the data, USD over the
+    US T-bill, the momentum column, and the weekday calendar of the international files.
+  - **Absent `region`** means the US files. The pre-registered Study 1 configs are unchanged,
+    as are their hashes, results and report.
+  - **No real international run:** that would need its own pre-registration; it is in IDEAS.
+  - **Tests:**
+    - the dataset table by region;
+    - hand example 13.3b (daily WML of +1 % and −1 %, then +2 %, 0 and −2 %: realised
+      variances 0.0002 and 0.0008, signals 5000 and 1250);
+    - a Europe run equal, table for table, to the US run on the same numbers;
+    - the US region named or absent;
+    - a Developed file in a Europe run refused;
+    - an unknown region refused.
+  - No new dependency.
 - **Daily Developed and Europe factors** (step 13.3a, design note
   `docs/design/13.3-daily-international-factors.md`, approved 2026-12-08).
   - **`qrlab.data.ken_french`** parses six more files:
