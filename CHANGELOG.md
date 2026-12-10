@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Daily Developed and Europe factors** (step 13.3a, design note
+  `docs/design/13.3-daily-international-factors.md`, approved 2026-12-08).
+  - **`qrlab.data.ken_french`** parses six more files:
+    - `Developed_3_Factors_Daily`, `Developed_5_Factors_Daily` and
+      `Developed_Mom_Factor_Daily`;
+    - the same three for `Europe_`.
+
+    They come out in decimals and USD; momentum keeps its published name, `WML`.
+  - **Downloads:** `qrlab fetch` and the app's downloads offer them under the terms already
+    recorded for the source, re-checked 2026-12-08.
+  - **A new note:** these files have a row for every weekday, holidays included, unlike the
+    US daily files. The parsed dataset's notes say so.
+  - **Checked against the real files** (202610 vintage, descriptive only, recorded in the
+    design note): every weekday is present from 1990-07-02, or 1990-11-01 for momentum, with
+    no missing values. Each month's compounded daily market return is within 0.20 percentage
+    points of the monthly file's.
+  - **Tests:** the hand-calculated example, momentum as `WML`, the five-factor columns, and the
+    refusals: wrong frequency, six-digit dates, an impossible date, unsorted and duplicated
+    days.
+  - No new dependency.
 - **The kind `fama_macbeth`** (step 13.2b, details approved 2026-12-08). It runs the
   Fama-MacBeth test from a config on Ken French files.
   - **Test assets:** the 25 size and book-to-market portfolios or the 10 industries,

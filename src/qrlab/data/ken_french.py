@@ -121,6 +121,13 @@ KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
         "Europe_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
         "Europe_5_Factors": _Spec(_FF5, _MONTHLY_ANNUAL),
         "Europe_Mom_Factor": _Spec(("WML",), _MONTHLY_ANNUAL),
+        # Daily international factors (design note 13.3): from July 1990, WML from November 1990.
+        "Developed_3_Factors_Daily": _Spec(_FF3, _DAILY),
+        "Developed_5_Factors_Daily": _Spec(_FF5, _DAILY),
+        "Developed_Mom_Factor_Daily": _Spec(("WML",), _DAILY),
+        "Europe_3_Factors_Daily": _Spec(_FF3, _DAILY),
+        "Europe_5_Factors_Daily": _Spec(_FF5, _DAILY),
+        "Europe_Mom_Factor_Daily": _Spec(("WML",), _DAILY),
         # Emerging markets (design note 14.1): from July 1989; RMW and CMA start later (-99.99).
         "Emerging_5_Factors": _Spec(_FF5, _MONTHLY_ANNUAL),
         # Portfolio files (titled sections). Monthly files also carry firm counts and sizes.
@@ -131,6 +138,14 @@ KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
     }
 )
 """Supported datasets: expected columns and available frequencies."""
+
+# Daily international files list every weekday, holidays included (13.3a's check on the
+# 202610 files: 26 rows on 1 January, with returns near zero); US daily files list trading days.
+_WEEKDAY_CALENDAR = frozenset(
+    f"{region}_{part}_Daily"
+    for region in ("Developed", "Europe")
+    for part in ("3_Factors", "5_Factors", "Mom_Factor")
+)
 
 _DATE_LENGTH = {Frequency.DAILY: 8, Frequency.MONTHLY: 6, Frequency.ANNUAL: 4}
 
@@ -198,6 +213,11 @@ def parse_ken_french(
         notes.append("Mkt-RF is an excess return over RF; RF is the one-month T-bill return.")
     if "Mom" in spec.columns or "WML" in spec.columns:
         notes.append("Momentum (Mom or WML) is a long-short (zero-cost) factor return.")
+    if provenance.dataset in _WEEKDAY_CALENDAR:
+        notes.append(
+            "Rows for every weekday, holidays included: on a day when the markets were closed "
+            "the returns are zero or close to it."
+        )
     return Dataset(
         data=frame,
         provenance=provenance,

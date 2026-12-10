@@ -676,6 +676,9 @@ note, approved before any code.
 
 ### 13.3 Daily international factors (4–6 h)
 - Ken French's daily Developed and Europe factors.
+- Two steps (design note `docs/design/13.3-daily-international-factors.md`, approved
+  2026-12-08): 13.3a, the parser (built 2026-12-08); 13.3b, Study 1's kind on Developed and
+  Europe.
 
 ### 13.4 The factor-zoo study, again (14–22 h)
 - Romano-Wolf on the zoo, time effects in the decay regression, decay by category; an honest
