@@ -8,6 +8,87 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Study 3's second round, run and written up** (step 13.4c, same design note): section 7 of
+  `docs/studies/03-factor-zoo.md`, run on 2026-12-11 with the stored OSAP files and seed
+  20261210. The trial ledger of `study3-factor-zoo` now counts 4 configurations.
+  - **H4 (descriptive):** Romano-Wolf passes 59 of 160 "clear" predictors in sample (36.9 %),
+    fewer than Holm's 83, a subset of them. The bootstrap finds the far tail of the
+    t-statistic heavier than the normal that Holm assumes. After publication the count is 0 by
+    construction: one 14-month window's thin draws put a floor of 0.054 under every adjusted
+    p-value.
+  - **H5 supported** under both controls. With a linear trend the post-publication decay is
+    −52 % (−58 % without); with month effects it halves to −27 %, p = 0.012. The extra
+    decline at publication beyond the end of the sample does not survive either control.
+  - **H6:** equal post-publication coefficients across Accounting, Price, Analyst and Other
+    are rejected in the main universe (F(3, 1193) = 2.75, p = 0.042) but not in the
+    robustness universe (p = 0.092); mostly a difference of level, not of proportion.
+  - The two round-2 configs now point to section 7 (they said section 8; the study has six
+    numbered sections). A row in `docs/IDEAS.md` records better treatments of short windows
+    in the unbalanced Romano-Wolf.
+- **The factor zoo's second round, the kind and configs** (step 13.4b, same design note).
+  - **`study_factor_zoo` gains three optional parameters,** each off when absent:
+    - `romano_wolf = { block_length, n_resamples }`:
+      - adds the tables `romano_wolf_in_sample` (in sample) and
+        `romano_wolf_post_publication` (out of sample);
+      - adds a *Romano-Wolf* row to both counts tables;
+      - adds the scalar `romano_wolf_thin_draws`;
+      - requires `[experiment] seed`, which is refused otherwise.
+    - `time_effects` (`"trend"`, `"month"`):
+      - adds the table `decay_time_effects`, with one row per specification: the first
+        round's, then the trend, then month effects;
+      - adds the scalars `H5_trend_supported` and `H5_month_supported`.
+    - `category_groups`, the `Cat.Data` values that get a group of their own, with the rest
+      pooled as `Other`:
+      - adds the table `decay_by_category`;
+      - adds the scalars `category_wald_f` and `category_wald_p`.
+
+      A value that no selected predictor has is refused, and so is the name `Other`.
+  - **The report** gains a *Second round* line, with the Romano-Wolf settings when present,
+    and the sections *Calendar time (H5)* and *Decay by data category (H6)*.
+  - **New configs:** `configs/studies/factor_zoo_clear_round2.toml` and
+    `factor_zoo_broad_round2.toml`.
+    - They keep the experiment name `study3-factor-zoo`, so the trial ledger will count four
+      configurations.
+    - Their settings, pre-registered: block length 6, 2000 resamples, seed 20261210, trend and
+      month effects, and the groups Accounting, Price and Analyst.
+    - They were validated in 13.4b and run in 13.4c.
+  - **Without the new parameters,** the first-round configs give byte-identical tables and
+    report to `main`. This was checked on synthetic files.
+  - **Tests:**
+    - each parameter alone and all three together, through the CLI and the runner;
+    - tags and labels;
+    - the seed rule;
+    - reproducibility with the seed;
+    - the refusals.
+- **The factor zoo's second round, the library** (step 13.4a, design note
+  `docs/design/13.4-factor-zoo-again.md`, approved 2026-12-10, which pre-registers H4-H6).
+  - **`qrlab.stats.romano_wolf_panel_means`:** Romano-Wolf on an unbalanced panel.
+    - Each column is tested on its own rows.
+    - One circular block bootstrap of the whole index draws the rows jointly. Each column
+      keeps the drawn rows where it has a value, studentized by their Bartlett HAC error.
+    - A draw that keeps fewer than `min_rows` rows, or has zero variance, counts against
+      rejection. `RomanoWolfTest.thin_draws` reports such draws per column.
+  - **`qrlab.stats.two_way_fixed_effects_ols`:** entity and time fixed effects by alternating
+    projections, with errors clustered.
+    - The absorbed effects are counted as entities + times − connected components.
+    - `PanelResult` gains `n_times` and `n_components`, which stay `None` for one-way fits.
+  - **`qrlab.stats.wald` and `WaldTest`:** a joint test of Rβ = r on the clustered covariance,
+    F with (q, G − 1) degrees of freedom.
+  - **`qrlab.studies.factor_zoo`:**
+    - `romano_wolf_counts`;
+    - `decay_with_trend` (a linear calendar trend in decades from 1926, returning `Trend`);
+    - `decay_with_month_effects`;
+    - `decay_by_category` (`CategoryDecay`: a row per group and the Wald test).
+
+    `decay_regression` is unchanged in what it returns.
+  - **Tests:**
+    - hand examples 1-10 of the note;
+    - two-way effects, Wald F, the trend and category regressions cross-checked against
+      statsmodels with dummies;
+    - a disconnected panel;
+    - a size check of the unbalanced Romano-Wolf (300 replications, 8 correlated columns with
+      staggered windows: any rejection at 10 % in 0.10 of them).
+  - No kind, config or study result yet: those are 13.4b and 13.4c. No new dependency.
 - **Study 1's kind on Developed and Europe** (step 13.3b, same design note).
   - **`study_volatility_managed`** takes an optional `region`: `us`, `developed` or `europe`.
     It picks whose Ken French files the six inputs must be, checked through their provenance

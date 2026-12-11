@@ -1033,11 +1033,12 @@ qrlab.stats.FamaMacBethResult  class(table: 'pd.DataFrame', betas: 'pd.DataFrame
 qrlab.stats.LinearContrast  class(estimate: 'float', std_error: 'float', tvalue: 'float', pvalue: 'float') -> None
 qrlab.stats.OlsResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', r_squared: 'float', r_squared_adj: 'float', residuals: 'pd.Series', nobs: 'int', df_resid: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
 qrlab.stats.OlsResult.interval  method(confidence: 'float') -> 'tuple[pd.Series, pd.Series]'
-qrlab.stats.PanelResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', covariance: 'pd.DataFrame', nobs: 'int', n_entities: 'int', n_clusters: 'int') -> None
+qrlab.stats.PanelResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', covariance: 'pd.DataFrame', nobs: 'int', n_entities: 'int', n_clusters: 'int', n_times: 'int | None' = None, n_components: 'int | None' = None) -> None
 qrlab.stats.RollingResult  class(params: 'pd.DataFrame', std_errors: 'pd.DataFrame', window: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
-qrlab.stats.RomanoWolfTest  class(table: 'pd.DataFrame', alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', alpha: 'float', method: 'str') -> None
+qrlab.stats.RomanoWolfTest  class(table: 'pd.DataFrame', alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', alpha: 'float', method: 'str', thin_draws: 'pd.Series | None' = None) -> None
 qrlab.stats.StepdownResult  class(statistics: 'pd.Series', pvalues: 'pd.Series', adjusted: 'pd.Series', rejected: 'pd.Series', alternative: 'str', alpha: 'float', n_resamples: 'int', method: 'str' = 'romano_wolf') -> None
 qrlab.stats.StepdownResult.method  attribute str = 'romano_wolf'
+qrlab.stats.WaldTest  class(statistic: 'float', f: 'float', df_num: 'int', df_den: 'int', pvalue: 'float') -> None
 qrlab.stats.adjust_pvalues  function(pvalues: 'pd.Series', *, method: 'Correction', alpha: 'float') -> 'CorrectionResult'
 qrlab.stats.circular_block_bootstrap_indices  function(n: 'int', *, block_length: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.contrast  function(result: 'PanelResult', weights: 'pd.Series') -> 'LinearContrast'
@@ -1051,9 +1052,12 @@ qrlab.stats.ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, add_intercept: '
 qrlab.stats.rolling_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, window: 'int', add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'RollingResult'
 qrlab.stats.romano_wolf  function(statistics: 'pd.Series', null_draws: 'pd.DataFrame', *, alternative: 'str', alpha: 'float') -> 'StepdownResult'
 qrlab.stats.romano_wolf_means  function(returns: 'pd.DataFrame', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float') -> 'RomanoWolfTest'
+qrlab.stats.romano_wolf_panel_means  function(returns: 'pd.DataFrame', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float', min_rows: 'int' = 3) -> 'RomanoWolfTest'
 qrlab.stats.stationary_bootstrap  function(data: 'pd.Series | pd.DataFrame', statistic: 'Callable[[np.ndarray], float]', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.stats.stationary_bootstrap_indices  function(n: 'int', *, mean_block_length: 'float', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.studentized_bootstrap_pvalue  function(statistic: 'float', draws: 'np.ndarray', *, alternative: 'str') -> 'float'
+qrlab.stats.two_way_fixed_effects_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, entity: 'pd.Series', time: 'pd.Series', cluster: 'pd.Series', tol: 'float' = 1e-12, max_iterations: 'int' = 10000) -> 'PanelResult'
+qrlab.stats.wald  function(result: 'PanelResult', restrictions: 'pd.DataFrame', values: 'pd.Series | None' = None) -> 'WaldTest'
 qrlab.tax.CUSTOM  constant CustomRegime
 qrlab.tax.Category  enum
 qrlab.tax.Category.CAPITAL_INCOME  member = 'redditi_di_capitale'

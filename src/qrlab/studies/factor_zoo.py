@@ -16,39 +16,67 @@ Design note: ``docs/design/5.3-study-3-factor-zoo.md``.
 - **Composites.** Each month, the equal-weighted average of the predictors in a phase; its mean
   is tested with a Newey-West t-statistic.
 
+Second round (design note ``docs/design/13.4-factor-zoo-again.md``):
+
+- **Romano-Wolf** (:func:`romano_wolf_counts`): the predictors tested in a phase, each on its
+  own months, by :func:`~qrlab.stats.romano_wolf_panel_means` with one joint bootstrap of the
+  panel's calendar months.
+- **Calendar time**: the decay regression with a linear trend in decades from January 1926
+  (:func:`decay_with_trend`, McLean and Pontiff's robustness check) or with month fixed effects
+  (:func:`decay_with_month_effects`); errors clustered by month in both.
+- **Categories** (:func:`decay_by_category`): post-sample and post-publication coefficients per
+  group, and a Wald F test that the post-publication ones are equal.
+
 Returns are monthly long-short returns in decimals, signed as in the original papers.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from qrlab.core.errors import ValidationError
-from qrlab.stats.multiple_testing import Correction, adjust_pvalues
-from qrlab.stats.panel import contrast, fixed_effects_ols
+from qrlab.stats.multiple_testing import Correction, adjust_pvalues, romano_wolf_panel_means
+from qrlab.stats.panel import (
+    PanelResult,
+    WaldTest,
+    contrast,
+    fixed_effects_ols,
+    two_way_fixed_effects_ols,
+    wald,
+)
 from qrlab.stats.regression import CovType, ols
 
 __all__ = [
     "MAX_GAP_SHARE",
     "PHASES",
+    "TREND_ORIGIN",
+    "CategoryDecay",
     "Decay",
+    "Trend",
     "composites",
+    "decay_by_category",
     "decay_regression",
+    "decay_with_month_effects",
+    "decay_with_trend",
     "gap_shares",
     "long_panel",
     "phase_labels",
     "predictor_tests",
+    "romano_wolf_counts",
     "significance_counts",
 ]
 
 PHASES = ("in_sample", "post_sample", "post_publication")
 MAX_GAP_SHARE = 0.01
 """Largest share of missing months allowed inside a predictor's series (more is suspect)."""
+TREND_ORIGIN = 1926
+"""The calendar trend counts decades from January of this year (its slope does not depend on it)."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +97,27 @@ class Decay:
     nobs: int
     n_predictors: int
     n_months: int
+
+
+@dataclass(frozen=True)
+class Trend:
+    """The calendar trend of :func:`decay_with_trend`, per decade."""
+
+    beta: float
+    std_error: float
+    pvalue: float
+
+
+@dataclass(frozen=True)
+class CategoryDecay:
+    """Decay by group: one row per group, and the Wald test of equal post-publication betas.
+
+    ``table`` has ``predictors``, ``in_sample_mean`` (pooled over the group's predictors), the
+    betas with their errors and p-values, and the decays (beta over the group's in-sample mean).
+    """
+
+    table: pd.DataFrame
+    wald: WaldTest
 
 
 def phase_labels(
@@ -226,19 +275,217 @@ def significance_counts(
 
 def decay_regression(panel: pd.DataFrame) -> Decay:
     """McLean-Pontiff regression with predictor fixed effects, clustered by month."""
+    result = fixed_effects_ols(
+        panel["ret"].astype("float64"),
+        _phase_dummies(panel),
+        entity=panel["predictor"],
+        cluster=panel["month"],
+    )
+    return _decay(result, panel)
+
+
+def decay_with_trend(panel: pd.DataFrame) -> tuple[Decay, Trend]:
+    """Run the decay regression with a linear calendar trend (decades from :data:`TREND_ORIGIN`)."""
+    months = pd.DatetimeIndex(panel["month"])
+    x = _phase_dummies(panel)
+    x["trend"] = np.asarray(
+        (months.year - TREND_ORIGIN + (months.month - 1) / 12) / 10, dtype=np.float64
+    )
+    result = fixed_effects_ols(
+        panel["ret"].astype("float64"), x, entity=panel["predictor"], cluster=panel["month"]
+    )
+    trend = Trend(
+        beta=float(result.params["trend"]),
+        std_error=float(result.std_errors["trend"]),
+        pvalue=float(result.pvalues["trend"]),
+    )
+    return _decay(result, panel), trend
+
+
+def decay_with_month_effects(panel: pd.DataFrame) -> Decay:
+    """Run the decay regression with predictor and month fixed effects, clustered by month.
+
+    Within a month, the post-publication coefficient compares predictors in different phases.
+    """
+    result = two_way_fixed_effects_ols(
+        panel["ret"].astype("float64"),
+        _phase_dummies(panel),
+        entity=panel["predictor"],
+        time=panel["month"],
+        cluster=panel["month"],
+    )
+    return _decay(result, panel)
+
+
+def decay_by_category(
+    panel: pd.DataFrame, groups: pd.Series, *, order: Sequence[str]
+) -> CategoryDecay:
+    """Post-sample and post-publication coefficients per group, and their Wald test.
+
+    Parameters
+    ----------
+    panel
+        From :func:`long_panel`.
+    groups
+        The group of every predictor in ``panel``, indexed by predictor.
+    order
+        The groups, each once, in the order of the table (at least two).
+    """
+    present = sorted(set(panel["predictor"]))
+    missing = [name for name in present if name not in groups.index]
+    if missing:
+        raise ValidationError(f"predictors with no group: {missing[:5]} ({len(missing)} in all)")
+    labels = groups.reindex(present)
+    if len(set(order)) != len(order) or set(order) != set(labels):
+        raise ValidationError(
+            f"order must name each group once: {sorted(set(labels))}, got {list(order)}"
+        )
+    if len(order) < 2:
+        raise ValidationError("a comparison needs at least two groups")
+    group = panel["predictor"].map(labels)
+    dummies = _phase_dummies(panel)
     x = pd.DataFrame(
         {
-            "post_sample": (panel["phase"] == "post_sample").astype("float64"),
-            "post_publication": (panel["phase"] == "post_publication").astype("float64"),
+            f"{phase}:{g}": dummies[phase] * (group == g).astype("float64")
+            for g in order
+            for phase in ("post_sample", "post_publication")
         }
     )
     result = fixed_effects_ols(
         panel["ret"].astype("float64"), x, entity=panel["predictor"], cluster=panel["month"]
     )
-    difference = contrast(result, pd.Series({"post_sample": -1.0, "post_publication": 1.0}))
+    rows = {}
+    for g in order:
+        part = panel[group == g]
+        in_sample = _in_sample_mean(part)
+        row: dict[str, float] = {
+            "predictors": float(part["predictor"].nunique()),
+            "in_sample_mean": in_sample,
+        }
+        for phase in ("post_sample", "post_publication"):
+            name = f"{phase}:{g}"
+            row[f"beta_{phase}"] = float(result.params[name])
+            row[f"se_{phase}"] = float(result.std_errors[name])
+            row[f"p_{phase}"] = float(result.pvalues[name])
+            row[f"decay_{phase}"] = float(result.params[name]) / in_sample
+        rows[g] = row
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table["predictors"] = table["predictors"].astype("int64")
+    table.index.name = "group"
+    pairs = list(itertools.pairwise(order))
+    restrictions = pd.DataFrame(
+        0.0, index=[f"{a} = {b}" for a, b in pairs], columns=result.params.index
+    )
+    for a, b in pairs:
+        restrictions.loc[f"{a} = {b}", f"post_publication:{a}"] = 1.0
+        restrictions.loc[f"{a} = {b}", f"post_publication:{b}"] = -1.0
+    return CategoryDecay(table=table, wald=wald(result, restrictions))
+
+
+def romano_wolf_counts(
+    panel: pd.DataFrame,
+    *,
+    phase: str,
+    hac_lags: int,
+    min_months: int,
+    block_length: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+    significance: float,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Romano-Wolf tests of the predictors tested in ``phase``, and their count.
+
+    The predictors with at least ``min_months`` months in the phase are tested, as in
+    :func:`predictor_tests`, each on its own months. The bootstrap draws the calendar months of
+    the whole panel jointly. The statistic uses a Bartlett HAC error without small-sample
+    scaling, so it can differ slightly from :func:`predictor_tests`' t.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame
+        Per predictor: ``mean``, ``statistic``, ``pvalue`` (single bootstrap), ``adjusted``,
+        ``rejected``, ``n`` and ``thin_draws``; and one ``Romano-Wolf`` row in the shape of
+        :func:`significance_counts`.
+    """
+    if phase not in PHASES:
+        raise ValidationError(f"phase must be one of {PHASES}, got {phase!r}")
+    if type(min_months) is not int or min_months < 3:
+        raise ValidationError("min_months must be an int >= 3")
+    calendar = pd.DatetimeIndex(sorted(panel["month"].unique()))
+    part = panel[panel["phase"] == phase]
+    sizes = part.groupby("predictor").size()
+    tested = sorted(sizes[sizes >= min_months].index)
+    if not tested:
+        raise ValidationError("no predictor has enough months to be tested")
+    series = {
+        name: pd.Series(group["ret"].to_numpy(), index=pd.DatetimeIndex(group["month"]))
+        for name, group in part[part["predictor"].isin(tested)].groupby("predictor", sort=True)
+    }
+    wide = pd.DataFrame(series).reindex(index=calendar, columns=tested)
+    result = romano_wolf_panel_means(
+        wide,
+        null=0.0,
+        alternative="two-sided",
+        block_length=block_length,
+        hac_lags=hac_lags,
+        n_resamples=n_resamples,
+        rng=rng,
+        alpha=significance,
+    )
+    table = result.table
+    thin = result.thin_draws if result.thin_draws is not None else pd.Series(0, index=wide.columns)
+    tests = pd.DataFrame(
+        {
+            "mean": table["estimate"],
+            "statistic": table["statistic"],
+            "pvalue": table["pvalue"],
+            "adjusted": table["adjusted"],
+            "rejected": table["rejected"].astype(bool),
+            "n": sizes.reindex(tested).to_numpy(dtype=np.int64),
+            "thin_draws": thin.to_numpy(dtype=np.int64),
+        },
+        index=pd.Index(tested, name="predictor"),
+    )
+    rejected = tests["rejected"]
+    counts = pd.DataFrame(
+        [
+            {
+                "rule": "Romano-Wolf",
+                "significant": int(rejected.sum()),
+                "positive": int((rejected & (tests["statistic"] > 0)).sum()),
+                "tested": len(tests),
+                "share": float(rejected.sum()) / len(tests),
+            }
+        ]
+    ).set_index("rule")
+    return tests, counts
+
+
+def _phase_dummies(panel: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "post_sample": (panel["phase"] == "post_sample").astype("float64"),
+            "post_publication": (panel["phase"] == "post_publication").astype("float64"),
+        }
+    )
+
+
+def _in_sample_mean(panel: pd.DataFrame) -> float:
     in_sample = float(panel.loc[panel["phase"] == "in_sample", "ret"].mean())
     if not (math.isfinite(in_sample) and in_sample != 0.0):
         raise ValidationError("the pooled in-sample mean is zero or undefined")
+    return in_sample
+
+
+def _decay(result: PanelResult, panel: pd.DataFrame) -> Decay:
+    difference = contrast(
+        result,
+        pd.Series(
+            {name: {"post_sample": -1.0, "post_publication": 1.0}.get(name, 0.0)
+             for name in result.params.index}
+        ),
+    )  # fmt: skip
+    in_sample = _in_sample_mean(panel)
     b = result.params
     return Decay(
         beta_post_sample=float(b["post_sample"]),

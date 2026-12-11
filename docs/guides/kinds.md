@@ -1236,8 +1236,13 @@ Seed: required.
 | `min_months` | integer | yes | months; ≥ 3 | Fewest months a predictor needs in a phase to be tested in it. |
 | `hlz_threshold` | number | yes | > 0 | t-statistic a predictor must exceed under the Harvey-Liu-Zhu rule (e.g. 3). |
 | `significance` | number | yes | fraction; > 0 and < 1 | Significance level of the tests, between 0 and 1 (e.g. 0.05). |
+| `romano_wolf` | table | no |  | Second round: Romano-Wolf tests of the predictors, in their original samples and after publication; needs [experiment] seed. |
+| `romano_wolf.block_length` | integer | yes | months; ≥ 1 | Block length of the joint circular bootstrap of the months. |
+| `romano_wolf.n_resamples` | integer | yes | resamples; ≥ 100 | Number of bootstrap resamples, at least 100. |
+| `time_effects` | list of choice | no |  | Second round: the decay regression with a calendar trend (trend) and/or month fixed effects (month). |
+| `category_groups` | list of text | no |  | Second round: Cat.Data values with a group of their own (the rest are pooled as Other), for decay by category. |
 
-Seed: not used.
+Seed: required with romano_wolf, refused otherwise.
 
 ```{eval-rst}
 .. automodule:: qrlab.experiments.kinds.study_factor_zoo

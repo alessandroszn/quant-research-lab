@@ -33,14 +33,22 @@ first step is close to Sidak's :math:`1-(1-p)^S`, little different from Holm.
   each circular block resample, draws centred at the estimate.
 - Sharpe ratios against a benchmark are :func:`qrlab.metrics.romano_wolf_sharpe`.
 
-Every column must share one sample: a frame with different histories is the caller's to cut,
-and the block length is the caller's choice.
+For :func:`romano_wolf_means` every column must share one sample, and the block length is
+the caller's choice.
+
+- :func:`romano_wolf_panel_means` (design note 13.4) tests means on an **unbalanced** panel,
+  each column on its own non-missing rows. One circular block bootstrap of the whole index
+  draws calendar rows jointly; each column keeps the drawn rows where it has a value, in drawn
+  order, and is studentized by the Bartlett HAC standard error of those rows (blocks cut at a
+  window's edge rule out the natural block variance). A draw that keeps fewer than
+  ``min_rows`` rows, or has zero variance, cannot be studentized: it counts against rejection
+  and is reported in :attr:`RomanoWolfTest.thin_draws`.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 import numpy as np
@@ -64,6 +72,7 @@ __all__ = [
     "adjust_pvalues",
     "romano_wolf",
     "romano_wolf_means",
+    "romano_wolf_panel_means",
 ]
 
 TABLE_COLUMNS = ("estimate", "standard_error", "statistic", "pvalue", "adjusted", "rejected")
@@ -133,9 +142,12 @@ class RomanoWolfTest:
         standard error, the studentized statistic, the single bootstrap p-value, the
         Romano-Wolf adjusted p-value and the rejection at ``alpha``.
     alternative, null, block_length, hac_lags, n_resamples, n, alpha
-        Settings used; ``n`` is the number of observations.
+        Settings used; ``n`` is the number of observations (rows of the index, for a panel).
     method
-        ``"romano_wolf_means"`` or ``"romano_wolf_sharpe"``.
+        ``"romano_wolf_means"``, ``"romano_wolf_sharpe"`` or ``"romano_wolf_panel_means"``.
+    thin_draws
+        For a panel only: per column, the draws that could not be studentized and counted
+        against rejection.
     """
 
     table: pd.DataFrame
@@ -147,6 +159,7 @@ class RomanoWolfTest:
     n: int
     alpha: float
     method: str
+    thin_draws: pd.Series | None = None
 
 
 def adjust_pvalues(pvalues: pd.Series, *, method: Correction, alpha: float) -> CorrectionResult:
@@ -325,6 +338,99 @@ def romano_wolf_means(
     )
 
 
+def romano_wolf_panel_means(
+    returns: pd.DataFrame,
+    *,
+    null: float,
+    alternative: str,
+    block_length: int,
+    hac_lags: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+    alpha: float,
+    min_rows: int = 3,
+) -> RomanoWolfTest:
+    """Romano-Wolf tests of each column's mean on an unbalanced panel.
+
+    Parameters
+    ----------
+    returns
+        Columns on one sorted, unique :class:`~pandas.DatetimeIndex`; NaN anywhere, each column
+        is tested on its non-missing rows (at least ``min_rows`` and more than ``hac_lags``).
+    null, alternative, alpha
+        As :func:`romano_wolf_means`.
+    block_length
+        Block length of the joint circular bootstrap of the whole index, from 1 to half of it.
+    hac_lags
+        Bartlett lags, for the sample and for every draw.
+    n_resamples
+        Number of resamples (>= 100), shared by every column.
+    rng
+        Seeded generator, e.g. ``np.random.default_rng(seed)``.
+    min_rows
+        Fewest rows a draw must keep to be studentized, an int >= 3.
+
+    Notes
+    -----
+    On a frame without NaN the sample statistics equal :func:`romano_wolf_means`'s; the draws
+    differ only in their studentization (HAC on the drawn rows here, the natural block
+    variance there). The HAC of a draw whose blocks are cut is an approximation (design note
+    13.4). Not rejecting is not evidence that a mean equals ``null``.
+    """
+    check_alternative(alternative)
+    check_null(null)
+    check_alpha(alpha)
+    if type(min_rows) is not int or min_rows < 3:
+        raise ValidationError(f"min_rows must be an int >= 3, got {min_rows!r}")
+    frame = validate_frame(returns, nan_policy=NanPolicy.KEEP, name="returns")
+    if frame.shape[1] == 0:
+        raise ValidationError("returns must have at least one column")
+    n = len(frame)
+    values = frame.to_numpy()
+    labels = [str(label) for label in frame.columns]
+    parts = []
+    for j, label in enumerate(labels):
+        kept = values[~np.isnan(values[:, j]), j]
+        if len(kept) < min_rows:
+            raise ValidationError(
+                f"column {label!r} has {len(kept)} values; at least {min_rows} are needed"
+            )
+        check_hac_lags(hac_lags, len(kept))
+        parts.append(_mean_estimate(kept, hac_lags=hac_lags, name=label))
+    check_block_length(block_length, n)
+    indices = circular_block_bootstrap_indices(
+        n, block_length=block_length, n_resamples=n_resamples, rng=rng
+    )
+    means = np.array([mean for mean, _ in parts])
+    errors = np.array([error for _, error in parts])
+    # A thin draw counts against rejection: +inf once turned, whatever the alternative.
+    worst = -math.inf if alternative == "less" else math.inf
+    columns, thin = [], []
+    for j in range(len(labels)):
+        draws, count = _panel_draws(
+            values[:, j], means[j], indices, hac_lags=hac_lags, min_rows=min_rows
+        )
+        columns.append(np.where(np.isnan(draws), worst, draws))
+        thin.append(count)
+    result = romano_wolf_table(
+        frame.columns,
+        estimates=means,
+        errors=errors,
+        statistics=(means - float(null)) / errors,
+        draws=np.column_stack(columns),
+        alternative=alternative,
+        null=float(null),
+        block_length=block_length,
+        hac_lags=hac_lags,
+        n=n,
+        alpha=alpha,
+        method="romano_wolf_panel_means",
+    )
+    return replace(
+        result, thin_draws=pd.Series(thin, index=frame.columns.copy(), name="thin_draws")
+    )
+
+
 def romano_wolf_table(
     labels: pd.Index,
     *,
@@ -421,6 +527,37 @@ def _mean_draws(
         )
     out: np.ndarray = (means - mean) / np.sqrt(resampled_variance)
     return out
+
+
+def _panel_draws(
+    values: np.ndarray, mean: float, indices: np.ndarray, *, hac_lags: int, min_rows: int
+) -> tuple[np.ndarray, int]:
+    """Return a column's draws (mean* - mean) / s* on the drawn rows it has, and the thin count.
+
+    ``values`` holds the column on the whole index (NaN outside its rows); ``indices`` the
+    drawn rows ``(B, n)``. Each draw keeps its non-missing values in drawn order; ``s*`` is the
+    Bartlett HAC standard error of those values. A draw keeping fewer than ``min_rows`` values,
+    or with zero variance, is NaN and counted.
+    """
+    drawn = values[indices]
+    present = ~np.isnan(drawn)
+    counts = present.sum(axis=1)
+    # Move each draw's values to the front, in drawn order; the rest become zeros.
+    order = np.argsort(~present, axis=1, kind="stable")
+    packed = np.take_along_axis(np.where(present, drawn, 0.0), order, axis=1)
+    valid = np.take_along_axis(present, order, axis=1)
+    safe = np.maximum(counts, 1).astype(np.float64)
+    means = packed.sum(axis=1) / safe
+    deviations = np.where(valid, packed - means[:, None], 0.0)
+    psi = (deviations**2).sum(axis=1)
+    for lag in range(1, hac_lags + 1):
+        weight = 1.0 - lag / (hac_lags + 1.0)
+        psi = psi + 2.0 * weight * (deviations[:, lag:] * deviations[:, :-lag]).sum(axis=1)
+    variance = psi / safe / safe
+    thin = (counts < min_rows) | ~(variance > 1e-300)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out: np.ndarray = np.where(thin, np.nan, (means - mean) / np.sqrt(variance))
+    return out, int(thin.sum())
 
 
 def _turn(values: np.ndarray, alternative: str) -> np.ndarray:

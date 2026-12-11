@@ -58,9 +58,18 @@ and 0.72; Benjamini-Hochberg's are 0.20, 0.20 and 0.27. None survives at 5 %.
     worse case than the data show. With independent strategies the two are close (the first
     step is then about Sidak's 1 − (1 − p)^S), so Romano-Wolf gains power only through
     correlation.
-  - **One common sample:** every column must cover the same dates, and a frame with different
-    histories is refused, not trimmed. Choosing the common window can drop data, so it is the
-    caller's decision and is stated.
+  - **One common sample:** for `romano_wolf_means` every column must cover the same dates,
+    and a frame with different histories is refused, not trimmed. Choosing the common window
+    can drop data, so it is the caller's decision and is stated.
+  - **Different histories (design note 13.4):** {py:func}`qrlab.stats.romano_wolf_panel_means`
+    tests each column on its own rows.
+    - One circular block bootstrap of the whole index draws the rows for every column at
+      once, which keeps their dependence.
+    - Each column keeps the drawn rows where it has a value. It is studentized by the
+      Bartlett HAC error of those rows, since blocks cut at a window's edge rule out the
+      natural block variance. This is an approximation, checked for size on synthetic data
+      only.
+    - A draw too thin to studentize counts against rejection and is reported.
   - **The block length is the caller's choice,** from 1 (iid) to half the sample. Ledoit and
     Wolf's range for monthly data is about 1 to 10. Their calibration by simulation is not
     implemented (see `docs/IDEAS.md`). The p-values move with it, so a study states it and
