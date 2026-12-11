@@ -1,7 +1,7 @@
 # Study 3, the factor zoo, second round: Robustness: "clear" and "likely" predictors.
 # Design note: docs/design/13.4-factor-zoo-again.md (approved 2026-12-10, which pre-registers
 # H4-H6 after the first round's H1-H3 had been seen); report: docs/studies/03-factor-zoo.md,
-# section 8. Same inputs, universe and settings as the first round, plus the three second-round
+# section 7. Same inputs, universe and settings as the first round, plus the three second-round
 # parameters. The four configs share the experiment name, so the trial ledger counts them
 # together. Inputs are Open Source Asset Pricing files (release 2026.10, revision ad1dfba5) in
 # the git-ignored raw store, CC BY 4.0, cite Chen and Zimmermann (2022).

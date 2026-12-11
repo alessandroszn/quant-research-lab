@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Study 3's second round, run and written up** (step 13.4c, same design note): section 7 of
+  `docs/studies/03-factor-zoo.md`, run on 2026-12-11 with the stored OSAP files and seed
+  20261210. The trial ledger of `study3-factor-zoo` now counts 4 configurations.
+  - **H4 (descriptive):** Romano-Wolf passes 59 of 160 "clear" predictors in sample (36.9 %),
+    fewer than Holm's 83, a subset of them. The bootstrap finds the far tail of the
+    t-statistic heavier than the normal that Holm assumes. After publication the count is 0 by
+    construction: one 14-month window's thin draws put a floor of 0.054 under every adjusted
+    p-value.
+  - **H5 supported** under both controls. With a linear trend the post-publication decay is
+    −52 % (−58 % without); with month effects it halves to −27 %, p = 0.012. The extra
+    decline at publication beyond the end of the sample does not survive either control.
+  - **H6:** equal post-publication coefficients across Accounting, Price, Analyst and Other
+    are rejected in the main universe (F(3, 1193) = 2.75, p = 0.042) but not in the
+    robustness universe (p = 0.092); mostly a difference of level, not of proportion.
+  - The two round-2 configs now point to section 7 (they said section 8; the study has six
+    numbered sections). A row in `docs/IDEAS.md` records better treatments of short windows
+    in the unbalanced Romano-Wolf.
 - **The factor zoo's second round, the kind and configs** (step 13.4b, same design note).
   - **`study_factor_zoo` gains three optional parameters,** each off when absent:
     - `romano_wolf = { block_length, n_resamples }`:
@@ -34,7 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
       configurations.
     - Their settings, pre-registered: block length 6, 2000 resamples, seed 20261210, trend and
       month effects, and the groups Accounting, Price and Analyst.
-    - They are validated, not yet run.
+    - They were validated in 13.4b and run in 13.4c.
   - **Without the new parameters,** the first-round configs give byte-identical tables and
     report to `main`. This was checked on synthetic files.
   - **Tests:**
