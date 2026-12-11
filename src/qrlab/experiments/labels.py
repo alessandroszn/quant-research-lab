@@ -429,6 +429,39 @@ _REBALANCING_RUN = {
     ),
     "paths": _l("Paths", "Percorsi", K),
 }
+_ZOO_DECAY = {
+    "beta_post_sample": _l("Change after the sample", "Variazione dopo il campione", P),
+    "beta_post_publication": _l("Change after publication", "Variazione dopo la pubblicazione", P),
+    "se_post_sample": _l("Its standard error (sample)", "Suo errore standard (campione)", P),
+    "se_post_publication": _l(
+        "Its standard error (publication)", "Suo errore standard (pubblicazione)", P
+    ),
+    "p_post_sample": _l("p-value (after the sample)", "p-value (dopo il campione)", PV),
+    "p_post_publication": _l("p-value (after publication)", "p-value (dopo la pubblicazione)", PV),
+    "difference": _l("Publication minus sample", "Pubblicazione meno campione", P),
+    "p_difference": _l("p-value of the difference", "p-value della differenza", PV),
+    "in_sample_mean": _l("Mean in sample, a month", "Media in campione, mensile", P),
+    "decay_post_sample": _l("Decay after the sample", "Calo dopo il campione", P),
+    "decay_post_publication": _l("Decay after publication", "Calo dopo la pubblicazione", P),
+    "nobs": _l("Observations", "Osservazioni", K),
+    "n_predictors": _l("Predictors", "Predittori", K),
+    "n_months": _l("Months", "Mesi", K),
+}
+_ZOO_CATEGORY_COLUMNS = {
+    "in_sample_mean", "beta_post_sample", "se_post_sample", "p_post_sample",
+    "decay_post_sample", "beta_post_publication", "se_post_publication",
+    "p_post_publication", "decay_post_publication",
+}  # fmt: skip
+_ZOO_ROMANO_WOLF = {
+    "predictor": _l("Predictor", "Predittore", T),
+    "mean": _l("Mean return a month", "Rendimento medio mensile", P),
+    "statistic": _l("t statistic (HAC)", "Statistica t (HAC)", R),
+    "pvalue": _l("Bootstrap p-value, single", "p-value bootstrap, singolo", PV),
+    "adjusted": _l("p-value, Romano-Wolf", "p-value, Romano-Wolf", PV),
+    "rejected": _l("Significant (Romano-Wolf)", "Significativo (Romano-Wolf)", B),
+    "n": _l("Months", "Mesi", K),
+    "thin_draws": _l("Draws too thin", "Estrazioni troppo povere", K),
+}
 _ZOO_TEST = {
     "predictor": _l("Predictor", "Predittore", T),
     "mean": _l("Mean return a month", "Rendimento medio mensile", P),
@@ -700,33 +733,32 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         },
     ),
     ("study_factor_zoo", "decay"): TableLabels(
-        "Decay after the sample",
-        "Calo dopo il campione",
+        "Decay after the sample", "Calo dopo il campione", _ZOO_DECAY
+    ),
+    ("study_factor_zoo", "romano_wolf_in_sample"): TableLabels(
+        "Romano-Wolf, in sample", "Romano-Wolf, in campione", _ZOO_ROMANO_WOLF
+    ),
+    ("study_factor_zoo", "romano_wolf_post_publication"): TableLabels(
+        "Romano-Wolf, after publication", "Romano-Wolf, dopo la pubblicazione", _ZOO_ROMANO_WOLF
+    ),
+    ("study_factor_zoo", "decay_time_effects"): TableLabels(
+        "Decay with calendar time controlled",
+        "Calo con il tempo di calendario controllato",
         {
-            "beta_post_sample": _l("Change after the sample", "Variazione dopo il campione", P),
-            "beta_post_publication": _l(
-                "Change after publication", "Variazione dopo la pubblicazione", P
-            ),
-            "se_post_sample": _l(
-                "Its standard error (sample)", "Suo errore standard (campione)", P
-            ),
-            "se_post_publication": _l(
-                "Its standard error (publication)", "Suo errore standard (pubblicazione)", P
-            ),
-            "p_post_sample": _l("p-value (after the sample)", "p-value (dopo il campione)", PV),
-            "p_post_publication": _l(
-                "p-value (after publication)", "p-value (dopo la pubblicazione)", PV
-            ),
-            "difference": _l("Publication minus sample", "Pubblicazione meno campione", P),
-            "p_difference": _l("p-value of the difference", "p-value della differenza", PV),
-            "in_sample_mean": _l("Mean in sample, a month", "Media in campione, mensile", P),
-            "decay_post_sample": _l("Decay after the sample", "Calo dopo il campione", P),
-            "decay_post_publication": _l(
-                "Decay after publication", "Calo dopo la pubblicazione", P
-            ),
-            "nobs": _l("Observations", "Osservazioni", K),
-            "n_predictors": _l("Predictors", "Predittori", K),
-            "n_months": _l("Months", "Mesi", K),
+            "specification": _l("Specification", "Specifica", T),
+            **_ZOO_DECAY,
+            "trend": _l("Trend a decade", "Trend per decennio", P),
+            "trend_se": _l("Trend: standard error", "Trend: errore standard", P),
+            "trend_p": _l("Trend: p-value", "Trend: p-value", PV),
+        },
+    ),
+    ("study_factor_zoo", "decay_by_category"): TableLabels(
+        "Decay by data category",
+        "Calo per categoria di dati",
+        {
+            "group": _l("Group", "Gruppo", T),
+            "predictors": _l("Predictors", "Predittori", K),
+            **{k: v for k, v in _ZOO_DECAY.items() if k in _ZOO_CATEGORY_COLUMNS},
         },
     ),
     ("study_factor_zoo", "in_sample_counts"): TableLabels(
@@ -2981,6 +3013,13 @@ SCALARS: Mapping[str, Label] = {
     "decay_post_sample": _l("Decay after the sample", "Calo dopo il campione", P),
     "decay_post_publication": _l("Decay after publication", "Calo dopo la pubblicazione", P),
     "excluded_for_gaps": _l("Predictors left out for gaps", "Predittori esclusi per buchi", K),
+    "romano_wolf_thin_draws": _l(
+        "Romano-Wolf: draws too thin", "Romano-Wolf: estrazioni troppo povere", K
+    ),
+    "category_wald_f": _l("Equal decay by category: F", "Calo uguale per categoria: F", R),
+    "category_wald_p": _l(
+        "Equal decay by category: p-value", "Calo uguale per categoria: p-value", PV
+    ),
     "p_post_publication": _l("p-value after publication", "p-value dopo la pubblicazione", PV),
     "predictors": _l("Predictors", "Predittori", K),
     "annual_turnover": _l("Turnover a year", "Rotazione annua", P),

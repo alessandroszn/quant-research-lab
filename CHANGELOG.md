@@ -8,6 +8,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The factor zoo's second round, the kind and configs** (step 13.4b, same design note).
+  - **`study_factor_zoo` gains three optional parameters,** each off when absent:
+    - `romano_wolf = { block_length, n_resamples }`:
+      - adds the tables `romano_wolf_in_sample` (in sample) and
+        `romano_wolf_post_publication` (out of sample);
+      - adds a *Romano-Wolf* row to both counts tables;
+      - adds the scalar `romano_wolf_thin_draws`;
+      - requires `[experiment] seed`, which is refused otherwise.
+    - `time_effects` (`"trend"`, `"month"`):
+      - adds the table `decay_time_effects`, with one row per specification: the first
+        round's, then the trend, then month effects;
+      - adds the scalars `H5_trend_supported` and `H5_month_supported`.
+    - `category_groups`, the `Cat.Data` values that get a group of their own, with the rest
+      pooled as `Other`:
+      - adds the table `decay_by_category`;
+      - adds the scalars `category_wald_f` and `category_wald_p`.
+
+      A value that no selected predictor has is refused, and so is the name `Other`.
+  - **The report** gains a *Second round* line, with the Romano-Wolf settings when present,
+    and the sections *Calendar time (H5)* and *Decay by data category (H6)*.
+  - **New configs:** `configs/studies/factor_zoo_clear_round2.toml` and
+    `factor_zoo_broad_round2.toml`.
+    - They keep the experiment name `study3-factor-zoo`, so the trial ledger will count four
+      configurations.
+    - Their settings, pre-registered: block length 6, 2000 resamples, seed 20261210, trend and
+      month effects, and the groups Accounting, Price and Analyst.
+    - They are validated, not yet run.
+  - **Without the new parameters,** the first-round configs give byte-identical tables and
+    report to `main`. This was checked on synthetic files.
+  - **Tests:**
+    - each parameter alone and all three together, through the CLI and the runner;
+    - tags and labels;
+    - the seed rule;
+    - reproducibility with the seed;
+    - the refusals.
 - **The factor zoo's second round, the library** (step 13.4a, design note
   `docs/design/13.4-factor-zoo-again.md`, approved 2026-12-10, which pre-registers H4-H6).
   - **`qrlab.stats.romano_wolf_panel_means`:** Romano-Wolf on an unbalanced panel.
