@@ -79,7 +79,7 @@ Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was plann
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
 it, each of Levels 11 to 13 ends in a minor release (`v1.1.0`, `v1.2.0`, `v1.3.0`); `v1.1.0`
 was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub. Level 14 came first, so
-`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-12; `v1.4.0`
+`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-13; `v1.4.0`
 follows M13.
 
 ---
