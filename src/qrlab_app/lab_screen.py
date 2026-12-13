@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -102,6 +102,7 @@ class LabScreen(QWidget):
         self.queue = queue
         self.on_queue = on_queue
         self._loading = False
+        self._redraw_pending = False  # a redraw waits for the next turn of the loop
         self.configs: set[Path] = set()  # this screen's runs in the queue
         lang = language
         # ---- left: the projects
@@ -439,7 +440,25 @@ class LabScreen(QWidget):
         assert content is not None  # the table is drawn only from text it can edit
         candidate = list(content["candidates"])[item.column()]
         block = self.model.weight_rows()[item.row()]  # a block, or a sleeve
-        self._edit(lambda: self.model.set_weight(candidate, block, item.text()))
+        try:
+            self.model.set_weight(candidate, block, item.text())
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+        self._render_later()
+
+    def _render_later(self) -> None:
+        """Redraw on the next turn of the event loop, never inside a cell's own signal.
+
+        Redrawing clears the weights table, which deletes the item still emitting
+        ``itemChanged``: Qt would then go on with freed memory (fix 2026-12).
+        """
+        if not self._redraw_pending:
+            self._redraw_pending = True
+            QTimer.singleShot(0, self, self._redraw)
+
+    def _redraw(self) -> None:
+        self._redraw_pending = False
+        self._render()
 
     def _add_candidate(self) -> None:
         name = self.dialogs.ask_text(tr("lab.candidate_name", self.language))

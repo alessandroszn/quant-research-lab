@@ -178,6 +178,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     the pricing errors).
   - No new dependency.
 
+### Fixed
+
+- **The app could crash after a weight or a block was typed** (design note
+  `docs/design/app-2026-12-redraw-in-signal.md`).
+  - The Lab's weights table and the Portfolio screen's blocks table were redrawn inside the
+    edited cell's own `itemChanged` signal. The redraw's `clear()` deleted that cell while Qt
+    was still using it: undefined behaviour, seen once as a segmentation fault in the Linux
+    3.11 suite.
+  - The edit still reaches the model at once; the redraw now waits for the next turn of the
+    event loop, and a burst of edits redraws once.
+  - Regression tests check that the edited cell outlives its signal on both screens.
+
 ## [1.3.0] - 2026-12-13
 
 Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*

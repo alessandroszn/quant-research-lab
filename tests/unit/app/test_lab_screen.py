@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import shiboken6
 import tomli_w
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetItem
@@ -97,6 +98,41 @@ def _cell(row: int, column: int, window: MainWindow) -> QTableWidgetItem:
     return item
 
 
+def test_a_typed_weight_redraws_after_its_own_signal(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fix 2026-12: the weights table is not cleared inside the edited cell's own signal."""
+    window = _window(User(_examples(tmp_path)))
+    lab = window.lab
+    lab.example_button.click()
+    drawn: list[None] = []
+    render = lab._render
+
+    def counted() -> None:
+        drawn.append(None)
+        render()
+
+    monkeypatch.setattr(lab, "_render", counted)
+    content = lab.model.content()
+    assert content is not None
+    candidate = next(iter(content["candidates"]))
+    block = lab.model.weight_rows()[0]
+    cell, total = _cell(0, 0, window), _cell(3, 0, window)
+    cell.setText("40")
+    cell.setText("50")  # a second edit before the loop turns: still one redraw
+    assert shiboken6.isValid(cell)  # the cell outlives its own signal
+    assert total.text() == "100 %"  # not redrawn yet
+    edited = lab.model.content()
+    assert edited is not None
+    assert edited["candidates"][candidate][block] == 0.5  # but the edit is in the model
+    assert drawn == []
+    qapp.processEvents()
+    assert drawn == [None]
+    assert not shiboken6.isValid(cell)  # redrawn from the model: new items
+    assert _cell(3, 0, window).text() == "90 %"
+    assert _cell(0, 0, window).text() == "50"
+
+
 def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
     folder = _examples(tmp_path)
     user = User(folder)
@@ -126,10 +162,12 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     assert _cell(0, 0, window).text() == "60"  # balanced, developed equities
     assert [_cell(3, c, window).text() for c in range(3)] == ["100 %", "100 %", "100 %"]
     _cell(0, 0, window).setText("50")
+    qapp.processEvents()  # the table is redrawn after the cell's own signal
     total = _cell(3, 0, window)
     assert total.text() == "90 %"
     assert total.toolTip().startswith("weights must add up to 1")
     _cell(0, 0, window).setText("60")
+    qapp.processEvents()
     assert _cell(3, 0, window).toolTip() == ""
     # Every analysis ticked, each with its short form: no shared question in it.
     assert all(tick.isChecked() for tick in lab.ticks.values())
@@ -331,6 +369,11 @@ def test_adding_your_portfolio_on_the_screen(qapp: QApplication, tmp_path: Path)
     portfolio = _cell(0, 3, window)
     assert not portfolio.flags() & Qt.ItemFlag.ItemIsEditable  # the report's weights
     assert _cell(0, 0, window).flags() & Qt.ItemFlag.ItemIsEditable  # a typed candidate
+    before = portfolio.text()
+    portfolio.setText("1")  # set by code, not typed: the model refuses it and says why
+    assert lab.message.text().startswith("The weights of mine come from a portfolio report")
+    qapp.processEvents()  # redrawn after the cell's own signal: the report's weight is back
+    assert _cell(0, 3, window).text() == before
     user.choice, user.texts = "my-report", ["balanced"]
     lab.add_portfolio_button.click()
     assert "already a candidate" in lab.message.text()
