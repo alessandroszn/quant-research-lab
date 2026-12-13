@@ -263,6 +263,7 @@ def test_the_protection_box_and_the_weights(qapp: QApplication, tmp_path: Path) 
     assert cell.text() == "60"
     cell.setText("50")
     assert _content(lab.model)["candidates"]["balanced_protected"]["equity_put90"] == 0.5
+    qapp.processEvents()  # the table is redrawn after the cell's own signal
     total = lab.weights.item(4, 1)
     assert total is not None
     assert total.text() == "90 %"

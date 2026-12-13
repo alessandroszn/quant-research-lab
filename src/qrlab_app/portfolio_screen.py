@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -100,6 +100,7 @@ class PortfolioScreen(QWidget):
         self.blocks.verticalHeader().setVisible(False)
         self.blocks.itemChanged.connect(self._block_changed)
         self._drawing = False
+        self._redraw_pending = False  # a redraw waits for the next turn of the loop
         self.blocks_hint = QLabel(tr("portfolio.blocks_hint", language))
         self.blocks_hint.setWordWrap(True)
         self.blocks_hint.setProperty("role", "caption")
@@ -282,6 +283,20 @@ class PortfolioScreen(QWidget):
         if self._drawing or item.column() >= len(_BLOCK_COLUMNS):
             return
         self.model.set_block(item.row(), _BLOCK_COLUMNS[item.column()], item.text())
+        self._render_later()
+
+    def _render_later(self) -> None:
+        """Redraw on the next turn of the event loop, never inside a cell's own signal.
+
+        Redrawing clears the blocks table, which deletes the item still emitting
+        ``itemChanged``: Qt would then go on with freed memory (fix 2026-12).
+        """
+        if not self._redraw_pending:
+            self._redraw_pending = True
+            QTimer.singleShot(0, self, self._redraw)
+
+    def _redraw(self) -> None:
+        self._redraw_pending = False
         self._render()
 
     def _remove(self) -> None:
