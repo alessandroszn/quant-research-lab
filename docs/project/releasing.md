@@ -79,7 +79,9 @@ steps that publish or change settings are done by the owner, on their own accoun
       clean environment;
    3. it runs the full Windows build and its checks (results equal to the source, self-test,
       installer round trip);
-   4. it creates a **draft** GitHub Release with every file;
+   4. it writes one `SHA256SUMS.txt` for every release file (the wheel, the sdist and the
+      Windows files), checks it with GNU `sha256sum -c`, and creates a **draft** GitHub
+      Release with all of them;
    5. it waits for your approval in the `testpypi` or `pypi` environment, then publishes.
 4. Review the draft release and publish it. Zenodo archives it and mints the DOI.
 5. For a release candidate, install it from TestPyPI in a clean environment and run an

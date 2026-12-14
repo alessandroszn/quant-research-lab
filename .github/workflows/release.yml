@@ -3,7 +3,8 @@ name: Release
 # Design note 6.3c. On a version tag:
 #   1. check that the tag matches the version in pyproject.toml;
 #   2. build the sdist and wheel, and the Windows program and installer (with all their checks);
-#   3. create a DRAFT GitHub Release with every file, which the owner reviews and publishes;
+#   3. create a DRAFT GitHub Release with every file, which the owner reviews and publishes,
+#      with one SHA256SUMS.txt for all of them (design note 18.2);
 #   4. publish to TestPyPI (tags like v1.0.0rc1) or PyPI (final tags) by trusted publishing:
 #      no token is stored. The job waits in a protected environment for the owner's approval.
 
@@ -58,10 +59,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4  # for packaging/checksums.py
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: release
           merge-multiple: true
+      - name: One SHA256SUMS.txt for every release file
+        run: |
+          # The Windows build's file lists only its own two files: replace it with one for all.
+          rm -f release/SHA256SUMS.txt
+          python3 packaging/checksums.py write release/SHA256SUMS.txt release/*
+          # An independent check with GNU coreutils before anything is published.
+          cd release && sha256sum -c SHA256SUMS.txt
       - name: Draft release with every file
         env:
           GH_TOKEN: ${{ github.token }}

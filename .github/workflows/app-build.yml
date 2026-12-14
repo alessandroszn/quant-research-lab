@@ -140,7 +140,18 @@ jobs:
       - name: Checksums and sizes
         run: |
           $files = Get-Item "dist/*-win64.zip", "dist/*-win64-setup.exe"
-          $files | Get-FileHash -Algorithm SHA256 | ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          # Design note 18.2: LF lines in sha256sum's format, then an independent check of
+          # every line with Get-FileHash.
+          uv run python packaging/checksums.py write dist/SHA256SUMS.txt $files.FullName
+          if ($LASTEXITCODE -ne 0) { throw "checksums.py write failed" }
+          if ((Get-Content -Raw dist/SHA256SUMS.txt).Contains("`r")) { throw "SHA256SUMS.txt has CR characters" }
+          $lines = Get-Content dist/SHA256SUMS.txt
+          if ($lines.Count -ne $files.Count) { throw "SHA256SUMS.txt has $($lines.Count) lines for $($files.Count) files" }
+          foreach ($line in $lines) {
+            $hash, $name = $line -split "  ", 2
+            $actual = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $hash) { throw "${name}: SHA256SUMS.txt says $hash, Get-FileHash says $actual" }
+          }
           $folder = (Get-ChildItem -Recurse -File "$env:PROGRAM" | Measure-Object Length -Sum).Sum
           "## Windows build ${{ steps.version.outputs.version }}" >> $env:GITHUB_STEP_SUMMARY
           "| File | Size (MB) |" >> $env:GITHUB_STEP_SUMMARY
