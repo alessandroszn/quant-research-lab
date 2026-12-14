@@ -10,7 +10,13 @@ import pytest
 
 from qrlab.core.errors import QrlabError
 from qrlab.data.errors import FetchError
-from qrlab.data.fetch import UrlFetcher
+from qrlab.data.fetch import (
+    DOWNLOAD_ATTEMPTS,
+    FIRST_RETRY_DELAY_SECONDS,
+    MAX_RETRY_DELAY_SECONDS,
+    RetryingFetcher,
+    UrlFetcher,
+)
 from qrlab.experiments.downloads import (
     DOWNLOAD_TIMEOUT_SECONDS,
     download_dataset,
@@ -43,7 +49,13 @@ def test_what_qrlab_downloads_itself() -> None:
     assert auto == ("eonia", "hicp_euro_area")  # in order, once
     assert by_hand == ("JSTdatasetR6", "mine")
     fetcher = web_fetcher()
-    assert isinstance(fetcher, UrlFetcher)
+    assert isinstance(fetcher, RetryingFetcher)  # transient errors retried (design note 18.3)
+    assert isinstance(fetcher.inner, UrlFetcher)
+    assert (fetcher.attempts, fetcher.first_delay_seconds, fetcher.max_delay_seconds) == (
+        DOWNLOAD_ATTEMPTS,
+        FIRST_RETRY_DELAY_SECONDS,
+        MAX_RETRY_DELAY_SECONDS,
+    )
     assert DOWNLOAD_TIMEOUT_SECONDS == 60.0  # as qrlab fetch
 
 

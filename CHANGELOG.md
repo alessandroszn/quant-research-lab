@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Downloads that retry a busy server** (step 18.3, design note
+  `docs/design/18.3-download-retry.md`).
+  - **`FetchError` says whether another attempt may help** (`transient`), and gives the wait
+    a server asked for (`retry_after`). `UrlFetcher` sets both.
+    - Transient: HTTP 429, 502, 503 and 504, timeouts, and dropped or truncated connections.
+    - Not transient: other statuses (HTTP 500 included), an unreachable host, and a refused
+      URL.
+  - **`RetryingFetcher`** wraps any fetcher. It retries transient errors only, with
+    exponential delays capped and `Retry-After` honoured up to the cap. Every parameter is
+    explicit, and the final error lists every attempt.
+  - **`qrlab fetch` and the app** use it: 3 attempts, waits of 2 s and then 4 s, a cap of
+    30 s (`DOWNLOAD_ATTEMPTS`, `FIRST_RETRY_DELAY_SECONDS`, `MAX_RETRY_DELAY_SECONDS`).
+    `qrlab fetch` prints each retry on stderr, and `qrlab.cli.main` takes `sleep` for tests.
+  - **Unchanged:** only the bytes of the attempt that succeeded are stored, and the
+    provenance format is the same.
+  - **Fixed on the way:** a truncated body (`http.client.IncompleteRead`) used to escape as a
+    traceback. It is now a `FetchError`.
+  - The IDEAS row is removed. No new dependency.
+
 - **One `SHA256SUMS.txt` for every release file** (step 18.2, design note
   `docs/design/18.2-release-checksums.md`).
   - `packaging/checksums.py` writes and checks the file in the format of GNU `sha256sum`:

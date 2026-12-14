@@ -33,6 +33,19 @@ the Kenneth R. French Data Library, the ECB and the Deutsche Bundesbank. `qrlab 
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
+**When a download fails.** `qrlab fetch` and the app's downloads try each file up to three
+times, but only after a failure that another attempt may cure:
+
+- the busy-server answers HTTP 429, 502, 503 and 504;
+- a timeout (60 s per attempt);
+- a dropped or truncated connection.
+
+They wait 2 s and then 4 s, or the server's `Retry-After` up to 30 s
+(`qrlab.data.fetch.RetryingFetcher`, design note 18.3). Any other failure stops at once: a
+refused or missing file, HTTP 500, or no network. `qrlab fetch` prints each retry, and the
+final error lists every attempt. Only the bytes of an attempt that succeeded are stored, with
+its provenance, so a failed attempt leaves nothing behind.
+
 **Excluded:** FRED. Its terms prohibit storing or caching data without written consent, and
 the raw store keeps every vintage.
 

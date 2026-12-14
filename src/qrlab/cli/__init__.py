@@ -10,13 +10,22 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 from qrlab.core.errors import QrlabError
 from qrlab.data.automated import AUTOMATED, fetch_dataset
-from qrlab.data.fetch import Fetcher, UrlFetcher
+from qrlab.data.errors import FetchError
+from qrlab.data.fetch import (
+    DOWNLOAD_ATTEMPTS,
+    FIRST_RETRY_DELAY_SECONDS,
+    MAX_RETRY_DELAY_SECONDS,
+    Fetcher,
+    RetryingFetcher,
+    UrlFetcher,
+)
 from qrlab.data.store import RawStore
 from qrlab.experiments import ExperimentKind, run_experiment, validate_experiment
 from qrlab.experiments.answers import answer
@@ -41,11 +50,12 @@ def main(
     kinds: Mapping[str, ExperimentKind] | None = None,
     fetcher: Fetcher | None = None,
     now: Callable[[], datetime] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> int:
     """Run the command line; return the exit code.
 
-    ``fetcher`` and ``now`` replace the HTTPS downloader and the clock of ``qrlab fetch``
-    (fakes in tests, which never use the network).
+    ``fetcher``, ``now`` and ``sleep`` replace the HTTPS downloader, the clock and the wait
+    between attempts of ``qrlab fetch`` (fakes in tests, which never use the network).
     """
     registry = KINDS if kinds is None else kinds
     parser = argparse.ArgumentParser(prog="qrlab", description="Quant Research Lab experiments")
@@ -82,7 +92,7 @@ def main(
     args = parser.parse_args(argv)
 
     if args.command == "fetch":
-        return _fetch(args, fetcher=fetcher, now=now)
+        return _fetch(args, fetcher=fetcher, now=now, sleep=sleep)
 
     if args.command == "lab":
         return _lab(args)
@@ -170,7 +180,11 @@ def _lab(args: argparse.Namespace) -> int:
 
 
 def _fetch(
-    args: argparse.Namespace, *, fetcher: Fetcher | None, now: Callable[[], datetime] | None
+    args: argparse.Namespace,
+    *,
+    fetcher: Fetcher | None,
+    now: Callable[[], datetime] | None,
+    sleep: Callable[[float], None] | None,
 ) -> int:
     if args.list:
         for dataset, source in AUTOMATED.items():
@@ -187,7 +201,15 @@ def _fetch(
         )
         return CONFIG_ERROR
     store = RawStore(args.data_dir)
-    downloader = UrlFetcher(timeout_seconds=_TIMEOUT_SECONDS) if fetcher is None else fetcher
+    inner = UrlFetcher(timeout_seconds=_TIMEOUT_SECONDS) if fetcher is None else fetcher
+    downloader = RetryingFetcher(  # transient errors only, each one said (design note 18.3)
+        inner,
+        attempts=DOWNLOAD_ATTEMPTS,
+        first_delay_seconds=FIRST_RETRY_DELAY_SECONDS,
+        max_delay_seconds=MAX_RETRY_DELAY_SECONDS,
+        sleep=time.sleep if sleep is None else sleep,
+        on_retry=_say_retry,
+    )
     clock = (lambda: datetime.now(UTC)) if now is None else now
     for dataset in dict.fromkeys(args.datasets):
         try:
@@ -199,6 +221,14 @@ def _fetch(
         print(f"{dataset}: {stored.path} (sha256 {provenance.sha256[:12]}, "
               f"{provenance.size_bytes} bytes)")  # fmt: skip
     return OK
+
+
+def _say_retry(url: str, attempt: int, error: FetchError, delay: float) -> None:
+    print(
+        f"{url}: attempt {attempt} of {DOWNLOAD_ATTEMPTS} failed ({error}); "
+        f"retrying in {delay:g} s",
+        file=sys.stderr,
+    )
 
 
 def main_entry() -> None:  # pragma: no cover - exercised by the installed-script test

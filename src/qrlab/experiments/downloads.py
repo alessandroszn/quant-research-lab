@@ -10,12 +10,20 @@ for local research), each stored with its provenance by
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
 from qrlab.data.automated import AUTOMATED, fetch_dataset
-from qrlab.data.fetch import Fetcher, UrlFetcher
+from qrlab.data.fetch import (
+    DOWNLOAD_ATTEMPTS,
+    FIRST_RETRY_DELAY_SECONDS,
+    MAX_RETRY_DELAY_SECONDS,
+    Fetcher,
+    RetryingFetcher,
+    UrlFetcher,
+)
 from qrlab.data.store import RawStore
 
 __all__ = [
@@ -43,8 +51,18 @@ def downloadable(datasets: Iterable[str]) -> tuple[tuple[str, ...], tuple[str, .
 
 
 def web_fetcher() -> Fetcher:
-    """Return the fetcher the app downloads with: HTTPS only, one attempt, a timeout."""
-    return UrlFetcher(timeout_seconds=DOWNLOAD_TIMEOUT_SECONDS)
+    """Return the fetcher the app downloads with, as ``qrlab fetch``'s.
+
+    HTTPS only, a timeout per attempt, and transient errors retried with the library's stated
+    policy (design note 18.3); the final error lists every attempt.
+    """
+    return RetryingFetcher(
+        UrlFetcher(timeout_seconds=DOWNLOAD_TIMEOUT_SECONDS),
+        attempts=DOWNLOAD_ATTEMPTS,
+        first_delay_seconds=FIRST_RETRY_DELAY_SECONDS,
+        max_delay_seconds=MAX_RETRY_DELAY_SECONDS,
+        sleep=time.sleep,
+    )
 
 
 def download_dataset(

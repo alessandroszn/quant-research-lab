@@ -12,7 +12,35 @@ class DataNotFoundError(QrlabError, LookupError):
 
 
 class FetchError(QrlabError):
-    """A download failed or was refused (e.g. a non-HTTPS URL)."""
+    """A download failed or was refused (e.g. a non-HTTPS URL).
+
+    Parameters
+    ----------
+    message
+        What failed, with the URL.
+    transient
+        Whether another attempt may succeed: a busy or timed-out server, a dropped link
+        (design note 18.3). False for a refusal, a wrong URL or an unreachable host.
+    retry_after
+        The seconds the server asked to wait (``Retry-After``), if it said.
+    """
+
+    def __init__(
+        self, message: str, *, transient: bool = False, retry_after: float | None = None
+    ) -> None:
+        super().__init__(message)
+        self._transient = transient
+        self._retry_after = retry_after
+
+    @property
+    def transient(self) -> bool:
+        """Whether another attempt may succeed."""
+        return self._transient
+
+    @property
+    def retry_after(self) -> float | None:
+        """The seconds the server asked to wait, or ``None``."""
+        return self._retry_after
 
 
 class IntegrityError(QrlabError):
