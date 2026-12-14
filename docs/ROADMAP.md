@@ -720,7 +720,8 @@ Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
 
 ### 18.4 IDEAS triaged (1 h)
 - Rows done or out of date are corrected or removed.
-- Rows moved into this plan are marked.
+- Rows moved into this plan are marked. **Done** (`IDEAS.md` in two tables: *Open* and *Moved
+  into the roadmap*).
 
 **M18 — v1.4.0 ready to tag, release files that check on every platform, downloads that survive
 a transient error.**
