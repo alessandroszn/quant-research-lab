@@ -716,7 +716,7 @@ Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
 
 ### 18.3 Downloads that retry (3–5 h)
 - Retry with back-off on transient HTTP errors and timeouts, a stated number of times.
-- Never on other errors, and never a partial file.
+- Never on other errors, and never a partial file. **Done** (`RetryingFetcher`).
 
 ### 18.4 IDEAS triaged (1 h)
 - Rows done or out of date are corrected or removed.

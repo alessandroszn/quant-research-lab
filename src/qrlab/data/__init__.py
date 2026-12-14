@@ -41,7 +41,7 @@ from qrlab.data.ecb import (
     parse_yield_curve,
 )
 from qrlab.data.errors import DataNotFoundError, FetchError, IntegrityError, ParseError
-from qrlab.data.fetch import Fetcher, UrlFetcher
+from qrlab.data.fetch import Fetcher, RetryingFetcher, UrlFetcher
 from qrlab.data.hand_sources import HAND_SOURCES, Decision, HandSource, hand_source
 from qrlab.data.ken_french import (
     KEN_FRENCH_DATASETS,
@@ -91,6 +91,7 @@ __all__ = [
     "PriceType",
     "Provenance",
     "RawStore",
+    "RetryingFetcher",
     "StoredFile",
     "Unit",
     "UrlFetcher",

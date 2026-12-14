@@ -135,3 +135,43 @@ def test_the_list_and_the_real_downloader(
     stored = next((tmp_path / "raw" / "ecb" / "estr").glob("*.provenance.json"))
     retrieved = json.loads(stored.read_text(encoding="utf-8"))["retrieved_at"]
     assert datetime.fromisoformat(retrieved).tzinfo is not None  # the real clock, in UTC
+
+
+class Busy(FakeFetcher):
+    """Answers HTTP 504 for the first ``busy`` requests, then the bytes (design note 18.3)."""
+
+    def __init__(self, busy: int) -> None:
+        super().__init__()
+        self.busy = busy
+
+    def fetch(self, url: str) -> bytes:
+        self.urls.append(url)
+        if len(self.urls) <= self.busy:
+            raise FetchError(f"download of {url} failed: HTTP Error 504", transient=True)
+        return b"bytes"
+
+
+def test_the_command_retries_a_busy_server_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    slept: list[float] = []
+    argv = ["fetch", "estr", "--data-dir", str(tmp_path)]
+    busy = Busy(2)
+    assert cli.main(argv, fetcher=busy, now=lambda: NOW, sleep=slept.append) == cli.OK
+    assert (len(busy.urls), slept) == (3, [2.0, 4.0])
+    captured = capsys.readouterr()
+    retries = [line for line in captured.err.splitlines() if "retrying" in line]
+    assert retries == [
+        f"{busy.urls[0]}: attempt 1 of 3 failed (download of {busy.urls[0]} failed: "
+        "HTTP Error 504); retrying in 2 s",
+        f"{busy.urls[0]}: attempt 2 of 3 failed (download of {busy.urls[0]} failed: "
+        "HTTP Error 504); retrying in 4 s",
+    ]
+    assert "estr: " in captured.out  # stored once, after the third attempt
+    assert len(list((tmp_path / "raw" / "ecb" / "estr").glob("*.provenance.json"))) == 1
+
+    slept.clear()
+    always = Busy(99)
+    assert cli.main(argv, fetcher=always, now=lambda: NOW, sleep=slept.append) == cli.RUN_FAILED
+    assert (len(always.urls), slept) == (3, [2.0, 4.0])
+    assert "failed after 3 attempts: 1: " in capsys.readouterr().err
