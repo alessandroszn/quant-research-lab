@@ -65,7 +65,11 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 15 Your portfolio and outside data | download from the app, your portfolio in the lab, fund-price sources and terms, real funds against their blocks | **M15 Your portfolio in the lab** (done) | 30–45 |
 | 16 Deeper risk | extreme value theory, GARCH and DCC, copulas, regimes, reverse stress tests | **M16 Deeper risk** (done) | 45–65 |
 | 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** (done) | 70–100 |
-| 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** | 38–56 |
+| 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** (done) | 38–56 |
+| 18 Release and quality | v1.4.0 prepared, release files that check everywhere, downloads that retry, IDEAS triaged | **M18 Release quality** | 8–12 |
+| 19 Research 3 | expected-shortfall backtests, joint pricing-error tests, unbalanced Fama-MacBeth, Study 1 out of sample, Study 5 with longer blocks | **M19 Research 3** | 38–56 |
+| 20 Your portfolio and taxes | stamp duty and IVAFE from 2027, the IVAFE's details and cash, a composite benchmark, the ES backtest in the report, cost-basis methods, issuer holdings | **M20 Portfolio and taxes 2** | 32–52 |
+| 21 Deeper derivatives | a 2-D grid and American options under Heston, Bates jumps, double and partial barriers, hedging with costs, stochastic local volatility | **M21 Derivatives 2** | 54–80 |
 
 Level 14 comes before Level 13, by the owner's decision of 2026-11-17. Levels 15 to 17 follow
 Level 14 (plan `docs/design/levels-15-17-plan.md`, approved 2026-11-18); where 14.7 and
@@ -74,13 +78,16 @@ moved Level 16 first: the rest of the redesign (R4 to R7) and Level 15 come afte
 After 16.1 and 16.2a, the owner asked for the app at its best: the redesign grew by R8 to R11
 (addendum to `docs/design/14.6b-app-redesign.md`, approved 2026-11-18), and R4 to R11 come
 now, before 16.2b and the rest of Level 16. Built so far: R4 to R11 (R7 as R7a and R7b).
+Levels 18 to 21 follow M13, in that order (plan `docs/design/levels-18-21-plan.md`, approved
+2026-12-14). GitHub is paused until 2027-01-01, so they start locally.
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
 it, each of Levels 11 to 13 ends in a minor release (`v1.1.0`, `v1.2.0`, `v1.3.0`); `v1.1.0`
 was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub. Level 14 came first, so
 `v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-13; `v1.4.0`
-follows M13.
+follows M13. `v1.4.0` will hold M13 and Level 18; `v1.5.0`, `v1.6.0` and `v1.7.0`
+follow M19, M20 and M21. No tag before 2027-01-01.
 
 ---
 
@@ -689,6 +696,113 @@ note, approved before any code.
   `docs/studies/03-factor-zoo.md` (run 2026-12-11). **Done.**
 
 **M13 — research results that hold up under multiple testing and cross-sectional tests (done).**
+
+## Level 18 — Release and quality → M18
+
+Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
+
+### 18.1 v1.4.0 prepared (2–3 h)
+- **The release branch with M13:**
+  - the version and CITATION;
+  - the CHANGELOG moved under 1.4.0;
+  - the date set on the tag's day.
+- **The Qt fix:** the owner decides whether it also goes into 1.3.0.
+- **No tag** before 2027-01-01.
+
+### 18.2 Release files that check everywhere (2–4 h)
+- `SHA256SUMS.txt` lists the wheel, the sdist and the Windows files, with LF endings.
+- The release workflow checks it.
+
+### 18.3 Downloads that retry (3–5 h)
+- Retry with back-off on transient HTTP errors and timeouts, a stated number of times.
+- Never on other errors, and never a partial file.
+
+### 18.4 IDEAS triaged (1 h)
+- Rows done or out of date are corrected or removed.
+- Rows moved into this plan are marked.
+
+**M18 — v1.4.0 ready to tag, release files that check on every platform, downloads that survive
+a transient error.**
+
+## Level 19 — Research 3 → M19
+
+### 19.1 Backtests of expected shortfall (10–14 h)
+- Acerbi and Székely's Z1 and Z2, with simulated p-values.
+- Basel traffic-light zones for VaR.
+
+### 19.2 Joint tests of the pricing errors (6–10 h)
+- GRS for traded factors.
+- The Fama-MacBeth χ², with and without Shanken's correction.
+
+### 19.3 Fama-MacBeth on unbalanced panels (10–14 h)
+- Assets entering and leaving.
+- Characteristics that change, with a stated lag.
+
+### 19.4 Study 1 out of sample on Developed and Europe (8–12 h)
+- Pre-registered before any number is computed.
+- The data is already stored.
+
+### 19.5 Study 5 again, with longer blocks (4–6 h)
+- H4's drawdown test with blocks that keep 2008-09 whole, pre-registered.
+
+**M19 — expected shortfall backtested, Fama-MacBeth with joint tests and unbalanced panels, two
+studies checked out of sample or against their own fragility.**
+
+## Level 20 — Your portfolio and taxes → M20
+
+### 20.1 Stamp duty and IVAFE from 2027 (6–10 h)
+- The articles of D.Lgs. 123/2025 and D.L. 200/2025 are read first.
+- The rules then depend on the year.
+
+### 20.2 The IVAFE's details, and cash (6–10 h)
+- The foreign wealth-tax credit.
+- The Agenzia's monthly average rates, with their terms read first.
+- The fixed €34.20 on cash accounts.
+
+### 20.3 A composite benchmark (6–8 h)
+- Stated weights, rebalancing and dates.
+- Up and down capture in the report.
+
+### 20.4 The ES backtest in the report (3–5 h)
+- 19.1's tests and zones next to the VaR backtest.
+
+### 20.5 Cost-basis methods (5–9 h)
+- FIFO and specific-lot cost basis for regimes that use them.
+- Average cost stays the Italian default.
+
+### 20.6 Issuer holdings (6–10 h)
+- Each issuer's terms are read first.
+- Adapters only where the terms allow.
+
+**M20 — the 2027 wealth-tax rules, the IVAFE's details, a composite benchmark and an ES backtest
+in the owner's report.**
+
+## Level 21 — Deeper derivatives → M21
+
+### 21.1 A two-dimensional grid for Heston (12–16 h)
+- ADI schemes: Douglas, Craig-Sneyd and Hundsdorfer-Verwer.
+- Checked against the characteristic function and QuantLib.
+
+### 21.2 American options under Heston (8–12 h)
+- On the grid and by least-squares Monte Carlo, each checked against the other.
+
+### 21.3 Jumps: Bates (6–10 h)
+- Merton jumps on Heston, in the characteristic function and in the paths.
+
+### 21.4 Double and partial-time barriers (8–12 h)
+- Ikeda-Kunitomo and Heynen-Kat, against QuantLib.
+
+### 21.5 Hedging with costs, and with a better model (8–12 h)
+- Leland's volatility.
+- A no-trade band.
+- A Heston-aware hedger and a vega hedge.
+
+### 21.6 Stochastic local volatility (12–18 h)
+- Heston with a leverage function, by the particle method.
+- If its error cannot be bounded, the phase stops there and reports it.
+
+**M21 — Heston on a grid and with American exercise, jumps, double and partial barriers,
+hedging with costs, and a model that fits the surface with Heston's dynamics.**
 
 ---
 
