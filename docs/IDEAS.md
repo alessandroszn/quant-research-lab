@@ -1,7 +1,13 @@
 # Ideas
 
-Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it moves into
-`ROADMAP.md`.
+Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-14, M18).
+
+- **Open:** ideas that are not planned. Nothing in this table is planned until it moves into
+  `ROADMAP.md`.
+- **Moved into the roadmap:** ideas a level has taken, with their phase. A row leaves this
+  table when its phase is done.
+
+## Open
 
 | Idea | Raised in | Notes |
 |---|---|---|
@@ -9,28 +15,19 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Pre-2002 TARGET closing days | 1.1 `core` | 1999–2001 had extra closing days (e.g. 31 December); only needed for euro data before 2002. |
 | Complete ISO 4217 table | 1.1 `core` | `MINOR_UNITS` lists 36 common currencies; extend from the official ISO list when a portfolio needs others. |
 | FRED as a data source | 1.2 `data` | Excluded: its terms prohibit storing or caching data without written consent. Reconsider only with written permission or a no-cache design. |
-| Ken French portfolio files | 1.2 `data` | 25/100 size–value portfolios, industry portfolios; multi-table files. Add when a study (5.3) needs them. |
-| Issuer holdings adapters (iShares, Xtrackers, Vanguard, Amundi, SPDR, Invesco) | 1.3 `instruments` | Each needs its own terms-of-use review before any download code. |
+| Ken French portfolio files | 1.2 `data` | The US 25 (5×5) size–value and 10 industry portfolios are parsed, monthly and daily (since Study 2). The 100 size–value portfolios and the other industry splits (5, 12, 17, 30, 38, 48, 49) are not; add them when a study needs them. Other regions are rows of their own. |
 | Exchange listings and trading currencies | 1.3 `instruments` | Needed when valuing transactions on a specific exchange (2.1). |
-| FIFO and specific-lot cost basis | 2.1 `portfolio` | Average cost (Italian regime amministrato) is implemented; other methods for other tax regimes. |
 | Original purchase FX rate on transfers in | 8.8 | A foreign fund's original cost is converted at the transfer date's rate; the rates of the original purchases would give the exact euro cost. |
 | Publish on PyPI | 10.3 | 1.0.0 went out on GitHub only: the owner has no PyPI account yet. With the accounts, add the trusted publishers (`releasing.md`, step 4) and release the next version to PyPI. |
 | Distributions from the issuers' files | 11.1 | The owner types the distributions or gives a total-return file. Reading them from issuer files needs each source's terms checked first. |
 | Base-currency returns in the diversification checks | 11.1 | They use each position's local-currency returns, while the risk section converts to the base currency. Which one the checks should measure is its own question. |
-| A composite or per-asset-class benchmark | 11.2 | The report takes one total-return series. A weighted benchmark needs its weights, rebalancing rule and dates stated. |
 | The `risk.beta` check on excess returns | 8.5, 11.2 | The check regresses plain returns (2.4); the report's section uses excess returns over the €STR when given. The checks have no risk-free series. |
 | The partial first day in the return checks | 11.2 | With `flow_timing = "start"` the TWR has a return on the first date, from a deposit to that day's close. The benchmark comparison leaves it out; the volatility, drawdown and other return checks still include it when there is no benchmark. |
-| Up and down capture in the report | 11.2 | `qrlab.metrics.up_capture` and `down_capture` exist; they would join the benchmark section. |
-| Italian stamp duty and IVAFE on cash | 11.3 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
-| The foreign wealth-tax credit in the IVAFE | 11.3 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |
-| Stamp duty and IVAFE from 2027 | 11.3 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
-| The Agenzia's monthly average rates for the IVAFE | 11.3 | The return converts foreign values at the provvedimento's monthly averages; the report uses the ECB rate of the day. |
 | Checks that `parse` leaves to the run | 12.1 | Found while writing the schemas: projection `dof`, `percentiles` and `goal_real` are checked only when the run starts; `backtest` drops `[parameters.losses]` silently when `capital_gains_tax = 0`; `n_resamples` reads as >= 1 before `BootstrapSettings` asks >= 100; a rebalancing `mean_block_length` is never bounded before the run. Each is a small fix with its test. |
 | Betas estimated for the stress-test proxies | 11.4 | The report takes the owner's betas. Estimating them from the overlap of a position's returns and the factors, with standard errors and R², is a modelling choice of its own. |
 | Proxies to extend the VaR backtest history | 11.4 | The backtest uses the common history of the held positions; proxied returns could reach further back, with the proxy's understatement of own risk. |
-| Expected-shortfall backtests | 11.4 | For example Acerbi–Székely; the report backtests the VaR only. |
 | Undefined Cornish-Fisher forecasts in a VaR backtest | 11.4 | A window whose expansion is not a quantile stops the run (as in `risk_report`); the forecast could instead be skipped and counted. |
-| Percentage contribution linking (Carino, GRAP) | 2.1 `portfolio` | Planned with attribution (4.4); money contribution by position exists. |
+| Percentage contribution linking by position (Carino, GRAP) | 2.1 `portfolio` | Contributions by position are in money only (`portfolio.contribution_by_position`). Linking their percentage contributions over periods is open: 4.4 links the Brinson segments' effects with Carino (`attribution.brinson`), not the positions'. |
 | Automatic block length (Politis-White 2004) | 2.2 `stats` | The stationary bootstrap takes an explicit mean block length today. |
 | Severity per finding in the app | 2.4 `checks` | Let the user acknowledge or snooze a finding; needs persistent state (phase 6). |
 | Reconciliation with a broker export | 8.1, 8.8 | The old 8.1: run the report on a broker export and reconcile value, cash and realised gains with the broker's statements, once such an export exists. |
@@ -44,11 +41,9 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Sector for direct positions | 2.5 `lookthrough` | Master data has no sector field, so direct stocks show an unknown sector. |
 | Constant-correlation shrinkage target | 3.1 `risk` | Ledoit-Wolf (2004, JPM) target; only the scaled identity is implemented. |
 | Minimum-torsion effective bets | 3.1 `risk` | Meucci et al. (2015) remove the dependence of ENB on the principal-component rotation. |
-| Basel traffic-light zones | 3.1 `risk` | Green/yellow/red classification of 250-day VaR backtests. |
 | Duration-based rate shocks | 3.2 `scenarios` | Needs a duration (and convexity) field in master data for bond funds. |
 | Residual risk in proxy replays | 3.2 `scenarios` | Proxy replays ignore specific risk; a band from the residual variance would show the uncertainty. |
 | Stress-period betas | 3.2 `scenarios` | Betas estimated in calm periods understate crisis co-movement; estimate them on stress windows too. |
-| Regime-switching engine | 3.3 `simulation` | Optional in the roadmap; needs a Markov-switching estimation with diagnostics. |
 | Stochastic inflation | 3.3 `simulation` | Inflation is a fixed annual rate; a joint model with returns (e.g. from HICP) would widen real outcomes. |
 | Sensitivity for the bootstrap engine | 3.3 `simulation` | Shifting the mean and scaling volatility of resampled history needs a stated transformation. |
 | Combinatorial purged cross-validation | 4.1 `validation` | Trains on data after the test window, which breaks the train-before-test rule; only with an explicit opt-in and a documented reason. |
@@ -72,7 +67,6 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | JST currency conversion | 14.1c JST blocks | Convert JST returns with its `xrusd` once its convention (year-end or average) is established; an average rate cannot convert a year-end-to-year-end return. |
 | More JST countries and housing | 14.1c JST blocks | The other 12 countries are one catalogue entry each; housing total returns are in the file but are not an investable asset class. |
 | Italian loss carry-forward in the history lab | 14.2a `history_lab` | The engine has it (`LossRules`); the history lab taxes realised gains without carrying losses. |
-| Regime switching in the future lab | 14.3 `future_lab` | Two or more states with their own moments; it cannot be checked with this little data, so 14.4 first shows how the simple methods do. |
 | Own series in the future lab | 14.3a `future_lab` | The owner's series as blocks of a simulation (their currency and their shorter history make the window rules more complex). |
 | Conditional coverage in the model check | 14.4 `model_check` | Christoffersen's independence and conditional coverage tests; the euro data have too few independent origins for them, the JST data might not. |
 | Shocks through betas on building blocks | 14.5a `shock_lab` | Propagate a shock to blocks it does not name through estimated betas or a factor model, as the scenario engine's proxy mode does for ISINs; every propagated number would carry its estimation window. |
@@ -80,7 +74,6 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Black-Litterman views on building blocks | 14.5b `construction_lab` | The library has Black-Litterman; views per block (or per class) could replace window means as the expected returns of maximum Sharpe and the frontier. |
 | Risk parity and HRP with bounds | 14.5b `construction_lab` | Both are unconstrained by construction; a bounded risk budgeting (Spinu's problem with box constraints) would let them take the stated bounds too. |
 | Turnover in the ratio optimisers | 14.5b `solve_ratio` | The Charnes-Cooper change of variables can carry a turnover limit as well (it is homogeneous in the scaled weights); not needed by the lab yet. |
-| ES backtests | 16.1 EVT | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report backtests VaR alone. |
 | Threshold choice by a stated rule | 16.1 EVT | The threshold quantile is the owner's choice, shown against the stability and mean-excess tables; an automatic rule (e.g. a goodness-of-fit sequence) could suggest one. |
 | GARCH and DCC in the future lab | 16.2 GARCH | A simulation method with clustered volatility and moving correlations; monthly block returns show little clustering, so 14.4's calibration check must show it helps first. |
 | Reverse stress tests under the copula or regime models | 16.5 stress | The reverse test uses a normal model of the window; the tail models of 16.3 and 16.4 would put the most likely move, and its probability, where the tails really are. |
@@ -100,8 +93,7 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | A USD cash block | 15.2 blocks | US T-bills (the Ken French risk-free rate) as a block, so USD cash keeps its currency risk instead of being mapped to euro cash. |
 | Mappings that follow the index over time | 15.2 blocks | A mapping is one split typed today; a dated series of splits (from factsheets) would let a fund's history be said in blocks period by period. |
 | One running app for several projects | 14.6 | A second double click on a `.qrlab` file opens a second window; a single instance receiving the file (a local socket) would open it in the running app instead. |
-| American options by Monte Carlo | 17.3 Monte Carlo | Longstaff and Schwartz's (2001) regression of the continuation value on the paths, with a low-biased and a high-biased (Andersen-Broadie dual) estimate around the price; the trees and the grid value American options today. |
-| Double and partial-time barriers | 17.4 exotics | Two barriers at once (Ikeda-Kunitomo), or a barrier watched over part of the life (Heynen-Kat); QuantLib has engines for both to check against. |
+| American options by Monte Carlo | 17.3 Monte Carlo | Longstaff and Schwartz's (2001) regression of the continuation value on the paths, with a low-biased and a high-biased (Andersen-Broadie dual) estimate around the price; the trees and the grid value American options today. 21.2 builds it on Heston's QE paths; under Black-Scholes it stays open, a small step after 21.2. |
 | Seasoned and average-strike Asian options | 17.4 exotics | Fixings already past (their average carried into the formula) and the average as the strike; the 17.4 Asians start today and pay on the average price. |
 | American exotics | 17.4 exotics | American digitals and lookbacks, on the grid; 17.4 values European exotics only (and 17.2's American barriers). |
 | Discrete lookbacks in closed form | 17.4a exotics | Broadie, Glasserman and Kou's (1999) shift of the extreme; 17.4a refuses a lookback watched on dates and leaves it to Monte Carlo, where it is exact. |
@@ -109,10 +101,7 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Arbitrage-free repair of an SVI fit | 17.5 surfaces | The raw fit is checked, not constrained. Martini and Mingone's (2021) full conditions, or the interpolation of call prices across expiries (Gatheral and Jacquier 2014, §5), would keep SVI's flexibility without static arbitrage. SSVI is free of it by construction today. |
 | American exercise under local volatility | 17.5b local volatility | The grid's policy iteration of 17.2 would carry over, with the coefficients by node; 17.5b refuses it to keep the step small. |
 | Barriers by Monte Carlo under local volatility | 17.5b local volatility | The Brownian bridge is exact only with a constant volatility over the step; a local one needs an approximate crossing probability or many steps. The grid values them today. |
-| American exercise under Heston | 17.6 Heston | A two-dimensional grid with policy iteration, or least-squares Monte Carlo on QE's paths; 17.6 values European options and barriers. |
-| A two-dimensional grid for Heston | 17.6 Heston | ADI schemes (Craig-Sneyd, Hundsdorfer-Verwer) in the spot and the variance; 17.6 has the characteristic function and paths, and QuantLib's grid serves as a check. |
-| Stochastic local volatility | 17.6 Heston | Heston with a leverage function, so that it reprices the surface exactly as local volatility does while keeping Heston's dynamics. |
-| Time-dependent Heston parameters, jumps (Bates), rough volatility | 17.6 Heston | Each changes the characteristic function or the paths; 17.6 has constant parameters and no jumps. |
+| Time-dependent Heston parameters, rough volatility | 17.6 Heston | Each changes the characteristic function or the paths; 17.6 has constant parameters. Jumps (Bates) moved into the roadmap (21.3). |
 | Sobol points for the QE scheme | 17.6 Heston | QE draws two normals per step, one for the variance and one for the spot; low-discrepancy points would need an ordering of those dimensions, as the Brownian bridge does for 17.3. |
 | Broadie and Kaya's exact scheme for Heston | 17.6 Heston | The variance drawn from its non-central chi-square law and its integral by Fourier inversion: no bias, slow, and a benchmark for QE. 17.6b measures QE's bias by halving and against Andersen's table instead. |
 | A barrier's bridge with the variance's own bridge | 17.6 Heston | 17.6b's bridge takes the variance as constant within a step, a bias that falls with the step (0.071, 0.022 and 0.011 at 4, 16 and 64 steps on the validation page's case). Conditioning on the variance's path within the step would reduce it. |
@@ -121,8 +110,6 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Carr-Madan by the fast Fourier transform | 17.6 Heston | Many strikes on a grid at once; COS does that already, and Lewis's integral is the check, with no damping exponent to choose. |
 | Weights in Heston's calibration | 17.6 Heston | 17.6c weighs every quote's implied-volatility error equally. Weights by the spread or by vega, or a loss in prices, would change which quotes the fit serves; each needs its own stated reason. |
 | Quotes redrawn in price within the spread | 17.6 Heston | 17.6c redraws each quote's volatility uniformly between its bid and ask volatilities. Drawing the price uniformly is another, equally arbitrary, reading of "any price in the spread"; the two could be set side by side. |
-| Leland's volatility and Whalley-Wilmott's band | 17.7 Hedging | 17.7a rebalances on fixed dates. Leland's adjusted volatility prices the costs into the delta, and a no-trade band around the delta trades only when the hedge drifts too far; both would move the frontier of width against cost. |
-| Hedging with Heston's delta, or vega with a second option | 17.7 Hedging | 17.7a's hedger uses Black-Scholes deltas in every world. In a Heston world a hedger that knows the model, or one that also holds a second option against vega, would show how much of the width that stops falling is model risk that a better hedge removes. |
 | Jumps in the hedging world | 17.7 Hedging | A world with jumps (Merton, or Bates on Heston) leaves a width that no delta hedge removes, of another kind than Heston's. |
 | A put on a whole portfolio | 17.7 Protection | 17.7b protects one block at a time. A put on a multi-block portfolio is a basket option, which no listed contract is; its price needs the blocks' joint law, not one volatility. |
 | The realised rule on the future lab's paths | 17.7 Protection | 17.7b prices options on simulated paths at a constant or an assumed volatility. A realised rule would let the price follow each path's own recent volatility, so that protection grows dearer after a fall, as it does in markets. |
@@ -134,18 +121,40 @@ Out-of-scope ideas, triaged at each milestone. Nothing here is planned until it 
 | Sleeves in the model check, the shock lab and the construction lab | 17.7 Protection | 17.7d leaves a protected candidate out of the three analyses and says *not applicable*. Each would need its own model of the option: the bands of a protected path, the shock's effect through the strike, a sleeve's covariance with the blocks. |
 | A common start chosen by the library | 17.7 Protection | 17.7d names the periods when the candidates' histories differ, and the owner sets `start`. The library could find the first month every candidate can run, but it would need the blocks' data at every *Check* and would change a candidate's period without being asked. |
 | Hedging along a block's daily history | 17.7 Hedging | The lab's blocks are monthly, so 17.7a hedges on simulated paths only. A daily history would let the hedge run on what happened, with its own data source and terms. |
-| Study 5's drawdown test with longer blocks | Study 5 | H4's bootstrap breaks up the 2008-2009 fall (about six quarters) with blocks of four, so the resampled drawdown advantage is centred below the estimate and its percentile interval reaches below zero. A pre-registered rerun with longer blocks, or a test built for extremes, would say how much of H4 rests on the block length. |
 | The yearly roll as its own hypothesis | Study 5 | In Study 5's grid a 12-month 90 % put protected more than the quarterly one and cost less (one descriptive row among 39). Only a new pre-registered study, on other data or a later sample, could test it. |
 | Ledoit and Wolf's calibration of the block length | 13.1 Inference | 13.1 takes the circular bootstrap's block length from the caller. Ledoit and Wolf's Algorithm 3.1 picks it by simulating a VAR(1) fitted to the data and choosing the length whose test has the closest size to nominal; it is a procedure of its own, with its own pseudo-model. |
 | Fama and MacBeth's rolling betas | 13.2 Fama-MacBeth | 13.2 estimates the betas once, on the full sample, which is what Shanken's correction assumes. Fama and MacBeth (1973) formed portfolios, estimated betas and tested in separate, rolling periods; that design needs its own variance theory. |
-| Unbalanced panels and time-varying characteristics in Fama-MacBeth | 13.2 Fama-MacBeth | 13.2 needs a balanced panel and fixed exposures. Assets entering and leaving, or characteristics that change each period, need per-period cross-sections of different sizes and a stated lag between the characteristic and the return, against look-ahead. |
 | Jagannathan-Wang and misspecification-robust errors | 13.2 Fama-MacBeth | Shanken's correction assumes iid errors and a correct model. Jagannathan and Wang's (1998) GMM errors handle heteroskedastic, autocorrelated errors with estimated betas; Kan, Robotti and Shanken's (2013) errors stay valid when the model is wrong. |
 | A scatter chart of fitted against mean returns | 13.2 Fama-MacBeth | The classic picture of a cross-sectional test plots each portfolio's mean excess return against the fitted one, with the 45-degree line. The app draws only lines over dates or a numeric index, so the kind `fama_macbeth` charts the cumulative coefficients instead. |
 | Developed and Europe portfolios in Fama-MacBeth | 13.2 Fama-MacBeth | The kind `fama_macbeth` offers only the US portfolio and factor files, since no Developed or Europe portfolio files are parsed. Adding them needs their parsers and a check that test assets and factors cover the same market. |
 | Daily factors of the other regions | 13.3 Daily factors | The library also publishes daily factors for Developed ex US, Japan, Asia Pacific ex Japan and North America. Each is six more parser entries, with the same weekday-calendar note; 13.3 parses Developed and Europe only. |
-| Study 1 on Developed and Europe, pre-registered | 13.3 Daily factors | Since 13.3b, the kind `study_volatility_managed` can read the Developed or Europe files (`region`). A real run would test H1 and H2 out of sample, on 1990 onwards. It needs its own pre-registration first: hypotheses, windows, caps, costs and the count of configurations tried, written before any result is seen. |
 | Daily international portfolios | 13.3 Daily factors | Daily 6 and 25 portfolios on size and book-to-market, profitability, investment and momentum, per region. They need the portfolio files' titled sections, checked on the real files, as 13.2b did for the US. |
-| A joint test of the pricing errors | 13.2 Fama-MacBeth | 13.2 reports each asset's pricing error but no joint test. Candidates: the Fama-MacBeth chi-squared with Shanken's correction, and the GRS test for traded factors. |
 | Month effects interacted with categories | 13.4 Factor zoo | 13.4 tests decay by category with predictor effects only, and decay with month effects for all predictors together. Month effects within a category-by-category regression would ask whether each group's decay survives calendar time; with 13 Analyst predictors it would be weakly identified. |
 | Short windows in the unbalanced Romano-Wolf | 13.4 Factor zoo | A draw that leaves a predictor fewer than 3 months counts as +∞ at every step, so one short window puts a floor under every adjusted p-value: in Study 3's post-publication period Activism1 (14 months) is thin in 108 of 2,000 draws, the floor is 0.054 and the count is 0 by construction. Alternatives, each to be pre-registered: a longer minimum window for the joint test, dropping a column from the max only in its thin draws with a stated size argument, or the k-FWER. |
 | A knock-out's rebate at the hit by Monte Carlo, watched continuously | 17.4b exotics | The bridge gives the probability of a hit between dates, but the rebate is discounted from the hit's time; the first-passage time of the bridge would give it. 17.4b refuses it and names the closed form. |
+
+## Moved into the roadmap
+
+| Idea | Raised in | Phase | Notes |
+|---|---|---|---|
+| Expected-shortfall backtests | 11.4, 16.1 EVT | 19.1; 20.4 in the report | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report and the portfolio report backtest the VaR only. |
+| Basel traffic-light zones | 3.1 `risk` | 19.1 | Green/yellow/red classification of 250-day VaR backtests. |
+| A joint test of the pricing errors | 13.2 Fama-MacBeth | 19.2 | 13.2 reports each asset's pricing error but no joint test: the GRS test for traded factors, and the Fama-MacBeth chi-squared with and without Shanken's correction. |
+| Unbalanced panels and time-varying characteristics in Fama-MacBeth | 13.2 Fama-MacBeth | 19.3 | 13.2 needs a balanced panel and fixed exposures. Assets entering and leaving, or characteristics that change each period, need per-period cross-sections of different sizes and a stated lag between the characteristic and the return, against look-ahead. |
+| Study 1 on Developed and Europe, pre-registered | 13.3 Daily factors | 19.4 | Since 13.3b the kind `study_volatility_managed` reads the Developed or Europe files (`region`). A run from 1990 would test H1 and H2 out of sample; its pre-registration (hypotheses, windows, caps, costs, the count of configurations tried) comes first. |
+| Study 5's drawdown test with longer blocks | Study 5 | 19.5 | H4's bootstrap breaks up the 2008-2009 fall (about six quarters) with blocks of four, so the resampled drawdown advantage is centred below the estimate and its percentile interval reaches below zero. A pre-registered rerun with longer blocks, or a test built for extremes, would say how much of H4 rests on the block length. |
+| Stamp duty and IVAFE from 2027 | 11.3 | 20.1 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
+| Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
+| The foreign wealth-tax credit in the IVAFE | 11.3 | 20.2 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |
+| The Agenzia's monthly average rates for the IVAFE | 11.3 | 20.2 | The return converts foreign values at the provvedimento's monthly averages; the report uses the ECB rate of the day. |
+| A composite or per-asset-class benchmark | 11.2 | 20.3 | The report takes one total-return series. A weighted benchmark needs its weights, rebalancing rule and dates stated. |
+| Up and down capture in the report | 11.2 | 20.3 | `qrlab.metrics.up_capture` and `down_capture` exist; they would join the benchmark section. |
+| FIFO and specific-lot cost basis | 2.1 `portfolio` | 20.5 | Gains use average cost (Italian regime amministrato). FIFO lots exist for holding periods (`tax.lots.fifo_sales`: Switzerland, the configurable regime); FIFO and specific-lot cost basis for gains, for the regimes that use them, do not. |
+| Issuer holdings adapters (iShares, Xtrackers, Vanguard, Amundi, SPDR, Invesco) | 1.3 `instruments` | 20.6, terms first | Each needs its own terms-of-use review before any download code. |
+| A two-dimensional grid for Heston | 17.6 Heston | 21.1 | ADI schemes (Craig-Sneyd, Hundsdorfer-Verwer) in the spot and the variance; 17.6 has the characteristic function and paths, and QuantLib's grid serves as a check. |
+| American exercise under Heston | 17.6 Heston | 21.2 | A two-dimensional grid with policy iteration, or least-squares Monte Carlo on QE's paths; 17.6 values European options and barriers. |
+| Jumps: Bates | 17.6 Heston | 21.3 | Merton's log-normal jumps on top of Heston, in the characteristic function and the paths; split from the row on time-dependent parameters and rough volatility. |
+| Double and partial-time barriers | 17.4 exotics | 21.4 | Two barriers at once (Ikeda-Kunitomo), or a barrier watched over part of the life (Heynen-Kat); QuantLib has engines for both to check against. |
+| Leland's volatility and Whalley-Wilmott's band | 17.7 Hedging | 21.5 | 17.7a rebalances on fixed dates. Leland's adjusted volatility prices the costs into the delta, and a no-trade band around the delta trades only when the hedge drifts too far; both would move the frontier of width against cost. |
+| Hedging with Heston's delta, or vega with a second option | 17.7 Hedging | 21.5 | 17.7a's hedger uses Black-Scholes deltas in every world. In a Heston world a hedger that knows the model, or one that also holds a second option against vega, would show how much of the width that stops falling is model risk that a better hedge removes. |
+| Stochastic local volatility | 17.6 Heston | 21.6 | Heston with a leverage function, so that it reprices the surface exactly as local volatility does while keeping Heston's dynamics. |

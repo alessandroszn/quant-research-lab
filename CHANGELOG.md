@@ -212,6 +212,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     the pricing errors).
   - No new dependency.
 
+### Changed
+
+- **IDEAS triaged at M18** (step 18.4, design note `docs/design/18.4-ideas-triage.md`):
+  `docs/IDEAS.md` has two tables, *Open* and *Moved into the roadmap*. The 21 ideas that
+  Levels 19 to 21 took are listed with their phase, two ideas already done are removed and
+  four out-of-date rows are corrected.
+
 ## [1.3.0] - 2026-12-13
 
 Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*
