@@ -339,6 +339,15 @@ Released on GitHub only, like 1.0.0 to 1.2.0. `tomli-w` became a dependency of t
 
 ### Fixed
 
+- **The app could crash after a weight or a block was typed** (design note
+  `docs/design/app-2026-12-redraw-in-signal.md`).
+  - The Lab's weights table and the Portfolio screen's blocks table were redrawn inside the
+    edited cell's own `itemChanged` signal. The redraw's `clear()` deleted that cell while Qt
+    was still using it: undefined behaviour, seen once as a segmentation fault in the Linux
+    3.11 suite.
+  - The edit still reaches the model at once; the redraw now waits for the next turn of the
+    event loop, and a burst of edits redraws once.
+  - Regression tests check that the edited cell outlives its signal on both screens.
 - **The CI failures of 2026-12-02** (run 46895886551, design note
   `docs/design/ci-2026-12-portability.md`). No study result or formula changes.
   - **mypy on both numpy versions.** On Python 3.11 the lock resolves numpy 2.4.6, whose

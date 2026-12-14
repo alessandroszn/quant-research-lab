@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QLineEdit
 
@@ -103,6 +104,38 @@ def test_cancel_changes_nothing(qapp: QApplication, tmp_path: Path) -> None:
     assert (model.transactions, model.instruments) == before
 
 
+def test_a_typed_block_redraws_after_its_own_signal(qapp: QApplication, tmp_path: Path) -> None:
+    """Fix 2026-12: the blocks table is not cleared inside the edited cell's own signal."""
+    workspace = WorkspaceViewModel()
+    workspace.create(tmp_path / "ws")
+    model = PortfolioViewModel(
+        workspace, kinds=KINDS, now=lambda: datetime(2026, 11, 19, tzinfo=UTC)
+    )
+    dialogs = Dialogs(
+        pick_folder=lambda t: None, ask_text=lambda p: "mine", ask_choice=lambda p, o: None,
+        confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
+        open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
+    )  # fmt: skip
+    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda path: None)
+    screen.new_button.click()
+    row = model.add_instrument()
+    model.update_instrument(row, {"isin": "IE0000000012", "asset_class": "equity",
+                                  "benchmark": "MSCI World", "currency": "USD"})  # fmt: skip
+    screen.add_block_button.click()
+    cell, suggestion = screen.blocks.item(0, 0), screen.blocks.item(0, 3)
+    assert cell is not None
+    assert suggestion is not None
+    cell.setText("IE0000000012")
+    assert shiboken6.isValid(cell)  # the cell outlives its own signal
+    assert model.blocks[0]["holding"] == "IE0000000012"  # the edit is in the model
+    assert suggestion.text() == ""  # not redrawn yet
+    qapp.processEvents()
+    assert not shiboken6.isValid(cell)  # redrawn from the model: new items
+    redrawn = screen.blocks.item(0, 3)
+    assert redrawn is not None
+    assert redrawn.text() == "developed_equity"
+
+
 def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:
     """Design note 15.2b: typed in place, the suggestion read-only beside it."""
     workspace = WorkspaceViewModel()
@@ -129,6 +162,7 @@ def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> N
     screen.blocks.item(0, 0).setText("IE0000000012")  # type: ignore[union-attr]
     screen.blocks.item(0, 1).setText("developed_equity")  # type: ignore[union-attr]
     screen.blocks.item(0, 2).setText("0.9")  # type: ignore[union-attr]
+    qapp.processEvents()  # the table is redrawn after the cell's own signal
     assert model.blocks == [
         {"holding": "IE0000000012", "block": "developed_equity", "share": "0.9"}
     ]
