@@ -23,6 +23,15 @@ There are two optional extras:
 pip install "quant-research-lab[app,parquet] @ https://github.com/alessandroszn/quant-research-lab/releases/download/v1.3.0/quant_research_lab-1.3.0-py3-none-any.whl"
 ```
 
+From version 1.4.0, the release's `SHA256SUMS.txt` also lists the wheel and the sdist. To
+check the wheel before installing it, download it and `SHA256SUMS.txt` into one folder, then:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS.txt      # Linux
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt  # macOS (shasum 6 or newer)
+pip install ./quant_research_lab-<version>-py3-none-any.whl
+```
+
 The import name is `qrlab`. Two commands are installed:
 
 - `qrlab`, the command line;
@@ -55,7 +64,8 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pyt
    Get-FileHash QuantResearchLab-<version>-win64-setup.exe -Algorithm SHA256
    ```
 
-   It must match the line in `SHA256SUMS.txt`.
+   It must match the line in `SHA256SUMS.txt` (PowerShell prints it in capitals; the file
+   has it in lowercase).
 3. Run the installer. It installs for your user only, without administrator rights, into
    `%LOCALAPPDATA%\Programs\Quant Research Lab`. Its task *Associate Quant Research Lab with
    the .qrlab file extension*, ticked by default, makes a double click on a Portfolio Lab

@@ -711,7 +711,8 @@ Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
 
 ### 18.2 Release files that check everywhere (2–4 h)
 - `SHA256SUMS.txt` lists the wheel, the sdist and the Windows files, with LF endings.
-- The release workflow checks it.
+- The release workflow checks it. **Done** (`packaging/checksums.py`; workflows first run in
+  January).
 
 ### 18.3 Downloads that retry (3–5 h)
 - Retry with back-off on transient HTTP errors and timeouts, a stated number of times.

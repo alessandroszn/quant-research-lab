@@ -23,7 +23,9 @@ From that folder the build makes:
   administrator rights. Its task, ticked by default, associates `.qrlab` with the program
   under `HKCU\Software\Classes` (ProgID `QuantResearchLab.Project`); uninstalling removes it;
 - `QuantResearchLab-<version>-win64.zip`: the same folder, portable;
-- `SHA256SUMS.txt`: the hashes of both.
+- `SHA256SUMS.txt`: the hashes of both, in the format of GNU `sha256sum`, with LF line
+  endings (`packaging/checksums.py`). The release replaces it with one that also lists the
+  wheel and the sdist.
 
 ## Build locally
 

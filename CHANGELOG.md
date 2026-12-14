@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **One `SHA256SUMS.txt` for every release file** (step 18.2, design note
+  `docs/design/18.2-release-checksums.md`).
+  - `packaging/checksums.py` writes and checks the file in the format of GNU `sha256sum`:
+    sorted names, lowercase hashes, LF line endings. It uses the standard library only.
+  - The release workflow now lists the wheel and the sdist with the Windows files, and checks
+    the file with `sha256sum -c` before it creates the draft. Until now the file listed only
+    the two Windows files, though the wheel is the install path.
+  - The Windows build writes its own file with the script and checks each line with
+    `Get-FileHash`.
+  - The installation guide shows how to check the wheel on Linux and macOS.
+  - The IDEAS row said the Windows line endings made `sha256sum -c` fail on Linux; GNU
+    coreutils 9.4 (Ubuntu 24.04) reads them, so the gap was only the missing files. The row is
+    removed.
+  - v1.3.0, prepared before this step, keeps the Windows-only file. No new dependency.
+
 - **Study 3's second round, run and written up** (step 13.4c, same design note): section 7 of
   `docs/studies/03-factor-zoo.md`, run on 2026-12-11 with the stored OSAP files and seed
   20261210. The trial ledger of `study3-factor-zoo` now counts 4 configurations.
