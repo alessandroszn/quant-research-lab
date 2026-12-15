@@ -36,6 +36,10 @@ WRAPPERS = {"column 1: 1"}
             "4 osservazioni lasciano una coda di 0,2 al livello di confidenza 0,95; "
             "ne serve almeno 1",
         ),
+        (
+            "5 forecasts at confidence 0.99 are too few for a green zone",
+            "5 previsioni al livello di confidenza 0,99 sono troppo poche per una zona verde",
+        ),
         ("no issuer known through holdings", "emittente: nessun valore noto dalle holdings"),
         (
             "down_capture: the benchmark has no down periods",

@@ -30,7 +30,7 @@ from __future__ import annotations
 import itertools
 import math
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -63,6 +63,7 @@ __all__ = [
     "garch_var_es",
     "garch_variance",
     "parametric_var_es",
+    "rolling_garch_fits",
 ]
 
 MODELS = ("garch", "gjr")
@@ -468,6 +469,17 @@ def garch_forecasts(
 ) -> pd.Series:
     """Return one-step forecasts, each from the ``window`` returns before its date.
 
+    ``model`` maps each date's fit to a number; :func:`rolling_garch_fits` gives the fits.
+    """
+    fits = rolling_garch_fits(returns, window=window, refit_every=refit_every, spec=spec)
+    return pd.Series([float(model(fit)) for fit in fits], index=returns.index[window:], name="var")
+
+
+def rolling_garch_fits(
+    returns: pd.Series, *, window: int, refit_every: int, spec: GarchSpec
+) -> Iterator[GarchFit]:
+    """Yield, for each date after the first ``window``, the fit on the returns before it.
+
     The parameters are re-estimated on the first window and every ``refit_every`` forecasts;
     in between they are held and the volatility is filtered on the moving window.
     """
@@ -475,9 +487,7 @@ def garch_forecasts(
         raise ValidationError(f"refit_every must be a whole number >= 1, got {refit_every!r}")
     if type(window) is not int or window < 2:
         raise ValidationError(f"window must be an int >= 2, got {window!r}")
-    values = returns_array(returns, name="returns", min_n=window + 1)
-    del values
-    out = []
+    returns_array(returns, name="returns", min_n=window + 1)
     params: Mapping[str, float] = {}
     for i in range(len(returns) - window):
         sample = returns.iloc[i : i + window]
@@ -486,5 +496,4 @@ def garch_forecasts(
             params = fit.params
         else:
             fit = garch_filter(sample, params, spec)
-        out.append(float(model(fit)))
-    return pd.Series(out, index=returns.index[window:], name="var")
+        yield fit

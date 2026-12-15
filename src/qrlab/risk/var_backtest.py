@@ -17,22 +17,41 @@ followed by hit :math:`j`), :math:`\pi_0 = n_{01}/(n_{00}+n_{01})`,
 :math:`LR_{cc} = LR_{pof} + LR_{ind} \sim \chi^2(2)`. :math:`0\ln 0 = 0` throughout.
 
 Not rejecting is not proof that the model is right; a test can only reject.
+
+**The Basel zones** (Basel Framework, MAR99.17). With :math:`F` the binomial distribution
+function of the number of exceptions in :math:`n` days at the stated coverage, :math:`x`
+exceptions are *green* while :math:`F(x) < 95\,\%`, *amber* from :math:`F(x) \ge 95\,\%` and
+*red* from :math:`F(x) \ge 99.99\,\%`. The rule is Basel's for daily returns at 99 %; at 250
+days amber starts at 5 and red at 10.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 from scipy import stats
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_series
+from qrlab.metrics.errors import UndefinedMetricError
 
-__all__ = ["VarBacktest", "var_backtest", "var_forecasts"]
+__all__ = [
+    "TrafficLight",
+    "VarBacktest",
+    "rolling_windows",
+    "traffic_light",
+    "var_backtest",
+    "var_forecasts",
+]
+
+AMBER, RED = 0.95, 0.9999
+"""Cumulative probabilities at which the amber and the red zone begin (MAR99.17)."""
+BASEL_CONFIDENCE = 0.99
 
 
 @dataclass(frozen=True)
@@ -53,6 +72,30 @@ class VarBacktest:
     notes: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class TrafficLight:
+    """The Basel zone of a number of exceptions, and where the zones begin."""
+
+    zone: str  # green, amber or red
+    exceedances: int
+    n: int
+    cumulative_probability: float  # of that number of exceptions or fewer
+    amber_from: int
+    red_from: int
+    basel: bool  # whether the confidence is Basel's 99 %
+
+
+def rolling_windows(returns: pd.Series, *, window: int) -> Iterator[pd.Series]:
+    """Yield, for each date after the first ``window``, the ``window`` returns before it."""
+    if type(window) is not int or window < 2:
+        raise ValidationError(f"window must be an int >= 2, got {window!r}")
+    series = validate_series(returns, nan_policy=NanPolicy.RAISE, name="returns")
+    if len(series) <= window:
+        raise ValidationError(f"{len(series)} returns leave no forecast after a window of {window}")
+    for t in range(window, len(series)):
+        yield series.iloc[t - window : t]
+
+
 def var_forecasts(
     returns: pd.Series, *, window: int, model: Callable[[pd.Series], float]
 ) -> pd.Series:
@@ -61,13 +104,8 @@ def var_forecasts(
     ``model`` maps a window of returns to a VaR, e.g.
     ``lambda r: historical_var(r, confidence=0.99)``.
     """
-    if type(window) is not int or window < 2:
-        raise ValidationError(f"window must be an int >= 2, got {window!r}")
-    series = validate_series(returns, nan_policy=NanPolicy.RAISE, name="returns")
-    if len(series) <= window:
-        raise ValidationError(f"{len(series)} returns leave no forecast after a window of {window}")
-    values = [float(model(series.iloc[t - window : t])) for t in range(window, len(series))]
-    return pd.Series(values, index=series.index[window:], name="var")
+    values = [float(model(sample)) for sample in rolling_windows(returns, window=window)]
+    return pd.Series(values, index=returns.index[window:], name="var")
 
 
 def var_backtest(returns: pd.Series, forecasts: pd.Series, *, confidence: float) -> VarBacktest:
@@ -114,6 +152,36 @@ def var_backtest(returns: pd.Series, forecasts: pd.Series, *, confidence: float)
         conditional_coverage_pvalue=float(stats.chi2.sf(coverage, 2)),
         transitions=(n00, n01, n10, n11),
         notes=tuple(notes),
+    )
+
+
+def traffic_light(exceedances: int, n: int, *, confidence: float) -> TrafficLight:
+    """Return the Basel zone of ``exceedances`` in ``n`` one-step VaR forecasts.
+
+    Raises :class:`~qrlab.metrics.UndefinedMetricError` when ``n`` is so small that even no
+    exception at all would not be green.
+    """
+    if type(confidence) is not float or not 0.0 < confidence < 1.0:
+        raise ValidationError(f"confidence must be a float in (0, 1), got {confidence!r}")
+    if type(exceedances) is not int or type(n) is not int or not 0 <= exceedances <= n or n < 1:
+        raise ValidationError(
+            f"exceedances must be a whole number from 0 to n >= 1, got {exceedances!r} of {n!r}"
+        )
+    cumulative = stats.binom.cdf(np.arange(n + 1), n, 1.0 - confidence)
+    amber_from, red_from = (int(np.argmax(cumulative >= level)) for level in (AMBER, RED))
+    if amber_from == 0:
+        raise UndefinedMetricError(
+            f"{n} forecasts at confidence {confidence} are too few for a green zone"
+        )
+    zone = "green" if exceedances < amber_from else "amber" if exceedances < red_from else "red"
+    return TrafficLight(
+        zone=zone,
+        exceedances=exceedances,
+        n=n,
+        cumulative_probability=float(cumulative[exceedances]),
+        amber_from=amber_from,
+        red_from=red_from,
+        basel=confidence == BASEL_CONFIDENCE,
     )
 
 

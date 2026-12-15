@@ -149,6 +149,11 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         {},
     ),
     (
+        r"(\d+) forecasts at confidence (\S+) are too few for a green zone",
+        "{0} previsioni al livello di confidenza {1} sono troppo poche per una zona verde",
+        {},
+    ),
+    (
         r"(\d+) observations leave a tail of (\S+) at confidence (\S+); need >= 1",
         "{0} osservazioni lasciano una coda di {1} al livello di confidenza {2}; ne serve almeno 1",
         {},

@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Backtests of expected shortfall, the library** (step 19.1a, design note
+  `docs/design/19.1-es-backtests.md`).
+  - **`qrlab.risk.es_backtest`:** Acerbi and Székely's (2014) Z1, the size of the losses beyond
+    the VaR, and Z2, their number and size together. P-values are simulated from each
+    forecast's own tail, with an explicit number of draws and generator.
+  - **`TailLaw`**, a forecast's VaR, ES and tail quantiles, with a constructor for every method:
+    historical, normal, Cornish-Fisher, filtered historical, EVT (also filtered and on GARCH
+    residuals), GARCH and GARCH filtered historical. `rolling_tail_laws` and `garch_tail_laws`
+    give one per date, from the returns before it.
+  - **`qrlab.risk.traffic_light`:** the Basel zones (MAR99.17) of a number of VaR exceptions,
+    for any number of forecasts.
+  - **Checked against** the paper's Table 4 (critical values) and Table 1 (power), MAR99's
+    Table 2, an exact binomial p-value and hand examples.
+  - No new dependency. Existing functions and reports do not change.
+
 ## [1.4.0] - 2026-12-14
 
 Milestone M13, *deeper research* (phases 13.2 to 13.4), and Level 18, *release quality* (18.1

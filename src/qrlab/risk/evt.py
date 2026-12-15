@@ -53,6 +53,7 @@ __all__ = [
     "evt_var_es",
     "filtered_evt",
     "fit_gpd",
+    "gpd_quantile_loss",
     "gpd_var_es",
     "hill",
     "mean_excess",
@@ -216,6 +217,12 @@ def gpd_var_es(
     var = threshold + beta / xi * (t ** (-xi) - 1.0)
     es = (var + beta - xi * threshold) / (1.0 - xi) if xi < 1.0 else math.nan
     return var, es
+
+
+def gpd_quantile_loss(t: np.ndarray, *, threshold: float, xi: float, beta: float) -> np.ndarray:
+    """Return the losses exceeded with probability ``t`` given a loss above the threshold."""
+    excess: np.ndarray = -np.log(t) if abs(xi) < _ZERO_XI else (t ** (-xi) - 1.0) / xi
+    return threshold + beta * excess
 
 
 def _gradients(

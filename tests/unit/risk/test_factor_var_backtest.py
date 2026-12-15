@@ -109,7 +109,11 @@ def test_cornish_fisher_hand_example(
     assert result.z_cf == pytest.approx(-1.762106, abs=1e-6)
     assert result.var == pytest.approx(0.01762106, abs=1e-8)
     tail = integrate.quad(
-        lambda u: -0.01 * var_methods._quantile(float(stats.norm.ppf(1 - u)), -0.5, 1.0), 0.95, 1
+        lambda u: (
+            -0.01 * var_methods.cornish_fisher_quantile(float(stats.norm.ppf(1 - u)), -0.5, 1.0)
+        ),
+        0.95,
+        1,
     )[0]
     assert result.es == pytest.approx(tail / 0.05, rel=1e-8)
 
