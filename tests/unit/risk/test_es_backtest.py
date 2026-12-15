@@ -14,6 +14,7 @@ from scipy import integrate, stats
 from qrlab.core.errors import ValidationError
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.risk import historical_es, historical_var, parametric_es, parametric_var
+from qrlab.reporting.messages import is_known
 from qrlab.risk import (
     GarchFit,
     GarchSpec,
@@ -373,6 +374,7 @@ def test_no_exceedance_leaves_z1_empty(rng: np.random.Generator) -> None:
     assert math.isnan(result.z1_pvalue)
     assert (result.z2, result.z2_pvalue) == (1.0, 1.0)
     assert result.notes == ("no exceedance: Z1 is not defined",)
+    assert is_known(result.notes[0])  # has an Italian form
 
 
 def test_a_return_equal_to_the_var_is_not_an_exceedance(rng: np.random.Generator) -> None:
@@ -390,6 +392,7 @@ def test_z1_needs_a_simulated_path_with_an_exceedance(rng: np.random.Generator) 
     assert math.isnan(result.z1_pvalue)
     assert result.draws_without_exceedance == 999
     assert result.notes == ("no simulated path has an exceedance: Z1 has no p-value",)
+    assert is_known(result.notes[0])  # has an Italian form
 
 
 def test_an_es_that_does_not_exist_stops_the_tests(rng: np.random.Generator) -> None:
@@ -403,6 +406,7 @@ def test_an_es_that_does_not_exist_stops_the_tests(rng: np.random.Generator) -> 
     assert result.notes == (
         "not run: the ES does not exist on 1 of 3 dates (the first is 2020-01-02)",
     )
+    assert is_known(result.notes[0])  # has an Italian form
 
 
 @pytest.mark.parametrize(("var", "es"), [(0.0, 0.04), (-0.01, 0.04), (-0.02, -0.01)])
@@ -416,6 +420,7 @@ def test_a_var_or_es_that_is_not_a_loss_stops_the_tests(
     assert result.notes == (
         "not run: the VaR or ES is not a loss on 2 of 2 dates (the first is 2020-01-01)",
     )
+    assert is_known(result.notes[0])  # has an Italian form
 
 
 def test_the_same_seed_gives_the_same_result() -> None:

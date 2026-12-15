@@ -137,8 +137,7 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 
 | Idea | Raised in | Phase | Notes |
 |---|---|---|---|
-| Expected-shortfall backtests | 11.4, 16.1 EVT | 19.1; 20.4 in the report | Acerbi and Székely (2014) test ES itself, not only the VaR it sits beyond; the risk report and the portfolio report backtest the VaR only. |
-| Basel traffic-light zones | 3.1 `risk` | 19.1 | Green/yellow/red classification of 250-day VaR backtests. |
+| Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report still backtests the VaR only. |
 | A joint test of the pricing errors | 13.2 Fama-MacBeth | 19.2 | 13.2 reports each asset's pricing error but no joint test: the GRS test for traded factors, and the Fama-MacBeth chi-squared with and without Shanken's correction. |
 | Unbalanced panels and time-varying characteristics in Fama-MacBeth | 13.2 Fama-MacBeth | 19.3 | 13.2 needs a balanced panel and fixed exposures. Assets entering and leaving, or characteristics that change each period, need per-period cross-sections of different sizes and a stated lag between the characteristic and the return, against look-ahead. |
 | Study 1 on Developed and Europe, pre-registered | 13.3 Daily factors | 19.4 | Since 13.3b the kind `study_volatility_managed` reads the Developed or Europe files (`region`). A run from 1990 would test H1 and H2 out of sample; its pre-registration (hypotheses, windows, caps, costs, the count of configurations tried) comes first. |

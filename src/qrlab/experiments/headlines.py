@@ -167,7 +167,9 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "asset_history": MainChart("growth", r".+"),
     "backtest": MainChart("values", r"(gross|net)"),
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
-    "risk_report": MainChart("var_backtest", r"return|var", markers="exceedance", flip=("var",)),
+    "risk_report": MainChart(
+        "var_backtest", r"return|var|es", markers="exceedance", flip=("var", "es")
+    ),
     "option_pricing": MainChart("profiles", r"value|payoff_at_expiry", by="contract"),
     "vol_surface": MainChart("surface", r"implied_volatility", by="expiry"),
     "hedging_lab": MainChart("distribution", r"density", by="series"),

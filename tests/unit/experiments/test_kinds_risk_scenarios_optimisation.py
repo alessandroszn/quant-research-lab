@@ -664,6 +664,7 @@ def test_unknown_and_optional_inputs(tmp_path: Path) -> None:
     "name",
     [
         "example_risk_report.toml",
+        "example_risk_report_es.toml",
         "example_risk_report_evt.toml",
         "example_risk_report_garch.toml",
         "example_risk_report_copula.toml",

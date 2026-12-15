@@ -39,7 +39,7 @@ The same run, through the public API:
 >>> result.succeeded
 True
 >>> sorted(result.record["outputs"])
-['NOTICE.txt', 'contributions.csv', 'covariance.csv', 'var_backtest.csv', 'var_es.csv']
+['NOTICE.txt', 'contributions.csv', 'covariance.csv', 'traffic_light.csv', 'var_backtest.csv', 'var_es.csv']
 >>> volatility = result.record["scalars"]["volatility_annual"]
 >>> round(volatility["value"], 4), volatility["tag"]
 (0.0818, 'descriptive')

@@ -2789,6 +2789,82 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         },
     ),
     ("risk_report", "var_backtest"): TableLabels("VaR backtest", "Verifica del VaR"),
+    ("risk_report", "traffic_light"): TableLabels(
+        "Basel zones of the VaR",
+        "Zone di Basilea del VaR",
+        {
+            "period": _l(
+                "Forecasts counted",
+                "Previsioni contate",
+                T,
+                "all: every forecast of the backtest; latest_250: the last 250, as Basel counts.",
+                "all: tutte le previsioni della verifica; latest_250: le ultime 250, come le "
+                "conta Basilea.",
+            ),
+            "forecasts": _l("Forecasts", "Previsioni", K),
+            "exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
+            "expected": _l("Expected number of them", "Numero atteso", N),
+            "cumulative_probability": _l(
+                "Chance of this many or fewer",
+                "Probabilità di averne tante o meno",
+                P,
+                "If the VaR is right. Amber starts at 95 %, red at 99.99 %.",
+                "Se il VaR è giusto. L'ambra inizia al 95 %, il rosso al 99,99 %.",
+            ),
+            "zone": _l(
+                "Zone",
+                "Zona",
+                T,
+                "green: as many losses beyond the VaR as a right model gives; amber: more than "
+                "expected; red: too many for a right model.",
+                "green (verde): tante perdite oltre il VaR quante ne dà un modello giusto; amber "
+                "(ambra): più del previsto; red (rosso): troppe per un modello giusto.",
+            ),
+            "amber_from": _l("Amber from", "Ambra da", K),
+            "red_from": _l("Red from", "Rosso da", K),
+        },
+    ),
+    ("risk_report", "es_backtest"): TableLabels(
+        "Expected-shortfall backtest",
+        "Verifica dell'expected shortfall",
+        {
+            "test": _l(
+                "Test",
+                "Test",
+                T,
+                "z1: are the losses beyond the VaR as large as the ES says? z2: are they as many "
+                "and as large as forecast?",
+                "z1: le perdite oltre il VaR sono grandi quanto dice l'ES? z2: sono tante e "
+                "grandi quanto previsto?",
+            ),
+            "statistic": _l(
+                "Statistic",
+                "Statistica",
+                N,
+                "About 0 when the forecasts are right; below 0, the ES was too small.",
+                "Circa 0 se le previsioni sono giuste; sotto 0, l'ES era troppo piccolo.",
+            ),
+            "pvalue": _l(
+                "p-value",
+                "p-value",
+                PV,
+                "Small: the ES was too small. Large: not shown to be wrong, which is not the same "
+                "as right.",
+                "Piccolo: l'ES era troppo piccolo. Grande: non risulta sbagliato, che non vuol "
+                "dire giusto.",
+            ),
+            "forecasts": _l("Forecasts", "Previsioni", K),
+            "exceedances": _l("Losses beyond the VaR", "Perdite oltre il VaR", K),
+            "expected": _l("Expected number of them", "Numero atteso", N),
+            "draws": _l(
+                "Simulated histories used",
+                "Storie simulate usate",
+                K,
+                "z1 leaves out the histories with no loss beyond the VaR.",
+                "z1 esclude le storie senza perdite oltre il VaR.",
+            ),
+        },
+    ),
     ("risk_report", "contributions"): TableLabels("Contributions to risk", "Contributi al rischio"),
     ("risk_report", "covariance"): TableLabels("Covariance", "Covarianza", others=N),
     ("scenario_analysis", "scenarios"): TableLabels("Scenarios", "Scenari"),
@@ -3148,6 +3224,20 @@ SCALARS: Mapping[str, Label] = {
     "independence_pvalue": _l("Independence p-value", "p-value di indipendenza", PV),
     "conditional_coverage_pvalue": _l(
         "Conditional coverage p-value", "p-value di copertura condizionata", PV
+    ),
+    "es_z1_pvalue": _l(
+        "ES test Z1, p-value",
+        "Test Z1 dell'ES, p-value",
+        PV,
+        "Small: the losses beyond the VaR were larger than the expected shortfall said.",
+        "Piccolo: le perdite oltre il VaR erano più grandi di quanto dicesse l'expected shortfall.",
+    ),
+    "es_z2_pvalue": _l(
+        "ES test Z2, p-value",
+        "Test Z2 dell'ES, p-value",
+        PV,
+        "Small: the losses beyond the VaR were too many, too large, or both.",
+        "Piccolo: le perdite oltre il VaR erano troppe, troppo grandi, o entrambe le cose.",
     ),
     "critical_findings": _l("Critical findings", "Problemi critici", K),
     "end_value": _l("Value at the end", "Valore alla fine", M),

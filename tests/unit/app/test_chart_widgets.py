@@ -74,6 +74,7 @@ CHARTABLE = {
     "example_portfolio_report_blocks.toml": ["twr", "value"],
     "example_projection.toml": ["fan_real"],
     "example_risk_report.toml": ["var_backtest"],
+    "example_risk_report_es.toml": ["var_backtest"],
     "example_risk_report_evt.toml": ["var_backtest"],
     "example_risk_report_garch.toml": ["dcc_correlations", "garch_volatility", "var_backtest"],
     "example_risk_report_copula.toml": ["garch_volatility", "var_backtest"],

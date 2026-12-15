@@ -52,7 +52,7 @@ together with its layering rule.
 | 1 | `instruments` | ETF/asset master data (ISIN, TER, domicile, replication, distribution), holdings snapshots with as-of dates |
 | 2 | `stats` | HAC regressions, fixed-effects panel regressions with clustered errors, factor exposures, Fama-MacBeth regressions with Shanken errors, bootstrap, multiple-testing corrections |
 | 2 | `metrics` | Performance, risk and benchmark-relative metrics with standard errors |
-| 3 | `risk` | Covariance estimators, risk decomposition, factor risk model, VaR/ES and VaR backtests |
+| 3 | `risk` | Covariance estimators, risk decomposition, factor risk model, VaR/ES and their backtests |
 | 3 | `validation` | Walk-forward, purged and embargoed time-series splits |
 | 4 | `portfolio` | Transactions → positions and cash; multi-currency valuation; TWR, MWR (XIRR), contribution |
 | 4 | `optimization` | 1/N, min-variance, mean-variance, risk parity, max diversification, Black–Litterman, HRP; rebalancing policies |

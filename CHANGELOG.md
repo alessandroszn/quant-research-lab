@@ -22,6 +22,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - **Checked against** the paper's Table 4 (critical values) and Table 1 (power), MAR99's
     Table 2, an exact binomial p-value and hand examples.
   - No new dependency. Existing functions and reports do not change.
+- **Expected shortfall backtested in the kind `risk_report`** (step 19.1b).
+  - **Basel zones, always:** a table `traffic_light` with the zone of all the forecasts and,
+    with more than 250, of the latest 250. Every existing config gains this table and one
+    sentence in its notice; its other tables and numbers do not change.
+  - **ES tests, optional:** `[parameters.backtest]` takes
+    `expected_shortfall = { draws = 10000, seed = 20261215 }`. It adds the table `es_backtest`,
+    the headline numbers `es_z1_pvalue` and `es_z2_pvalue`, and each date's ES in `var_backtest`
+    and its chart.
+  - **`filtered_historical`** is now a backtest `model` too.
+  - **A new example,** `example_risk_report_es.toml`: a normal model on fat-tailed synthetic
+    returns passes the VaR tests and fails Z1.
+  - **A methodology page** on what the ES tests can and cannot say, with their simulated
+    rejection rates (`scripts/es_backtest_rejections.py`).
 
 ## [1.4.0] - 2026-12-14
 

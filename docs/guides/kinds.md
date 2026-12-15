@@ -180,7 +180,10 @@ Seed: not used.
 | `filtered.warmup` | integer | yes | periods; ≥ 1 | Periods used to start the variance filter. |
 | `backtest` | table | yes |  | The VaR backtest: one-step forecasts from a rolling window. |
 | `backtest.window` | integer | yes | periods; ≥ 2 | Returns before each date used for its forecast. |
-| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher`, `evt`, `evt_filtered`, `garch`, `garch_filtered_historical`, `evt_garch` | The VaR model of the forecasts; evt and evt_filtered need the evt table, the garch models the garch table. |
+| `backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher`, `filtered_historical`, `evt`, `evt_filtered`, `garch`, `garch_filtered_historical`, `evt_garch` | The VaR model of the forecasts; evt and evt_filtered need the evt table, the garch models the garch table. |
+| `backtest.expected_shortfall` | table | no |  | Also test the expected shortfall of the same forecasts, with Acerbi and Székely's Z1 and Z2 (optional). |
+| `backtest.expected_shortfall.draws` | integer | yes | ≥ 999 | Simulated histories behind each p-value (at least 999, e.g. 10000). |
+| `backtest.expected_shortfall.seed` | integer | yes | ≥ 0 | The seed of the draws: the same seed gives the same p-values. |
 | `evt` | table | no |  | Extreme value theory: a generalised Pareto tail above a high threshold (optional). |
 | `evt.threshold_quantile` | number | yes | fraction; ≥ 0.8 and ≤ 0.99 | Quantile of the losses used as the threshold, between 0.80 and 0.99. |
 | `evt.min_exceedances` | integer | yes | ≥ 25 | The fewest losses above the threshold a fit accepts (at least 25). |
