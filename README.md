@@ -6,8 +6,8 @@ reproducibility and methodological rigour come before speed or feature count.
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24289229.svg)](https://doi.org/10.5281/zenodo.24289229)
 
-> **Status:** version 1.3.0, released on 2026-12-13
-> ([release](https://github.com/alessandroszn/quant-research-lab/releases/tag/v1.3.0)). The
+> **Status:** version 1.4.0, released on 2026-12-14
+> ([release](https://github.com/alessandroszn/quant-research-lab/releases/tag/v1.4.0)). The
 > public API is frozen ([compatibility policy](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/compatibility.md)). See [`CHANGELOG.md`](https://github.com/alessandroszn/quant-research-lab/blob/main/CHANGELOG.md) and the
 > [roadmap](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/ROADMAP.md).
 
@@ -34,7 +34,8 @@ reproducibility and methodological rigour come before speed or feature count.
     parity, maximum diversification, HRP.
   - Look-ahead-free backtests with execution lags, costs and taxes, gross and net side by side.
   - Time-ordered validation; attribution; inference with HAC errors and the bootstrap;
-    multiple-testing corrections, Romano and Wolf's stepdown and the deflated Sharpe ratio.
+    multiple-testing corrections, Romano and Wolf's stepdown and the deflated Sharpe ratio;
+    Fama-MacBeth regressions with Shanken's correction.
 - **A Portfolio Lab** of asset-class building blocks:
   - an allocation through history, with named episodes, plans and cohorts;
   - candidates compared on the same simulated futures, with the simulators checked against
@@ -64,7 +65,7 @@ through the experiment runner. Null results are reported as results.
 |---|---|
 | [1. Volatility-managed factors](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/01-volatility-managed.md) | In-sample alphas do not turn into real-time gains for five of six factors after costs; momentum is the exception (moderate evidence). |
 | [2. 1/N against optimised portfolios](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/02-one-over-n.md) | No optimised strategy has a significantly higher net Sharpe ratio than 1/N, in either universe, window or cost level. |
-| [3. The factor zoo](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/03-factor-zoo.md) | Most published predictors pass a single test; a third to a half would fail a multiple-testing bar. Returns fall 35 % after the sample and 58 % after publication. |
+| [3. The factor zoo](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/03-factor-zoo.md) | Most published predictors pass a single test; a third to a half would fail a multiple-testing bar. Returns fall 35 % after the sample and 58 % after publication; with month effects the fall after publication is 27 % (p = 0.012). |
 | [4. Rebalancing for a EUR ETF investor](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/04-rebalancing.md) | Under Italian capital-gains tax, monthly rebalancing costs about €14k over 20 years against annual and buys almost no risk control. |
 | [5. What protection would have cost](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/studies/05-protection.md) | On European equities over 25 years, a 90 % quarterly put (hypothetical, priced by a stated rule) cost about 1 point of return a year, not significant; it cut the deepest fall from −53.5 % to −39.4 % and left the Sharpe ratio almost unchanged. |
 
@@ -77,10 +78,10 @@ The figures are drawn from the study records by `scripts/readme_figures.py`.
 ## Install
 
 ```bash
-pip install "quant-research-lab[app,parquet] @ https://github.com/alessandroszn/quant-research-lab/releases/download/v1.3.0/quant_research_lab-1.3.0-py3-none-any.whl"
+pip install "quant-research-lab[app,parquet] @ https://github.com/alessandroszn/quant-research-lab/releases/download/v1.4.0/quant_research_lab-1.4.0-py3-none-any.whl"
 ```
 
-Version 1.3.0 is not on PyPI yet: the wheel comes from the GitHub release. A later version
+Version 1.4.0 is not on PyPI yet: the wheel comes from the GitHub release. A later version
 will be installable as `pip install quant-research-lab`.
 
 The extras:

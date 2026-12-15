@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+Milestone M13, *deeper research* (phases 13.2 to 13.4), and Level 18, *release quality* (18.1
+to 18.4).
+
+- **Cross-sectional tests:** Fama-MacBeth regressions with Shanken's correction, and the kind
+  `fama_macbeth`.
+- **International factors:** daily Developed and Europe factors, and Study 1's kind on those
+  regions.
+- **The factor zoo's second round** (Study 3, section 7): Romano-Wolf across the predictors,
+  the post-publication decay under a trend and month effects, and the decay by category.
+- **Release files:** one `SHA256SUMS.txt` for the wheel, the sdist and the Windows files, with
+  LF endings, checked on Linux and Windows.
+- **Downloads that retry** a busy server, a stated number of times.
+
+Every change to the public API since 1.3.0 is an addition: no name is removed, 16 names are new,
+and four existing signatures gain parameters with defaults. The one narrowing: `FetchError`
+now takes a single message.
+
 ### Added
 
 - **Downloads that retry a busy server** (step 18.3, design note
@@ -2637,7 +2656,8 @@ Milestones M1 (Analytics core) and M2 (Portfolio X-ray): phases 1.1 to 2.5.
 - GitHub Actions CI on Linux and Windows for Python 3.11 and 3.13.
 - Project documentation: `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`.
 
-[Unreleased]: https://github.com/alessandroszn/quant-research-lab/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/alessandroszn/quant-research-lab/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/alessandroszn/quant-research-lab/compare/v1.0.0...v1.1.0

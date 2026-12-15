@@ -66,7 +66,7 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 16 Deeper risk | extreme value theory, GARCH and DCC, copulas, regimes, reverse stress tests | **M16 Deeper risk** (done) | 45–65 |
 | 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** (done) | 70–100 |
 | 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** (done) | 38–56 |
-| 18 Release and quality | v1.4.0 prepared, release files that check everywhere, downloads that retry, IDEAS triaged | **M18 Release quality** | 8–12 |
+| 18 Release and quality | v1.4.0 prepared, release files that check everywhere, downloads that retry, IDEAS triaged | **M18 Release quality** (done) | 8–12 |
 | 19 Research 3 | expected-shortfall backtests, joint pricing-error tests, unbalanced Fama-MacBeth, Study 1 out of sample, Study 5 with longer blocks | **M19 Research 3** | 38–56 |
 | 20 Your portfolio and taxes | stamp duty and IVAFE from 2027, the IVAFE's details and cash, a composite benchmark, the ES backtest in the report, cost-basis methods, issuer holdings | **M20 Portfolio and taxes 2** | 32–52 |
 | 21 Deeper derivatives | a 2-D grid and American options under Heston, Bates jumps, double and partial barriers, hedging with costs, stochastic local volatility | **M21 Derivatives 2** | 54–80 |
@@ -85,9 +85,9 @@ Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was plann
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
 it, each of Levels 11 to 13 ends in a minor release (`v1.1.0`, `v1.2.0`, `v1.3.0`); `v1.1.0`
 was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub. Level 14 came first, so
-`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-13; `v1.4.0`
-follows M13. `v1.4.0` will hold M13 and Level 18; `v1.5.0`, `v1.6.0` and `v1.7.0`
-follow M19, M20 and M21. No tag before 2027-01-01.
+`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-13; `v1.4.0`,
+prepared on 2026-12-14, holds M13 and Level 18; `v1.5.0`, `v1.6.0` and `v1.7.0` follow M19,
+M20 and M21. No tag before 2027-01-01.
 
 ---
 
@@ -706,8 +706,8 @@ Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
   - the version and CITATION;
   - the CHANGELOG moved under 1.4.0;
   - the date set on the tag's day.
-- **The Qt fix:** the owner decides whether it also goes into 1.3.0.
-- **No tag** before 2027-01-01.
+- **The Qt fix:** into 1.3.0 (the owner's option A; d65a9b7 on `release/v1.3.0`).
+- **No tag** before 2027-01-01. **Done** (`release/v1.4.0`, dated provisionally 2026-12-14).
 
 ### 18.2 Release files that check everywhere (2–4 h)
 - `SHA256SUMS.txt` lists the wheel, the sdist and the Windows files, with LF endings.
