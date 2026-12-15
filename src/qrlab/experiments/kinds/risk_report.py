@@ -14,6 +14,12 @@ says that return levels are understated by about the dividend yield.
   Cornish-Fisher is left empty, with the reason, when its expansion is not a quantile.
 - **VaR backtest** (``[parameters.backtest]``): one-step forecasts from the ``window`` returns
   before each date with the chosen ``model``, then Kupiec and Christoffersen tests.
+  ``traffic_light`` gives the Basel zone (design note 19.1) of the losses beyond the VaR, over
+  all the forecasts and, with more than 250, over the latest 250.
+- **ES backtest**, only with the optional ``expected_shortfall`` in ``[parameters.backtest]``
+  (design note 19.1): Acerbi and Székely's Z1 and Z2 on the same forecasts, with p-values from
+  ``draws`` simulated histories seeded by ``seed``. ``es_backtest`` gives both tests, and
+  ``var_backtest`` gains each date's ES. Without it nothing is simulated.
 - **Extreme value theory**, only with the optional ``[parameters.evt]`` (design note 16.1): a
   generalised Pareto tail above the stated ``threshold_quantile`` of the losses, fitted on the
   returns (``evt``) and on the returns standardised by the EWMA filter (``evt_filtered``, scaled
@@ -99,6 +105,20 @@ from qrlab.risk.decomposition import (
     normal_es_contributions,
     volatility_contributions,
 )
+from qrlab.risk.es_backtest import (
+    MIN_DRAWS,
+    TailLaw,
+    cornish_fisher_tail_law,
+    es_backtest,
+    evt_tail_law,
+    filtered_historical_tail_law,
+    garch_filtered_historical_tail_law,
+    garch_tail_law,
+    garch_tail_laws,
+    historical_tail_law,
+    normal_tail_law,
+    rolling_tail_laws,
+)
 from qrlab.risk.evt import (
     MIN_EXCEEDANCES,
     THRESHOLD_QUANTILES,
@@ -119,17 +139,31 @@ from qrlab.risk.garch import (
     garch_diagnostics,
     garch_evt,
     garch_filtered_historical,
-    garch_forecasts,
     garch_var_es,
 )
 from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
 from qrlab.risk.regimes import fit_regimes
-from qrlab.risk.var_backtest import var_backtest, var_forecasts
+from qrlab.risk.var_backtest import BASEL_CONFIDENCE, traffic_light, var_backtest
 from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 
 # Design note 10.2: this kind writes no HTML report, so its notice is the only place that says
 # what the numbers are and that they are not advice.
 CAVEATS = "Risk estimates from past returns under the stated model. Future losses can be larger."
+
+ZONES_CAVEAT = (
+    "The traffic-light zones apply Basel's rule for daily VaR at 99 % to whatever frequency and "
+    "confidence this report uses."
+)
+
+ES_CAVEAT = (
+    "The expected-shortfall p-values take each forecast as given and the dates as independent; a "
+    "large one does not show that the ES is right."
+)
+
+ES_TAIL_CAVEAT = (
+    "Each ES here averages the worst {count} returns of its window, which makes it too small on "
+    "average, the more so the fewer they are, and Z1 then rejects more often than its level."
+)
 
 EVT_CAVEAT = (
     "Extreme value theory extrapolates a fitted tail beyond the data; its standard errors show "
@@ -176,7 +210,9 @@ __all__ = [
     "SCHEMA",
 ]
 
-BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
+BACKTEST_MODELS = ("historical", "normal", "cornish_fisher", "filtered_historical")
+ZONE_DAYS = 250
+"""Basel's backtest looks at the latest 250 days: they get a zone of their own."""
 EVT_MODELS = ("evt", "evt_filtered")
 """Backtest models that need ``[parameters.evt]``."""
 EVT_QUANTILES = tuple(round(0.80 + 0.01 * i, 2) for i in range(19))
@@ -234,6 +270,12 @@ class _Regimes:
 
 
 @dataclass(frozen=True)
+class _EsTests:
+    draws: int
+    seed: int
+
+
+@dataclass(frozen=True)
 class _Parameters:
     returns_format: Mapping[str, str]
     returns_price_type: PriceType
@@ -245,6 +287,7 @@ class _Parameters:
     filtered_warmup: int
     window: int
     model: str
+    es_tests: _EsTests | None = None
     evt: _Evt | None = None
     garch: _Garch | None = None
     copula: _Copula | None = None
@@ -364,6 +407,13 @@ def _check_evt(evt: _Evt | None, confidence: float, model: str, window: int, war
             )
 
 
+def _parse_es_tests(backtest: Mapping[str, object]) -> _EsTests | None:
+    if "expected_shortfall" not in backtest:
+        return None
+    tests = table(backtest, "expected_shortfall", required={"draws", "seed"}, optional=set())
+    return _EsTests(whole(tests, "draws", minimum=MIN_DRAWS), whole(tests, "seed", minimum=0))
+
+
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters, required=set(_PARAMETERS), optional=set(_OPTIONAL), where="[parameters]"
@@ -372,7 +422,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if not 0.5 < confidence < 1.0:
         raise ValidationError("confidence must be in (0.5, 1), e.g. 0.99")
     filtered = table(parameters, "filtered", required={"decay", "warmup"}, optional=set())
-    backtest = table(parameters, "backtest", required={"window", "model"}, optional=set())
+    backtest = table(
+        parameters, "backtest", required={"window", "model"}, optional={"expected_shortfall"}
+    )
     weights_value = parameters["weights"]
     if not isinstance(weights_value, dict) or not weights_value:
         raise ValidationError("weights must be a non-empty table of asset = weight")
@@ -383,6 +435,11 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     model = choice(backtest, "model", set(BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS))
     window = whole(backtest, "window", minimum=2)
     warmup = whole(filtered, "warmup", minimum=1)
+    if model == "filtered_historical" and window <= warmup:
+        raise ValidationError(
+            f"backtest model 'filtered_historical' needs a window longer than filtered.warmup "
+            f"({warmup}), got {window}"
+        )
     _check_evt(evt, confidence, model, window, warmup)
     _check_garch(garch, evt, model, window)
     copula = _parse_copula(parameters, garch, len(weights_value))
@@ -398,6 +455,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         filtered_warmup=warmup,
         window=window,
         model=model,
+        es_tests=_parse_es_tests(backtest),
         evt=evt,
         garch=garch,
         copula=copula,
@@ -422,16 +480,28 @@ def _evt_model(p: _Parameters, name: str) -> Callable[[pd.Series], Evt]:
     )
 
 
-def _var_model(p: _Parameters) -> Callable[[pd.Series], float]:
+def _tail_model(p: _Parameters) -> Callable[[pd.Series], TailLaw]:
     confidence = p.confidence
     if p.model == "historical":
-        return lambda r: historical_var(r, confidence=confidence)
+        return lambda r: historical_tail_law(r, confidence=confidence)
     if p.model == "normal":
-        return lambda r: parametric_var(r, confidence=confidence)
-    if p.model in EVT_MODELS:
-        model = _evt_model(p, p.model)
-        return lambda r: model(r).var
-    return lambda r: cornish_fisher(r, confidence=confidence).var
+        return lambda r: normal_tail_law(r, confidence=confidence)
+    if p.model == "cornish_fisher":
+        return lambda r: cornish_fisher_tail_law(r, confidence=confidence)
+    if p.model == "filtered_historical":
+        return lambda r: filtered_historical_tail_law(
+            r, confidence=confidence, decay=p.filtered_decay, warmup=p.filtered_warmup
+        )
+    model = _evt_model(p, p.model)
+    return lambda r: evt_tail_law(model(r), confidence=confidence, location=0.0)
+
+
+def _garch_evt(p: _Parameters) -> Callable[[GarchFit], Evt]:
+    assert p.evt is not None  # checked by _parse
+    evt = p.evt
+    return lambda f: garch_evt(f, confidence=p.confidence,
+                               threshold_quantile=evt.threshold_quantile,
+                               min_exceedances=evt.min_exceedances)  # fmt: skip
 
 
 _Risk = tuple[float, float, float, float, str]  # VaR, ES, their standard errors, a note
@@ -445,12 +515,10 @@ def _garch_model(p: _Parameters, name: str) -> Callable[[GarchFit], _Risk]:
     if name == "garch_filtered_historical":
         return lambda f: (*garch_filtered_historical(f, confidence=confidence), math.nan,
                           math.nan, "")  # fmt: skip
-    assert p.evt is not None
-    evt = p.evt
+    model = _garch_evt(p)
 
     def tail(f: GarchFit) -> _Risk:
-        result = garch_evt(f, confidence=confidence, threshold_quantile=evt.threshold_quantile,
-                           min_exceedances=evt.min_exceedances)  # fmt: skip
+        result = model(f)
         return result.var, result.es, result.se_var, result.se_es, result.note
 
     return tail
@@ -690,11 +758,89 @@ def _regime_tables(
     return tables, {"regime_turbulent_probability": latest, "regime_bic_gain": gain}
 
 
-def _garch_forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
-    assert p.garch is not None
-    model = _garch_model(p, p.model)
-    return garch_forecasts(portfolio, window=p.window, refit_every=p.garch.refit_every,
-                           spec=p.garch.spec, model=lambda f: model(f)[0])  # fmt: skip
+def _garch_tail_model(p: _Parameters) -> Callable[[GarchFit], TailLaw]:
+    confidence = p.confidence
+    if p.model == "garch":
+        return lambda f: garch_tail_law(f, confidence=confidence)
+    if p.model == "garch_filtered_historical":
+        return lambda f: garch_filtered_historical_tail_law(f, confidence=confidence)
+    model = _garch_evt(p)
+    return lambda f: evt_tail_law(model(f), confidence=confidence, location=f.params.get("mu", 0.0))
+
+
+def _forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
+    """Return the backtest's one-step forecasts, one tail law per date."""
+    if p.model not in GARCH_MODELS:
+        return rolling_tail_laws(portfolio, window=p.window, model=_tail_model(p))
+    assert p.garch is not None  # checked by _parse
+    return garch_tail_laws(portfolio, window=p.window, refit_every=p.garch.refit_every,
+                           spec=p.garch.spec, model=_garch_tail_model(p))  # fmt: skip
+
+
+def _zones(hits: pd.Series, confidence: float) -> pd.DataFrame:
+    """Return the Basel zone of all the forecasts and, with more than 250, of the latest."""
+    periods = {"all": hits}
+    if len(hits) > ZONE_DAYS:
+        periods[f"latest_{ZONE_DAYS}"] = hits.iloc[-ZONE_DAYS:]
+    rows = {}
+    for name, part in periods.items():
+        n, count = len(part), int(part.sum())
+        row = {"forecasts": n, "exceedances": count, "expected": n * (1.0 - confidence)}
+        try:
+            light = traffic_light(count, n, confidence=confidence)
+        except UndefinedMetricError as exc:  # too few forecasts: reported, not run
+            rows[name] = {**row, "cumulative_probability": math.nan, "zone": "",
+                          "amber_from": None, "red_from": None, "note": str(exc)}  # fmt: skip
+            continue
+        note = f"Basel sets these zones at confidence {BASEL_CONFIDENCE}, not {confidence}"
+        rows[name] = {
+            **row,
+            "cumulative_probability": light.cumulative_probability,
+            "zone": light.zone,
+            "amber_from": light.amber_from,
+            "red_from": light.red_from,
+            "note": "" if light.basel else note,
+        }
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "period"
+    return frame.astype({"amber_from": "Int64", "red_from": "Int64"})
+
+
+def _es_tables(
+    p: _Parameters, realised: pd.Series, laws: pd.Series
+) -> tuple[pd.DataFrame, dict[str, float]]:
+    """Return Z1 and Z2 on the backtest's forecasts, and the two p-values."""
+    assert p.es_tests is not None
+    test = es_backtest(realised, laws, confidence=p.confidence, draws=p.es_tests.draws,
+                       rng=np.random.default_rng(p.es_tests.seed))  # fmt: skip
+    note = "; ".join(test.notes)
+    frame = pd.DataFrame(
+        {
+            "statistic": [test.z1, test.z2],
+            "pvalue": [test.z1_pvalue, test.z2_pvalue],
+            "forecasts": test.n,
+            "exceedances": test.exceedances,
+            "expected": test.expected,
+            "draws": [test.draws - test.draws_without_exceedance, test.draws],
+            # a note with a Z2 is about Z1 alone
+            "note": [note, note if math.isnan(test.z2) else ""],
+        },
+        index=pd.Index(["z1", "z2"], name="test"),
+    )
+    return frame, {"es_z1_pvalue": test.z1_pvalue, "es_z2_pvalue": test.z2_pvalue}
+
+
+def _es_caveat(p: _Parameters) -> str:
+    """Return the ES tests' caveat, with the returns in a historical tail."""
+    used = {
+        "historical": p.window,
+        "filtered_historical": p.window - p.filtered_warmup,
+        "garch_filtered_historical": p.window,
+    }.get(p.model)
+    if used is None:
+        return ES_CAVEAT
+    count = f"{round(used * (1.0 - p.confidence), 10):g}"
+    return f"{ES_CAVEAT} {ES_TAIL_CAVEAT.format(count=count)}"
 
 
 def _evt_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFrame]:
@@ -819,18 +965,17 @@ def _run(context: RunContext) -> ExperimentOutput:
         var_es = pd.concat([var_es, *rows])[["var", "es", "se_var", "se_es", "note"]]
         var_es.index.name = "method"
         var_es["note"] = var_es["note"].fillna("")
-    if p.model in GARCH_MODELS:
-        forecasts = _garch_forecasts(p, portfolio)
-    else:
-        forecasts = var_forecasts(portfolio, window=p.window, model=_var_model(p))
-    test = var_backtest(portfolio.loc[forecasts.index], forecasts, confidence=p.confidence)
-    path = pd.DataFrame(
-        {
-            "return": portfolio.loc[forecasts.index],
-            "var": forecasts,
-            "exceedance": portfolio.loc[forecasts.index] < -forecasts,
-        }
-    )
+    laws = _forecasts(p, portfolio)
+    realised = portfolio.loc[laws.index]
+    forecasts = pd.Series([law.var for law in laws], index=laws.index, name="var")
+    test = var_backtest(realised, forecasts, confidence=p.confidence)
+    hits = realised < -forecasts
+    path = pd.DataFrame({"return": realised, "var": forecasts, "exceedance": hits})
+    tests = {"traffic_light": _zones(hits, p.confidence)}
+    es_pvalues: dict[str, float] = {}
+    if p.es_tests is not None:
+        path.insert(2, "es", [law.es for law in laws])
+        tests["es_backtest"], es_pvalues = _es_tables(p, realised, laws)
     scalars = {
         "volatility_annual": Tagged(vol.total * math.sqrt(p.periods_per_year), "descriptive"),
         "effective_number_of_bets": Tagged(effective_number_of_bets(cov, w), "descriptive"),
@@ -839,6 +984,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         "kupiec_pvalue": Tagged(test.kupiec_pvalue, "out_of_sample"),
         "independence_pvalue": Tagged(test.independence_pvalue, "out_of_sample"),
         "conditional_coverage_pvalue": Tagged(test.conditional_coverage_pvalue, "out_of_sample"),
+        **{name: Tagged(value, "out_of_sample") for name, value in es_pvalues.items()},
     }
     garch_fit = extra["garch_fit"].value if "garch_fit" in extra else None
     if isinstance(garch_fit, pd.DataFrame) and not garch_fit.empty:
@@ -853,6 +999,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         text
         for text, used in (
             (CAVEATS, True),
+            (ZONES_CAVEAT, True),
+            (_es_caveat(p), p.es_tests is not None),
             (EVT_CAVEAT, p.evt is not None),
             (GARCH_CAVEAT, p.garch is not None),
             (DCC_CAVEAT, p.garch is not None and p.garch.dcc),
@@ -868,6 +1016,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             "contributions": Tagged(contributions, "descriptive"),
             "var_es": Tagged(var_es, "descriptive"),
             "var_backtest": Tagged(path, "out_of_sample"),
+            **{name: Tagged(frame, "out_of_sample") for name, frame in tests.items()},
             **extra,
         },
         scalars=scalars,
@@ -943,6 +1092,28 @@ SCHEMA = KindSchema(
                     "Il modello di VaR delle previsioni; evt ed evt_filtered richiedono la "
                     "tabella evt, i modelli garch la tabella garch.",
                     BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS,
+                ),
+                f.table(
+                    "expected_shortfall",
+                    "Also test the expected shortfall of the same forecasts, with Acerbi and "
+                    "Székely's Z1 and Z2 (optional).",
+                    "Verifica anche l'expected shortfall delle stesse previsioni, con Z1 e Z2 "
+                    "di Acerbi e Székely (facoltativa).",
+                    (
+                        f.integer(
+                            "draws",
+                            "Simulated histories behind each p-value (at least 999, e.g. 10000).",
+                            "Storie simulate dietro ogni p-value (almeno 999, ad esempio 10000).",
+                            minimum=MIN_DRAWS,
+                        ),
+                        f.integer(
+                            "seed",
+                            "The seed of the draws: the same seed gives the same p-values.",
+                            "Il seme delle estrazioni: lo stesso seme dà gli stessi p-value.",
+                            minimum=0,
+                        ),
+                    ),
+                    required=False,
                 ),
             ),
         ),

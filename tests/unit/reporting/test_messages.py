@@ -37,6 +37,19 @@ WRAPPERS = {"column 1: 1"}
             "ne serve almeno 1",
         ),
         (
+            "not run: the ES does not exist on 1 of 3 dates (the first is 2020-01-02)",
+            "non eseguito: l'ES non esiste in 1 date su 3 (la prima è 2020-01-02)",
+        ),
+        (
+            "not run: the VaR or ES is not a loss on 2 of 2 dates (the first is 2020-01-01)",
+            "non eseguito: il VaR o l'ES non è una perdita in 2 date su 2 (la prima è 2020-01-01)",
+        ),
+        ("no exceedance: Z1 is not defined", "nessuna perdita oltre il VaR: Z1 non è definito"),
+        (
+            "no simulated path has an exceedance: Z1 has no p-value",
+            "nessuna storia simulata ha perdite oltre il VaR: Z1 non ha p-value",
+        ),
+        (
             "5 forecasts at confidence 0.99 are too few for a green zone",
             "5 previsioni al livello di confidenza 0,99 sono troppo poche per una zona verde",
         ),

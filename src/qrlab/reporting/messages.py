@@ -149,6 +149,26 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         {},
     ),
     (
+        r"no exceedance: Z1 is not defined",
+        "nessuna perdita oltre il VaR: Z1 non è definito",
+        {},
+    ),
+    (
+        r"no simulated path has an exceedance: Z1 has no p-value",
+        "nessuna storia simulata ha perdite oltre il VaR: Z1 non ha p-value",
+        {},
+    ),
+    (
+        r"not run: the ES does not exist on (\d+) of (\d+) dates \(the first is (\S+)\)",
+        "non eseguito: l'ES non esiste in {0} date su {1} (la prima è {2})",
+        {},
+    ),
+    (
+        r"not run: the VaR or ES is not a loss on (\d+) of (\d+) dates \(the first is (\S+)\)",
+        "non eseguito: il VaR o l'ES non è una perdita in {0} date su {1} (la prima è {2})",
+        {},
+    ),
+    (
         r"(\d+) forecasts at confidence (\S+) are too few for a green zone",
         "{0} previsioni al livello di confidenza {1} sono troppo poche per una zona verde",
         {},
