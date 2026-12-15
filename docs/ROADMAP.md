@@ -731,6 +731,8 @@ a transient error.**
 ### 19.1 Backtests of expected shortfall (10–14 h)
 - Acerbi and Székely's Z1 and Z2, with simulated p-values.
 - Basel traffic-light zones for VaR.
+- 19.1a, the library: built 2026-12-15 (`risk.es_backtest`, `risk.traffic_light`). 19.1b, the
+  risk report: next.
 
 ### 19.2 Joint tests of the pricing errors (6–10 h)
 - GRS for traded factors.

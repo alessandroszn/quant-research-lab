@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TypeVar
 
 import numpy as np
 import pandas as pd
@@ -36,9 +37,12 @@ __all__ = [
     "CornishFisher",
     "FilteredHistorical",
     "cornish_fisher",
+    "cornish_fisher_quantile",
     "ewma_standardise",
     "filtered_historical",
 ]
+
+_Z = TypeVar("_Z", float, np.ndarray)
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,7 @@ def cornish_fisher(returns: pd.Series, *, confidence: float) -> CornishFisher:
     z = float(stats.norm.ppf(1.0 - alpha))
     _require_increasing(z, s, k)
     mean, std = float(np.mean(values)), float(np.std(values, ddof=1))
-    z_cf = _quantile(z, s, k)
+    z_cf = cornish_fisher_quantile(z, s, k)
     phi, cdf = float(stats.norm.pdf(z)), 1.0 - alpha
     # truncated moments E[Z^n; Z <= z] of the standard normal
     m0, m1, m2, m3 = cdf, -phi, cdf - z * phi, -(z * z + 2.0) * phi
@@ -128,13 +132,15 @@ def ewma_standardise(returns: pd.Series, *, decay: float, warmup: int) -> tuple[
     return pd.Series(standardised, index=returns.index[warmup:]), math.sqrt(variance)
 
 
-def _quantile(z: float, s: float, k: float) -> float:
-    return (
+def cornish_fisher_quantile(z: _Z, s: float, k: float) -> _Z:
+    """Return the expansion :math:`q(z)` for skewness ``s`` and excess kurtosis ``k``."""
+    out: _Z = (
         z
         + (z * z - 1.0) * s / 6.0
         + (z**3 - 3.0 * z) * k / 24.0
         - (2.0 * z**3 - 5.0 * z) * s * s / 36.0
     )
+    return out
 
 
 def _require_increasing(z: float, s: float, k: float) -> None:
