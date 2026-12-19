@@ -1,7 +1,8 @@
 """Spreadsheet files as issuers publish them (phases 8.2b and 8.2c).
 
-Excel workbooks (xlsx), XML spreadsheets (SpreadsheetML 2003, which iShares serves as
-``.xls``) and numbers written with symbols.
+Excel workbooks (xlsx), read with openpyxl or, values only, with the standard library (design
+note 22.5c), XML spreadsheets (SpreadsheetML 2003, which iShares serves as ``.xls``) and numbers
+written with symbols.
 
 Shared by the price parser (:mod:`qrlab.data.user_csv`) and the holdings parser
 (:mod:`qrlab.instruments.io`).
@@ -10,6 +11,7 @@ Shared by the price parser (:mod:`qrlab.data.user_csv`) and the holdings parser
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -22,10 +24,12 @@ from qrlab.core.errors import ValidationError
 from qrlab.data.errors import ParseError
 
 __all__ = [
+    "MAX_PART_BYTES",
     "FileFormat",
     "check_affixes",
     "read_spreadsheetml_rows",
     "read_xlsx_rows",
+    "read_xlsx_values_rows",
     "strip_affixes",
 ]
 
@@ -35,11 +39,19 @@ class FileFormat(Enum):
 
     CSV = "csv"
     XLSX = "xlsx"  # an Excel workbook, read with openpyxl
+    XLSX_VALUES = "xlsx_values"  # an Excel workbook, cell values only, styles ignored (22.5c)
     SPREADSHEETML = "spreadsheetml"  # an XML Spreadsheet 2003, read with the standard library
 
 
 _SS = "urn:schemas-microsoft-com:office:spreadsheet"
 _DECLARATION = re.compile(rb"<!(DOCTYPE|ENTITY)", re.IGNORECASE)
+_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_PACKAGE = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+_RELATION = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_CELL = re.compile(r"^([A-Z]{1,3})([0-9]+)$")
+
+MAX_PART_BYTES = 100 * 1024 * 1024
+"""Largest part of a workbook, once unpacked, that :func:`read_xlsx_values_rows` reads."""
 
 
 def read_xlsx_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[object]]:
@@ -66,6 +78,146 @@ def read_xlsx_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[o
     header = next((row for row in body if _filled_width(row)), body[0])
     width = _filled_width(header)
     return [row[: max(width, _filled_width(row))] for row in body]
+
+
+def read_xlsx_values_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[object]]:
+    """Return the header and the rows after the preamble of one sheet, cell values only.
+
+    The workbook is read with the standard library and its styles are never parsed, so a
+    stylesheet that openpyxl refuses (Amundi writes colours as ``0xffffff``) does not matter.
+    Shared and inline strings are text, booleans are ``True``/``False``, other values are
+    floats; a formula gives its cached value. Rows are placed by their row number and cells by
+    their column, so absent rows and cells are empty and positions still give line numbers.
+    Rows are trimmed as in :func:`read_xlsx_rows`.
+
+    Without the styles a date stored as a number cannot be told from a number: such a cell is
+    returned as a float, and the price parser refuses it in a date column. A part with a DOCTYPE
+    or an entity declaration, or larger than :data:`MAX_PART_BYTES` once unpacked, is refused.
+    """
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile as exc:
+        raise ParseError("content is not a valid xlsx workbook") from exc
+    with archive:
+        book = _xml_part(archive, "xl/workbook.xml")
+        targets = {
+            relation.get("Id"): (relation.get("Type", ""), relation.get("Target", ""))
+            for relation in _xml_part(archive, "xl/_rels/workbook.xml.rels").iter(
+                f"{_PACKAGE}Relationship"
+            )
+        }
+        names = {
+            element.get("name"): element.get(f"{{{_RELATION}}}id")
+            for element in book.iter(f"{_MAIN}sheet")
+        }
+        if sheet not in names:
+            raise ParseError(f"no sheet {sheet!r} in the workbook: {list(names)}")
+        if names[sheet] not in targets:
+            raise ParseError(f"sheet {sheet!r} has no part in the workbook")
+        strings: list[str] = []
+        for kind, target in targets.values():
+            if kind == f"{_RELATION}/sharedStrings":
+                part = _xml_part(archive, _part_name(target))
+                strings = [_text(item) for item in part.iter(f"{_MAIN}si")]
+        worksheet = _xml_part(archive, _part_name(targets[names[sheet]][1]))
+    rows: list[list[object]] = []
+    for row in worksheet.iter(f"{_MAIN}row"):
+        number = int(row.get("r", len(rows) + 1))
+        if number <= len(rows):
+            raise ParseError(f"row {number} comes after row {len(rows)}")
+        rows.extend([] for _ in range(number - 1 - len(rows)))
+        rows.append(_values_row(row, strings))
+    if len(rows) <= skip_rows:
+        raise ParseError(f"file has no header after skipping {skip_rows} line(s)")
+    body = rows[skip_rows:]
+    header = next((row for row in body if _filled_width(row)), body[0])
+    width = _filled_width(header)
+    return [row[: max(width, _filled_width(row))] for row in body]
+
+
+def _part_name(target: str) -> str:
+    """Return a part's name in the archive from a relationship target of the workbook."""
+    if target.startswith("/"):
+        return target[1:]
+    return posixpath.normpath(posixpath.join("xl", target))
+
+
+def _xml_part(archive: zipfile.ZipFile, name: str) -> ET.Element:
+    """Return one XML part of a workbook, refusing declarations and oversized parts."""
+    try:
+        info = archive.getinfo(name)
+    except KeyError:
+        raise ParseError(f"content is not a valid xlsx workbook (no part {name!r})") from None
+    if info.file_size > MAX_PART_BYTES:
+        raise ParseError(f"part {name!r} is larger than {MAX_PART_BYTES} bytes once unpacked")
+    try:
+        data = archive.read(name)
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ParseError(f"content is not a valid xlsx workbook (part {name!r})") from exc
+    if _DECLARATION.search(data):
+        raise ParseError(f"DOCTYPE or entity declarations are refused in an xlsx part ({name})")
+    try:
+        return ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise ParseError(f"content is not a valid xlsx workbook (part {name!r})") from exc
+
+
+def _text(item: ET.Element) -> str:
+    """Return a shared or inline string: its text, or its runs joined (phonetics left out)."""
+    direct = item.find(f"{_MAIN}t")
+    if direct is not None:
+        return direct.text or ""
+    return "".join(
+        t.text or "" for run in item.findall(f"{_MAIN}r") for t in run.findall(f"{_MAIN}t")
+    )
+
+
+def _values_row(row: ET.Element, strings: Sequence[str]) -> list[object]:
+    """Return one row's cell values, each placed in its column."""
+    cells: list[object] = []
+    for cell in row.findall(f"{_MAIN}c"):
+        reference = cell.get("r")
+        position = len(cells) + 1
+        if reference is not None:
+            match = _CELL.match(reference)
+            if match is None:
+                raise ParseError(f"cell reference {reference!r} is not valid")
+            position = 0
+            for letter in match.group(1):
+                position = position * 26 + ord(letter) - ord("A") + 1
+        shown = reference or f"#{position}"
+        if position <= len(cells):
+            raise ParseError(f"cell {shown} is out of order in its row")
+        cells.extend([None] * (position - 1 - len(cells)))
+        cells.append(_value(cell, strings, shown))
+    return cells
+
+
+def _value(cell: ET.Element, strings: Sequence[str], shown: str) -> object:
+    """Return one cell's value as text, a boolean, a float or ``None``."""
+    kind = cell.get("t", "n")
+    if kind == "inlineStr":
+        inline = cell.find(f"{_MAIN}is")
+        return None if inline is None else _text(inline)
+    element = cell.find(f"{_MAIN}v")
+    if element is None or element.text is None:
+        return None
+    text = element.text
+    if kind == "s":
+        index = int(text)
+        if not 0 <= index < len(strings):
+            raise ParseError(f"cell {shown}: no shared string {index}")
+        return strings[index]
+    if kind == "str":
+        return text
+    if kind == "b":
+        return text.strip() == "1"
+    if kind == "e":
+        raise ParseError(f"cell {shown} holds the error {text!r}")
+    try:
+        return float(text)
+    except ValueError:
+        raise ParseError(f"cell {shown}: {text!r} is not a number") from None
 
 
 def read_spreadsheetml_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[object]]:

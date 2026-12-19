@@ -38,6 +38,7 @@ from qrlab.data.sheets import (
     check_affixes,
     read_spreadsheetml_rows,
     read_xlsx_rows,
+    read_xlsx_values_rows,
     strip_affixes,
 )
 from qrlab.data.store import RawStore, StoredFile
@@ -125,7 +126,9 @@ class CsvMapping:
         Header of each price column mapped to its :class:`ColumnSpec`. Unmapped columns are
         ignored and listed in the dataset notes.
     file_format
-        CSV or xlsx (phase 8.2b), or an XML spreadsheet (SpreadsheetML, phase 8.2c).
+        CSV or xlsx (phase 8.2b), an XML spreadsheet (SpreadsheetML, phase 8.2c), or an xlsx
+        read for its cell values only, styles ignored (``xlsx_values``, design note 22.5c). In
+        that format a date column must hold text: a date stored as a number is refused.
     sheet
         Name of the sheet to read in an xlsx file; ``None`` for a CSV file.
     skip_rows
@@ -140,6 +143,10 @@ class CsvMapping:
         Where the files come from (:class:`~qrlab.data.hand_sources.HandSource`), or
         ``None`` for a file of your own (design note 15.3). It changes no number: the runs
         record it in the file's provenance.
+    end_at_blank_row
+        When true, the table ends at the first empty row after the header, and the rows after
+        it (an issuer's source line and notices) are ignored and counted in the notes. False by
+        default: every row after the header is read (design note 22.5c).
     """
 
     date_column: str
@@ -157,9 +164,14 @@ class CsvMapping:
     value_affixes: tuple[str, ...]
     missing_tokens: tuple[str, ...]
     source: HandSource | None = None
+    end_at_blank_row: bool = False
 
     def __post_init__(self) -> None:
         """Validate the mapping as a whole."""
+        if not isinstance(self.end_at_blank_row, bool):
+            raise ValidationError(
+                f"end_at_blank_row must be true or false, got {self.end_at_blank_row!r}"
+            )
         if not isinstance(self.file_format, FileFormat):
             raise ValidationError(f"file_format must be a FileFormat, got {self.file_format!r}")
         if type(self.skip_rows) is not int or self.skip_rows < 0:
@@ -175,7 +187,8 @@ class CsvMapping:
         if self.file_format is not FileFormat.CSV:
             if not isinstance(self.sheet, str) or self.delimiter is not None or self.encoding:
                 raise ValidationError(
-                    "an xlsx or spreadsheetml mapping needs a sheet and no delimiter or encoding"
+                    "an xlsx, xlsx_values or spreadsheetml mapping needs a sheet and no "
+                    "delimiter or encoding"
                 )
         else:
             if self.sheet is not None:
@@ -230,7 +243,7 @@ def parse_price_csv(content: bytes, provenance: Provenance, mapping: CsvMapping)
     and are not filled. Dates must be strictly increasing or strictly decreasing; a decreasing
     file is reversed and the reversal is noted.
     """
-    numbered = _price_rows(content, mapping)
+    numbered, after_end = _price_rows(content, mapping)
     header = [_cell(value).strip() for value in numbered[0][1]]
     for required in (mapping.date_column, *mapping.columns):
         if required not in header:
@@ -243,6 +256,13 @@ def parse_price_csv(content: bytes, provenance: Provenance, mapping: CsvMapping)
     for line, row in numbered[1:]:
         if len(row) != len(header):
             raise ParseError(f"line {line}: expected {len(header)} fields, got {len(row)}")
+        if mapping.file_format is FileFormat.XLSX_VALUES and isinstance(
+            row[date_position], int | float
+        ):
+            raise ParseError(
+                f"line {line}: the date {row[date_position]!r} is a number; an xlsx_values "
+                "file is read without its styles, so its dates must be written as text"
+            )
         dates.append(_row_date(row[date_position], mapping.date_format, line))
         values.append(
             [_parse_price(row[positions[name]], mapping, line) for name in mapping.columns]
@@ -278,8 +298,19 @@ def parse_price_csv(content: bytes, provenance: Provenance, mapping: CsvMapping)
     notes.append("Empty cells kept as NaN; no forward fill.")
     if mapping.file_format is FileFormat.XLSX:
         notes.append(f"Read sheet {mapping.sheet!r} of an xlsx workbook.")
+    elif mapping.file_format is FileFormat.XLSX_VALUES:
+        notes.append(
+            f"Read sheet {mapping.sheet!r} of an xlsx workbook, values only (styles ignored)."
+        )
     elif mapping.file_format is FileFormat.SPREADSHEETML:
         notes.append(f"Read sheet {mapping.sheet!r} of an XML spreadsheet (SpreadsheetML).")
+    if mapping.end_at_blank_row and after_end:
+        if after_end == 1:
+            notes.append("1 non-empty row after the table's first blank row was ignored.")
+        else:
+            notes.append(
+                f"{after_end} non-empty rows after the table's first blank row were ignored."
+            )
     if mapping.value_affixes:
         notes.append(f"Symbols removed from numbers: {list(mapping.value_affixes)}.")
     if mapping.missing_tokens:
@@ -317,7 +348,8 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         "decimal_separator", "thousands_separator", "currency", "frequency", "columns",
     }  # fmt: skip
     expected |= {"delimiter", "encoding"} if file_format is FileFormat.CSV else {"sheet"}
-    _check_keys({k: v for k, v in raw.items() if k != "source"}, expected, str(path))
+    optional = {"source", "end_at_blank_row"}
+    _check_keys({k: v for k, v in raw.items() if k not in optional}, expected, str(path))
     source = hand_source(raw["source"]) if "source" in raw else None
     columns: dict[str, ColumnSpec] = {}
     for name, spec in raw["columns"].items():
@@ -351,6 +383,7 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         if isinstance(raw["missing_tokens"], list)
         else raw["missing_tokens"],
         source=source,
+        end_at_blank_row=raw.get("end_at_blank_row", False),
     )
 
 
@@ -389,10 +422,16 @@ def import_local_file(
 
 
 # --------------------------------------------------------------------------- helpers
-def _price_rows(content: bytes, mapping: CsvMapping) -> list[tuple[int, list[object]]]:
-    """Return the header and the non-empty rows after the preamble, with their line numbers."""
+def _price_rows(content: bytes, mapping: CsvMapping) -> tuple[list[tuple[int, list[object]]], int]:
+    """Return the header and the non-empty rows after the preamble, with their line numbers.
+
+    With ``end_at_blank_row`` the rows after the first empty row that follows the header are
+    left out; the second value counts the non-empty ones among them.
+    """
     if mapping.file_format is FileFormat.XLSX:
         body = read_xlsx_rows(content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows)
+    elif mapping.file_format is FileFormat.XLSX_VALUES:
+        body = read_xlsx_values_rows(content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows)
     elif mapping.file_format is FileFormat.SPREADSHEETML:
         body = read_spreadsheetml_rows(
             content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows
@@ -406,14 +445,20 @@ def _price_rows(content: bytes, mapping: CsvMapping) -> list[tuple[int, list[obj
         if len(lines) <= mapping.skip_rows:
             raise ParseError(f"file has no header after skipping {mapping.skip_rows} line(s)")
         body = [list[object](row) for row in lines[mapping.skip_rows :]]
-    rows = [
-        (line, row)
-        for line, row in enumerate(body, start=mapping.skip_rows + 1)
-        if any(_cell(value).strip() for value in row)
-    ]
+    numbered = list(enumerate(body, start=mapping.skip_rows + 1))
+    filled = [any(_cell(value).strip() for value in row) for _, row in numbered]
+    after_end = 0
+    if mapping.end_at_blank_row and any(filled):
+        header_at = filled.index(True)
+        blank_at = next(
+            (i for i in range(header_at + 1, len(filled)) if not filled[i]), len(filled)
+        )
+        after_end = sum(filled[blank_at:])
+        numbered, filled = numbered[:blank_at], filled[:blank_at]
+    rows = [pair for pair, full in zip(numbered, filled, strict=True) if full]
     if not rows:
         raise ParseError("file has no header")
-    return rows
+    return rows, after_end
 
 
 def _cell(value: object) -> str:

@@ -84,6 +84,7 @@ def test_a_holdings_mapping_refuses_a_bad_source(tmp_path: Path, line: str, matc
         ("vanguard_prices_market_eur.toml", "vanguard"),
         ("vanguard_prices_nav_usd.toml", "vanguard"),
         ("ishares_nav.toml", "ishares"),
+        ("euronext_prices.toml", "euronext"),
     ],
 )
 def test_the_shipped_price_mappings_name_their_source(name: str, key: str) -> None:

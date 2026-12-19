@@ -1,0 +1,37 @@
+# Mapping for the historical prices of a fund or a share listed on Euronext Milan (ETFplus or
+# Euronext Milan), from live.euronext.com (design note 22.5c).
+#
+# The file: the fund's page on live.euronext.com (https://live.euronext.com/en/product/etfs/
+# <ISIN>-ETFP) -> "Historical data" -> "Open in new window" -> choose the dates -> "Download",
+# MS Excel. Downloaded by you, by hand, for your own non-commercial use; never from
+# borsaitaliana.it (see the data-sources guide). Keep it under data/.
+#
+# Layout seen on 2026-12-19 (24 ETF files): one sheet "Sheet1", a title row
+# ("<code> Historical price"), the header "Date, Open, High, Low, Close, Vol.", one row per
+# trading day, newest first. Dates are text ("18/12/2026"); prices are numeric cells, in euros
+# for a fund traded in euros on Milan. The file does not say whether "Adjusted" or
+# "Non-Adjusted" was chosen on the page (the page's default is "Adjusted"): record which one
+# you chose next to the file. The closing price is read; the other columns are ignored.
+#
+# For an accumulating ETF the closing price holds the reinvested income, so declare the series
+# "total" where you use it; for a distributing fund or a share it is a price return.
+#
+# REPLACE the instrument below (a made-up ISIN) with your fund's ISIN, as in instruments.toml,
+# and the currency if the line is not traded in euros.
+
+source = "euronext"           # the source whose terms were read (design note 15.3)
+file_format = "xlsx"
+sheet = "Sheet1"
+skip_rows = 1                 # the title row
+date_column = "Date"
+date_format = "%d/%m/%Y"
+decimal_separator = "."
+thousands_separator = ""
+value_affixes = []
+missing_tokens = []           # none seen; an unexpected token stops the import
+currency = "EUR"
+frequency = "daily"
+
+[columns."Close"]
+instrument = "IE0000000012"
+price_type = "price"
