@@ -22,11 +22,13 @@ Modules:
 - ``federal_reserve``, ``bank_of_england``, ``snb``: the government bond curves of the United
   States (daily, nominal and real), the United Kingdom and Switzerland (monthly), and SONIA;
   ``snb`` also the Swiss National Bank's gold reserves.
+- ``nbb``, ``mof_japan``, ``bde``: published government bond yields of Belgium, Japan and Spain
+  (design note 22.4), from which the library builds bond blocks.
 - ``bls``, ``ons``: the US CPI-U (by POST, one file per decade) and the UK CPI.
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
 - ``automated``: the datasets ``qrlab fetch`` downloads by itself, all from the Ken French
-  library, the central banks and the statistics offices above.
+  library, the central banks, Japan's Ministry of Finance and the statistics offices above.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """

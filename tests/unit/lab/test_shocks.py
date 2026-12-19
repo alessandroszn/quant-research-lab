@@ -164,7 +164,13 @@ def test_rates_on_a_run_without_a_bond_model() -> None:
 
 @pytest.mark.parametrize(
     ("block_id", "currency", "years"),
-    [("us_gov_10y", "USD", 10.0), ("uk_gov_5y", "GBP", 5.0), ("swiss_gov_2y", "CHF", 2.0)],
+    [
+        ("us_gov_10y", "USD", 10.0),
+        ("uk_gov_5y", "GBP", 5.0),
+        ("swiss_gov_2y", "CHF", 2.0),
+        ("belgium_gov_20y", "EUR", 20.0),
+        ("japan_gov_10y", "JPY", 10.0),
+    ],  # 22.4
 )
 def test_the_22_2_bond_models_have_their_maturity(
     block_id: str, currency: str, years: float

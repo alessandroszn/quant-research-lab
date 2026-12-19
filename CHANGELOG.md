@@ -92,6 +92,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     licensed benchmark; the price series is for private research and is not published.
   - A new group in the app, *Gold*. `qrlab fetch` and the app download the three new files.
     Existing configs and their results do not change. No new dependency.
+- **Belgian and Japanese government bonds** (step 22.4, design note
+  `docs/design/22.4-european-and-japanese-bonds.md`): seven building blocks, 85 in all,
+  `belgium_gov_{2,5,10,20}y` in euros from January 1994 and `japan_gov_{2,5,10}y` in yen from
+  September 1980 (10 years from August 1986).
+  - **From published par curves:** the National Bank of Belgium's OLO curve and Japan's Ministry of
+    Finance's JGB curve, taken as par yields, bootstrapped to zero-coupon rates
+    (`qrlab.blocks.par_yields.par_to_zero`, annual or semi-annual coupons) and rolled as the other
+    bond models (`curve_bond_returns`).
+  - **The error measured on Germany** (`scripts/bond_error_germany.py`, on the Bundesbank's curve):
+    the bootstrap is within 0.01 % a year of the zero model at 2 to 20 years with Belgium's
+    rounding. With Japan's grid it is within 0.01 % at 2 to 10 years, but +0.21 % at 20 years, so
+    there is no `japan_gov_20y`.
+  - **Spain and Italy are not blocks.** A par bond priced at the next month's yield of the same
+    maturity (`par_bond_returns`, `yield_bond_returns`) is 0.4 % to 0.6 % a year below the exact
+    price on the German curve, beyond the note's bound. The Banco de España's table is downloaded
+    and read (`qrlab.data.bde`). The Bank of Italy's site was down for maintenance.
+  - **Parsers and downloads:** `qrlab.data.nbb`, `qrlab.data.mof_japan` (two files, the history and
+    the current month, `combine_jgb_curves`) and `qrlab.data.bde`. `qrlab fetch` downloads all
+    four files. The run's notice carries each source's citation.
+  - The shock lab moves the new blocks by their maturity. The app shows them in its existing
+    bond groups. Existing configs and their results do not change. No new dependency.
 - **Own series in four more labs** (step 22.5a, design note
   `docs/design/22.5-own-series-everywhere.md`): `future_lab`, `construction_lab`, `model_check`
   and `shock_lab` take `[inputs.own_series]` as `asset_history` and `backtest_lab` do.

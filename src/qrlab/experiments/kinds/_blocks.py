@@ -82,6 +82,12 @@ from qrlab.data.ken_french import (
 )
 from qrlab.data.ken_french import SOURCE as KEN_FRENCH_SOURCE
 from qrlab.data.ken_french_countries import COUNTRIES_DATASET, parse_ken_french_countries
+from qrlab.data.mof_japan import JGB_CURRENT_DATASET, JGB_HISTORY_DATASET, parse_jgb_curve
+from qrlab.data.mof_japan import SOURCE as MOF_SOURCE
+from qrlab.data.mof_japan import TERMS as MOF_TERMS
+from qrlab.data.nbb import OLO_CURVE_DATASET, parse_olo_curve
+from qrlab.data.nbb import SOURCE as NBB_SOURCE
+from qrlab.data.nbb import TERMS as NBB_TERMS
 from qrlab.data.ons import SOURCE as ONS_SOURCE
 from qrlab.data.ons import TERMS as ONS_TERMS
 from qrlab.data.ons import UK_CPI_DATASET, parse_uk_cpi
@@ -158,6 +164,9 @@ INPUTS: Mapping[str, str] = {
     "uk_cpi": UK_CPI_DATASET,
     "uk_curve": UK_CURVE_DATASET,
     "swiss_curve": SWISS_CURVE_DATASET,
+    "belgian_curve": OLO_CURVE_DATASET,
+    "jgb_history": JGB_HISTORY_DATASET,
+    "jgb_current": JGB_CURRENT_DATASET,
     "snb_reserves": GOLD_DATASET,
     "eurosystem_gold_value": "eurosystem_gold_value",
     "eurosystem_gold_ounces": "eurosystem_gold_ounces",
@@ -176,6 +185,9 @@ _CENTRAL_BANKS = {
     US_REAL_CURVE_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),
     SWISS_CURVE_DATASET: (SNB_SOURCE, SNB_TERMS),
     GOLD_DATASET: (SNB_SOURCE, SNB_TERMS),
+    OLO_CURVE_DATASET: (NBB_SOURCE, NBB_TERMS),
+    JGB_HISTORY_DATASET: (MOF_SOURCE, MOF_TERMS),
+    JGB_CURRENT_DATASET: (MOF_SOURCE, MOF_TERMS),
     UK_CPI_DATASET: (ONS_SOURCE, ONS_TERMS),
     **dict.fromkeys(CPI_DATASETS, (BLS_SOURCE, BLS_TERMS)),
     **{
@@ -184,7 +196,7 @@ _CENTRAL_BANKS = {
     },
 }
 """Source and terms of each dataset of design note 22.2 (the price indices of 22.2b too) and of
-the Swiss National Bank's gold reserves (22.3)."""
+the Swiss National Bank's gold reserves (22.3) and of the Belgian and Japanese curves (22.4)."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 GROUPS = ("own_series", "own_series_mapping")
 MAX_CANDIDATES = 6
@@ -213,6 +225,14 @@ _FOREIGN_BOND_NOTICE = (
     "US, UK and Swiss government bond blocks are a model: a constant-maturity zero-coupon bond on "
     "the central bank's curve, rolled monthly, in the bonds' own currency; a zero is more "
     "sensitive to rates than a coupon-bond index of the same maturity."
+)
+_PAR_BOND_NOTICE = (
+    "Belgian and Japanese government bond blocks are a model: the published yields of the "
+    "National Bank of Belgium and of Japan's Ministry of Finance are taken as par yields (the "
+    "sources do not say), bootstrapped to zero-coupon rates and a constant-maturity zero rolled "
+    "monthly, in the bonds' own currency. On the Bundesbank's curve this method's error was "
+    "below 0.01 % a year on average (design note 22.4); a zero is more sensitive to rates than a "
+    "coupon-bond index of the same maturity."
 )
 _TIPS_NOTICE = (
     "US inflation-linked blocks are a model: a constant-maturity real zero-coupon bond on the "
@@ -246,6 +266,12 @@ _CENTRAL_BANK_NOTICES = {
     "the file holds a day of the next.",
     UK_CPI_DATASET: f"UK CPI: {ONS_TERMS}.",
     GOLD_DATASET: "Source: Swiss National Bank (gold reserves); for non-commercial use.",
+    OLO_CURVE_DATASET: "Source: National Bank of Belgium (NBB.Stat), OLO reference rates; the "
+    "blocks are our own calculation from them; for non-commercial use.",
+    JGB_HISTORY_DATASET: "Source: Ministry of Finance Japan, Interest Rate "
+    "(https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/index.htm), Public Data "
+    "License 1.0 (https://www.digital.go.jp/en/resources/open_data/public_data_license_v1.0); "
+    "the blocks were created by editing it.",
 }
 """What each curve or rate of design note 22.2 requires to be said."""
 OWN_NOTICE = (
@@ -520,6 +546,9 @@ def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
         US_CURVE_DATASET: parse_us_curve,
         UK_CURVE_DATASET: parse_uk_curve,
         SWISS_CURVE_DATASET: parse_swiss_curve,
+        OLO_CURVE_DATASET: parse_olo_curve,
+        JGB_HISTORY_DATASET: parse_jgb_curve,
+        JGB_CURRENT_DATASET: parse_jgb_curve,
         GOLD_DATASET: parse_gold_reserves,
         "eurosystem_gold_value": parse_eurosystem_gold,
         "eurosystem_gold_ounces": parse_eurosystem_gold,
@@ -783,6 +812,8 @@ def block_notices(
         notice.extend((_GERMAN_BOND_NOTICE, _BUNDESBANK_NOTICE))
     if any(b.id.startswith(("us_gov_", "uk_gov_", "swiss_gov_")) for b in history.blocks):
         notice.append(_FOREIGN_BOND_NOTICE)
+    if any(b.id.startswith(("belgium_gov_", "japan_gov_")) for b in history.blocks):
+        notice.append(_PAR_BOND_NOTICE)
     if any(b.id.startswith("us_tips_") for b in history.blocks):
         notice.append(_TIPS_NOTICE)
     if any(b.id == "gold_implied" for b in history.blocks):

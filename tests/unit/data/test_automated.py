@@ -12,12 +12,15 @@ import qrlab.cli as cli
 from qrlab.core.errors import ValidationError
 from qrlab.data import (
     bank_of_england,
+    bde,
     bls,
     bundesbank,
     ecb,
     federal_reserve,
     ken_french,
     ken_french_countries,
+    mof_japan,
+    nbb,
     ons,
     snb,
 )
@@ -52,6 +55,9 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         snb.SOURCE,
         bls.SOURCE,
         ons.SOURCE,
+        nbb.SOURCE,
+        mof_japan.SOURCE,
+        bde.SOURCE,
     }
     assert set(AUTOMATED) == (
         set(ken_french.KEN_FRENCH_DATASETS)
@@ -62,6 +68,7 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         | {"feds200628", "glcnominalmonthedata", "sonia", "confederation_spot_rates"}
         | {"feds200805", "D7BT", *bls.CPI_DATASETS}
         | {snb.GOLD_DATASET}  # gold (22.3); the Eurosystem series are in ECB_SERIES
+        | {"nbb_olo_curve", "jgbcme_all", "jgbcme", "bde_ti_1_3"}  # 22.4
     )
     assert "bund_spot_30y" in AUTOMATED
     assert "Emerging_5_Factors" in AUTOMATED

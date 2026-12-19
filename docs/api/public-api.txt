@@ -37,6 +37,7 @@ qrlab.blocks.BuildingBlock.frequency  attribute Frequency.MONTHLY
 qrlab.blocks.BuildingBlock.returns  method(datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
 qrlab.blocks.CASH_TABLE  constant str = 'cash'
 qrlab.blocks.CATALOGUE  constant mappingproxy
+qrlab.blocks.COUPON_FREQUENCIES  constant tuple = [1, 2]
 qrlab.blocks.DAYS_PER_YEAR  constant float = 365.25
 qrlab.blocks.ESTR_START  constant date
 qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
@@ -75,7 +76,9 @@ qrlab.blocks.check_shares  function(value: 'object', where: 'str') -> 'dict[str,
 qrlab.blocks.closed_month_bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.complete_us_cpi  function(cpi: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.convert_returns  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str') -> 'pd.Series'
+qrlab.blocks.curve_bond_returns  function(par: 'pd.DataFrame', *, maturity: 'int', coupons_per_year: 'int', closed_month: 'bool') -> 'pd.Series'
 qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 'pd.Series'
+qrlab.blocks.exact_par_bond_returns  function(zeros: 'pd.DataFrame', observed: 'pd.DatetimeIndex', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.fit_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'BlockFit'
 qrlab.blocks.fund_left_out  function(*, instrument_type: 'str | None', ter: 'float | None', hedged_to: 'str | None', distribution: 'str | None', benchmark: 'str | None', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
 qrlab.blocks.fund_ter  function(values: 'Mapping[str, float]', ters: 'Mapping[str, float | None]', total: 'float') -> 'float | None'
@@ -88,6 +91,8 @@ qrlab.blocks.month_end_observations  function(daily: 'pd.DataFrame') -> 'pd.Data
 qrlab.blocks.monthly_curve_bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = ()) -> 'list[str]'
 qrlab.blocks.own_block  function(key: 'str', returns: 'pd.Series', *, name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', method: 'str') -> 'BuildingBlock'
+qrlab.blocks.par_bond_returns  function(month_ends: 'pd.DataFrame', *, column: 'str', maturity: 'int', coupons_per_year: 'int') -> 'pd.Series'
+qrlab.blocks.par_to_zero  function(par: 'pd.DataFrame', *, coupons_per_year: 'int', maturities: 'Sequence[int]') -> 'pd.DataFrame'
 qrlab.blocks.parse_block_mapping  function(raw: 'Mapping[str, object]') -> 'BlockMapping'
 qrlab.blocks.price_returns  function(prices: 'pd.Series') -> 'tuple[pd.Series, bool]'
 qrlab.blocks.published_returns  function(frame: 'pd.DataFrame', column: 'str') -> 'pd.Series'
@@ -102,7 +107,9 @@ qrlab.blocks.uk_inflation  function(data: 'Mapping[str, Dataset]') -> 'pd.Series
 qrlab.blocks.unfinished_month  function(days: 'pd.DatetimeIndex') -> 'pd.Timestamp | None'
 qrlab.blocks.us_inflation  function(data: 'Mapping[str, Dataset]') -> 'pd.Series'
 qrlab.blocks.years_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'pd.DataFrame'
+qrlab.blocks.yield_bond_returns  function(yields: 'pd.Series', *, maturity: 'int', coupons_per_year: 'int') -> 'pd.Series'
 qrlab.blocks.zero_coupon_returns  function(curve: 'pd.DataFrame', *, short: 'str', long: 'str', maturity: 'float') -> 'pd.Series'
+qrlab.blocks.zero_to_par  function(zeros: 'pd.DataFrame', *, coupons_per_year: 'int') -> 'pd.DataFrame'
 qrlab.checks.ALL_CHECKS  constant tuple
 qrlab.checks.CASH  constant str = 'cash'
 qrlab.checks.Category  enum

@@ -22,6 +22,9 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 | Bank of England, yield curves | Monthly nominal zero-coupon curve of UK government bonds (`glcnominalmonthedata`), from January 1970 (22.2) | Personal use or internal non-commercial use; storing it electronically is allowed. Raw files are not redistributed. |
 | Bank of England, database | SONIA, daily from January 1997 (22.2) | UK Open Government Licence v3.0, with the statement "SONIA data licensed under the Open Government Licence v3.0 and copyright the Governor and Company of the Bank of England". |
 | Swiss National Bank (data portal) | Month-end zero-coupon rates of Confederation bonds (`confederation_spot_rates`), from January 1988 (22.2); gold reserves in dollars and fine ounces (`snbimfra_gold`, cube `snbimfra`), from June 1999 (22.3) | May be saved, transmitted and used for non-commercial purposes, with reference to the source. |
+| National Bank of Belgium (NBB.Stat, SDMX API) | Daily reference rates of OLOs at fixed residual terms of 1 to 30 years (`nbb_olo_curve`, dataflow `BE2:DF_IROLOBE2`, type F), from December 1993 (22.4) | May be freely reused for non-commercial purposes, citing "National Bank of Belgium (NBB.Stat)"; integrity and accuracy kept. The blocks built from it are marked as our own calculation. |
+| Ministry of Finance Japan | Daily constant-maturity yields of coupon JGBs at 1 to 40 years (`jgbcme_all`, the history, and `jgbcme`, the current month), from September 1974 (22.4) | Public Data License 1.0 (5 July 2024), commercial use included: cite "Source: Ministry of Finance Japan, Interest Rate" with the licence, and say that derived series were created by editing it. |
+| Banco de España | Daily weighted average yields of Spanish State bonds by residual maturity (table TI_1_3, `bde_ti_1_3`), each term starting between 1987 and 1993 (22.4); stored and read, not yet a block | May be reused, also automatically, without altering it and without implying endorsement; cite "Source: Banco de España website (www.bde.es)", and our own series "Source: own elaboration based on data from the Banco de España website". |
 | U.S. Bureau of Labor Statistics (public API v1) | CPI-U, all items, US city average, not seasonally adjusted (`CUUR0000SA0`), monthly from January 1921; one request and one raw file per decade, by POST (22.2b) | Public domain. Cite BLS with the date of access, and show the sentence "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov." Every run that uses it does. |
 | Office for National Statistics | UK CPI, all items, 2015 = 100 (`D7BT`), monthly from January 1988 (22.2b) | Open Government Licence v3.0, with the line "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics". |
 | Jordà-Schularick-Taylor Macrohistory Database, release 6 (July 2022) | Annual equity, government bond and bill returns and CPI of 18 countries, 1870 to 2020 (phase 14.1c); downloaded by hand from macrohistory.net and imported on the Data screen as `JSTdatasetR6` | CC BY-NC-SA 4.0: non-commercial use; cite Jordà, Schularick and Taylor (2017) and, for rates of return, Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019); share only under the same licence; commercial data providers may not integrate or resell it. |
@@ -32,15 +35,17 @@ The terms were checked on 2026-11-10 (Kenneth R. French, ECB), 2026-11-12 (Open 
 Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), 2026-12-16
 (Federal Reserve Board, Bank of England, Swiss National Bank), 2026-12-17 (Bureau of Labor
 Statistics, Office for National Statistics), 2026-12-18 (the Swiss National Bank and the ECB
-again, for gold), and the sources of files downloaded
+again, for gold), 2026-12-19 (National Bank of Belgium, Ministry of Finance Japan, Banco de España;
+the Bank of Italy, the Italian Treasury and the Belgian Debt Agency, below), and the sources of files downloaded
 by hand on 2026-11-15 and 2026-11-22 (below). Terms change: check them again before
 relying on a source for something new.
 
 **Automated downloads.** `qrlab fetch` (phase 14.1) downloads into the raw store, with
 provenance, only the datasets of the sources above whose terms allow it for local research:
 the Kenneth R. French Data Library, the central banks (the ECB, the Deutsche Bundesbank, the
-Federal Reserve Board, the Bank of England and the Swiss National Bank) and, from 22.2b, the US
-Bureau of Labor Statistics and the UK Office for National Statistics. `qrlab fetch --list`
+Federal Reserve Board, the Bank of England and the Swiss National Bank), from 22.2b the US
+Bureau of Labor Statistics and the UK Office for National Statistics, and from 22.4 the National
+Bank of Belgium, Japan's Ministry of Finance and the Banco de España. `qrlab fetch --list`
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
@@ -98,6 +103,24 @@ What they are not:
 | `uk_cash` | GBP | February 1997 |
 
 - **The bonds are a model,** like the euro and German blocks: a zero-coupon bond rolled each month.
+
+**Belgian and Japanese government bonds** (step 22.4). Seven blocks, from published par curves
+bootstrapped to zero-coupon rates:
+
+| Blocks | Currency | First month |
+|---|---|---|
+| `belgium_gov_2y`, `belgium_gov_5y`, `belgium_gov_10y`, `belgium_gov_20y` | EUR | January 1994 |
+| `japan_gov_2y`, `japan_gov_5y` | JPY | September 1980 |
+| `japan_gov_10y` | JPY | August 1986 |
+
+- **The published yields are taken as par yields.** Neither source says whether they are par or
+  zero-coupon yields. On the Bundesbank's curve, par yields rounded as Belgium publishes them and
+  bootstrapped back differ from the zero model by less than 0.01 % a year on average.
+- **Japan at 20 years is not a block.** The bootstrap must interpolate between the 15- and 20-year
+  yields, and on the Bundesbank's curve that missed the bound (+0.21 % a year).
+- **Spain and Italy are not blocks yet.** With one yield per maturity, a par bond priced at the
+  next month's yield of the same maturity missed the bound on the Bundesbank's curve (0.4 % to
+  0.6 % a year too low: it misses the roll down the curve). Design note 22.4 has the numbers.
   A zero has a longer duration than a coupon bond of the same maturity, so the 20-year blocks move
   much more than a long-bond fund.
 - **In euros they start in 1999,** with the ECB's exchange rates.
@@ -153,13 +176,19 @@ parser:
 | EIOPA | monthly risk-free curves | reproduction allowed, source acknowledged |
 | Bureau of Labor Statistics | US consumer prices since 1921; read from 22.2b | public domain; date of access and the Bureau's sentence |
 | Office for National Statistics | UK retail prices (`CHAW`); the CPI (`D7BT`) is read from 22.2b | Open Government Licence v3.0 |
-| Ministry of Finance Japan | government bond yields since 1974 | Public Data License 1.0 |
 | CFTC | commitments of traders | public domain |
 
 **Read on 2026-12-17 and not downloaded:** AQR's data sets (its terms forbid any copy without written
 consent); the q-factors of global-q.org (no terms of use found); the US Energy Information
 Administration's spot prices (the rights of the price supplier are not clear). The Reserve Bank of Australia's zero-coupon
 curve is CC BY 4.0, but the site refuses qrlab's downloader (error 403).
+
+**Read on 2026-12-19 and not used:** the Bank of Italy's benchmark BTP yields (BDS, table
+BMK0200) are allowed with "Fonte: Banca d'Italia", but the site was down for maintenance and its
+export was not tried on a real file; the Italian Treasury's auction yields (its terms ask written
+permission for profit and are silent on the rest); the Belgian Debt Agency's daily curve (its terms
+say nothing on reuse, and the NBB publishes the same values with history). France's Agence France
+Trésor stays out: its terms forbid derived data without permission.
 
 **Excluded:** FRED. Its terms prohibit storing or caching data without written consent, and
 the raw store keeps every vintage.

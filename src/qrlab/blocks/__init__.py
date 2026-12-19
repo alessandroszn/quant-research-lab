@@ -67,6 +67,15 @@ from qrlab.blocks.mapping import (
     parse_block_mapping,
     suggest_blocks,
 )
+from qrlab.blocks.par_yields import (
+    COUPON_FREQUENCIES,
+    curve_bond_returns,
+    exact_par_bond_returns,
+    par_bond_returns,
+    par_to_zero,
+    yield_bond_returns,
+    zero_to_par,
+)
 from qrlab.blocks.series import (
     DAYS_PER_YEAR,
     ESTR_START,
@@ -98,6 +107,7 @@ __all__ = [
     "BOND_MATURITIES",
     "CASH_TABLE",
     "CATALOGUE",
+    "COUPON_FREQUENCIES",
     "DAYS_PER_YEAR",
     "ESTR_START",
     "FX_DATASET",
@@ -141,7 +151,9 @@ __all__ = [
     "closed_month_bond_returns",
     "complete_us_cpi",
     "convert_returns",
+    "curve_bond_returns",
     "deflate",
+    "exact_par_bond_returns",
     "fit_against_blocks",
     "fund_left_out",
     "fund_ter",
@@ -154,6 +166,8 @@ __all__ = [
     "monthly_curve_bond_returns",
     "needed_datasets",
     "own_block",
+    "par_bond_returns",
+    "par_to_zero",
     "parse_block_mapping",
     "price_returns",
     "published_returns",
@@ -168,5 +182,7 @@ __all__ = [
     "unfinished_month",
     "us_inflation",
     "years_against_blocks",
+    "yield_bond_returns",
     "zero_coupon_returns",
+    "zero_to_par",
 ]

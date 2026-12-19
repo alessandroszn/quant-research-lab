@@ -23,6 +23,11 @@ CPI. The two inflation indices also deflate real terms in dollars and pounds.
 
 Design note 22.3 adds gold: the month-end price of a fine ounce in dollars implied by central banks'
 reserves, the Eurosystem's to December 2010 and the Swiss National Bank's from January 2011.
+
+Design note 22.4 adds Belgian and Japanese government bonds from published par curves, bootstrapped
+to zero-coupon rates (:mod:`qrlab.blocks.par_yields`): the National Bank of Belgium's OLO curve and
+the Ministry of Finance's JGB curve. Japan at 20 years and the single-yield method (Spain, Italy)
+missed the error bound measured on the Bundesbank's curve and are not blocks.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from types import MappingProxyType
 
 import pandas as pd
 
+from qrlab.blocks.par_yields import curve_bond_returns
 from qrlab.blocks.series import (
     GOLD_SWITCH,
     bond_returns,
@@ -57,13 +63,17 @@ from qrlab.data.ecb import FX_DATASET
 from qrlab.data.federal_reserve import US_CURVE_DATASET, US_REAL_CURVE_DATASET
 from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.ken_french_countries import COUNTRIES_DATASET
+from qrlab.data.mof_japan import JGB_CURRENT_DATASET, JGB_HISTORY_DATASET, combine_jgb_curves
+from qrlab.data.nbb import OLO_CURVE_DATASET
 from qrlab.data.ons import UK_CPI_DATASET
 from qrlab.data.provenance import Dataset
 from qrlab.data.snb import GOLD_DATASET, SWISS_CURVE_DATASET
 
 __all__ = [
+    "BELGIAN_MATURITIES",
     "BOND_MATURITIES",
     "CATALOGUE",
+    "JAPANESE_MATURITIES",
     "JST_COUNTRIES",
     "OWN",
     "OWN_ASSET_CLASSES",
@@ -95,6 +105,16 @@ and the 20-year rate in 79 months between June 1979 and January 1992: those bloc
 last gap, and a later one raises."""
 _GILT_FIRST = {2: "1973-01", 5: "1970-02", 10: "1970-02", 20: "1992-03"}
 _SWISS_MATURITIES = (2, 5, 10)  # 20 years needs the 19-year rate, which starts in August 2025
+BELGIAN_MATURITIES = (2, 5, 10, 20)
+"""Maturities (years) of the Belgian government bond blocks (design note 22.4)."""
+JAPANESE_MATURITIES = (2, 5, 10)
+"""Maturities (years) of the Japanese blocks: at 20 years the bootstrap must interpolate the par
+yields between 15 and 20 years, and on the Bundesbank's curve that missed the bound of design note
+22.4 (+0.21 % a year against the zero model)."""
+_JGB_FROM = {2: "1980-08-22", 5: "1980-08-22", 10: "1986-07-05"}
+"""First day of the JGB rates used, each maturity's first day after its last gap (checked
+2026-12-19): the 1- to 3-year rates have gaps until 1980, the 10-year rate starts in July 1986."""
+_JGB_FIRST = {2: "1980-09", 5: "1980-09", 10: "1986-08"}
 TIPS_MATURITIES = (5, 10, 20)
 """Maturities (years) of the US inflation-linked blocks; the real curve starts at two years."""
 
@@ -408,6 +428,63 @@ def _bonds_22_2() -> list[BuildingBlock]:
     ]
 
 
+_Build = Callable[[Mapping[str, Dataset]], pd.Series]
+
+
+def _par_curve(frame: pd.DataFrame) -> pd.DataFrame:
+    """Return a parsed par curve with its ``Y<nn>`` columns as maturities in years."""
+    return frame.rename(columns=lambda name: int(str(name)[1:]))
+
+
+def _belgian(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
+    def build(data: Mapping[str, Dataset]) -> pd.Series:
+        par = _par_curve(data[OLO_CURVE_DATASET].data)
+        return curve_bond_returns(par, maturity=years, coupons_per_year=1, closed_month=False)
+
+    return build
+
+
+def _japanese(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
+    def build(data: Mapping[str, Dataset]) -> pd.Series:
+        curve = combine_jgb_curves(
+            data[JGB_HISTORY_DATASET].data, data[JGB_CURRENT_DATASET].data
+        ).loc[_JGB_FROM[years] :]
+        par = _par_curve(curve)
+        return curve_bond_returns(par, maturity=years, coupons_per_year=2, closed_month=True)
+
+    return build
+
+
+_PAR = (
+    "the published yields taken as par yields (the source does not say) and bootstrapped to "
+    "zero-coupon rates"
+)
+
+
+def _bonds_22_4() -> list[BuildingBlock]:
+    """Return the Belgian and Japanese government bond blocks of design note 22.4."""
+    rows: list[tuple[str, str, str, str, tuple[str, ...], str, str, _Build]] = [
+        (f"belgium_gov_{y}y", f"Belgian government bonds, {y} years",
+         f"Titoli di Stato belgi, {y} anni", "EUR", (OLO_CURVE_DATASET,),
+         f"Model: a {y}-year zero-coupon bond on the National Bank of Belgium's daily OLO curve "
+         f"at fixed residual terms, {_PAR}, annual coupons, rolled at each month's last "
+         f"observation; {_ZERO}", "1994-01", _belgian(y))
+        for y in BELGIAN_MATURITIES
+    ]  # fmt: skip
+    rows += [
+        (f"japan_gov_{y}y", f"Japanese government bonds, {y} years",
+         f"Titoli di Stato giapponesi, {y} anni", "JPY", (JGB_HISTORY_DATASET, JGB_CURRENT_DATASET),
+         f"Model: a {y}-year zero-coupon bond on the Ministry of Finance's daily curve of coupon "
+         f"JGBs, {_PAR}, semi-annual coupons, rolled at each month's last observation; a month "
+         f"counts once the files hold a day of the next; {_ZERO}", _JGB_FIRST[y], _japanese(y))
+        for y in JAPANESE_MATURITIES
+    ]  # fmt: skip
+    return [
+        BuildingBlock(key, en, it, "government_bond", currency, data, "model", method, first, build)
+        for key, en, it, currency, data, method, first, build in rows
+    ]
+
+
 _MARKET = "Mkt-RF + RF of the Ken French Data Library: value-weighted, total return, USD"
 _REGIONS = (  # id, names, dataset, what it holds (design note 22.1)
     ("japan_equity", "Japanese equities", "Azioni giapponesi", "Japan_3_Factors", "Japan"),
@@ -632,6 +709,7 @@ _ENTRIES = [
     ),
 ]
 _ENTRIES.extend(_bonds_22_2())
+_ENTRIES.extend(_bonds_22_4())
 _ENTRIES.extend(_inflation_22_2())
 _ENTRIES.append(_GOLD)
 _ENTRIES.extend(_jst_blocks())

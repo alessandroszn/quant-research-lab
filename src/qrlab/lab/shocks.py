@@ -5,10 +5,10 @@ and not a forecast. Its rules, together or alone:
 
 - ``equity``: a simple return for every block of class *equity*;
 - ``rates_bp``: one parallel move of every nominal curve at once, applied to the **bond
-  models** (euro, German, US, UK and Swiss) through their maturity :math:`T`, exactly for a
-  zero-coupon bond with continuous compounding: :math:`e^{-\Delta z\,T} - 1`. A bond block whose
-  maturity is not known (a JST bond) is not touched and is listed as unshocked, and so is an
-  inflation-linked block (a nominal move is not a real-rate move);
+  models** (euro, German, US, UK, Swiss, Belgian and Japanese) through their maturity :math:`T`,
+  exactly for a zero-coupon bond with continuous compounding: :math:`e^{-\Delta z\,T} - 1`. A bond
+  block whose maturity is not known (a JST bond) is not touched and is listed as unshocked, and so
+  is an inflation-linked block (a nominal move is not a real-rate move);
 - ``currencies``: a move of a currency against the portfolio's,
   :math:`(1 + r)(1 + \text{fx}) - 1` for every block published in it;
 - ``blocks``: a return for named blocks, in the portfolio's currency, overriding every rule;
@@ -39,7 +39,7 @@ __all__ = [
     "shocked_returns",
 ]
 
-_BOND_MODEL = re.compile(r"^(euro|german|us|uk|swiss)_gov_(\d+)y$")
+_BOND_MODEL = re.compile(r"^(euro|german|us|uk|swiss|belgium|japan)_gov_(\d+)y$")
 
 
 @dataclass(frozen=True)

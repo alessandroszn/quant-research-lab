@@ -466,6 +466,9 @@ Seed: not used.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -556,6 +559,9 @@ Seed: not used.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -703,6 +709,9 @@ Seed: not used.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -872,6 +881,9 @@ Seed: required.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -979,6 +991,9 @@ Seed: required.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1078,6 +1093,9 @@ Seed: not used.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1195,6 +1213,9 @@ Seed: required.
 - `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
 - `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
 - `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
 - `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
