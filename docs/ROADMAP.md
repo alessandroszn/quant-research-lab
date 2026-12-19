@@ -70,6 +70,7 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 19 Research 3 | expected-shortfall backtests, joint pricing-error tests, unbalanced Fama-MacBeth, Study 1 out of sample, Study 5 with longer blocks | **M19 Research 3** | 38–56 |
 | 20 Your portfolio and taxes | stamp duty and IVAFE from 2027, the IVAFE's details and cash, a composite benchmark, the ES backtest in the report, cost-basis methods, issuer holdings | **M20 Portfolio and taxes 2** | 32–52 |
 | 21 Deeper derivatives | a 2-D grid and American options under Heston, Bates jumps, double and partial barriers, hedging with costs, stochastic local volatility | **M21 Derivatives 2** | 54–80 |
+| 22 More data, short positions and swaps | more equity markets, foreign government bonds and cash, gold, Italian and European bonds, your funds across the lab, short positions, swaps and currency hedging | **M22 Data 2** | set step by step |
 
 Level 14 comes before Level 13, by the owner's decision of 2026-11-17. Levels 15 to 17 follow
 Level 14 (plan `docs/design/levels-15-17-plan.md`, approved 2026-11-18); where 14.7 and
@@ -79,7 +80,8 @@ After 16.1 and 16.2a, the owner asked for the app at its best: the redesign grew
 (addendum to `docs/design/14.6b-app-redesign.md`, approved 2026-11-18), and R4 to R11 come
 now, before 16.2b and the rest of Level 16. Built so far: R4 to R11 (R7 as R7a and R7b).
 Levels 18 to 21 follow M13, in that order (plan `docs/design/levels-18-21-plan.md`, approved
-2026-12-14). GitHub is paused until 2027-01-01, so they start locally.
+2026-12-14). GitHub is paused until 2027-01-01, so they start locally. Level 22 comes before
+19.2, by the owner's decision of 2026-12-16 (plan `docs/design/level-22-data-plan.md`).
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
@@ -807,6 +809,26 @@ in the owner's report.**
 
 **M21 — Heston on a grid and with American exercise, jumps, double and partial barriers,
 hedging with costs, and a model that fits the surface with Heston's dynamics.**
+
+## Level 22 — More data, short positions and swaps → M22
+
+It comes before 19.2, in this order: 22.1, 22.2, 22.3, 22.5, 22.4, 22.7, 22.8. Each source's
+terms are read in full when its step starts.
+
+- **22.1 More equity markets and dollar cash:** Japan, Asia-Pacific, North America, US
+  industries, US small and value stocks, US Treasury bills.
+- **22.2 Government bonds, cash and inflation in other currencies:** United States, United
+  Kingdom, Switzerland, Canada.
+- **22.3 Gold:** the month-end price implied by central banks' reserves.
+- **22.4 Italian and other European bonds:** from published yields, as an approximation whose
+  error is measured on Germany.
+- **22.5 Your ETFs and stocks everywhere in the lab.**
+- **22.6 An optional paid source for prices:** only if the owner decides.
+- **22.7 Short positions:** with a stated borrowing fee and a margin rule.
+- **22.8 Interest-rate swaps and currency hedging.**
+
+**M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
+positions, swaps and hedging whose costs are stated.**
 
 ---
 

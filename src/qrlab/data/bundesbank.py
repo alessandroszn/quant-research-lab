@@ -110,7 +110,8 @@ def parse_bundesbank_curve(content: bytes, provenance: Provenance) -> Dataset:
         found = rows[0][1:2] if rows and len(rows[0]) > 1 else rows[:1]
         raise ParseError(f"not the single series {_FLOW}.{key}: first line {found}")
     title = rows[1][1] if len(rows[1]) > 1 else ""
-    expected_title = f"{_TITLE} / residual maturity of {years}.0 years / monthly data"
+    noun = "year" if years == 1 else "years"
+    expected_title = f"{_TITLE} / residual maturity of {years}.0 {noun} / monthly data"
     if title != expected_title:
         raise ParseError(f"title {title!r} is not {expected_title!r} (download with lang=en)")
     first_data = next((i for i, row in enumerate(rows) if row and _MONTH.match(row[0])), None)

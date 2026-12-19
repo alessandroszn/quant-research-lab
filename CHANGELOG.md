@@ -200,6 +200,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Two defects found with the first real data** (design note
+  `docs/design/data-2026-12-unfinished-month.md`).
+  - **The Bundesbank's one-year curve** was refused, because its title says *1.0 year*. The block
+    `german_gov_2y` can now be built.
+  - **A month still running no longer counts as a whole month.** With an ECB file downloaded on
+    16 December, the euro bond blocks and the currency conversion gave a return for December.
+    The last month now counts only if at most one TARGET2 business day is missing at its end
+    (`qrlab.blocks.unfinished_month`), and the notice names the month left out. A run repeated
+    on a file downloaded mid-month can end one month earlier than before. Published results and
+    examples do not change.
 - **Percentages are converted exactly.** In the app's form a percentage could come back as a neighbour
   of the number in the file (one unit in the sixteenth digit) when it was typed again.
 - **Removing a block or an asset** also removes its line from the correlation matrix typed next to it,

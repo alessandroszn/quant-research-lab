@@ -516,3 +516,31 @@ def test_jst_blocks_and_own_series_do_not_mix(tmp_path: Path) -> None:
     )
     with pytest.raises(ValidationError, match="cannot share a table"):
         validate_experiment(config, kinds=KINDS)
+
+
+def test_a_month_still_running_is_left_out_and_named(tmp_path: Path) -> None:
+    """The ECB curve files cut on 15 December 2021, as if downloaded on the 16th."""
+    inputs = {}
+    for years in (9, 10):
+        lines = (BLOCKS / f"yc_aaa_spot_{years}y.csv").read_text(encoding="utf-8").splitlines()
+        kept = [lines[0], *(x for x in lines[1:] if x.split(",")[2] <= "2021-12-15")]
+        assert len(kept) < len(lines)
+        path = tmp_path / f"yc_{years}y.csv"
+        path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        inputs[f"yc_{years}y"] = str(path)
+    replace = {
+        '"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"': '"euro_gov_10y"',
+        "real = true": "real = false",
+    }
+    whole = {f"yc_{years}y": FILES[f"yc_{years}y"] for years in (9, 10)}
+    records, returns = {}, {}
+    for out, files in (("cut", inputs), ("whole", whole)):
+        config = _config(tmp_path, out=out, inputs=files, replace=replace)
+        assert main(["run", str(config)]) == 0
+        records[out] = _record(tmp_path / "results" / out)
+        returns[out] = pd.read_csv(tmp_path / "results" / out / "returns.csv", index_col=0)
+    sentence = "2021-12 is not finished in the ECB files and is left out."
+    assert sentence in str(records["cut"]["notice"])
+    assert "not finished" not in str(records["whole"]["notice"])
+    assert returns["cut"].index[-1] == "2021-11-30"
+    pd.testing.assert_frame_equal(returns["cut"], returns["whole"].iloc[:-1])
