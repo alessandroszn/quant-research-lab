@@ -161,6 +161,7 @@ class _Parameters:
     regimes: int | None = None
     starts: int | None = None
     protection: tuple[pr.SleeveSpec, ...] = ()
+    own: tuple[b.Own, ...] = ()
 
 
 _RULES = ("constant", "assumed")
@@ -172,7 +173,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "candidates", "assumptions", "plan", "paths", "start",
                   "goal_real", "percentiles", "early_periods", "flows"},
-        optional={"sensitivity", "protection"},
+        optional={"sensitivity", "protection", "own_series"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -180,14 +181,21 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if not isinstance(assumptions, dict):
         raise ValidationError("assumptions must be a table")
     method = choice(assumptions, "method", {"estimated", "bootstrap", "typed", "copula", "regimes"})
-    chosen = b.check_terms(parameters["blocks"], currency, method != "typed", ())
+    own = b.parse_own(parameters, spliced=True)
+    if own and method == "typed":
+        raise ValidationError(
+            "the typed method reads no data, so it takes no own_series: type the moments "
+            "under a block"
+        )
+    chosen = b.check_terms(parameters["blocks"], currency, method != "typed", own)
     countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
     if len(countries) > 1:
         raise ValidationError(f"a JST run uses one country's blocks: got {sorted(countries)}")
     if currency == NATIVE and len({c.currency for c in chosen}) > 1:
         raise ValidationError("the candidates share one currency: set currency")
     names = [c.id for c in chosen]
-    protection = pr.parse_protection(parameters, columns=names, rules=_RULES)
+    columns = names + [o.key for o in own]
+    protection = pr.parse_protection(parameters, columns=columns, rules=_RULES)
     if protection:
         if any(c.frequency is Frequency.ANNUAL for c in chosen):
             raise ValidationError("protection needs monthly blocks: a JST block is annual")
@@ -200,7 +208,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
                 raise ValidationError(
                     'a rate from the euro cash block prices options in euros: set currency = "EUR"'
                 )
-    held = names + [spec.name for spec in protection]
+    held = columns + [spec.name for spec in protection]
     candidates = b.parse_candidates(parameters["candidates"], held)
     window, engine, dof, length, typed, inflation = None, None, None, None, None, 0.0
     family, regimes, starts = None, None, None
@@ -320,6 +328,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         regimes=regimes,
         starts=starts,
         protection=protection,
+        own=own,
     )
 
 
@@ -359,10 +368,14 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     if parameters.method == "typed":
         return
     needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=True)
-    b.check_inputs(needed, given, (), _NAME)
+    needed = sorted({*needed, *b.against_datasets(parameters.own)})
+    b.check_inputs(needed, given, parameters.own, _NAME)
 
 
-def _scenario(p: _Parameters, context: RunContext, periods: int) -> Scenario:
+def _scenario(
+    p: _Parameters, context: RunContext, periods: int
+) -> tuple[Scenario, tuple[str, ...]]:
+    """Return the simulated paths and the own series' notices (none without own series)."""
     rng = np.random.default_rng(context.seed)
     ppy = p.plan.periods_per_year
     if p.method == "typed":
@@ -371,39 +384,42 @@ def _scenario(p: _Parameters, context: RunContext, periods: int) -> Scenario:
         return simulate_typed(
             p.typed, engine=p.engine, dof=p.dof, paths=p.paths, periods=periods, rng=rng,
             periods_per_year=ppy, max_cells=MAX_CELLS,
-        )  # fmt: skip
+        ), ()  # fmt: skip
     assert p.window is not None
-    needed = needed_datasets(p.blocks, currency=p.currency, real=True)
-    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=True, kind=_NAME)
+    datasets = data.datasets
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=False, start=p.window[0], end=p.window[1]
-    )
+        p.blocks, datasets, currency=p.currency, real=False, start=p.window[0], end=p.window[1],
+        own=data.own,
+    )  # fmt: skip
     window = history.returns.copy()
-    window[INFLATION] = request_inflation(history.blocks, datasets).reindex(window.index)
+    window[INFLATION] = request_inflation(
+        history.blocks, datasets, currency=history.currency
+    ).reindex(window.index)
     if p.method == "regimes":
         assert p.regimes is not None
         assert p.starts is not None
         return simulate_regimes(
             window, regimes=p.regimes, starts=p.starts, paths=p.paths, periods=periods, rng=rng,
             periods_per_year=ppy, max_cells=MAX_CELLS,
-        )  # fmt: skip
+        ), data.notes  # fmt: skip
     if p.method == "copula":
         assert p.family is not None
         return simulate_copula(
             window, family=p.family, paths=p.paths, periods=periods, rng=rng,
             periods_per_year=ppy, max_cells=MAX_CELLS,
-        )  # fmt: skip
+        ), data.notes  # fmt: skip
     if p.method == "estimated":
         assert p.engine is not None
         return simulate_estimated(
             window, engine=p.engine, dof=p.dof, paths=p.paths, periods=periods, rng=rng,
             periods_per_year=ppy, max_cells=MAX_CELLS,
-        )  # fmt: skip
+        ), data.notes  # fmt: skip
     assert p.block_length is not None
     return simulate_bootstrap(
         window, mean_block_length=p.block_length, paths=p.paths, periods=periods, rng=rng,
         periods_per_year=ppy, max_cells=MAX_CELLS,
-    )  # fmt: skip
+    ), data.notes  # fmt: skip
 
 
 def _run(context: RunContext) -> ExperimentOutput:
@@ -413,7 +429,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     periods = p.horizon_years * ppy
     if p.early > periods:
         raise ValidationError(f"early_periods ({p.early}) is longer than the horizon ({periods})")
-    base = _scenario(p, context, periods)
+    base, own_notes = _scenario(p, context, periods)
     scenario = _protect(base, p.protection, "base")
     weights = {name: pd.Series(w) for name, w in p.candidates.items()}
     projections = project_candidates(scenario, weights, p.plan)
@@ -468,6 +484,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     notice = [_NOTICES[p.method].format(engine=engine, family=p.family, regimes=p.regimes), _COMMON]
     if p.method != "typed":
         notice.append(_ESTIMATION)
+    notice.extend(own_notes)
     if p.protection:
         notice.append(pr.notice(history=False))
     notice.extend((_NOT_A_FORECAST, ADVICE))
@@ -611,11 +628,12 @@ def _rate(key: str, en: str, it: str) -> Field:
 
 
 SCHEMA = KindSchema(
-    inputs=b.input_specs()[:-2],  # no own series in 14.3a
+    inputs=b.input_specs(),
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
         b.CANDIDATES_FIELD,
+        b.OWN_SERIES_SPLICED_FIELD,
         s.variant(
             "assumptions",
             "How the future paths are made, by method; never mixed.",
@@ -807,7 +825,8 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("sensitivity", "protection"),
+    optional_parameters=("sensitivity", "protection", "own_series"),
+    input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

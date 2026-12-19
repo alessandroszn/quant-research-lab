@@ -190,6 +190,22 @@ class ReverseStress:
     stretches: int  # all of them
 
 
+def _full_rank(logs: pd.DataFrame) -> None:
+    """Refuse a window whose blocks move together exactly: its covariance has no inverse."""
+    x = logs.to_numpy(dtype=np.float64)
+    x = x - x.mean(axis=0)
+    values = np.linalg.svd(x, compute_uv=False)
+    if values[-1] > _RANK_TOLERANCE * values[0]:
+        return
+    _, _, vt = np.linalg.svd(x)
+    loads = np.abs(vt[-1])
+    names = sorted(str(c) for c, v in zip(logs.columns, loads, strict=True) if v > 1e-6)
+    raise ValidationError(
+        f"the blocks {names} move together exactly in the window, so the normal model has no "
+        "likeliest move: keep one of them (an own series may equal a block)"
+    )
+
+
 def reverse_stress(
     window: pd.DataFrame, weights: pd.Series, *, loss: float, horizon: int
 ) -> ReverseStress:
@@ -199,7 +215,8 @@ def reverse_stress(
     ------
     ValidationError
         A loss outside (0, 1), a horizon outside 1 to the window's length, a weight on a block
-        not in the window, or a window too short or with a gap.
+        not in the window, a window too short or with a gap, or blocks that move together
+        exactly.
     """
     if not 0.0 < loss < 1.0:
         raise ValidationError(f"loss must be strictly between 0 and 1, got {loss}")
@@ -211,6 +228,7 @@ def reverse_stress(
     w = weights.reindex(logs.columns, fill_value=0.0).to_numpy(dtype=np.float64)
     mean = horizon * logs.mean().to_numpy()
     cov = horizon * logs.cov().to_numpy()
+    _full_rank(logs)
     x, distance = design_point(mean, cov, w, target=-loss, linear=False)
     moves = pd.Series(np.expm1(x), index=logs.columns, name="move")
     growth = np.exp(logs.rolling(horizon).sum().dropna().to_numpy()) - 1.0

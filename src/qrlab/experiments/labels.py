@@ -67,6 +67,7 @@ class Unit(Enum):
     PVALUE = "pvalue"
     TEXT = "text"  # also dates and periods written as text
     BLOCK = "block"  # a building block's id, shown by its name in the catalogue
+    SETTING = "setting"  # a setting of the backtest lab by its key, shown by its name
     BOOL = "bool"
 
 
@@ -91,6 +92,7 @@ def _l(en: str, it: str, unit: Unit, help_en: str = "", help_it: str = "") -> La
 
 P, M, IDX, R, C, N = Unit.PERCENT, Unit.MONEY, Unit.INDEX, Unit.RATIO, Unit.CORRELATION, Unit.NUMBER
 K, Y, PER, PV, T, B = Unit.COUNT, Unit.YEARS, Unit.PERIODS, Unit.PVALUE, Unit.TEXT, Unit.BOOL
+S = Unit.SETTING
 BLK = Unit.BLOCK
 
 COMMON: Mapping[str, Label] = {
@@ -363,13 +365,16 @@ class TableLabels:
     """A table's title, its own column labels, and the label of its other columns.
 
     ``others`` labels every column the table names after a block, an asset or a candidate
-    (its text is that name, or the block's name in the catalogue).
+    (its text is that name, or the block's name in the catalogue). With ``named`` those
+    columns carry names the owner typed, which never mean a common column (a strategy called
+    ``volatility`` is a strategy).
     """
 
     en: str
     it: str
     columns: Mapping[str, Label] = field(default_factory=dict)
     others: Unit | None = None
+    named: bool = False
 
 
 _DIFF = "Difference from the reference"
@@ -663,6 +668,86 @@ _REGIME_COMPARISON = TableLabels(
 )
 """The regime tables, the same in the risk report and the future lab (16.4)."""
 
+
+_DATE: Mapping[str, Label] = {"date": COMMON["date"]}
+_STRATEGY = _l("Strategy", "Strategia", T)
+_PROBLEM = _l("Why it has no figures", "Perché non ha numeri", T)
+_GRID_COLUMNS: Mapping[str, Label] = {
+    "cell": _l("Combination", "Combinazione", T),
+    "lookback": _l("Months looked back", "Mesi guardati indietro", K),
+    "skip": _l("Latest months skipped", "Ultimi mesi saltati", K),
+    "hold": _l("Blocks held", "Mattoni tenuti", K),
+    "target": _l("Volatility aimed at", "Volatilità a cui punta", P),
+    "maximum": _l("Most in the mix", "Massimo nel mix", P),
+    "shrinkage": _l("Pull of the means", "Avvicinamento delle medie", P),
+    "decide_every": _l("Months between decisions", "Mesi tra le decisioni", K),
+    "estimation_months": _l("Months of estimation", "Mesi di stima", K),
+}
+_VARIED: Mapping[str, Label] = {
+    **_GRID_COLUMNS,
+    "costs": _l("All costs, multiplied by", "Tutti i costi, moltiplicati per", N),
+    "execution_lag": _l("Months of delay", "Mesi di ritardo", K),
+}
+"""Every setting the sensitivity table may name."""
+
+_WORDS: Mapping[str, Label] = {
+    "buy": _l("buy", "compri", T),
+    "sell": _l("sell", "vendi", T),
+    "hold": _l("hold", "possiedi", T),
+    "owe": _l("owe", "devi", T),
+    "call": _l("call", "call", T),
+    "put": _l("put", "put", T),
+    "underlying": _l("the underlying", "il sottostante", T),
+    "total": _l("Total", "Totale", T),
+    "european": _l("only at expiry", "solo a scadenza", T),
+    "american": _l("any time", "in ogni momento", T),
+    "before_fees": _l("Before fees", "Prima delle commissioni", T),
+    "after_fees": _l("After fees", "Dopo le commissioni", T),
+    "strategy": _l("the whole strategy", "tutta la strategia", T),
+}
+"""Codes an options table holds and their words (22.10c)."""
+
+_LAB_GREEKS = {
+    "delta": _l(
+        "Delta",
+        "Delta",
+        N,
+        "What the value gains if the price rises by 1.",
+        "Quanto guadagna il valore se il prezzo sale di 1.",
+    ),
+    "gamma": _l(
+        "Gamma",
+        "Gamma",
+        N,
+        "How much delta changes if the price rises by 1.",
+        "Quanto cambia il delta se il prezzo sale di 1.",
+    ),
+    "vega_per_point": _l(
+        "Vega, per point",
+        "Vega, per punto",
+        M,
+        "What the value gains if the volatility rises by 1 point.",
+        "Quanto guadagna il valore se la volatilità sale di 1 punto.",
+    ),
+    "theta_per_day": _l(
+        "Theta, per day",
+        "Theta, al giorno",
+        M,
+        "What the value gains as one day goes by, all else equal.",
+        "Quanto guadagna il valore se passa un giorno, a parità di tutto.",
+    ),
+    "rho_per_point": _l(
+        "Rho, per point",
+        "Rho, per punto",
+        M,
+        "What the value gains if rates rise by 1 point.",
+        "Quanto guadagna il valore se i tassi salgono di 1 punto.",
+    ),
+}
+_MOVES = {
+    "spot_move": _l("Move of the price", "Movimento del prezzo", P),
+    "spot": _l("Price", "Prezzo", M),
+}
 
 TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("study_one_over_n", "performance"): TableLabels(
@@ -1814,6 +1899,166 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "value": _l("Value", "Valore", N),
         },
     ),
+    ("options_lab", "legs"): TableLabels(  # 22.10c
+        "Your options, one by one",
+        "Le tue opzioni, una per una",
+        {
+            "leg": _l("Option", "Opzione", S),
+            "side": _l("You", "Tu", S),
+            "quantity": _l("How many", "Quante", N),
+            "type": _l("Type", "Tipo", S),
+            "style": _l("Exercise", "Esercizio", S),
+            "strike": _l("Strike", "Strike", M),
+            "strike_share": _l("Strike, on today's price", "Strike, sul prezzo di oggi", P),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "days": _l("Days to expiry", "Giorni alla scadenza", K),
+            "volatility": _l("Volatility used", "Volatilità usata", P),
+            "price": _l(
+                "Model value of one, per unit",
+                "Valore di modello di una, per unità",
+                M,
+                "A model value, not a quote.",
+                "Un valore di modello, non una quotazione.",
+            ),
+            "cost": _l(
+                "What it costs",
+                "Quanto costa",
+                M,
+                "Below zero: you receive it.",
+                "Sotto zero: lo ricevi.",
+            ),
+            **_LAB_GREEKS,
+        },
+    ),
+    ("options_lab", "summary"): TableLabels(
+        "Cost, best and worst result",
+        "Costo, risultato migliore e peggiore",
+        {
+            "basis": _l("Counted", "Conto", S),
+            "cost": _l(
+                "Cost today",
+                "Costo oggi",
+                M,
+                "Below zero: you receive it.",
+                "Sotto zero: lo ricevi.",
+            ),
+            "fees": _l("Fees", "Commissioni", M),
+            "max_gain": _l(
+                "Best result at the first expiry",
+                "Risultato migliore alla prima scadenza",
+                M,
+                "\N{INFINITY} means it grows without limit with the price.",
+                "\N{INFINITY} vuol dire che cresce senza limite con il prezzo.",
+            ),
+            "max_gain_spot": _l(
+                "Price at which it is the best",
+                "Prezzo a cui è il migliore",
+                M,
+                "Missing when the result only comes closer to it as the price rises.",
+                "Manca quando il risultato ci si avvicina soltanto, man mano che il prezzo sale.",
+            ),
+            "max_loss": _l(
+                "Worst result at the first expiry",
+                "Risultato peggiore alla prima scadenza",
+                M,
+                "-\N{INFINITY} means the loss has no limit.",
+                "-\N{INFINITY} vuol dire che la perdita non ha limite.",
+            ),
+            "max_loss_spot": _l("Price at which it is the worst", "Prezzo a cui è il peggiore", M),
+            "horizon": _l("First expiry", "Prima scadenza", T),
+            "days": _l("Days to it", "Giorni che mancano", K),
+            "exact": _l(
+                "Exact",
+                "Esatto",
+                B,
+                "No: the options end on different days, and the results are searched.",
+                "No: le opzioni finiscono in giorni diversi e i risultati sono cercati.",
+            ),
+        },
+    ),
+    ("options_lab", "break_evens"): TableLabels(
+        "Prices at which you neither gain nor lose",
+        "Prezzi a cui non guadagni e non perdi",
+        {
+            "break_even": _l("Break-even", "Pareggio", T),
+            "basis": _l("Counted", "Conto", S),
+            "spot": _l("Price at the first expiry", "Prezzo alla prima scadenza", M),
+            "move": _l("From today's price", "Dal prezzo di oggi", P),
+            "until": _l(
+                "And up to",
+                "E fino a",
+                M,
+                "The result is zero from the first price to this one.",
+                "Il risultato è zero dal primo prezzo a questo.",
+            ),
+        },
+    ),
+    ("options_lab", "profile"): TableLabels(
+        "The result at every price",
+        "Il risultato a ogni prezzo",
+        {
+            "spot": _l("Price of the underlying", "Prezzo del sottostante", M),
+            "profit_at_horizon": _l(
+                "Result at the first expiry", "Risultato alla prima scadenza", M
+            ),
+            "net_profit_at_horizon": _l(
+                "Result at the first expiry, after fees",
+                "Risultato alla prima scadenza, dopo le commissioni",
+                M,
+            ),
+            "profit_today": _l("Result today", "Risultato oggi", M),
+            "value_today": _l("Value today", "Valore oggi", M),
+            "value_at_horizon": _l("Value at the first expiry", "Valore alla prima scadenza", M),
+            **_LAB_GREEKS,
+        },
+    ),
+    ("options_lab", "what_if_volatility"): TableLabels(
+        "Today, if the price and the volatility move",
+        "Oggi, se si muovono il prezzo e la volatilità",
+        _MOVES,
+    ),
+    ("options_lab", "what_if_time"): TableLabels(
+        "As the days go by, if the price moves",
+        "Col passare dei giorni, se il prezzo si muove",
+        _MOVES,
+    ),
+    ("options_lab", "simulation"): TableLabels(
+        "The same value on random paths",
+        "Lo stesso valore su percorsi casuali",
+        {
+            "what": _l("What", "Cosa", S),
+            "paths": _l("Paths", "Percorsi", K),
+            "antithetic": _l("Mirrored paths", "Percorsi speculari", B),
+            "value": _l("Estimate", "Stima", M),
+            "standard_error": _l("Standard error", "Errore standard", M),
+            "lower": _l("95 % interval, low", "Intervallo al 95 %, basso", M),
+            "upper": _l("95 % interval, high", "Intervallo al 95 %, alto", M),
+            "reference": _l("Formula", "Formula", M),
+            "difference": _l("Difference", "Differenza", M),
+            "variance_ratio": _l(
+                "Variance saved by mirroring",
+                "Varianza risparmiata dagli speculari",
+                N,
+                "2 means as precise as twice the paths.",
+                "2 vuol dire preciso come con il doppio dei percorsi.",
+            ),
+        },
+    ),
+    ("options_lab", "checks"): TableLabels(
+        "Each result checked a second way",
+        "Ogni risultato controllato in un secondo modo",
+        {
+            "id": _l("Check", "Controllo", T),
+            "check": _l("What is checked", "Cosa si controlla", T),
+            "contract": _l("Option", "Opzione", S),
+            "value": _l("Value", "Valore", N),
+            "second_route": _l("Second route", "Secondo calcolo", N),
+            "difference": _l("Difference", "Differenza", N),
+            "tolerance": _l("Tolerance", "Tolleranza", N),
+            "passed": _l("Within tolerance", "Entro la tolleranza", B),
+            "note": _l("Note", "Nota", T),
+        },
+    ),
     ("option_pricing", "implied"): TableLabels(
         "Implied volatilities",
         "Volatilità implicite",
@@ -2447,6 +2692,31 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("construction_lab", "frontier"): TableLabels(
         "Efficient frontier", "Frontiera efficiente", others=P
     ),
+    ("construction_lab", "black_litterman"): TableLabels(
+        "Expected returns by Black-Litterman",
+        "Rendimenti attesi con Black-Litterman",
+        {
+            "row": _l("Block or view", "Mattone o opinione", T),
+            "market_weight": _l("Market weight", "Peso di mercato", P),
+            "prior": _l(
+                "Market's return above cash",
+                "Rendimento del mercato oltre la liquidità",
+                P,
+                "What the market weights imply, before the views.",
+                "Ciò che implicano i pesi di mercato, prima delle opinioni.",
+            ),
+            "posterior": _l(
+                "With your views, above cash",
+                "Con le tue opinioni, oltre la liquidità",
+                P,
+                "The market's returns moved towards the views.",
+                "I rendimenti del mercato spostati verso le opinioni.",
+            ),
+            "total_prior": _l("Market's return", "Rendimento del mercato", P),
+            "total_posterior": _l("Expected return used", "Rendimento atteso usato", P),
+            "target": _l("What the view says", "Cosa dice l'opinione", P),
+        },
+    ),
     ("construction_lab", "stability"): TableLabels(
         "Stability of the weights",
         "Stabilità dei pesi",
@@ -2457,6 +2727,225 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("backtest", "values"): TableLabels("Values", "Valori"),
     ("backtest", "weights"): TableLabels("Weights", "Pesi", others=P),
     ("backtest", "trades"): TableLabels("Trades", "Operazioni"),
+    ("backtest_lab", "summary"): TableLabels(
+        "The strategies side by side",
+        "Le strategie a confronto",
+        {
+            "strategy": _STRATEGY,
+            "sample": _l(
+                "Sample",
+                "Campione",
+                T,
+                "out_of_sample: every number is estimated on past months. in_sample: typed "
+                "numbers, which may have been chosen after seeing the same history.",
+                "out_of_sample: ogni numero è stimato sui mesi passati. in_sample: numeri scritti, "
+                "che possono essere stati scelti dopo aver visto la stessa storia.",
+            ),
+            "gross_return": _l("Return before costs", "Rendimento prima dei costi", P),
+            "worst_year": _l(
+                "Worst twelve months",
+                "Dodici mesi peggiori",
+                P,
+                "The lowest return of any twelve months in a row.",
+                "Il rendimento più basso di dodici mesi di fila.",
+            ),
+            "value_if_sold": _l(
+                "Final value if all is sold",
+                "Valore finale se vendi tutto",
+                M,
+                "After the cost of selling everything and the tax on the gains still open.",
+                "Dopo il costo di vendere tutto e l'imposta sulle plusvalenze ancora aperte.",
+            ),
+            "annual_turnover": _l(
+                "Turnover a year",
+                "Rotazione annua",
+                P,
+                "Bought plus sold, as a share of the portfolio.",
+                "Comprato più venduto, come quota del portafoglio.",
+            ),
+            "rebalances": _l("Rebalancings", "Ribilanciamenti", K),
+            "costs_paid": _l("Trading costs paid", "Costi di negoziazione pagati", M),
+            "fees_paid": _l("Yearly fees paid", "Costi annui pagati", M),
+            "taxes_paid": _l("Taxes paid", "Tasse pagate", M),
+            "fallbacks": _l(
+                "Decisions that fell back",
+                "Decisioni di ripiego",
+                K,
+                "Maximum Sharpe only: no block was expected to beat the risk-free one, so the "
+                "minimum-variance portfolio was held.",
+                "Solo massimo Sharpe: nessun mattone era atteso sopra il tasso privo di rischio, "
+                "quindi si è tenuto il portafoglio di minima varianza.",
+            ),
+        },
+    ),
+    ("backtest_lab", "net_values"): TableLabels(
+        "Values after costs and taxes", "Valori dopo costi e tasse", _DATE, others=M, named=True
+    ),
+    ("backtest_lab", "gross_values"): TableLabels(
+        "Values before costs", "Valori prima dei costi", _DATE, others=M, named=True
+    ),
+    ("backtest_lab", "real_values"): TableLabels(
+        "Values after costs, in the start's money",
+        "Valori dopo i costi, in moneta dell'inizio",
+        _DATE,
+        others=M,
+        named=True,
+    ),
+    ("backtest_lab", "drawdowns"): TableLabels(
+        "Distance from the last peak", "Distanza dall'ultimo massimo", _DATE, others=P, named=True
+    ),
+    ("backtest_lab", "weights"): TableLabels(
+        "What each strategy held", "Cosa teneva ogni strategia", {"strategy": _STRATEGY}, others=P
+    ),
+    ("backtest_lab", "trades"): TableLabels("Trades", "Operazioni", {"strategy": _STRATEGY}),
+    ("backtest_lab", "years"): TableLabels(
+        "Calendar years, after costs",
+        "Anni solari, dopo i costi",
+        {"year": _l("Year", "Anno", T), "months": _l("Months", "Mesi", K)},
+        others=P,
+        named=True,
+    ),
+    ("backtest_lab", "benchmark"): TableLabels(
+        "Against the benchmark",
+        "Contro il benchmark",
+        {
+            "strategy": _STRATEGY,
+            "return_difference": _l(
+                "Return above the benchmark, a year",
+                "Rendimento oltre il benchmark, l'anno",
+                P,
+                "Difference of the two compounded returns after costs.",
+                "Differenza dei due rendimenti composti dopo i costi.",
+            ),
+            "tracking_error": _l(
+                "Tracking error",
+                "Tracking error",
+                P,
+                "Yearly volatility of the monthly difference from the benchmark.",
+                "Volatilità annua della differenza mensile dal benchmark.",
+            ),
+            "information_ratio": _l(
+                "Information ratio",
+                "Information ratio",
+                R,
+                "Average monthly difference over its volatility, a year; an arithmetic mean, so "
+                "its sign can differ from the compounded difference's.",
+                "Differenza mensile media sulla sua volatilità, all'anno; è una media aritmetica, "
+                "quindi il segno può differire da quello della differenza composta.",
+            ),
+            "months_ahead": _l("Months ahead", "Mesi in vantaggio", P),
+            "sharpe_difference": _l(
+                "Sharpe ratio above the benchmark", "Indice di Sharpe oltre il benchmark", R
+            ),
+            "pvalue": _l(
+                "p-value",
+                "p-value",
+                PV,
+                "Of no difference between the two Sharpe ratios (Ledoit-Wolf, HAC).",
+                "Di nessuna differenza tra i due indici di Sharpe (Ledoit-Wolf, HAC).",
+            ),
+            "adjusted_pvalue": _l(
+                "p-value, corrected",
+                "p-value corretto",
+                PV,
+                "Corrected for how many strategies are tested (Holm).",
+                "Corretto per quante strategie sono messe alla prova (Holm).",
+            ),
+        },
+    ),
+    ("backtest_lab", "subperiods"): TableLabels(
+        "Part by part",
+        "Una parte alla volta",
+        {
+            "part": _l("Part", "Parte", T),
+            "from": _l("From", "Dal", T),
+            "to": _l("To", "Al", T),
+            "strategy": _STRATEGY,
+        },
+    ),
+    ("backtest_lab", "sensitivity"): TableLabels(
+        "What a different number would have done",
+        "Cosa cambiava con un numero diverso",
+        {
+            "strategy": _STRATEGY,
+            "setting": _l(
+                "Setting",
+                "Impostazione",
+                Unit.SETTING,
+                "One number changed at a time, the rest as typed.",
+                "Un numero cambiato alla volta, il resto come scritto.",
+            ),
+            "value": _l("Value tried", "Valore provato", N),
+            "return_change": _l("Change in return", "Variazione del rendimento", P),
+            "sharpe_change": _l("Change in Sharpe ratio", "Variazione dell'indice di Sharpe", R),
+            "problem": _PROBLEM,
+        },
+    ),
+    ("backtest_lab", "grid"): TableLabels(
+        "Every combination",
+        "Tutte le combinazioni",
+        {
+            **_GRID_COLUMNS,
+            "sharpe_before": _l(
+                "Sharpe ratio up to the date", "Indice di Sharpe fino alla data", R
+            ),
+            "sharpe_after": _l("Sharpe ratio after it", "Indice di Sharpe dopo la data", R),
+            "problem": _PROBLEM,
+        },
+    ),
+    ("backtest_lab", "choice"): TableLabels(
+        "The best up to a date, judged after it",
+        "La migliore fino a una data, giudicata dopo",
+        {
+            "until": _l("Chosen up to", "Scelta fino al", T),
+            "settings": _l("Settings", "Impostazioni", T),
+            "cell": _l("Combination", "Combinazione", T),
+            "sharpe_before": _l(
+                "Its Sharpe ratio up to the date", "Il suo indice di Sharpe fino alla data", R
+            ),
+            "sharpe_after": _l("Its Sharpe ratio after it", "Il suo indice di Sharpe dopo", R),
+            "median_after": _l(
+                "The median combination's, after it",
+                "Quello della combinazione mediana, dopo",
+                R,
+                "If choosing had no skill, the chosen one would land around here.",
+                "Se scegliere non servisse a nulla, quella scelta cadrebbe qui intorno.",
+            ),
+            "rank_after": _l("Its rank after it", "Il suo posto in classifica dopo", K),
+            "cells": _l("Combinations ranked", "Combinazioni in classifica", K),
+        },
+    ),
+    ("backtest_lab", "luck"): TableLabels(
+        "How much could be luck",
+        "Quanto può essere fortuna",
+        {
+            "best": _l("The best", "Il migliore", T),
+            "trials": _l(
+                "Trials",
+                "Prove",
+                K,
+                "Every different run of this analysis, and the earlier ones you declared.",
+                "Ogni esecuzione diversa di questa analisi, più quelle precedenti che hai "
+                "dichiarato.",
+            ),
+            "sharpe_by_luck": _l(
+                "Best Sharpe ratio expected by luck",
+                "Miglior indice di Sharpe atteso per fortuna",
+                R,
+                "The highest of that many trials if none had any skill.",
+                "Il più alto tra altrettante prove se nessuna avesse abilità.",
+            ),
+            "probability": _l(
+                "Probability it beats luck",
+                "Probabilità che superi la fortuna",
+                P,
+                "Deflated Sharpe ratio: the probability that the true ratio is above the one "
+                "luck gives. 95% is the usual bar.",
+                "Deflated Sharpe ratio: la probabilità che il vero indice superi quello dato "
+                "dalla fortuna. La soglia abituale è il 95 %.",
+            ),
+        },
+    ),
     ("optimisation", "weights"): TableLabels("Weights", "Pesi"),
     ("risk_report", "var_es"): TableLabels(
         "Value at risk and expected shortfall",
@@ -2789,6 +3278,33 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         },
     ),
     ("risk_report", "var_backtest"): TableLabels("VaR backtest", "Verifica del VaR"),
+    ("risk_report", "coverage"): TableLabels(
+        "What each price file gave",
+        "Cosa ha dato ogni file di prezzi",
+        {
+            "rows": _l("Rows in the file", "Righe nel file", K),
+            "rows_used": _l(
+                "Days used",
+                "Giorni usati",
+                K,
+                "The days every file holds, with an ECB rate when converting: the same for all.",
+                "I giorni presenti in tutti i file, con un cambio BCE se si converte: gli stessi "
+                "per tutti.",
+            ),
+            "repeated_prices": _l(
+                "Prices equal to the day before",
+                "Prezzi uguali al giorno prima",
+                K,
+                "Often a closed day on which the file repeats the last price.",
+                "Spesso un giorno di chiusura in cui il file ripete l'ultimo prezzo.",
+            ),
+            "repeated_dropped": _l("Those days dropped", "Quei giorni tolti", B),
+            "weekend_rows": _l("Rows on a weekend", "Righe nel fine settimana", K),
+            "longest_gap_days": _l("Longest gap, in days", "Intervallo più lungo, in giorni", K),
+            "price_type": _l("Kind of price", "Tipo di prezzo", T),
+            "converted": _l("Converted at the ECB rate", "Convertito al cambio BCE", B),
+        },
+    ),
     ("risk_report", "traffic_light"): TableLabels(
         "Basel zones of the VaR",
         "Zone di Basilea del VaR",
@@ -2948,6 +3464,8 @@ _INSIDE = re.compile(r"^inside_(?P<band>\d+)$")
 _BIN = re.compile(r"^bin_(?P<bin>\d+)$")
 _WEIGHT = re.compile(r"^weight_(?P<block>.+)$")
 _VALUE = re.compile(r"^value_(?P<ccy>[A-Z]{3})$")
+_AFTER = re.compile(r"^after_(?P<days>\d+)_days$")  # 22.10c: the what-if tables
+_POINTS = re.compile(r"^volatility_(?P<way>plus|minus)_(?P<points>[\d.]+)$")
 _SERIES = {
     "real": ("real", "reale", M), "nominal": ("nominal", "nominale", M),
     "after_tax": ("after taxes", "dopo le tasse", M), "difference": ("difference", "differenza", M),
@@ -2974,6 +3492,19 @@ def _rule(column: str) -> Label | None:
         en = _block_name(block, "en") or block
         it = _block_name(block, "it") or block
         return _l(f"Weight: {en}", f"Peso: {it}", P)
+    if match := _AFTER.match(column):
+        days = int(match["days"])
+        if days == 0:
+            return _l("Today", "Oggi", M)
+        return _l(f"After {days} day{'' if days == 1 else 's'}",
+                  f"Dopo {days} giorn{'o' if days == 1 else 'i'}", M)  # fmt: skip
+    if column == "volatility_unchanged":
+        return _l("Volatility as it is", "Volatilità com'è", M)
+    if match := _POINTS.match(column):
+        sign = "+" if match["way"] == "plus" else "\N{MINUS SIGN}"
+        points = match["points"]
+        return _l(f"Volatility {sign}{points} points",
+                  f"Volatilità {sign}{points.replace('.', ',')} punti", M)  # fmt: skip
     if match := _VALUE.match(column):
         return _l(f"Value ({match['ccy']})", f"Valore ({match['ccy']})", M)
     return None
@@ -2984,6 +3515,8 @@ def column_label(kind: str, table: str, column: str) -> Label | None:
     spec = TABLES.get((kind, table))
     if spec is not None and column in spec.columns:
         return spec.columns[column]
+    if spec is not None and spec.named and spec.others is not None:
+        return _l(column, column, spec.others)
     if column in COMMON and not (spec is not None and spec.others is not None
                                  and column in CATALOGUE):  # fmt: skip
         return COMMON[column]
@@ -3005,6 +3538,25 @@ def table_title(kind: str, table: str, language: str) -> str | None:
 
 
 SCALARS: Mapping[str, Label] = {
+    "trials": _l("Trials counted", "Prove contate", K),
+    "best_strategy": _l("Best strategy", "Strategia migliore", T),
+    "best_net_return": _l(
+        "Best strategy's return after costs", "Rendimento della migliore dopo i costi", P
+    ),
+    "best_gross_return": _l(
+        "Best strategy's return before costs", "Rendimento della migliore prima dei costi", P
+    ),
+    "best_max_drawdown": _l("Best strategy's deepest fall", "Caduta massima della migliore", P),
+    "deflated_probability": _l(
+        "Probability it beats luck",
+        "Probabilità che superi la fortuna",
+        P,
+        "Deflated Sharpe ratio of the best strategy; 95% is the usual bar.",
+        "Deflated Sharpe ratio della strategia migliore; la soglia abituale è il 95 %.",
+    ),
+    "benchmark_net_return": _l(
+        "Benchmark's return after costs", "Rendimento del benchmark dopo i costi", P
+    ),
     "protection_first_roll": _l("First roll of the options", "Primo rinnovo delle opzioni", T),
     "roll_periods": _l("Roll periods", "Periodi di rinnovo", K),
     "break_even_ratio": _l("Break-even volatility ratio", "Rapporto di volatilità di pareggio", R),
@@ -3023,6 +3575,10 @@ SCALARS: Mapping[str, Label] = {
         P,
     ),
     "contracts": _l("Contracts valued", "Contratti valutati", K),
+    "options": _l("Options held", "Opzioni tenute", N),
+    "cost": _l("Cost today", "Costo oggi", M),
+    "fees": _l("Fees", "Commissioni", M),
+    "days_to_horizon": _l("Days to the first expiry", "Giorni alla prima scadenza", K),
     "checks_passed": _l("Checks within their tolerance", "Controlli entro la tolleranza", K),
     "checks_failed": _l("Checks outside their tolerance", "Controlli fuori tolleranza", K),
     "quotes": _l("Quotes", "Quotazioni", K),
@@ -3225,6 +3781,13 @@ SCALARS: Mapping[str, Label] = {
     "conditional_coverage_pvalue": _l(
         "Conditional coverage p-value", "p-value di copertura condizionata", PV
     ),
+    "common_days": _l(
+        "Days every price file holds",
+        "Giorni presenti in tutti i file di prezzi",
+        K,
+        "Before the ECB rates; the returns are built on these days only.",
+        "Prima dei cambi BCE; i rendimenti si costruiscono solo su questi giorni.",
+    ),
     "es_z1_pvalue": _l(
         "ES test Z1, p-value",
         "Test Z1 dell'ES, p-value",
@@ -3292,6 +3855,9 @@ def format_value(value: object, unit: Unit, language: str) -> str:
         return ("Sì" if yes else "No") if lang is Language.IT else ("Yes" if yes else "No")
     if unit is Unit.BLOCK:
         return _block_name(str(value), language) or str(value)
+    if unit is Unit.SETTING:
+        setting = _VARIED.get(str(value)) or _WORDS.get(str(value))
+        return str(value) if setting is None else setting.it if language == "it" else setting.en
     if unit is Unit.TEXT and isinstance(value, float) and value.is_integer():
         return str(int(value))  # a year written as 1995.0
     if unit is Unit.TEXT or not isinstance(value, numbers.Real):
@@ -3402,6 +3968,24 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         ),
         Note("Past results are not a forecast.", "I risultati passati non sono una previsione."),
     ),
+    "backtest_lab": (
+        Note(
+            "One historical path per strategy, with the stated costs, fees, lag and taxes.",
+            "Un solo percorso storico per strategia, con i costi, le commissioni, il ritardo e le "
+            "tasse dichiarati.",
+        ),
+        Note(
+            "The best of several looks better than it is: the luck table says by how much.",
+            "La migliore tra tante sembra migliore di quanto sia: la tabella della fortuna dice "
+            "di quanto.",
+        ),
+        Note(
+            "Numbers typed by you may have been chosen after seeing the same history: in sample.",
+            "I numeri scritti da te possono essere stati scelti dopo aver visto la stessa storia: "
+            "in campione.",
+        ),
+        Note("Past results are not a forecast.", "I risultati passati non sono una previsione."),
+    ),
     "asset_history": (
         Note(
             "How each building block behaved in the data, in your currency.",
@@ -3462,6 +4046,24 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Every value is checked a second way; the checks table shows each difference.",
             "Ogni valore è controllato in un secondo modo; la tabella dei controlli mostra ogni "
             "differenza.",
+        ),
+    ),
+    "options_lab": (
+        Note(
+            "Model values on the inputs you typed: not quotes, not forecasts.",
+            "Valori di modello sui dati che hai scritto: non quotazioni, non previsioni.",
+        ),
+        Note(
+            "Results are read on the first expiry: the value then less the cost today. Interest "
+            "on the cost, the underlying's dividends, spreads, margins and taxes are left out.",
+            "I risultati si leggono alla prima scadenza: il valore di allora meno il costo di "
+            "oggi. Restano fuori gli interessi sul costo, i dividendi del sottostante, gli "
+            "spread, i margini e le tasse.",
+        ),
+        Note(
+            "Every result is checked a second way; the checks table shows each difference.",
+            "Ogni risultato è controllato in un secondo modo; la tabella dei controlli mostra "
+            "ogni differenza.",
         ),
     ),
     "hedging_lab": (

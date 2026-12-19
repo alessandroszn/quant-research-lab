@@ -140,9 +140,9 @@ module = ["statsmodels", "statsmodels.*", "sklearn", "sklearn.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# Matplotlib's Qt backend and date helpers have no type hints; only the chart widget calls them
-# (design note 12.3b). Everything else in it stays strict.
-module = ["qrlab_app.chart_widgets"]
+# Matplotlib's Qt backend and date helpers have no type hints; only the chart widgets call them
+# (design notes 12.3b and 22.10c). Everything else in them stays strict.
+module = ["qrlab_app.chart_widgets", "qrlab_app.options_view"]
 disallow_untyped_calls = false
 
 # --------------------------------------------------------------------------- pytest

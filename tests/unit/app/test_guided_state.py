@@ -8,7 +8,7 @@ import pytest
 
 from qrlab.experiments.guided import StoredInputs, block_names, field_at
 from qrlab.experiments.kinds import KINDS
-from qrlab_app.form import FormModel
+from qrlab_app.form import FieldPath, FormModel
 from qrlab_app.guided import (
     BLOCK_INPUTS,
     add_candidate,
@@ -18,6 +18,7 @@ from qrlab_app.guided import (
     percent_text,
     question_fields,
     remove_candidate,
+    remove_entry,
     set_blocks,
     set_percent,
     set_weight,
@@ -152,3 +153,28 @@ def test_apply_inputs_sets_the_block_files_and_keeps_the_others(tmp_path: Path) 
     assert inputs["hicp"] == "../data/ecb/hicp/x.csv"
     assert inputs["own_series"] == own  # not a block input: left as it is
     assert not (set(inputs) - {"hicp"}) & BLOCK_INPUTS  # the old block files are gone
+
+
+def test_a_correlation_matrix_follows_its_blocks() -> None:
+    """Out of A, B, C the block B leaves and D arrives: A and C keep their correlation."""
+    model = _example("example_future_lab_typed.toml")
+    path: FieldPath = ("parameters", "blocks")
+    matrix: FieldPath = ("parameters", "assumptions", "correlation")
+    blocks = ["developed_equity", "euro_gov_10y", "euro_cash"]
+    model.put(path, blocks)
+    model.put(matrix, [[1, 0.1, 0.2], [0.1, 1, 0.3], [0.2, 0.3, 1]])
+    set_blocks(model, path, _spec(model, "blocks"), {"developed_equity", "euro_cash", "us_equity"})
+    assert model.value(path) == ["developed_equity", "euro_cash", "us_equity"]
+    assert model.value(matrix) == [[1, 0.2, ""], [0.2, 1, ""], ["", "", 1]]
+    means = model.value(("parameters", "assumptions", "means"))
+    assert isinstance(means, dict)
+    assert "euro_gov_10y" not in means
+
+
+def test_a_correlation_matrix_follows_its_assets() -> None:
+    model = _example("example_projection.toml")
+    table = {"mean": 0.0, "volatility": 0.1, "weight": 0.5}
+    model.put(("parameters", "assets"), {"a": table, "b": table, "c": table})
+    model.put(("parameters", "correlation"), [[1, 0.1, 0.2], [0.1, 1, 0.3], [0.2, 0.3, 1]])
+    remove_entry(model, ("parameters", "assets", "b"), _spec(model, "assets"))
+    assert model.value(("parameters", "correlation")) == [[1, 0.2], [0.2, 1]]

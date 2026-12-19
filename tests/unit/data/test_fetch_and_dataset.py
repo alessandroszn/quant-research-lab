@@ -145,3 +145,29 @@ def test_dataset_returns_require_return_kind() -> None:
             availability="test",
             notes=(),
         )
+
+
+def test_a_post_sends_its_body_and_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Bureau of Labor Statistics answers only to POST (design note 22.2b)."""
+    seen: dict[str, Any] = {}
+
+    def fake_urlopen(request: Any, timeout: float) -> _Response:
+        seen.update(
+            method=request.get_method(),
+            body=request.data,
+            kind=request.get_header("Content-type"),
+            agent=request.get_header("User-agent"),
+        )
+        return _Response(b"answer")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    fetcher = UrlFetcher(timeout_seconds=5)
+    assert fetcher.post("https://example.org/api", b"{}", content_type="application/json") == (
+        b"answer"
+    )
+    assert seen["method"] == "POST"
+    assert seen["body"] == b"{}"
+    assert seen["kind"] == "application/json"
+    assert seen["agent"].startswith("qrlab/")
+    with pytest.raises(FetchError, match="only https"):
+        fetcher.post("http://example.org/api", b"{}", content_type="application/json")

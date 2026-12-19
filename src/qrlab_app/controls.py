@@ -1,0 +1,521 @@
+"""The controls of the settings page (design note 22.10a): they draw and report, nothing else.
+
+- :class:`Flow` lays widgets out in lines and wraps them, for buttons and chips.
+- :class:`Segments` is a row of buttons of which one, or none, is on; :class:`Ticks` lets many.
+- :class:`Choice` is a drop-down list that the wheel does not change in passing.
+- :class:`TextBox` is a line edit with its unit; :class:`IntegerBox` adds minus and plus, and
+  :class:`DateBox` a calendar. All can be left blank: a blank box is a setting not given.
+- :class:`Chips` edits a short list, one small box per item.
+- :class:`Fold` is a section that opens and closes, with a line that sums it up when closed.
+- :class:`Switch` turns an optional group on and off.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from datetime import date
+
+from PySide6.QtCore import QDate, QLocale, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QFontMetrics, QIcon, QMouseEvent, QResizeEvent, QWheelEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QCalendarWidget,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QLayoutItem,
+    QLineEdit,
+    QMenu,
+    QPushButton,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+    QWidgetAction,
+)
+
+from qrlab_app.strings import tr
+from qrlab_app.theme import current_palette, icon
+
+__all__ = [
+    "Chips",
+    "Choice",
+    "DateBox",
+    "Elided",
+    "Flow",
+    "Fold",
+    "IntegerBox",
+    "Segments",
+    "Switch",
+    "TextBox",
+    "Ticks",
+    "flowing",
+    "small_button",
+    "small_icon",
+]
+
+_CHIP_LEAST = 34  # pixels: the width of a chip's box when it is empty
+
+
+def _quiet_colour() -> str:
+    """Return the colour of the small icons, in the app's theme."""
+    app = QApplication.instance()
+    return current_palette(app if isinstance(app, QApplication) else None).text_secondary
+
+
+def small_icon(name: str) -> QIcon:
+    """Return an icon in the colour of secondary text."""
+    return icon(name, _quiet_colour())
+
+
+def small_button(name: str, tip: str) -> QToolButton:
+    """Return a small flat button that shows an icon; ``tip`` says what it does."""
+    button = QToolButton()
+    button.setIcon(small_icon(name))
+    button.setProperty("role", "flat")
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    return button
+
+
+# ------------------------------------------------------------------------------ layout
+class Flow(QLayout):
+    """Widgets side by side, going to a new line when the width ends."""
+
+    def __init__(self, parent: QWidget | None = None, *, spacing: int = 6) -> None:
+        """Build an empty layout."""
+        super().__init__(parent)
+        self._items: list[QLayoutItem] = []
+        self.setSpacing(spacing)
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item: QLayoutItem) -> None:  # noqa: N802
+        """Add an item at the end (Qt's own call)."""
+        self._items.append(item)
+
+    def count(self) -> int:
+        """Return the number of items."""
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        """Return an item, or None."""
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        """Remove and return an item, or None."""
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        """Say that a narrow place needs more lines."""
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """Return the height the items take at ``width``."""
+        return self._place(QRect(0, 0, width, 0), move=False)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        """Place the items."""
+        super().setGeometry(rect)
+        self._place(rect, move=True)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        """Return the size of one line."""
+        sizes = [item.sizeHint() for item in self._items]
+        width = sum(s.width() for s in sizes) + self.spacing() * max(len(sizes) - 1, 0)
+        return QSize(width, max((s.height() for s in sizes), default=0))
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        """Return the size of the widest item."""
+        sizes = [item.minimumSize() for item in self._items]
+        return QSize(max((s.width() for s in sizes), default=0),
+                     max((s.height() for s in sizes), default=0))  # fmt: skip
+
+    def _place(self, rect: QRect, *, move: bool) -> int:
+        x, y, line = rect.x(), rect.y(), 0
+        for item in self._items:
+            size = item.sizeHint()
+            if x > rect.x() and x + size.width() > rect.x() + rect.width():
+                x, y, line = rect.x(), y + line + self.spacing(), 0
+            if move:
+                item.setGeometry(QRect(QPoint(x, y), size))
+            x += size.width() + self.spacing()
+            line = max(line, size.height())
+        return y + line - rect.y()
+
+
+def flowing(*, spacing: int = 6) -> tuple[QWidget, Flow]:
+    """Return a widget that wraps what it holds, as tall as it needs."""
+    holder = QWidget()
+    policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+    policy.setHeightForWidth(True)
+    holder.setSizePolicy(policy)
+    return holder, Flow(holder, spacing=spacing)
+
+
+# ------------------------------------------------------------------------------ choices
+class _Buttons(QWidget):
+    """Buttons that stay down, wrapped; the base of :class:`Segments` and :class:`Ticks`."""
+
+    changed = Signal()
+
+    def __init__(self, options: Sequence[tuple[str, str]], on: Sequence[str]) -> None:
+        super().__init__()
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        layout = Flow(self, spacing=4)
+        self.buttons: dict[str, QPushButton] = {}
+        for value, text in options:
+            button = QPushButton(text)
+            button.setCheckable(True)
+            button.setChecked(value in on)
+            button.setProperty("role", "segment")
+            button.clicked.connect(lambda _=False, v=value: self._clicked(v))
+            self.buttons[value] = button
+            layout.addWidget(button)
+
+    def _clicked(self, value: str) -> None:
+        raise NotImplementedError
+
+
+class Segments(_Buttons):
+    """One choice out of a few, all in sight; a second click on it clears it."""
+
+    def value(self) -> str:
+        """Return the value that is on, or the empty text."""
+        return next((v for v, b in self.buttons.items() if b.isChecked()), "")
+
+    def _clicked(self, value: str) -> None:
+        for other, button in self.buttons.items():
+            if other != value:
+                button.setChecked(False)
+        self.changed.emit()
+
+
+class Ticks(_Buttons):
+    """Any number of choices, all in sight; they keep the order they were chosen in."""
+
+    def __init__(self, options: Sequence[tuple[str, str]], on: Sequence[str]) -> None:
+        """Build the buttons; ``on`` gives the chosen values in order."""
+        super().__init__(options, on)
+        self._order = [v for v in on if v in self.buttons]
+
+    def values(self) -> list[str]:
+        """Return the values that are on."""
+        return list(self._order)
+
+    def _clicked(self, value: str) -> None:
+        if value in self._order:
+            self._order.remove(value)
+        else:
+            self._order.append(value)
+        self.changed.emit()
+
+
+_FRAME, _WIDEST = 42, 240  # pixels: a closed list's edges and arrow; the widest one in a table
+
+
+class Choice(QComboBox):
+    """A drop-down list; scrolling the page over it does not change it."""
+
+    def __init__(self, options: Sequence[tuple[str, str]], value: str, *, blank: str) -> None:
+        """Build the list; the first line, ``blank``, stands for a setting not given."""
+        super().__init__()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # A long name must not make the page wider: the list shows it whole when it opens.
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(10)
+        self.addItem(blank, "")
+        for key, text in options:
+            self.addItem(text, key)
+        self.setCurrentIndex(max(self.findData(value), 0))
+        rows = [self.fontMetrics().horizontalAdvance(self.itemText(i)) for i in range(self.count())]
+        self.view().setMinimumWidth(min(max(rows) + 40, 520))
+
+    def show_whole(self) -> None:
+        """Make the closed list wide enough for its first line (the prompt of a picker)."""
+        self.setMinimumContentsLength(len(self.itemText(0)))
+
+    def fit(self) -> None:
+        """Make the closed list as wide as its names ask (in a table), within reason."""
+        self.ensurePolished()  # the theme's typeface decides the width
+        names = [self.itemText(i) for i in range(self.count()) if i or not self.value()]
+        longest = max(self.fontMetrics().horizontalAdvance(name) for name in names)
+        self.setFixedWidth(min(longest + _FRAME, _WIDEST))
+
+    def value(self) -> str:
+        """Return the value chosen, or the empty text."""
+        return str(self.currentData() or "")
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        """Let the page scroll."""
+        event.ignore()
+
+
+class Switch(QCheckBox):
+    """A tick box drawn as a switch."""
+
+    def __init__(self, text: str, *, on: bool) -> None:
+        """Build the switch with its text."""
+        super().__init__(text)
+        self.setProperty("role", "switch")
+        self.setChecked(on)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+
+# ------------------------------------------------------------------------------ boxes
+class TextBox(QWidget):
+    """A line edit with its unit after it."""
+
+    def __init__(self, text: str, unit: str = "", *, width: int = 0) -> None:
+        """Build the box; ``width`` fixes the edit's width (0: as wide as there is room)."""
+        super().__init__()
+        self.edit = QLineEdit(text)
+        if width:
+            self.edit.setFixedWidth(width)
+        self.line = QHBoxLayout(self)
+        self.line.setContentsMargins(0, 0, 0, 0)
+        self.line.setSpacing(6)
+        self.line.addWidget(self.edit, 0 if width else 1)
+        if unit:
+            label = QLabel(unit)
+            label.setProperty("role", "unit")
+            self.line.addWidget(label)
+        if width:
+            self.line.addStretch(1)
+        self.setFocusProxy(self.edit)
+
+
+class IntegerBox(TextBox):
+    """A whole number with minus and plus; a blank box starts from the least value allowed."""
+
+    def __init__(
+        self, text: str, unit: str, *, least: int | None, most: int | None, language: str
+    ) -> None:
+        """Build the box; the buttons stop at ``least`` and ``most``."""
+        super().__init__(text, unit, width=90)
+        self.least, self.most = least, most
+        self.minus = small_button("minus", tr("form.less", language))
+        self.plus = small_button("plus", tr("form.more", language))
+        self.minus.clicked.connect(lambda: self._step(-1))
+        self.plus.clicked.connect(lambda: self._step(1))
+        self.line.insertWidget(1, self.minus)
+        self.line.insertWidget(2, self.plus)
+
+    def _step(self, by: int) -> None:
+        try:
+            value = int(self.edit.text().strip()) + by
+        except ValueError:
+            value = self.least if self.least is not None else 0
+        if self.least is not None:
+            value = max(value, self.least)
+        if self.most is not None:
+            value = min(value, self.most)
+        self.edit.setText(str(value))
+        self.edit.textEdited.emit(self.edit.text())
+
+
+class DateBox(TextBox):
+    """A date typed, or picked from a calendar."""
+
+    def __init__(
+        self, text: str, *, read: Callable[[str], date | None], write: Callable[[date], str],
+        language: str,
+    ) -> None:  # fmt: skip
+        """Build the box; ``read`` and ``write`` turn a text into a date and back."""
+        super().__init__(text, width=110)
+        self._read, self._write = read, write
+        self._locale = QLocale(QLocale.Language.Italian if language == "it"
+                               else QLocale.Language.English)  # fmt: skip
+        self.button = small_button("calendar", tr("form.calendar", language))
+        self.button.clicked.connect(self.open)
+        self.line.insertWidget(1, self.button)
+        self.edit.setPlaceholderText(tr("form.date_hint", language))
+
+    def open(self) -> QMenu:
+        """Show the calendar on the date typed, or on this month."""
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.calendar = QCalendarWidget(menu)
+        self.calendar.setLocale(self._locale)
+        self.calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
+        self.calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+        typed = self._read(self.edit.text())
+        if typed is not None:
+            self.calendar.setSelectedDate(QDate(typed.year, typed.month, typed.day))
+        self.calendar.clicked.connect(self._picked)
+        self.calendar.clicked.connect(menu.close)
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(self.calendar)
+        menu.addAction(action)
+        menu.popup(self.edit.mapToGlobal(QPoint(0, self.edit.height() + 2)))
+        return menu
+
+    def _picked(self, day: QDate) -> None:
+        self.edit.setText(self._write(date(day.year(), day.month(), day.day())))
+        self.edit.textEdited.emit(self.edit.text())
+
+
+class Chips(QWidget):
+    """A short list: one small box per item, a cross on each, and *Add* at the end."""
+
+    edited = Signal(int, str)
+    removed = Signal(int)
+    added = Signal()
+
+    def __init__(self, texts: Sequence[str], unit: str, language: str) -> None:
+        """Build the chips for ``texts``; ``unit`` is written once, at the end."""
+        super().__init__()
+        self.edits: list[QLineEdit] = []
+        self.crosses: list[QToolButton] = []
+        holder, flow = flowing()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(holder)
+        for index, text in enumerate(texts):
+            flow.addWidget(self._chip(index, text, language))
+        self.add_button = small_button("plus", tr("form.add", language))
+        self.add_button.clicked.connect(self.added)
+        flow.addWidget(self.add_button)
+        if unit:
+            label = QLabel(unit)
+            label.setProperty("role", "unit")
+            label.setFixedHeight(self.add_button.sizeHint().height())
+            flow.addWidget(label)
+
+    def _chip(self, index: int, text: str, language: str) -> QFrame:
+        chip = QFrame()
+        chip.setProperty("role", "chip")
+        line = QHBoxLayout(chip)
+        line.setContentsMargins(8, 1, 2, 1)
+        line.setSpacing(0)
+        edit = QLineEdit(text)
+        edit.setProperty("role", "chip")
+        _fit(edit)
+        edit.textEdited.connect(lambda t: self.edited.emit(index, t))
+        edit.textChanged.connect(lambda _t: _fit(edit))
+        cross = small_button("x", tr("form.remove", language))
+        cross.setIconSize(QSize(12, 12))
+        cross.clicked.connect(lambda: self.removed.emit(index))
+        self.edits.append(edit)
+        self.crosses.append(cross)
+        line.addWidget(edit)
+        line.addWidget(cross)
+        return chip
+
+
+def _fit(edit: QLineEdit) -> None:
+    """Make a chip's box as wide as its text."""
+    width = QFontMetrics(edit.font()).horizontalAdvance(edit.text() or "0")
+    edit.setFixedWidth(max(width + 14, _CHIP_LEAST))
+
+
+# ------------------------------------------------------------------------------ sections
+class Elided(QLabel):
+    """A label on one line, cut with an ellipsis; the whole text is its tool tip."""
+
+    def __init__(self, text: str = "") -> None:
+        """Build the label."""
+        super().__init__()
+        self._text = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.set_text(text)
+
+    def set_text(self, text: str) -> None:
+        """Show ``text``, cut to the width there is."""
+        self._text = text
+        self.setToolTip(text)
+        self._cut()
+
+    def full_text(self) -> str:
+        """Return the text before any cut."""
+        return self._text
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        """Cut the text again."""
+        super().resizeEvent(event)
+        self._cut()
+
+    def _cut(self) -> None:
+        width = max(self.width(), 10)
+        super().setText(
+            self.fontMetrics().elidedText(self._text, Qt.TextElideMode.ElideRight, width)
+        )
+
+
+class _Header(QFrame):
+    """A section's title line: a click anywhere on it opens or closes the section."""
+
+    pressed = Signal()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        """Report the click."""
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.pressed.emit()
+
+
+class Fold(QFrame):
+    """A section that opens and closes; closed, a line sums up what it holds."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, title: str, *, opened: bool) -> None:
+        """Build the section; its content goes in :attr:`body`."""
+        super().__init__()
+        self.setProperty("role", "fold")
+        self.title = QLabel(title)
+        self.title.setProperty("role", "fold_title")
+        self.summary = Elided()
+        self.summary.setProperty("role", "caption")
+        self.count = QLabel("")
+        self.count.setProperty("badge", "changed")
+        self.count.setVisible(False)
+        self.arrow = small_button("chevron-right", title)
+        self.arrow.clicked.connect(self.toggle)
+        header = _Header()
+        header.setCursor(Qt.CursorShape.PointingHandCursor)
+        header.pressed.connect(self.toggle)
+        line = QHBoxLayout(header)
+        line.setContentsMargins(8, 8, 14, 8)
+        line.setSpacing(8)
+        line.addWidget(self.arrow)
+        line.addWidget(self.title)
+        line.addWidget(self.summary, 1)
+        line.addWidget(self.count)
+        line.addStretch(0)
+        self.holder = QWidget()
+        self.body = QVBoxLayout(self.holder)
+        self.body.setContentsMargins(20, 4, 16, 16)
+        self.body.setSpacing(12)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(header)
+        layout.addWidget(self.holder)
+        self.opened = not opened
+        self.set_open(opened)
+
+    def toggle(self) -> None:
+        """Open a closed section, close an open one, and say so."""
+        self.set_open(not self.opened)
+        self.toggled.emit(self.opened)
+
+    def set_open(self, on: bool) -> None:
+        """Open or close the section."""
+        if on == self.opened:
+            return
+        self.opened = on
+        self.holder.setVisible(on)
+        self.summary.setVisible(not on)
+        self.arrow.setAccessibleDescription("open" if on else "closed")
+        name = "chevron-down-text" if on else "chevron-right"
+        self.arrow.setIcon(small_icon(name))
+
+    def set_changed(self, count: int, text: str) -> None:
+        """Show how many of its settings were changed; nothing for none."""
+        self.count.setVisible(count > 0)
+        self.count.setText(text)

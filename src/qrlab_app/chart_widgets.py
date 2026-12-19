@@ -27,7 +27,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QShowEvent
+from PySide6.QtGui import QColor, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -39,15 +39,31 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab_app import preferences
 from qrlab_app.charts import ChartModel
+from qrlab_app.preferences import CHART_HEIGHTS, COLOUR_SETS
 from qrlab_app.strings import tr
 from qrlab_app.theme import Palette, current_font_family, current_palette
 
-__all__ = ["ChartView"]
+__all__ = ["CHART_HEIGHTS", "COLOURS", "COLOUR_SETS", "ChartView", "chart_height", "series_colours"]
 
 _LIST_HEIGHT = 90  # pixels: the tick boxes stay a short strip under the chart
-COLOURS = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442")
+COLOURS = COLOUR_SETS["safe"]
+"""The default colours of the lines (Okabe and Ito); the app's settings may choose others."""
+
+
+def series_colours() -> tuple[str, ...]:
+    """Return the colours of the lines chosen in the app's settings."""
+    return COLOUR_SETS[preferences.current().chart_colours]
+
+
+def chart_height() -> int:
+    """Return the least height of a chart, in pixels, chosen in the app's settings."""
+    return CHART_HEIGHTS[preferences.current().chart_height]
+
+
 """The Okabe-Ito colours (without black, which a dark theme hides), in drawing order."""
+_PLAIN_TICKS = 10  # points: the numbers on a plain chart's axes and legend
 _BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
 _MARK = "#D55E00"
 
@@ -55,8 +71,12 @@ _MARK = "#D55E00"
 class ChartView(QWidget):
     """One dated table as an interactive line chart."""
 
-    def __init__(self, chart: ChartModel, language: str) -> None:
-        """Prepare the chart of ``chart``; it is drawn when first shown (or by :meth:`draw`)."""
+    def __init__(self, chart: ChartModel, language: str, *, plain: bool = False) -> None:
+        """Prepare the chart of ``chart``; it is drawn when first shown (or by :meth:`draw`).
+
+        A ``plain`` chart (the quick pages, design note 22.9) has no toolbar and no list of
+        lines: only the drawing, with larger numbers, and the readout under the cursor.
+        """
         super().__init__()
         self.chart = chart
         self.language = language
@@ -70,6 +90,9 @@ class ChartView(QWidget):
         self.axes = self.figure.add_subplot()
         self._colour(current_palette(QApplication.instance()))  # type: ignore[arg-type]
         self.canvas = FigureCanvasQTAgg(self.figure)
+        self.canvas.setMinimumHeight(chart_height())
+        # Matplotlib's own background is white: at a fractional scale it shows at the edges.
+        self.canvas.setPalette(QPalette(QColor(self.colours.surface)))
         self.toolbar = NavigationToolbar2QT(self.canvas, self)  # its actions, under our words
         self.toolbar.hide()
         self.buttons: dict[str, QPushButton] = {}
@@ -84,6 +107,7 @@ class ChartView(QWidget):
             button = QPushButton(tr(key, language))
             button.setCheckable(checkable)
             button.clicked.connect(lambda _=False, a=action, k=key: self._act(k, a))
+            button.setVisible(not plain)
             bar.addWidget(button)
             self.buttons[key] = button
         bar.addStretch()
@@ -98,14 +122,17 @@ class ChartView(QWidget):
             item.setCheckState(Qt.CheckState.Checked if name in shown else Qt.CheckState.Unchecked)
             self.choices.addItem(item)
         self.choices.itemChanged.connect(self._toggled)
-        self.choices.setVisible(len(chart.columns) > 1)
+        self.plain = plain
+        self.choices.setVisible(len(chart.columns) > 1 and not plain)
         layout = QVBoxLayout(self)
+        if plain:
+            layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(bar)
         layout.addWidget(self.toolbar)
         layout.addWidget(self.canvas, stretch=1)
         layout.addWidget(self.readout)
         self.choices_label = QLabel(tr("results.lines", language))
-        self.choices_label.setVisible(len(chart.columns) > 1)
+        self.choices_label.setVisible(len(chart.columns) > 1 and not plain)
         layout.addWidget(self.choices_label)
         layout.addWidget(self.choices)
 
@@ -138,9 +165,11 @@ class ChartView(QWidget):
         days = list(chart.numbers) if chart.numeric else mdates.date2num(chart.dates)
         for row, name in enumerate(chart.columns):
             group = chart.groups[row] if chart.groups else row  # one colour per group (17.1c)
-            colour = COLOURS[group % len(COLOURS)]
+            colours = series_colours()
+            colour = colours[group % len(colours)]
             style = "--" if name in chart.dashed else "-"
-            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=1.4, color=colour,
+            width = 2.2 if self.plain else 1.4
+            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=width, color=colour,
                                 linestyle=style)  # fmt: skip
             self.fills[name] = [
                 axes.fill_between(days, low, high, color=colour, alpha=alpha, linewidth=0)
@@ -164,7 +193,14 @@ class ChartView(QWidget):
         axes.yaxis.set_major_formatter(
             FuncFormatter(lambda value, _: chart.value_text(float(value), self.language))
         )
-        axes.grid(alpha=0.3, color=self.colours.text)
+        if self.plain:  # light rules across, no frame: the line is what to look at
+            axes.grid(axis="y", alpha=0.18, color=self.colours.text)
+            axes.tick_params(labelsize=_PLAIN_TICKS, length=0)
+            for side in ("top", "right", "left"):
+                axes.spines[side].set_visible(False)
+            axes.margins(x=0.01)
+        else:
+            axes.grid(alpha=0.3, color=self.colours.text)
         first = chart.numbers[0] if chart.numeric else float(mdates.date2num(chart.dates[0]))
         self.marker = axes.axvline(first, color="0.4", linewidth=0.8, visible=False)
         self._legend()
@@ -264,8 +300,12 @@ class ChartView(QWidget):
         legend = self.axes.get_legend()
         if legend is not None:
             legend.remove()
+        if self.plain and len(visible) == 1:
+            return  # one line needs no legend: the page says whose it is
         if visible:
-            prop = {"size": 8} | ({} if self.family is None else {"family": self.family})
+            prop = {"size": _PLAIN_TICKS if self.plain else 8} | (
+                {} if self.family is None else {"family": self.family}
+            )
             legend = self.axes.legend(handles=visible, loc="best", prop=prop)
             frame = legend.get_frame()
             frame.set_facecolor(self.colours.surface)

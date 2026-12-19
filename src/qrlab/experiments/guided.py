@@ -416,7 +416,15 @@ def field_at(schema: KindSchema, path: tuple[str, ...]) -> Field:
 
 # ---------------------------------------------------------------------------- the data
 BLOCK_KINDS = frozenset(
-    {"asset_history", "history_lab", "future_lab", "model_check", "construction_lab", "shock_lab"}
+    {
+        "asset_history",
+        "backtest_lab",
+        "construction_lab",
+        "future_lab",
+        "history_lab",
+        "model_check",
+        "shock_lab",
+    }
 )
 """Kinds that read their building blocks' datasets from input files (the shock lab only with
 ``[parameters.history]``, since 16.5)."""
@@ -434,13 +442,13 @@ class StoredInputs:
 def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) -> StoredInputs:
     """Return the stored files an analysis on building blocks reads, and what is missing.
 
-    The needs follow the kind's own rules: the blocks' datasets, the FX rates when a block is
-    in another currency, the HICP for real results (always, for the future lab). A future lab
-    with typed assumptions reads no data, nor does a shock lab without a history window (it
-    reads them in nominal terms); kinds not on building blocks read none here. A history lab
-    sleeve priced at the euro cash rate (17.7b) reads the euro cash block's data, EONIA and
-    €STR, even when the block is not among the blocks (design note 17.7c); a table the kind
-    would refuse adds nothing here, and the kind says what is wrong.
+    The needs follow the kind's own rules: the blocks' datasets, the FX rates when a block is in
+    another currency, the currency's price index for real results (always, for the future lab).
+    A future lab with typed assumptions reads no data, nor does a shock lab without a history
+    window (it reads them in nominal terms); kinds not on building blocks read none here. A
+    history lab sleeve priced at the euro cash rate (17.7b) reads the euro cash block's data,
+    EONIA and €STR, even when the block is not among the blocks (design note 17.7c); a table the
+    kind would refuse adds nothing here, and the kind says what is wrong.
     """
     if kind not in BLOCK_KINDS:
         return StoredInputs()

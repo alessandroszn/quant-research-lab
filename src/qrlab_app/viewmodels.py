@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -22,17 +22,26 @@ from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_
 from qrlab.experiments.history import RunComparison, compare_runs, earlier_runs
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
+from qrlab.experiments.schema import check_parameters
+from qrlab.experiments.starting_values import (
+    STARTING_VALUES,
+    Change,
+    apply_starting_values,
+    check_starting_values,
+)
 from qrlab.experiments.workspace import (
     ConfigEntry,
     RawFileEntry,
     RunEntry,
     config_template,
     create_workspace,
+    enclosing_workspace,
     list_configs,
     list_raw_files,
     list_runs,
 )
 from qrlab_app.downloads import DownloadJob
+from qrlab_app.preferences import CHOICES, NAMES, Preferences
 from qrlab_app.strings import LANGUAGES, tr
 
 __all__ = [
@@ -51,6 +60,7 @@ __all__ = [
     "WorkspaceViewModel",
     "check_file_name",
     "has_comments",
+    "leading_comments",
     "load_result",
 ]
 
@@ -97,6 +107,16 @@ def has_comments(text: str) -> bool:
         else:
             index += 1
     return False
+
+
+def leading_comments(text: str) -> str:
+    """Return the comment and blank lines at the top of TOML ``text``, as written."""
+    end = 0
+    for line in text.splitlines(keepends=True):
+        if line.strip() and not line.lstrip().startswith("#"):
+            break
+        end += len(line)
+    return text[:end]
 
 
 def _string_end(text: str, index: int, quote: str) -> int:
@@ -188,11 +208,18 @@ class WorkspaceViewModel:
         self.root: Path | None = None
 
     def open(self, root: Path) -> Path:
-        """Open an existing folder; its missing standard sub-folders are created."""
+        """Open a workspace, or the workspace a folder inside it belongs to (design 22.9).
+
+        Standard sub-folders missing from an older workspace are created. A folder that is not
+        part of a workspace is refused and left as it is: :meth:`create` makes it one.
+        """
         folder = Path(root)
         if not folder.is_dir():
             raise AppError("error.not_folder", folder=folder)
-        self.root = create_workspace(folder)
+        found = enclosing_workspace(folder)
+        if found is None:
+            raise AppError("error.not_workspace", folder=folder)
+        self.root = create_workspace(found)
         return self.root
 
     def create(self, root: Path) -> Path:
@@ -257,6 +284,7 @@ class ExperimentViewModel:
         self.status = "idle"
         self.result: ResultView | None = None
         self.error: str | None = None
+        self.starting_changes: tuple[Change, ...] = ()
 
     # ---------------------------------------------------------------------- configs
     def refresh(self) -> list[ConfigEntry]:
@@ -390,15 +418,33 @@ class ExperimentViewModel:
         found = self.examples(kind_name)
         return found[0].read_text(encoding="utf-8") if found else None
 
-    def new_from_example(self, file_name: str, example: Path) -> Path:
+    def new_from_example(
+        self, file_name: str, example: Path, *, starting: Mapping[str, object] | None = None
+    ) -> Path:
         """Copy an example to ``configs/<file_name>.toml`` with its own name and output folder.
 
         The values are the example's, shown in the form as example values; the output goes to
-        ``results/<file_name>``, so the example's results are never overwritten.
+        ``results/<file_name>``, so the example's results are never overwritten. ``starting``
+        are the settings' starting values: they replace the keys the example has (design note
+        22.10d), and :attr:`starting_changes` lists them for the screen to say. A config the
+        kind refuses with them is not written.
         """
-        return self.new_from_config(
-            file_name, tomllib.loads(Path(example).read_text(encoding="utf-8"))
-        )
+        config = tomllib.loads(Path(example).read_text(encoding="utf-8"))
+        changes: tuple[Change, ...] = ()
+        if starting:
+            kind = str(config["experiment"]["kind"])
+            try:
+                parameters, changes = apply_starting_values(kind, config["parameters"], starting)
+                spec = self.kinds[kind]
+                if spec.schema is not None:
+                    check_parameters(spec.schema, parameters)
+                spec.parse(parameters)
+            except Exception as exc:  # the library's refusal, told in its own words
+                raise AppError("start.refused", error=str(exc)) from exc
+            config = {**config, "parameters": parameters}
+        path = self.new_from_config(file_name, config)
+        self.starting_changes = changes
+        return path
 
     def new_from_config(self, file_name: str, config: Mapping[str, Any]) -> Path:
         """Write a config's tables to ``configs/<file_name>.toml`` and select it.
@@ -407,6 +453,7 @@ class ExperimentViewModel:
         (also the explorer's *Keep as an analysis*, design note 17.7c); a taken name is
         refused.
         """
+        self.starting_changes = ()
         path = self._new_path(file_name)
         content = dict(config)
         content["experiment"] = {**content["experiment"], "name": path.stem}
@@ -734,6 +781,67 @@ class SettingsViewModel:
     def set_last_screen(self, key: str) -> None:
         """Remember the screen shown last."""
         self.store.set("last_screen", key)
+
+    # ---------------------------------------------------------------------- the app's own
+    def preferences(self) -> Preferences:
+        """Return the app's settings (design note 22.10d); an unreadable value is the default."""
+        found = Preferences()
+        for name in NAMES:
+            raw = self.store.get(f"pref_{name}")
+            if raw is None:
+                continue
+            if name == "report_folder":
+                found = replace(found, report_folder=raw)
+                continue
+            allowed = CHOICES[name]
+            value: object = int(raw) if raw.isdigit() and isinstance(allowed[0], int) else raw
+            if value in allowed:
+                found = replace(found, **{name: value})  # type: ignore[arg-type]
+        return found
+
+    def set_preference(self, name: str, value: object) -> None:
+        """Store one of the app's settings; refuse an unknown name or value."""
+        if name not in NAMES:
+            raise AppError("error.preference", name=name, value=value)
+        if name == "report_folder":
+            self.store.set("pref_report_folder", str(value))
+            return
+        allowed = CHOICES[name]
+        if value not in allowed or type(value) is not type(allowed[0]):
+            raise AppError("error.preference", name=name, value=value)
+        self.store.set(f"pref_{name}", str(value))
+
+    def starting_values(self) -> dict[str, object]:
+        """Return the starting values chosen for new analyses; one unreadable is left out."""
+        found: dict[str, object] = {}
+        for name in STARTING_VALUES:
+            raw = self.store.get(f"start_{name}")
+            if not raw:
+                continue
+            try:
+                value: object = (
+                    raw if name == "currency"
+                    else date.fromisoformat(raw) if name.startswith("window")
+                    else float(raw)
+                )  # fmt: skip
+                check_starting_values({name: value})
+            except ValueError:  # ValidationError, or text that is no number or date
+                continue
+            found[name] = value
+        return found
+
+    def set_starting_value(self, name: str, value: object) -> None:
+        """Store a starting value, or forget it (``None``); refuse one the library refuses."""
+        if value is None:
+            self.store.set(f"start_{name}", "")
+            return
+        values = {**self.starting_values(), name: value}
+        try:
+            check_starting_values(values)
+        except ValueError as exc:  # ValidationError
+            raise AppError("start.wrong", error=str(exc)) from exc
+        text = value.isoformat() if isinstance(value, date) else str(value)
+        self.store.set(f"start_{name}", text)
 
     def _paths(self) -> list[Path]:
         raw = self.store.get("recent_workspaces")

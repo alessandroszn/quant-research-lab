@@ -94,8 +94,15 @@ _SIZE_BM_25 = tuple(
     for size in range(1, 6)
     for bm in range(1, 6)
 )
+_SIZE_BM_6 = ("SMALL LoBM", "ME1 BM2", "SMALL HiBM", "BIG LoBM", "ME2 BM2", "BIG HiBM")
+_SIZE_GROUPS = (
+    "<= 0", "Lo 30", "Med 40", "Hi 30", "Lo 20", "Qnt 2", "Qnt 3", "Qnt 4", "Hi 20",
+    "Lo 10", "2-Dec", "3-Dec", "4-Dec", "5-Dec", "6-Dec", "7-Dec", "8-Dec", "9-Dec", "Hi 10",
+)  # fmt: skip
 VALUE_WEIGHTED_MONTHLY = "Average Value Weighted Returns -- Monthly"
 EQUAL_WEIGHTED_MONTHLY = "Average Equal Weighted Returns -- Monthly"
+SIZE_VALUE_WEIGHTED_MONTHLY = "Average Value Weight Returns -- Monthly"
+"""The size file's own title for its value-weighted section (the others say "Weighted")."""
 VALUE_WEIGHTED_DAILY = "Average Value Weighted Returns -- Daily"
 EQUAL_WEIGHTED_DAILY = "Average Equal Weighted Returns -- Daily"
 NUMBER_OF_FIRMS = "Number of Firms in Portfolios"
@@ -104,6 +111,7 @@ AVERAGE_MARKET_CAP = "Average Market Cap"  # the size section of the 25 size/BM 
 _MONTHLY_RETURNS = frozenset({VALUE_WEIGHTED_MONTHLY, EQUAL_WEIGHTED_MONTHLY})
 _DAILY_RETURNS = frozenset({VALUE_WEIGHTED_DAILY, EQUAL_WEIGHTED_DAILY})
 _FIRM_TABLES = frozenset({NUMBER_OF_FIRMS, AVERAGE_FIRM_SIZE})
+_SIZE_RETURNS = frozenset({SIZE_VALUE_WEIGHTED_MONTHLY, EQUAL_WEIGHTED_MONTHLY})
 _MARKET_CAP_TABLES = frozenset({NUMBER_OF_FIRMS, AVERAGE_MARKET_CAP})
 
 KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
@@ -130,9 +138,16 @@ KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
         "Europe_Mom_Factor_Daily": _Spec(("WML",), _DAILY),
         # Emerging markets (design note 14.1): from July 1989; RMW and CMA start later (-99.99).
         "Emerging_5_Factors": _Spec(_FF5, _MONTHLY_ANNUAL),
+        # More regions (design note 22.1): from July 1990, with the same layout.
+        "Japan_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
+        "Asia_Pacific_ex_Japan_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
+        "North_America_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
+        "Developed_ex_US_3_Factors": _Spec(_FF3, _MONTHLY_ANNUAL),
         # Portfolio files (titled sections). Monthly files also carry firm counts and sizes.
         "10_Industry_Portfolios": _Spec(_INDUSTRIES_10, _MONTHLY, _MONTHLY_RETURNS, _FIRM_TABLES),
         "10_Industry_Portfolios_daily": _Spec(_INDUSTRIES_10, _DAILY, _DAILY_RETURNS),
+        "6_Portfolios_2x3": _Spec(_SIZE_BM_6, _MONTHLY, _MONTHLY_RETURNS, _MARKET_CAP_TABLES),
+        "Portfolios_Formed_on_ME": _Spec(_SIZE_GROUPS, _MONTHLY, _SIZE_RETURNS, _FIRM_TABLES),
         "25_Portfolios_5x5": _Spec(_SIZE_BM_25, _MONTHLY, _MONTHLY_RETURNS, _MARKET_CAP_TABLES),
         "25_Portfolios_5x5_Daily": _Spec(_SIZE_BM_25, _DAILY, _DAILY_RETURNS),
     }

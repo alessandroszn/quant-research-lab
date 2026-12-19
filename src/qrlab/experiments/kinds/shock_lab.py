@@ -48,6 +48,7 @@ from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunCont
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.lab import (
     BlockFacts,
+    FundFacts,
     Shock,
     block_facts,
     propagate,
@@ -73,10 +74,17 @@ _REVERSE_NOTICE = (
     "distance and its probability say how surprising the move is under that model, not how "
     "likely it truly is; the count in the window sits beside them."
 )
+_OWN_NOTICE = (
+    "Own series are shocked through the blocks of their against, at its shares: what the fund "
+    "holds as the owner states it, not the currency of its file; one without against takes "
+    "only a typed or a propagated move."
+)
 _NOTICE = (
     "Shocks are stated what-ifs, applied at once with the weights held: not probabilities and "
     "not forecasts. No knock-on effects between blocks unless a shock sets them. The rate "
-    "shock is exact for the zero-coupon bond models only; every block a shock does not touch "
+    "shock moves every nominal curve by the same amount at once and is exact for the "
+    "zero-coupon bond models only (inflation-linked blocks are not touched); every block a "
+    "shock does not touch "
     "is listed as unshocked. History's own shocks are the history lab's episodes."
 )
 
@@ -93,18 +101,22 @@ class _Parameters:
     propagated: frozenset[str] = frozenset()
     losses: tuple[float, ...] = ()
     horizon: int | None = None
+    own: tuple[b.Own, ...] = ()
+    funds: tuple[FundFacts, ...] = ()
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "candidates", "shocks", "value"},
-        optional={"history", "reverse"},
+        optional={"history", "reverse", "own_series"},
         where="[parameters]",
     )
     currency = text(parameters, "currency")
     data_currency = currency
-    chosen = _chosen(parameters["blocks"], currency)
+    own = b.parse_own(parameters, exposure=True)
+    b.refuse_native_own(currency, own)
+    chosen = _chosen(parameters["blocks"], currency, bool(own))
     if currency == NATIVE:
         currencies = {c.currency for c in chosen}
         if len(currencies) > 1:
@@ -113,11 +125,12 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             )
         currency = currencies.pop()
     names = [c.id for c in chosen]
-    candidates = b.parse_candidates(parameters["candidates"], names)
+    candidates = b.parse_candidates(parameters["candidates"], names + [o.key for o in own])
     facts = tuple(block_facts(block(n)) for n in names)
+    funds = tuple(_fund(o) for o in own)
     shocks = _shocks(parameters["shocks"])
     for shock in shocks:  # checked against the blocks now, not at run time
-        shocked_returns(shock, facts, currency)
+        shocked_returns(shock, facts, currency, funds=funds)
     value = number(parameters, "value")
     if value <= 0:
         raise ValidationError("value must be positive")
@@ -147,7 +160,16 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "estimates come from"
         )
     return _Parameters(facts, currency, candidates, shocks, value, data_currency, history,
-                       propagated, losses, horizon)  # fmt: skip
+                       propagated, losses, horizon, own, funds)  # fmt: skip
+
+
+def _fund(spec: b.Own) -> FundFacts:
+    """Return what a shock knows of an own series: its blocks, if ``against`` gives them."""
+    if spec.against is None:
+        return FundFacts(spec.key, None, ())
+    return FundFacts(
+        spec.key, dict(spec.against), tuple(block_facts(block(n)) for n in spec.against)
+    )
 
 
 def _propagated(value: object) -> frozenset[str]:
@@ -159,10 +181,12 @@ def _propagated(value: object) -> frozenset[str]:
     )
 
 
-def _chosen(raw: object, currency: str) -> list[BuildingBlock]:
+def _chosen(raw: object, currency: str, own: bool) -> list[BuildingBlock]:
     """Return the chosen blocks; no data are read, so JST and monthly blocks may mix."""
-    if not isinstance(raw, list) or not raw or not all(isinstance(n, str) for n in raw):
-        raise ValidationError("blocks must be a non-empty list of building blocks")
+    if not isinstance(raw, list) or not (raw or own) or not all(isinstance(n, str) for n in raw):
+        raise ValidationError(
+            "blocks must be a list of building blocks, non-empty unless own_series are given"
+        )
     if len(set(raw)) != len(raw):
         raise ValidationError("blocks: a building block is listed twice")
     if currency != NATIVE and (len(currency) != 3 or not currency.isupper()):
@@ -203,21 +227,21 @@ def _numbers(spec: Mapping[str, object], key: str, where: str) -> dict[str, floa
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    if parameters.history is None:
-        return
-    blocks = [f.id for f in parameters.facts]
-    needed = needed_datasets(blocks, currency=parameters.data_currency, real=False)
-    b.check_inputs(needed, given, (), _NAME)
+    needed: list[str] = []
+    if parameters.history is not None:
+        blocks = [f.id for f in parameters.facts]
+        needed = needed_datasets(blocks, currency=parameters.data_currency, real=False)
+    b.check_inputs(needed, given, parameters.own, _NAME)
 
 
-def _window(p: _Parameters, context: RunContext) -> pd.DataFrame:
+def _window(p: _Parameters, context: RunContext) -> tuple[pd.DataFrame, tuple[str, ...]]:
+    """Return the window's returns, own series included, and the own series' notices."""
     assert p.history is not None
-    blocks = [f.id for f in p.facts]
-    needed = needed_datasets(blocks, currency=p.data_currency, real=False)
-    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
-    history = block_returns(blocks, datasets, currency=p.data_currency, real=False,
-                            start=p.history[0], end=p.history[1])  # fmt: skip
-    return history.returns
+    blocks = tuple(f.id for f in p.facts)
+    data = b.run_data(context, blocks, p.own, currency=p.data_currency, real=False, kind=_NAME)
+    history = block_returns(blocks, data.datasets, currency=p.data_currency, real=False,
+                            start=p.history[0], end=p.history[1], own=data.own)  # fmt: skip
+    return history.returns, data.notes
 
 
 def _label(window: pd.DataFrame) -> str:
@@ -283,12 +307,12 @@ def _reverse(
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
-    window = _window(p, context) if p.history is not None else None
+    window, own_notes = _window(p, context) if p.history is not None else (None, ())
     label = "" if window is None else _label(window)
     results, parts, coverage = [], [], []
     spread_rows: list[dict[str, object]] = []
     for shock in p.shocks:
-        returns = shocked_returns(shock, p.facts, p.currency)
+        returns = shocked_returns(shock, p.facts, p.currency, funds=p.funds)
         if shock.name in p.propagated:
             assert window is not None  # checked by _parse
             returns, rows = _spread(shock, returns, window, label)
@@ -329,6 +353,9 @@ def _run(context: RunContext) -> ExperimentOutput:
         "unshocked_block_cases": Tagged(float(unshocked), tag),
     }
     notice = [_NOTICE]
+    if p.own:
+        notice.append(_OWN_NOTICE)
+    notice.extend(own_notes)
     if p.propagated:
         notice.append(_PROPAGATE_NOTICE.format(window=label))
     if p.losses:
@@ -344,11 +371,12 @@ def _run(context: RunContext) -> ExperimentOutput:
 
 
 SCHEMA = KindSchema(
-    inputs=b.input_specs()[:-2],  # the source files, optional; no own series
+    inputs=b.input_specs(),
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
         b.CANDIDATES_FIELD,
+        b.OWN_SERIES_EXPOSURE_FIELD,
         s.mapping(
             "shocks",
             "Named what-ifs; each sets any of its rules.",
@@ -370,8 +398,9 @@ SCHEMA = KindSchema(
                     ),
                     s.number(
                         "rates_bp",
-                        "A parallel move of the curve, in basis points.",
-                        "Uno spostamento parallelo della curva, in punti base.",
+                        "One parallel move of every nominal curve at once, in basis points.",
+                        "Uno spostamento parallelo di tutte le curve nominali insieme, in punti "
+                        "base.",
                         unit="basis points",
                         required=False,
                     ),
@@ -468,7 +497,8 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("history", "reverse"),
+    optional_parameters=("history", "reverse", "own_series"),
+    input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

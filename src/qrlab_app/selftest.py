@@ -47,7 +47,7 @@ class MemorySettingsStore:
     """Settings kept in memory for the duration of the self-test."""
 
     def __init__(self) -> None:
-        """Start empty."""
+        """Start without any setting, as a new user does."""
         self.entries: dict[str, str] = {}
 
     def get(self, key: str) -> str | None:

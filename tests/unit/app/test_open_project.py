@@ -322,7 +322,7 @@ def test_the_same_name_and_other_bytes_asks_a_new_name(qapp: QApplication, tmp_p
     window.open_project(loose)
     assert user.asked[-1] == tr("lab.import_rename", "en", name=EXAMPLE)
     assert (ws / "lab" / f"{EXAMPLE}.qrlab").read_bytes() == example  # never overwritten
-    assert _selected(window) is None
+    assert _selected(window) == "example-protection"  # still the one the page opened on
     # A second taken name asks again; ".qrlab" typed with the name is not doubled.
     user.texts = ["example-my-portfolio-lab", " mine.qrlab "]
     window.open_project(loose)

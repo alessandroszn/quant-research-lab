@@ -10,7 +10,14 @@ import pytest
 
 from qrlab.blocks import block
 from qrlab.core.errors import ValidationError
-from qrlab.lab import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
+from qrlab.lab import (
+    BlockFacts,
+    FundFacts,
+    Shock,
+    block_facts,
+    shock_candidate,
+    shocked_returns,
+)
 
 EQUITY = BlockFacts("eq", "equity", "USD", None)
 TEN = BlockFacts("ten", "government_bond", "EUR", 10.0)
@@ -153,3 +160,112 @@ def test_rates_on_a_run_without_a_bond_model() -> None:
     table = shocked_returns(Shock("up", rates_bp=200), (EQUITY, JST, CASH), "EUR")
     assert not table["shocked"].any()
     assert table.index.name == "block"
+
+
+@pytest.mark.parametrize(
+    ("block_id", "currency", "years"),
+    [("us_gov_10y", "USD", 10.0), ("uk_gov_5y", "GBP", 5.0), ("swiss_gov_2y", "CHF", 2.0)],
+)
+def test_the_22_2_bond_models_have_their_maturity(
+    block_id: str, currency: str, years: float
+) -> None:
+    # Regression (note 22.5): the pattern knew only the euro and German models, so the US, UK
+    # and Swiss zero-coupon models of 22.2 were listed as unshocked by a rate move.
+    assert block_facts(block(block_id)) == BlockFacts(block_id, "government_bond", currency, years)
+
+
+def test_a_us_ten_year_model_under_100_bp() -> None:
+    # By hand (note 22.5): exp(-0.01 * 10) - 1 = -0.0951625820, in dollars.
+    facts = (block_facts(block("us_gov_10y")),)
+    table = shocked_returns(Shock("up", rates_bp=100), facts, "USD")
+    assert table.loc["us_gov_10y", "return"] == pytest.approx(-0.0951625820, abs=1e-10)
+    assert table.loc["us_gov_10y", "rules"] == "rates"
+
+
+def test_a_real_rate_bond_is_listed_with_its_reason() -> None:
+    # A nominal move is not a real-rate move: TIPS stay at zero, unshocked, with a note.
+    facts = (block_facts(block("us_tips_10y")),)
+    table = shocked_returns(Shock("up", rates_bp=100), facts, "USD")
+    assert table.loc["us_tips_10y", "return"] == 0.0
+    assert not table.loc["us_tips_10y", "shocked"]
+    assert table.loc["us_tips_10y", "note"] == (
+        "rates not applied: a nominal rate move is not a real-rate move"
+    )
+
+
+# A fund shocked through its blocks (design note 22.5) --------------------------------------
+
+DEV = BlockFacts("developed_equity", "equity", "USD", None)
+EURO10 = BlockFacts("euro_gov_10y", "government_bond", "EUR", 10.0)
+BALANCED = FundFacts("balanced", {"developed_equity": 0.6, "euro_gov_10y": 0.4}, (DEV, EURO10))
+BARE = FundFacts("bare", None, ())
+
+
+def test_a_fund_through_its_blocks_by_hand() -> None:
+    # Note 22.5: developed_equity (1 - 0.20)(1 - 0.10) - 1 = -0.28; euro_gov_10y
+    # exp(-0.01 * 10) - 1 = -0.0951625820; balanced 0.6 * -0.28 + 0.4 * -0.0951625820.
+    shock = Shock("all", equity=-0.20, rates_bp=100, currencies={"USD": -0.10})
+    table = shocked_returns(shock, (), "EUR", funds=(BALANCED,))
+    assert table.loc["balanced", "return"] == pytest.approx(-0.2060650328, abs=1e-10)
+    assert table.loc["balanced", "rules"] == "through its blocks: equity, rates, currency"
+    assert table.loc["balanced", "shocked"]
+    calm = shocked_returns(Shock("calm", equity=-0.20, rates_bp=100), (), "EUR", funds=(BALANCED,))
+    assert calm.loc["balanced", "return"] == pytest.approx(-0.1580650328, abs=1e-10)
+    assert calm.loc["balanced", "rules"] == "through its blocks: equity, rates"
+
+
+def test_a_fund_is_its_blocks_mix_beside_the_blocks_themselves() -> None:
+    shock = Shock("all", equity=-0.30, rates_bp=200, currencies={"USD": 0.05})
+    table = shocked_returns(shock, (DEV, EURO10), "EUR", funds=(BALANCED,))
+    dev = float(table.loc["developed_equity", "return"])  # type: ignore[arg-type]
+    euro = float(table.loc["euro_gov_10y", "return"])  # type: ignore[arg-type]
+    mix = 0.6 * dev + 0.4 * euro
+    assert table.loc["balanced", "return"] == pytest.approx(mix, abs=1e-15)
+    assert list(table.index) == ["developed_equity", "euro_gov_10y", "balanced"]
+
+
+def test_a_typed_return_overrides_the_blocks_and_reaches_the_fund_through_them() -> None:
+    own = shocked_returns(Shock("typed", blocks={"balanced": -0.5}), (), "EUR", funds=(BALANCED,))
+    assert own.loc["balanced", "return"] == -0.5
+    assert own.loc["balanced", "rules"] == "block"
+    # A typed return for one of its blocks reaches it through that block: 0.6 * -0.4.
+    held = Shock("typed", blocks={"developed_equity": -0.4})
+    table = shocked_returns(held, (), "EUR", funds=(BALANCED,))
+    assert table.loc["balanced", "return"] == pytest.approx(-0.24, abs=1e-15)
+    assert table.loc["balanced", "rules"] == "through its blocks: block"
+
+
+def test_a_currency_held_only_through_a_fund_is_allowed() -> None:
+    table = shocked_returns(Shock("usd", currencies={"USD": -0.10}), (EURO10,), "EUR",
+                            funds=(BALANCED,))  # fmt: skip
+    assert table.loc["balanced", "return"] == pytest.approx(0.6 * -0.10, abs=1e-15)
+    with pytest.raises(ValidationError, match="no block is published in"):
+        shocked_returns(Shock("jpy", currencies={"JPY": -0.1}), (EURO10,), "EUR",
+                        funds=(BALANCED,))  # fmt: skip
+
+
+def test_a_fund_without_its_blocks_is_listed_as_unshocked() -> None:
+    table = shocked_returns(Shock("down", equity=-0.3), (), "EUR", funds=(BARE,))
+    assert table.loc["bare", "return"] == 0.0
+    assert not table.loc["bare", "shocked"]
+    assert table.loc["bare", "note"] == (
+        "not shocked: without against, only a typed or a propagated move reaches an own series"
+    )
+
+
+def test_a_fund_through_unshocked_blocks_keeps_their_notes() -> None:
+    jst = FundFacts("old", {"jst": 1.0}, (JST,))
+    table = shocked_returns(Shock("up", rates_bp=100), (), "EUR", funds=(jst,))
+    assert not table.loc["old", "shocked"]
+    assert table.loc["old", "note"] == ("jst: rates not applied: the block's maturity is not known")
+
+
+def test_a_fund_and_a_block_cannot_share_a_name() -> None:
+    clash = FundFacts("developed_equity", {"euro_gov_10y": 1.0}, (EURO10,))
+    with pytest.raises(ValidationError, match="named like a block"):
+        shocked_returns(Shock("down", equity=-0.3), (DEV,), "EUR", funds=(clash,))
+
+
+def test_a_funds_facts_must_be_those_of_its_blocks() -> None:
+    with pytest.raises(ValidationError, match="the blocks it holds"):
+        FundFacts("bad", {"developed_equity": 1.0}, (EURO10,))

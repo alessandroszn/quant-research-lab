@@ -35,7 +35,7 @@ class Memory:
     """Settings kept in a dict."""
 
     def __init__(self, **entries: str) -> None:
-        self.entries: dict[str, str] = dict(entries)
+        self.entries = dict(entries)
 
     def get(self, key: str) -> str | None:
         return self.entries.get(key)

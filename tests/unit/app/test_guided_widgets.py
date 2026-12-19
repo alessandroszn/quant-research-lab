@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QLineEdit,
-    QListWidget,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -27,12 +26,14 @@ from qrlab.data.store import RawStore
 from qrlab.experiments.guided import questions
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
+from qrlab_app.block_picker import BlockPicker
 from qrlab_app.form import FieldPath, FormModel
 from qrlab_app.guided_widgets import GuidedView
 from qrlab_app.runs import RunHandle, RunQueue
 from qrlab_app.screens import ExperimentScreen
 from qrlab_app.viewmodels import ExperimentViewModel, WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
+from table_helpers import column_headers
 
 ROOT = Path(__file__).parents[3]
 CONFIGS = ROOT / "configs" / "experiments"
@@ -163,24 +164,36 @@ def test_ticking_blocks_sets_their_data(qapp: QApplication, tmp_path: Path) -> N
     view.show_model(model, config)
     assert view.data.text() == "Data: 7 files from this workspace, the newest of each."
     names = view.editors[("parameters", "blocks")]
-    assert isinstance(names, QListWidget)
+    assert isinstance(names, BlockPicker)
     assert "Chosen (3): Developed-market equities; Euro government bonds, 10 years; Euro cash" in (
         _labels(view)
     )
-    us = next(names.item(i) for i in range(names.count()) if names.item(i).toolTip() == "us_equity")
-    assert us.text() == "US equities"
-    us.setCheckState(Qt.CheckState.Checked)
+    names.search.setText("us equities")  # the search stays when the form is drawn again
+    us = names.items["us_equity"]
+    assert us.text(0) == "US equities"
+    us.setCheckState(0, Qt.CheckState.Checked)
     QCoreApplication.processEvents()
     assert model.value(("parameters", "blocks"))[-1] == "us_equity"  # type: ignore[index]
+    again = view.editors[("parameters", "blocks")]
+    assert isinstance(again, BlockPicker)
+    assert again is not names
+    assert again.search.text() == "us equities"
+    assert "us_equity" in again.chosen()
     inputs = model.value(("inputs",))
     assert isinstance(inputs, dict)
     assert inputs["kf_us"].startswith("../data/raw/ken_french/F-F_Research_Data_Factors/")
     assert recorder.changes == 1
-    # The currency decides the data too: native needs no FX rates.
+    # The currency decides the data too. Native real results need blocks in one currency
+    # (note 22.2b): the files stay as they were and the panel says why.
     _type(view, ("parameters", "currency"), "native")
     inputs = model.value(("inputs",))
     assert isinstance(inputs, dict)
-    assert "ecb_fx" not in inputs
+    assert "ecb_fx" in inputs
+    assert "need blocks in one currency; got ['EUR', 'USD']" in view.data.text()
+    # Dollars need the US CPI-U, which this workspace lacks; euros need no US data.
+    _type(view, ("parameters", "currency"), "USD")
+    assert "Missing in this workspace: CUUR0000SA0_1921_1930" in view.data.text()
+    _type(view, ("parameters", "currency"), "EUR")
     # The button sets the files again on request.
     model.remove(("inputs", "hicp"))
     _button(view, "Use this workspace's data").click()
@@ -255,8 +268,7 @@ def test_candidates_table(qapp: QApplication) -> None:
     path = ("parameters", "candidates")
     grid = view.editors[path]
     assert isinstance(grid, QTableWidget)
-    headers = [grid.horizontalHeaderItem(c) for c in range(2)]
-    assert [h.text() for h in headers if h is not None] == ["balanced", "cautious"]
+    assert column_headers(grid) == ["balanced", "cautious"]
     assert _cell(grid, 4, 0).text() == "100.0%"  # four blocks, then the total
     assert not _cell(grid, 4, 0).flags() & Qt.ItemFlag.ItemIsEditable
     _cell(grid, 0, 0).setText("50")
@@ -311,7 +323,7 @@ def _screen(tmp_path: Path, answers: Answers, kinds: tuple[str, ...]) -> Experim
     for name in ("example_future_lab.toml", "example_future_lab_typed.toml"):
         (root / "configs" / name).write_text((CONFIGS / name).read_text("utf-8"), "utf-8")
     workspace = WorkspaceViewModel()
-    workspace.open(root)
+    workspace.create(root)
     model = ExperimentViewModel(workspace, kinds=KINDS, kind_names=kinds)
     screen = ExperimentScreen(
         model, answers.dialogs(), "en", queue=RunQueue(_no_runs), on_queue=lambda e: None
@@ -337,8 +349,8 @@ def test_new_from_an_example_or_an_empty_template(qapp: QApplication, tmp_path: 
     assert written["experiment"]["name"] == "mine"
     assert written["output"] == {"directory": "../results/mine"}  # never the example's
     assert written["parameters"] == example["parameters"]
-    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB
-    assert any(t.endswith("·  example") for t in _labels(screen.guided))
+    assert screen.tabs.currentIndex() == ExperimentScreen.FORM_TAB
+    assert screen.form.left.text().startswith("11 settings still have the example's value")
     # An empty template, and no choice made.
     answers.texts = ["blank"]
     answers.choice = "an empty template (every value to fill in)"
@@ -361,11 +373,13 @@ def test_an_example_the_form_cannot_show_marks_nothing(qapp: QApplication, tmp_p
     (configs / "example_future_lab_typed.toml").unlink()
     screen.refresh()
     screen.open_config(mine)
-    assert screen.guided.example is None
-    assert not any(t.endswith("·  example") for t in _labels(screen.guided))
+    assert screen.form.example is None
+    assert screen.form.left.text() == ""
 
 
-def test_a_kind_without_questions_opens_in_advanced(qapp: QApplication, tmp_path: Path) -> None:
+def test_every_kind_opens_on_the_page_and_toml_stays_toml(
+    qapp: QApplication, tmp_path: Path
+) -> None:
     answers = Answers()
     screen = _screen(tmp_path, answers, ("future_lab", "study_rebalancing"))
     study = tmp_path / "ws" / "configs" / "study.toml"
@@ -376,11 +390,8 @@ def test_a_kind_without_questions_opens_in_advanced(qapp: QApplication, tmp_path
     assert screen.tabs.currentIndex() == ExperimentScreen.FORM_TAB
     assert screen.form.model is not None
     screen.open_config(tmp_path / "ws" / "configs" / "example_future_lab.toml")
-    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB
-    assert screen.guided.model is not None
+    assert screen.tabs.currentIndex() == ExperimentScreen.FORM_TAB
+    assert screen.form.model is not None
     screen.tabs.setCurrentIndex(ExperimentScreen.TOML_TAB)
     screen.open_config(study)  # the TOML tab stays the TOML tab
-    assert screen.tabs.currentIndex() == ExperimentScreen.TOML_TAB
-    screen.editor.setPlainText("[experiment\n")
-    screen._pick_form_tab("[experiment\n")  # unreadable: the tab is left alone
     assert screen.tabs.currentIndex() == ExperimentScreen.TOML_TAB

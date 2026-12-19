@@ -20,6 +20,7 @@ from qrlab_app.main_window import MainWindow
 from qrlab_app.runs import Outcome
 from qrlab_app.viewmodels import AppError, HomeViewModel, SettingsViewModel, WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
+from table_helpers import column_headers
 
 ROOT = Path(__file__).parents[3]
 NOW = datetime(2026, 11, 19, 12, tzinfo=UTC)
@@ -139,7 +140,10 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     window = _window(user)
     lab = window.lab
     assert window.page_title.text() == "Compare candidates"
-    assert lab.compare_note.text() == "No comparison yet: check the project and run it."
+    # The page opens on a project, on its weights while it has no results (design note 22.9).
+    assert lab.model.selected is not None
+    assert lab.views.currentIndex() == lab.PROJECT_VIEW
+    assert lab.tabs.currentIndex() == lab.CANDIDATES_TAB
     lab.example_button.click()
     assert [lab.projects.item(i).text() for i in range(lab.projects.count())] == [
         "example-my-portfolio-lab",  # the examples' second project (15.2b)
@@ -147,13 +151,9 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
         "example-protection",  # and the third (17.7d)
     ]
     assert lab.model.selected == "example-portfolio-lab"  # the example copied is selected
-    chosen = [
-        lab.blocks.item(r).data(Qt.ItemDataRole.UserRole)
-        for r in range(lab.blocks.count())
-        if lab.blocks.item(r).checkState() == Qt.CheckState.Checked
-    ]
-    assert chosen == ["developed_equity", "euro_gov_10y", "euro_cash"]
-    assert lab.blocks.item(0).text().endswith("equities, USD, from 1926-07")  # US equities
+    assert lab.blocks.chosen() == ["developed_equity", "euro_gov_10y", "euro_cash"]
+    us = lab.blocks.items["us_equity"]
+    assert [us.text(c) for c in range(3)] == ["US equities", "USD", "1926"]
     assert lab.currency.currentText() == "EUR"
     assert lab.real.isChecked()
     # The candidates: one column each, one row per block, the library's sums below.
@@ -207,6 +207,15 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     lab.details_button.click()
     assert lab.details.rowCount() > 0
     window.close()
+    # Another window opens the page on the comparison: the project has results now.
+    again = _window(user)
+    assert again.lab.show_project("example-protection")
+    again.lab._drawn = None  # as before its first drawing
+    again.lab.show_project("example-portfolio-lab")
+    again.lab._drawn = None
+    again.lab.shown()
+    assert again.lab.views.currentIndex() == again.lab.COMPARE_VIEW
+    again.close()
 
 
 def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
@@ -224,7 +233,8 @@ def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
     assert "shocks" in tomllib.loads(lab.model.text)["analyses"]
     lab.ticks["shocks"].click()
     assert "shocks" not in tomllib.loads(lab.model.text)["analyses"]
-    lab.blocks.item(0).setCheckState(Qt.CheckState.Checked)  # us_equity added
+    lab.blocks.items["us_equity"].setCheckState(0, Qt.CheckState.Checked)
+    qapp.processEvents()  # the picker speaks after its own signal
     assert tomllib.loads(lab.model.text)["portfolio"]["blocks"] == [
         "us_equity", "developed_equity", "euro_gov_10y",
     ]  # in the catalogue's order  # fmt: skip
@@ -363,9 +373,7 @@ def test_adding_your_portfolio_on_the_screen(qapp: QApplication, tmp_path: Path)
     user.choice, user.texts = "my-report", ["mine"]
     lab.add_portfolio_button.click()
     assert lab.weights.columnCount() == 4
-    header = lab.weights.horizontalHeaderItem(3)
-    assert header is not None
-    assert header.text() == "mine\nyour portfolio on 2026-03-31"
+    assert column_headers(lab.weights)[3] == "mine\nyour portfolio on 2026-03-31"
     portfolio = _cell(0, 3, window)
     assert not portfolio.flags() & Qt.ItemFlag.ItemIsEditable  # the report's weights
     assert _cell(0, 0, window).flags() & Qt.ItemFlag.ItemIsEditable  # a typed candidate

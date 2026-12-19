@@ -67,7 +67,7 @@ def main(
     check.add_argument("config", type=Path)
     commands.add_parser("kinds", help="list the experiment kinds")
     fetch = commands.add_parser(
-        "fetch", help="download Ken French, ECB and Bundesbank files into the raw store"
+        "fetch", help="download Ken French and central bank files into the raw store"
     )
     fetch.add_argument("datasets", nargs="*", help="dataset names; --list shows them")
     fetch.add_argument("--data-dir", type=Path, help="folder of the raw store, e.g. data")
@@ -195,7 +195,7 @@ def _fetch(
         return CONFIG_ERROR
     if unknown := [d for d in args.datasets if d not in AUTOMATED]:
         print(
-            f"error: qrlab does not download {unknown}: only Ken French, ECB and Bundesbank "
+            f"error: qrlab does not download {unknown}: only Ken French and central bank "
             "datasets (see qrlab fetch --list); download other files by hand and import them",
             file=sys.stderr,
         )

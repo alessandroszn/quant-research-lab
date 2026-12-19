@@ -16,6 +16,7 @@ from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_screen import PortfolioScreen
 from qrlab_app.viewmodels import WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
+from table_helpers import column_headers
 
 TODAY = date(2026, 11, 19)
 
@@ -156,7 +157,7 @@ def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> N
     screen.add_block_button.click()
     assert screen.tabs.currentWidget() is screen.blocks_page
     assert screen.blocks.rowCount() == 1
-    assert [screen.blocks.horizontalHeaderItem(c).text() for c in range(4)] == [  # type: ignore[union-attr]
+    assert column_headers(screen.blocks) == [
         "Holding (ISIN or currency)", "Building block", "Share (0.9 is 90 %)", "Suggestion",
     ]  # fmt: skip
     screen.blocks.item(0, 0).setText("IE0000000012")  # type: ignore[union-attr]

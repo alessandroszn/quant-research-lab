@@ -41,8 +41,8 @@ def test_sphinx_roles_become_plain_code() -> None:
 
 
 def test_every_screen_has_its_help_and_every_page_exists() -> None:
-    keys = [key for _, group in NAVIGATION for key in group]
-    assert sorted(HELP_PAGES) == sorted(keys)
+    keys = {key for _, group in NAVIGATION for key in group}
+    assert set(HELP_PAGES) == keys
     for key in keys:
         assert f"help.{key}" in STRINGS["en"]
         assert f"help.{key}" in STRINGS["it"]

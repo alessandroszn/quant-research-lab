@@ -130,7 +130,7 @@ def test_native_currency_and_jst_blocks(tmp_path: Path) -> None:
                     "blocks = []"
                 )
             },
-            "non-empty list",
+            "non-empty unless own_series are given",
         ),
         ({"equities_down = { equity = -0.30 }": "equities_down = 3"}, "must be a table"),
         ({"equities_down = { equity = -0.30 }": "equities_down = {}"}, "at least one rule"),

@@ -13,10 +13,17 @@ share, in one currency, nominal or real:
 
 Every table is tagged ``descriptive``: history, no estimation and no choice. The inputs are
 the source files of the chosen blocks, downloaded with ``qrlab fetch`` or by hand: Ken French
-markets (``kf_us``, ``kf_developed``, ``kf_europe``, ``kf_emerging``), the ECB's reference rates
-(``ecb_fx``), EONIA and €STR (``eonia``, ``estr``), the euro-area HICP (``hicp``), the AAA
-spot curve (``yc_<n>y``) and the Bundesbank's German curve (``bund_<n>y``, 14.1b). A block is an
-index proxy or a model, never a fund: the notice says so with every run.
+markets (``kf_us``, ``kf_developed``, ``kf_europe``, ``kf_emerging`` and, from 22.1,
+``kf_japan``, ``kf_asia_pacific``, ``kf_north_america``, ``kf_world_ex_us``), single countries
+(``kf_countries``) and US portfolios (``kf_industries``, ``kf_size_value``, ``kf_size``), the
+ECB's reference rates (``ecb_fx``), EONIA and €STR (``eonia``, ``estr``), the euro-area HICP
+(``hicp``), the AAA spot curve (``yc_<n>y``) and the Bundesbank's German curve (``bund_<n>y``,
+14.1b); from 22.2, the US, UK and Swiss government curves (``us_curve``, ``uk_curve``,
+``swiss_curve``) and SONIA (``sonia``), and from 22.2b the TIPS curve (``us_real_curve``), the US
+CPI-U by decade (``us_cpi_<first year>``) and the UK CPI (``uk_cpi``), which also deflate real terms
+in dollars and pounds; from 22.3, for gold, the reserves of the Swiss National Bank
+(``snb_reserves``) and of the Eurosystem (``eurosystem_gold_value``, ``eurosystem_gold_ounces``).
+A block is an index proxy or a model, never a fund: the notice says so with every run.
 
 **Annual JST blocks** (14.1c): with ``jst`` (the JST workbook, release 6), the blocks
 ``jst_<equity|bonds|bills>_<iso>`` give annual returns since 1870 in each country's own currency,
@@ -283,8 +290,9 @@ SCHEMA = KindSchema(
         b.CURRENCY_FIELD,
         s.boolean(
             "real",
-            "Deflate with the euro-area HICP (returns in euros only).",
-            "Deflaziona con l'HICP dell'area euro (solo rendimenti in euro).",
+            "Deflate with the currency's price index: euro-area HICP, US CPI-U or UK CPI.",
+            "Deflaziona con l'indice dei prezzi della valuta: HICP europeo, CPI-U USA o CPI "
+            "britannico.",
         ),
         b.START_FIELD,
         b.END_FIELD,

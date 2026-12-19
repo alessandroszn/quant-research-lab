@@ -1,10 +1,11 @@
 """The datasets qrlab downloads by itself, for ``qrlab fetch`` (design note 14.1).
 
 Only sources whose recorded terms allow an automated download for local research are listed:
-the Kenneth R. French Data Library, the ECB and, from 14.1b, the Deutsche Bundesbank
-(``docs/guides/data-sources.md``). Every other
-file, issuers' files above all, is downloaded by hand and imported, as before; qrlab has no
-code that downloads it.
+the Kenneth R. French Data Library, the ECB, from 14.1b the Deutsche Bundesbank and, from 22.2,
+the Federal Reserve Board, the Bank of England and the Swiss National Bank, and from 22.2b the
+Bureau of Labor Statistics and the Office for National Statistics
+(``docs/guides/data-sources.md``). Every other file, issuers' files above all, is downloaded by
+hand and imported, as before; qrlab has no code that downloads it.
 """
 
 from __future__ import annotations
@@ -14,8 +15,19 @@ from datetime import datetime
 from types import MappingProxyType
 
 from qrlab.core.errors import ValidationError
-from qrlab.data import bundesbank, ecb, ken_french
-from qrlab.data.fetch import Fetcher
+from qrlab.data import (
+    bank_of_england,
+    bls,
+    bundesbank,
+    ecb,
+    federal_reserve,
+    ken_french,
+    ken_french_countries,
+    ons,
+    snb,
+)
+from qrlab.data.errors import FetchError
+from qrlab.data.fetch import Fetcher, Poster
 from qrlab.data.store import RawStore, StoredFile
 
 __all__ = ["AUTOMATED", "fetch_dataset"]
@@ -23,9 +35,17 @@ __all__ = ["AUTOMATED", "fetch_dataset"]
 AUTOMATED: Mapping[str, str] = MappingProxyType(
     {
         **dict.fromkeys(sorted(ken_french.KEN_FRENCH_DATASETS), ken_french.SOURCE),
+        ken_french_countries.COUNTRIES_DATASET: ken_french.SOURCE,
         ecb.FX_DATASET: ecb.SOURCE,
         **dict.fromkeys(sorted(ecb.ECB_SERIES), ecb.SOURCE),
         **dict.fromkeys(bundesbank.BUNDESBANK_SERIES, bundesbank.SOURCE),
+        federal_reserve.US_CURVE_DATASET: federal_reserve.SOURCE,
+        federal_reserve.US_REAL_CURVE_DATASET: federal_reserve.SOURCE,
+        **dict.fromkeys(bls.CPI_DATASETS, bls.SOURCE),
+        ons.UK_CPI_DATASET: ons.SOURCE,
+        **dict.fromkeys(bank_of_england.BANK_OF_ENGLAND_DATASETS, bank_of_england.SOURCE),
+        snb.SWISS_CURVE_DATASET: snb.SOURCE,
+        snb.GOLD_DATASET: snb.SOURCE,
     }
 )
 """Dataset -> source, for every dataset ``qrlab fetch`` may download."""
@@ -39,7 +59,8 @@ def fetch_dataset(
     Parameters
     ----------
     fetcher
-        Performs the download (a fake in tests).
+        Performs the download (a fake in tests). The Bureau of Labor Statistics answers only to
+        POST, so its datasets need a fetcher that is also a :class:`~qrlab.data.fetch.Poster`.
     store
         Destination store; an unchanged file is not stored twice.
     dataset
@@ -50,13 +71,33 @@ def fetch_dataset(
     source = AUTOMATED.get(dataset)
     if source is None:
         raise ValidationError(
-            f"qrlab does not download {dataset!r}: only Ken French, ECB and Bundesbank "
-            "datasets are downloaded automatically; download other files by hand and import them"
+            f"qrlab does not download {dataset!r}: only datasets of the Ken French "
+            "library, the central banks and two statistics offices (qrlab fetch --list) are "
+            "downloaded automatically; "
+            "download other files by hand and import them"
         )
+    if dataset == ken_french_countries.COUNTRIES_DATASET:
+        return ken_french_countries.download_ken_french_countries(fetcher, store, now=now)
     if source == ken_french.SOURCE:
         return ken_french.download_ken_french(fetcher, store, dataset, now=now)
     if source == bundesbank.SOURCE:
         return bundesbank.download_bundesbank_series(fetcher, store, dataset, now=now)
+    if dataset == federal_reserve.US_REAL_CURVE_DATASET:
+        return federal_reserve.download_us_real_curve(fetcher, store, now=now)
+    if source == federal_reserve.SOURCE:
+        return federal_reserve.download_us_curve(fetcher, store, now=now)
+    if source == bls.SOURCE:
+        if not isinstance(fetcher, Poster):
+            raise FetchError(f"{dataset}: the Bureau of Labor Statistics answers only to POST")
+        return bls.download_cpi(fetcher, store, dataset, now=now)
+    if source == ons.SOURCE:
+        return ons.download_uk_cpi(fetcher, store, now=now)
+    if source == bank_of_england.SOURCE:
+        return bank_of_england.download_bank_of_england(fetcher, store, dataset, now=now)
+    if dataset == snb.GOLD_DATASET:
+        return snb.download_gold_reserves(fetcher, store, now=now)
+    if source == snb.SOURCE:
+        return snb.download_swiss_curve(fetcher, store, now=now)
     if dataset == ecb.FX_DATASET:
         return ecb.download_ecb_fx(fetcher, store, now=now)
     return ecb.download_ecb_series(fetcher, store, dataset, now=now)

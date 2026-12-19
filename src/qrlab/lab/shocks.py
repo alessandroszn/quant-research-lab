@@ -4,10 +4,11 @@ A shock is a stated what-if, applied instantaneously with the weights held: not 
 and not a forecast. Its rules, together or alone:
 
 - ``equity``: a simple return for every block of class *equity*;
-- ``rates_bp``: a parallel move of the curve, applied to the **bond models** through their
-  maturity :math:`T`, exactly for a zero-coupon bond with continuous compounding:
-  :math:`e^{-\Delta z\,T} - 1`. A bond block whose maturity is not known (a JST bond) is not
-  touched and is listed as unshocked;
+- ``rates_bp``: one parallel move of every nominal curve at once, applied to the **bond
+  models** (euro, German, US, UK and Swiss) through their maturity :math:`T`, exactly for a
+  zero-coupon bond with continuous compounding: :math:`e^{-\Delta z\,T} - 1`. A bond block whose
+  maturity is not known (a JST bond) is not touched and is listed as unshocked, and so is an
+  inflation-linked block (a nominal move is not a real-rate move);
 - ``currencies``: a move of a currency against the portfolio's,
   :math:`(1 + r)(1 + \text{fx}) - 1` for every block published in it;
 - ``blocks``: a return for named blocks, in the portfolio's currency, overriding every rule;
@@ -29,9 +30,16 @@ import pandas as pd
 from qrlab.blocks import BuildingBlock
 from qrlab.core.errors import ValidationError
 
-__all__ = ["BlockFacts", "Shock", "block_facts", "shock_candidate", "shocked_returns"]
+__all__ = [
+    "BlockFacts",
+    "FundFacts",
+    "Shock",
+    "block_facts",
+    "shock_candidate",
+    "shocked_returns",
+]
 
-_BOND_MODEL = re.compile(r"^(euro|german)_gov_(\d+)y$")
+_BOND_MODEL = re.compile(r"^(euro|german|us|uk|swiss)_gov_(\d+)y$")
 
 
 @dataclass(frozen=True)
@@ -49,6 +57,28 @@ def block_facts(item: BuildingBlock) -> BlockFacts:
     match = _BOND_MODEL.match(item.id)
     maturity = float(match.group(2)) if match and item.construction == "model" else None
     return BlockFacts(item.id, item.asset_class, item.currency, maturity)
+
+
+@dataclass(frozen=True)
+class FundFacts:
+    """An own series as a shock sees it (design note 22.5): what it holds, if stated.
+
+    ``shares`` are its blocks and shares (its ``against``), adding up to 1, and ``blocks`` those
+    blocks' facts; ``None`` when the owner did not state them.
+    """
+
+    id: str
+    shares: Mapping[str, float] | None
+    blocks: tuple[BlockFacts, ...]
+
+    def __post_init__(self) -> None:
+        """Check that every share has its block's facts."""
+        if self.shares is not None and set(self.shares) != {b.id for b in self.blocks}:
+            raise ValidationError(f"{self.id}: give the facts of exactly the blocks it holds")
+
+
+_BARE_NOTE = "not shocked: without against, only a typed or a propagated move reaches an own series"
+_ORDER = ("block", "equity", "rates", "currency")
 
 
 @dataclass(frozen=True)
@@ -82,16 +112,72 @@ class Shock:
             raise ValidationError(f"shock {self.name}: rates_bp must be a finite number")
 
 
-def shocked_returns(shock: Shock, blocks: Sequence[BlockFacts], currency: str) -> pd.DataFrame:
-    """Return each block's shocked return in ``currency``, the rules applied and a note.
+def _one(shock: Shock, item: BlockFacts, currency: str) -> tuple[float, list[str], str]:
+    """Return one block's shocked return, the rules applied and a note."""
+    if item.id in shock.blocks:
+        return shock.blocks[item.id], ["block"], ""
+    value, rules, note = 0.0, [], ""
+    if shock.equity is not None and item.asset_class == "equity":
+        value, rules = shock.equity, ["equity"]
+    elif shock.rates_bp is not None and item.asset_class == "government_bond":
+        if item.maturity is None:
+            note = "rates not applied: the block's maturity is not known"
+        else:
+            value = math.expm1(-shock.rates_bp / 10_000 * item.maturity)
+            rules = ["rates"]
+    elif shock.rates_bp is not None and item.asset_class == "inflation_linked":
+        note = "rates not applied: a nominal rate move is not a real-rate move"
+    fx = shock.currencies.get(item.currency) if item.currency != currency else None
+    if fx is not None:
+        value = (1.0 + value) * (1.0 + fx) - 1.0
+        rules.append("currency")
+    return value, rules, note
 
-    Columns: ``return``, ``rules`` (comma-separated), ``shocked`` and ``note``.
+
+def _through(shock: Shock, fund: FundFacts, currency: str) -> tuple[float, list[str], str]:
+    """Return a fund's shocked return through its blocks, the rules and a note."""
+    if fund.id in shock.blocks:
+        return shock.blocks[fund.id], ["block"], ""
+    if fund.shares is None:
+        return 0.0, [], _BARE_NOTE
+    facts = {item.id: item for item in fund.blocks}
+    value = 0.0
+    used: list[str] = []
+    notes: list[str] = []
+    for block_id, share in fund.shares.items():
+        part, rules, note = _one(shock, facts[block_id], currency)
+        value += share * part
+        used.extend(r for r in rules if r not in used)
+        if note:
+            notes.append(f"{block_id}: {note}")
+    order = [r for r in _ORDER if r in used]
+    return value, ([f"through its blocks: {', '.join(order)}"] if order else []), "; ".join(notes)
+
+
+def shocked_returns(
+    shock: Shock,
+    blocks: Sequence[BlockFacts],
+    currency: str,
+    *,
+    funds: Sequence[FundFacts] = (),
+) -> pd.DataFrame:
+    """Return each block's and fund's shocked return in ``currency``, the rules and a note.
+
+    Columns: ``return``, ``rules`` (comma-separated), ``shocked`` and ``note``. The blocks come
+    first, then the ``funds`` (design note 22.5): a fund with its blocks is shocked through
+    them, its return their mix at its shares; a ``blocks`` return named for the fund itself
+    overrides that, and one named for one of its blocks reaches it through that block.
     """
     ids = {b.id for b in blocks}
-    unknown = sorted(set(shock.blocks) - ids)
+    clash = sorted(ids & {f.id for f in funds})
+    if clash:
+        raise ValidationError(f"shock {shock.name}: own series {clash} are named like a block")
+    held_blocks = [item for fund in funds for item in fund.blocks]
+    known = ids | {f.id for f in funds} | {item.id for item in held_blocks}
+    unknown = sorted(set(shock.blocks) - known)
     if unknown:
         raise ValidationError(f"shock {shock.name}: blocks not chosen {unknown}")
-    held = {b.currency for b in blocks} - {currency}
+    held = {b.currency for b in (*blocks, *held_blocks)} - {currency}
     foreign = sorted(set(shock.currencies) - held)
     if foreign:
         raise ValidationError(
@@ -99,28 +185,12 @@ def shocked_returns(shock: Shock, blocks: Sequence[BlockFacts], currency: str) -
             f"currency is {currency})"
         )
     rows = {}
-    for item in blocks:
-        rules: list[str] = []
-        note = ""
-        if item.id in shock.blocks:
-            value, rules = shock.blocks[item.id], ["block"]
-        else:
-            value = 0.0
-            if shock.equity is not None and item.asset_class == "equity":
-                value, rules = shock.equity, ["equity"]
-            elif shock.rates_bp is not None and item.asset_class == "government_bond":
-                if item.maturity is None:
-                    note = "rates not applied: the block's maturity is not known"
-                else:
-                    value = math.expm1(-shock.rates_bp / 10_000 * item.maturity)
-                    rules = ["rates"]
-            fx = shock.currencies.get(item.currency) if item.currency != currency else None
-            if fx is not None:
-                value = (1.0 + value) * (1.0 + fx) - 1.0
-                rules.append("currency")
+    results = [(item.id, _one(shock, item, currency)) for item in blocks]
+    results += [(fund.id, _through(shock, fund, currency)) for fund in funds]
+    for name, (value, rules, note) in results:
         if value <= -1.0:
-            raise ValidationError(f"shock {shock.name}: {item.id} would lose 100 % or more")
-        rows[item.id] = {
+            raise ValidationError(f"shock {shock.name}: {name} would lose 100 % or more")
+        rows[name] = {
             "return": value,
             "rules": ", ".join(rules),
             "shocked": bool(rules),

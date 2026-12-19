@@ -18,6 +18,7 @@ from qrlab.blocks import (
     market_returns,
     monthly_curve_bond_returns,
     price_returns,
+    published_returns,
 )
 from qrlab.core.errors import ValidationError
 
@@ -46,6 +47,22 @@ def test_a_market_is_its_excess_return_plus_the_risk_free_rate() -> None:
         market_returns(factors[["Mkt-RF"]])
     with pytest.raises(ValidationError, match="no market return"):
         market_returns(factors.iloc[:1])
+
+
+def test_a_published_column_is_used_unchanged() -> None:
+    months = pd.DatetimeIndex(["2024-01-31", "2024-02-29", "2024-03-31"])
+    frame = pd.DataFrame({"Lo 30": [np.nan, 0.0125, -0.0119], "RF": 0.0036}, index=months)
+    small = published_returns(frame, "Lo 30")
+    assert small.index.tolist() == months[1:].tolist()  # the empty first month is dropped
+    assert small.tolist() == [0.0125, -0.0119]
+    assert published_returns(frame, "RF").tolist() == [0.0036] * 3
+    gap = pd.DataFrame({"Lo 30": [0.01, np.nan, 0.02]}, index=months)
+    with pytest.raises(ValidationError, match="Lo 30: no value for 2024-02"):
+        published_returns(gap, "Lo 30")
+    with pytest.raises(ValidationError, match="lacks column 'Hi 30'"):
+        published_returns(frame, "Hi 30")
+    with pytest.raises(ValidationError, match="Lo 30: no return"):
+        published_returns(frame.iloc[:1], "Lo 30")
 
 
 def test_a_ten_year_zero_from_two_curve_points() -> None:

@@ -122,6 +122,12 @@ class LabViewModel:
         self.saved_text = ""
 
     # ------------------------------------------------------------------------ projects
+    def latest(self) -> str | None:
+        """Return the project saved last, or ``None`` when there is none."""
+        names = self.refresh()
+        folder = self.folder()
+        return max(names, key=lambda n: (folder / f"{n}.qrlab").stat().st_mtime, default=None)
+
     def folder(self) -> Path:
         """Return the workspace's ``lab/`` folder (created when missing)."""
         folder = self.workspace.require() / LAB_FOLDER
@@ -523,6 +529,14 @@ class LabViewModel:
         if content is None:
             raise AppError("lab.bad_text")
         return content
+
+    def write_content(self, content: Mapping[str, Any]) -> None:
+        """Replace the text with ``content`` as TOML (not saved yet)."""
+        self._write(content)
+
+    def write_new(self, name: str, content: Mapping[str, Any]) -> str:
+        """Write a new project from its tables and select it; a taken name is refused."""
+        return self._write_new(name, tomli_w.dumps(dict(content)))
 
     def _write(self, content: Mapping[str, Any]) -> None:
         self.text = tomli_w.dumps(dict(content))

@@ -39,7 +39,8 @@ def _schema(kind: str) -> object:
 
 # ---------------------------------------------------------------------------- the questions
 def test_every_kind_but_the_studies_has_questions() -> None:
-    assert set(GUIDED) == set(KINDS) - STUDIES
+    # the settings page took the short form's place before the backtest lab came (22.10a, 22.10b)
+    assert set(GUIDED) == set(KINDS) - STUDIES - {"backtest_lab", "options_lab"}
     assert questions("study_factor_zoo") == ()
     assert questions("future_lab") == GUIDED["future_lab"]
 

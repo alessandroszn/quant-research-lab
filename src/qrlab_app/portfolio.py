@@ -33,8 +33,10 @@ from qrlab.experiments.portfolios import (
     write_portfolio,
 )
 from qrlab.experiments.registry import ExperimentKind
-from qrlab.experiments.workspace import config_template
+from qrlab.experiments.workspace import WORKSPACE_FOLDERS, config_template
 from qrlab_app.viewmodels import AppError, WorkspaceViewModel, check_file_name
+
+_STRAY = frozenset({*WORKSPACE_FOLDERS, "lab"})  # names of a workspace's own folders
 
 __all__ = ["INSTRUMENTS_FILE", "TRANSACTIONS_FILE", "PortfolioViewModel", "Problem"]
 
@@ -56,6 +58,14 @@ _REASON_KEYS = {
 }
 
 Row = dict[str, str]
+
+
+def _is_portfolio(path: Path) -> bool:
+    """Whether an entry of ``portfolios/`` is a portfolio's folder (see ``refresh``)."""
+    files = (TRANSACTIONS_FILE, INSTRUMENTS_FILE, BLOCKS_FILE)
+    return path.is_dir() and (
+        path.name not in _STRAY or any((path / name).is_file() for name in files)
+    )
 
 
 @dataclass(frozen=True)
@@ -103,8 +113,13 @@ class PortfolioViewModel:
         return folder
 
     def refresh(self) -> list[str]:
-        """List the portfolio folders, sorted by name."""
-        self.names = sorted(p.name for p in self.folder().iterdir() if p.is_dir())
+        """List the portfolio folders, sorted by name.
+
+        A folder named like a part of a workspace (``configs``, ``data``, …) and without a
+        portfolio's file is not one: earlier versions made such folders when ``portfolios/``
+        was opened as a workspace by mistake (design note 22.9).
+        """
+        self.names = sorted(p.name for p in self.folder().iterdir() if _is_portfolio(p))
         return self.names
 
     def create(self, name: str) -> str:

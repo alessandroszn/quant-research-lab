@@ -9,22 +9,35 @@ Modules:
 
 - ``store``, ``provenance``, ``fetch``: raw store with vintages, provenance records, the
   :class:`Dataset` container and an HTTPS fetcher.
-- ``ken_french``: Fama-French and momentum factors.
-- ``ecb``: euro reference FX rates, €STR, euro-area HICP and the AAA yield curve.
+- ``ken_french``: Fama-French and momentum factors, and portfolios.
+- ``ken_french_countries``: the market returns of single countries, from the same library.
+- ``ecb``: euro reference FX rates, €STR, euro-area HICP, the AAA yield curve and the
+  Eurosystem's gold reserves.
 - ``open_asset_pricing``: Open Source Asset Pricing long-short returns and signal
   documentation (Chen and Zimmermann, CC BY 4.0), at a pinned revision (``OSAP_REVISION``).
 - ``user_csv``: user price files read through explicit mappings.
 - ``hand_sources``: the sources of files downloaded by hand whose terms were read, named
   by a mapping's ``source`` (design note 15.3).
 - ``bundesbank``: the term structure of German Federal securities, monthly since 1972.
+- ``federal_reserve``, ``bank_of_england``, ``snb``: the government bond curves of the United
+  States (daily, nominal and real), the United Kingdom and Switzerland (monthly), and SONIA;
+  ``snb`` also the Swiss National Bank's gold reserves.
+- ``bls``, ``ons``: the US CPI-U (by POST, one file per decade) and the UK CPI.
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
-- ``automated``: the Ken French, ECB and Bundesbank datasets ``qrlab fetch`` downloads by
-  itself.
+- ``automated``: the datasets ``qrlab fetch`` downloads by itself, all from the Ken French
+  library, the central banks and the statistics offices above.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """
 
+from qrlab.data.bank_of_england import (
+    BANK_OF_ENGLAND_DATASETS,
+    download_bank_of_england,
+    parse_sonia,
+    parse_uk_curve,
+)
+from qrlab.data.bls import CPI_DATASETS, cpi_index, download_cpi, parse_cpi
 from qrlab.data.bundesbank import (
     BUNDESBANK_SERIES,
     download_bundesbank_series,
@@ -37,11 +50,18 @@ from qrlab.data.ecb import (
     fx_rate,
     parse_ecb_fx,
     parse_estr,
+    parse_eurosystem_gold,
     parse_hicp,
     parse_yield_curve,
 )
 from qrlab.data.errors import DataNotFoundError, FetchError, IntegrityError, ParseError
-from qrlab.data.fetch import Fetcher, RetryingFetcher, UrlFetcher
+from qrlab.data.federal_reserve import (
+    download_us_curve,
+    download_us_real_curve,
+    parse_us_curve,
+    parse_us_real_curve,
+)
+from qrlab.data.fetch import Fetcher, Poster, RetryingFetcher, UrlFetcher
 from qrlab.data.hand_sources import HAND_SOURCES, Decision, HandSource, hand_source
 from qrlab.data.ken_french import (
     KEN_FRENCH_DATASETS,
@@ -49,6 +69,11 @@ from qrlab.data.ken_french import (
     parse_ken_french,
     parse_ken_french_table,
 )
+from qrlab.data.ken_french_countries import (
+    download_ken_french_countries,
+    parse_ken_french_countries,
+)
+from qrlab.data.ons import download_uk_cpi, parse_uk_cpi
 from qrlab.data.open_asset_pricing import (
     OSAP_FILES,
     download_osap,
@@ -58,6 +83,12 @@ from qrlab.data.open_asset_pricing import (
 from qrlab.data.open_asset_pricing import REVISION as OSAP_REVISION
 from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.sheets import FileFormat, read_spreadsheetml_rows, read_xlsx_rows
+from qrlab.data.snb import (
+    download_gold_reserves,
+    download_swiss_curve,
+    parse_gold_reserves,
+    parse_swiss_curve,
+)
 from qrlab.data.store import RawStore, StoredFile, download
 from qrlab.data.user_csv import (
     ColumnSpec,
@@ -70,7 +101,9 @@ from qrlab.data.user_csv import (
 )
 
 __all__ = [
+    "BANK_OF_ENGLAND_DATASETS",
     "BUNDESBANK_SERIES",
+    "CPI_DATASETS",
     "ECB_SERIES",
     "HAND_SOURCES",
     "KEN_FRENCH_DATASETS",
@@ -87,6 +120,7 @@ __all__ = [
     "HandSource",
     "IntegrityError",
     "ParseError",
+    "Poster",
     "PriceData",
     "PriceType",
     "Provenance",
@@ -95,25 +129,44 @@ __all__ = [
     "StoredFile",
     "Unit",
     "UrlFetcher",
+    "cpi_index",
     "download",
+    "download_bank_of_england",
     "download_bundesbank_series",
+    "download_cpi",
     "download_ecb_fx",
     "download_ecb_series",
+    "download_gold_reserves",
     "download_ken_french",
+    "download_ken_french_countries",
     "download_osap",
+    "download_swiss_curve",
+    "download_uk_cpi",
+    "download_us_curve",
+    "download_us_real_curve",
     "fx_rate",
     "hand_source",
     "import_local_file",
     "load_csv_mapping",
     "parse_bundesbank_curve",
+    "parse_cpi",
     "parse_ecb_fx",
     "parse_estr",
+    "parse_eurosystem_gold",
+    "parse_gold_reserves",
     "parse_hicp",
     "parse_ken_french",
+    "parse_ken_french_countries",
     "parse_ken_french_table",
     "parse_long_short_returns",
     "parse_price_csv",
     "parse_signal_doc",
+    "parse_sonia",
+    "parse_swiss_curve",
+    "parse_uk_cpi",
+    "parse_uk_curve",
+    "parse_us_curve",
+    "parse_us_real_curve",
     "parse_yield_curve",
     "read_spreadsheetml_rows",
     "read_xlsx_rows",

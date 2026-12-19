@@ -352,8 +352,9 @@ class ResultsPanel(QWidget):
         first = column_label(view.kind, plan.table, plan.lines[0])
         marks = None if plan.markers is None else column_label(view.kind, plan.table, plan.markers)
         x_unit = None
-        if plan.by is not None:  # a numeric axis: the index's own label and unit (17.1c)
-            index = str(table.frame.index.name)
+        index = str(table.frame.index.name)
+        if plan.by is not None or pd.api.types.is_numeric_dtype(table.frame.index):
+            # a numeric axis: the index's own label and unit (17.1c)
             x_label = column_label(view.kind, plan.table, index)
             names[index] = x_label.text(language) if x_label else index
             x_unit = None if x_label is None else x_label.unit
@@ -506,3 +507,25 @@ def default_dialogs(parent: QWidget | None) -> Dialogs:  # pragma: no cover - ne
         pick_file,
         pick_save_file,
     )
+
+
+class FirstStep(QWidget):
+    """What an empty page shows: a sentence, what to do, and the one button that does it."""
+
+    def __init__(self, title: str, text: str, button: str, action: Callable[[], None]) -> None:
+        """Build the page; ``action`` is what the button does."""
+        super().__init__()
+        self.title = QLabel(title)
+        self.title.setProperty("role", "lead")
+        self.text = QLabel(text)
+        for label in (self.title, self.text):
+            label.setWordWrap(True)
+        self.button = QPushButton(button)
+        self.button.setProperty("role", "primary")
+        self.button.clicked.connect(lambda: action())
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+        layout.addWidget(self.title)
+        layout.addWidget(self.text)
+        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addStretch(1)

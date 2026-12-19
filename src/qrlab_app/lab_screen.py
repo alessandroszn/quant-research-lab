@@ -52,14 +52,15 @@ from qrlab.experiments.guided import block_facts
 from qrlab.experiments.lab_cards import LabCard, LabQuestion
 from qrlab.experiments.lab_projects import ANALYSES
 from qrlab.experiments.labels import format_value
+from qrlab_app.block_picker import BlockPicker
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
 from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
 from qrlab_app.guided import percent_text
-from qrlab_app.guided_widgets import GuidedView
 from qrlab_app.lab import MAX_CANDIDATES, MAX_SLEEVES, SHARED, LabViewModel
 from qrlab_app.runs import ACTIVE, QueueEntry, RunQueue
+from qrlab_app.settings_view import SettingsView
 from qrlab_app.strings import tr, tr_value
 from qrlab_app.theme import current_palette
 from qrlab_app.viewmodels import AppError
@@ -72,19 +73,13 @@ SleeveAsker = Callable[
 ]
 """Ask for a sleeve: the project's blocks, the name and table to edit (``None``: a new one)."""
 
-_CLASS_NAMES = {
-    "equity": ("equities", "azioni"),
-    "government_bond": ("government bonds", "titoli di Stato"),
-    "cash": ("cash", "liquidità"),
-    "inflation": ("inflation", "inflazione"),
-}
-
 
 class LabScreen(QWidget):
     """Projects on the left; the project in tabs; the comparison as cards."""
 
     PROJECT_VIEW = 0
     COMPARE_VIEW = 1
+    CANDIDATES_TAB = 1
 
     def __init__(
         self,
@@ -102,6 +97,7 @@ class LabScreen(QWidget):
         self.queue = queue
         self.on_queue = on_queue
         self._loading = False
+        self._drawn: str | None = None  # the project the tabs show
         self._redraw_pending = False  # a redraw waits for the next turn of the loop
         self.configs: set[Path] = set()  # this screen's runs in the queue
         lang = language
@@ -125,17 +121,9 @@ class LabScreen(QWidget):
         for button in (self.new_button, self.duplicate_button, self.example_button):
             left_layout.addWidget(button)
         # ---- the project: portfolio
-        self.blocks = QListWidget()
-        self.blocks.itemChanged.connect(self._blocks_changed)
-        for fact in block_facts():
-            klass = _CLASS_NAMES.get(fact.asset_class, (fact.asset_class,) * 2)[lang == "it"]
-            text = tr("lab.block_line", lang, name=fact.name(lang), klass=klass,
-                      currency=fact.currency, first=fact.first_month)  # fmt: skip
-            item = QListWidgetItem(text)
-            item.setData(Qt.ItemDataRole.UserRole, fact.id)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
-            self.blocks.addItem(item)
+        self.blocks = BlockPicker(lang)
+        self.blocks.setMinimumHeight(260)
+        self.blocks.changed.connect(self._blocks_changed)
         self.currency = QComboBox()
         self.currency.setEditable(True)
         self.currency.addItems(["EUR", "USD", "GBP", "JPY", "native"])
@@ -196,14 +184,14 @@ class LabScreen(QWidget):
         candidates_layout.addLayout(buttons)
         # ---- the project: analyses, each with its short form
         self.ticks: dict[str, QCheckBox] = {}
-        self.forms: dict[str, GuidedView] = {}
+        self.forms: dict[str, SettingsView] = {}
         analyses = QWidget()
         analyses_layout = QVBoxLayout(analyses)
         for analysis in ANALYSES:
             tick = QCheckBox(tr(f"lab.analysis.{analysis}", lang))
             tick.toggled.connect(partial(self._analysis_ticked, analysis))
-            form = GuidedView(lang, dialogs.pick_file, partial(self._form_changed, analysis),
-                              lambda: None, skip=SHARED, show_data=False)  # fmt: skip
+            form = SettingsView(lang, dialogs.pick_file, partial(self._form_changed, analysis),
+                                lambda: None, skip=SHARED, whole=False)  # fmt: skip
             form.setVisible(False)
             form.setMinimumHeight(420)  # each form scrolls inside the tab: room to read it
             self.ticks[analysis] = tick
@@ -299,6 +287,25 @@ class LabScreen(QWidget):
                 self.projects.setCurrentItem(item)
         self.empty.setVisible(not names)
         self._enable()
+
+    def shown(self) -> None:
+        """Show a project when the page comes in sight: never an empty page (design 22.9).
+
+        The project selected (the quick pages may have changed it), else the one saved last,
+        on its comparison when it has results and on its weights otherwise.
+        """
+        self.refresh()
+        known = self._drawn
+        if self.model.selected is None:
+            latest = self.model.latest() if self.model.workspace.root is not None else None
+            if latest is None or not self.show_project(latest):
+                return
+        else:
+            self._render()
+            self._show_comparison()
+        if self.model.selected != known:
+            there = self.compared and self.model.content() is not None
+            self.views.setCurrentIndex(self.COMPARE_VIEW if there else self.PROJECT_VIEW)
 
     def reset(self) -> None:
         """Forget the selection and reload (another workspace was opened)."""
@@ -417,14 +424,8 @@ class LabScreen(QWidget):
             self.message.setText(exc.text(self.language))
         self._render()
 
-    def _blocks_changed(self, item: QListWidgetItem) -> None:
-        if self._loading:
-            return
-        chosen = [
-            str(self.blocks.item(r).data(Qt.ItemDataRole.UserRole))
-            for r in range(self.blocks.count())
-            if self.blocks.item(r).checkState() == Qt.CheckState.Checked
-        ]
+    def _blocks_changed(self) -> None:
+        chosen = self.blocks.chosen()
         self._edit(lambda: self.model.set_blocks(chosen))
 
     def _currency_changed(self, text: str) -> None:
@@ -538,7 +539,7 @@ class LabScreen(QWidget):
             self.model.set_text(self.editor.toPlainText())
 
     def _tab_changed(self, index: int) -> None:
-        if index != self.tabs.indexOf(self.editor):
+        if index != self.tabs.indexOf(self.editor) and not self._loading:
             self._render()
 
     # ------------------------------------------------------------------------ drawing
@@ -556,17 +557,18 @@ class LabScreen(QWidget):
         if self.editor.toPlainText() != self.model.text:
             self.editor.setPlainText(self.model.text)
         editable = content is not None
+        forced = not self.tabs.isTabEnabled(0)  # only the file's tab could be shown so far
         for index in range(self.tabs.count() - 1):
             self.tabs.setTabEnabled(index, editable)
+        if editable and forced and self.model.selected != self._drawn:
+            self.tabs.setCurrentIndex(self.CANDIDATES_TAB)  # a project opens on its weights
+        self._drawn = self.model.selected
         if self.model.selected is not None and not editable:
             self.tabs.setCurrentWidget(self.editor)
             self.message.setText(tr("lab.bad_text", self.language))
         portfolio = {} if content is None else content["portfolio"]
         chosen = list(portfolio.get("blocks", []))
-        for row in range(self.blocks.count()):
-            item = self.blocks.item(row)
-            on = item.data(Qt.ItemDataRole.UserRole) in chosen
-            item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self.blocks.choose(chosen)
         self.currency.setCurrentText(str(portfolio.get("currency", "")))
         self.real.setChecked(bool(portfolio.get("real", False)))
         sleeves = self.model.sleeves() if content is not None else {}
@@ -746,6 +748,7 @@ class LabScreen(QWidget):
             widget.deleteLater()
         self.chart = None
         found = None if self.model.selected is None else self.model.comparison()
+        self.compared = found is not None and any(c.numbers for q in found[0] for c in q.cards)
         if found is None:
             self.compare_note.setText(tr("lab.compare_none", self.language))
             self.details.clear()

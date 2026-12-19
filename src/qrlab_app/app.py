@@ -16,11 +16,12 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from qrlab.experiments.kinds import KINDS
+from qrlab_app import preferences
 from qrlab_app.main_window import ICON, AppShell
 from qrlab_app.notify import tray_notifier
 from qrlab_app.runs import ProcessStarter
 from qrlab_app.selftest import self_test
-from qrlab_app.theme import apply_theme
+from qrlab_app.theme import apply_preferences
 from qrlab_app.viewmodels import SettingsViewModel
 from qrlab_app.widgets import QtSettingsStore, default_dialogs
 
@@ -45,13 +46,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the event loop
     app = QApplication(sys.argv)
-    apply_theme(app)
-    app.setWindowIcon(QIcon(str(ICON)))  # the taskbar's icon
     store = QtSettingsStore.for_user()
+    settings = SettingsViewModel(store, system_language=QLocale.system().name())
+    chosen = settings.preferences()  # the app's own settings (design note 22.10d)
+    preferences.use(chosen)
+    apply_preferences(app, chosen)
+    app.setWindowIcon(QIcon(str(ICON)))  # the taskbar's icon
     shell = AppShell(
         kinds=KINDS,
         dialogs=default_dialogs(None),
-        settings=SettingsViewModel(store, system_language=QLocale.system().name()),
+        settings=settings,
         now=lambda: datetime.now(UTC),
         starter=ProcessStarter(),
         settings_file=store.file_name,

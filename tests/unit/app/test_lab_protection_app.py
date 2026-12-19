@@ -25,6 +25,7 @@ from qrlab_app.main_window import MainWindow
 from qrlab_app.runs import Outcome
 from qrlab_app.viewmodels import AppError, HomeViewModel, SettingsViewModel, WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
+from table_helpers import row_headers
 
 ROOT = Path(__file__).parents[3]
 
@@ -255,9 +256,7 @@ def test_the_protection_box_and_the_weights(qapp: QApplication, tmp_path: Path) 
     assert row == ["equity_put90", name, "Put", "put 90 %", "every 3 months",
                    "1.2 times the block's, 36 months"]  # fmt: skip
     assert lab.weights.rowCount() == 5  # three blocks, the sleeve, the total
-    header = lab.weights.verticalHeaderItem(3)
-    assert header is not None
-    assert header.text() == f"equity_put90 (protected {name})"
+    assert row_headers(lab.weights)[3] == f"equity_put90 (protected {name})"
     cell = lab.weights.item(3, 1)
     assert cell is not None
     assert cell.text() == "60"

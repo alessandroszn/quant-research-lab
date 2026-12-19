@@ -13,6 +13,9 @@
   and the stability of the weights over resamples of the window (14.5b).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
   at every start date (14.2b).
+- :mod:`qrlab.lab.strategies` and :mod:`qrlab.lab.strategy_runs`: what a strategy decides each
+  month, and several strategies side by side with their checks (22.10b); import these two by
+  their own name.
 
 Pure functions over the returns of :func:`qrlab.blocks.block_returns`; no files, no network.
 """
@@ -32,6 +35,11 @@ from qrlab.lab.construction import (
     CONSTRAINED,
     CONSTRUCTION_METHODS,
     ESTIMATORS,
+    TURNOVER_BOUND,
+    BlackLittermanReturns,
+    View,
+    black_litterman_returns,
+    black_litterman_table,
     constraint_binding,
     constraint_breaks,
     construct,
@@ -40,6 +48,7 @@ from qrlab.lab.construction import (
     frontier_table,
     risk_table,
     stability_table,
+    turnover,
     window_moments,
 )
 from qrlab.lab.episodes import EPISODES, Episode, episode
@@ -83,7 +92,14 @@ from qrlab.lab.plans import (
     plan_flows,
     plan_records,
 )
-from qrlab.lab.shocks import BlockFacts, Shock, block_facts, shock_candidate, shocked_returns
+from qrlab.lab.shocks import (
+    BlockFacts,
+    FundFacts,
+    Shock,
+    block_facts,
+    shock_candidate,
+    shocked_returns,
+)
 from qrlab.lab.stress import (
     MIN_PERIODS,
     PROBABILITY_FLOOR,
@@ -103,14 +119,20 @@ __all__ = [
     "PERIODS_PER_YEAR",
     "PROBABILITY_FLOOR",
     "SENSITIVITY",
+    "TURNOVER_BOUND",
+    "BlackLittermanReturns",
     "BlockFacts",
     "Episode",
+    "FundFacts",
     "Origin",
     "Plan",
     "ReverseStress",
     "Scenario",
     "Shock",
+    "View",
     "band_hits",
+    "black_litterman_returns",
+    "black_litterman_table",
     "block_facts",
     "candidate_table",
     "check_weights",
@@ -159,6 +181,7 @@ __all__ = [
     "simulate_typed",
     "stability_table",
     "summaries",
+    "turnover",
     "typed_moments",
     "window_moments",
 ]

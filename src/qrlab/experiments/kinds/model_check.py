@@ -121,6 +121,18 @@ class _Parameters:
     every: int
     bands: tuple[float, ...]
     paths: int
+    own: tuple[b.Own, ...] = ()
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """The blocks, then the own series: the columns of the portfolio."""
+        return (*self.blocks, *(o.key for o in self.own))
+
+
+_SPLICED_ORIGINS = (
+    "For an origin before a continued fund's first month, the fund in the window and ahead is "
+    "partly or only its blocks: such origins check the blocks, not the fund."
+)
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -128,24 +140,26 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "real", "weights", "methods", "window_years",
                   "horizons_years", "origin_every", "bands", "paths"},
-        optional={"expanding"},
+        optional={"expanding", "own_series"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
     real = boolean(parameters, "real")
-    chosen = b.check_terms(parameters["blocks"], currency, real, ())
+    own = b.parse_own(parameters, spliced=True)
+    b.refuse_native_own(currency, own)
+    chosen = b.check_terms(parameters["blocks"], currency, real, own)
     countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
     if len(countries) > 1:
         raise ValidationError(f"a JST run uses one country's blocks: got {sorted(countries)}")
     if currency == NATIVE and len({c.currency for c in chosen}) > 1:
         raise ValidationError("the portfolio has one currency: set currency")
-    names = [c.id for c in chosen]
+    names = [c.id for c in chosen] + [o.key for o in own]
     raw = parameters["weights"]
     if not isinstance(raw, dict) or not raw:
         raise ValidationError("weights must be a table: block = weight")
     weights = {str(k): number(raw, k) for k in raw}
     check_weights(weights, names)
-    ppy = PERIODS_PER_YEAR[chosen[0].frequency]
+    ppy = PERIODS_PER_YEAR[chosen[0].frequency if chosen else Frequency.MONTHLY]
     methods = _methods(parameters["methods"], names, ppy)
     window_years = whole(parameters, "window_years", minimum=1)
     series = len(names) + (1 if real else 0)  # the blocks, and inflation in real terms
@@ -183,7 +197,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     ):
         raise ValidationError("bands must be a list of distinct percentages between 0 and 100")
     return _Parameters(
-        blocks=tuple(names),
+        blocks=tuple(c.id for c in chosen),
         currency=currency,
         real=real,
         weights=weights,
@@ -194,6 +208,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         every=whole(parameters, "origin_every", minimum=1),
         bands=tuple(sorted(float(x) for x in bands)),
         paths=whole(parameters, "paths", minimum=100),
+        own=own,
     )
 
 
@@ -264,8 +279,9 @@ def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = sorted({*needed, *b.against_datasets(parameters.own)})
     # Every method, typed ones included, needs the realised history it is checked against.
-    b.check_inputs(needed, given, (), _NAME)
+    b.check_inputs(needed, given, parameters.own, _NAME)
 
 
 def _simulate(
@@ -330,7 +346,7 @@ def _origin_rows(
 ) -> pd.DataFrame:
     ppy = PERIODS_PER_YEAR[frequency]
     periods = pd.DatetimeIndex(returns.index)
-    weights = np.array([p.weights[n] for n in p.blocks], dtype=np.float64)
+    weights = np.array([p.weights[n] for n in p.columns], dtype=np.float64)
     history = returns.copy()
     if inflation is not None:
         history[INFLATION] = inflation.to_numpy(dtype=np.float64)
@@ -344,7 +360,7 @@ def _origin_rows(
         for item, flag in zip(found, flags, strict=True):
             window = history.iloc[item.window_first : item.window_last + 1]
             if inflation is None:
-                window = window[list(p.blocks)]
+                window = window[list(p.columns)]
             ahead = returns.iloc[item.first : item.first + n].to_numpy(dtype=np.float64)
             price = (
                 None
@@ -455,18 +471,22 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     assert context.seed is not None  # the kind needs a seed
-    needed = needed_datasets(p.blocks, currency=p.currency, real=p.real)
-    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=p.real, kind=_NAME)
+    datasets = data.datasets
     start = end = None
     if p.real:
-        real = block_returns(p.blocks, datasets, currency=p.currency, real=True)
+        real = block_returns(p.blocks, datasets, currency=p.currency, real=True, own=data.own)
         start, end = real.returns.index[0].date(), real.returns.index[-1].date()
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=False, start=start, end=end
+        p.blocks, datasets, currency=p.currency, real=False, start=start, end=end, own=data.own
     )
     returns = history.returns
     inflation = (
-        request_inflation(history.blocks, datasets).reindex(returns.index) if p.real else None
+        request_inflation(history.blocks, datasets, currency=history.currency).reindex(
+            returns.index
+        )
+        if p.real
+        else None
     )
     table = _origin_rows(p, returns, inflation, context.seed, history.frequency)
     if table.empty:
@@ -479,6 +499,9 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(_TYPED_NOTICE)
     if JST_DATASET in datasets:
         notice.append(_JST_NOTICE)
+    notice.extend(data.notes)
+    if any(o.before for o in p.own):
+        notice.append(_SPLICED_ORIGINS)
     notice.extend((_SURVIVORS, ADVICE))
     tables = {
         "origins": Tagged(table, tag),
@@ -509,14 +532,17 @@ _DOF = s.number(
 )
 
 SCHEMA = KindSchema(
-    inputs=b.input_specs()[:-2],
+    inputs=b.input_specs(),
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.OWN_SERIES_SPLICED_FIELD,
         s.boolean(
             "real",
-            "Check real outcomes (the HICP, or a JST country's CPI) rather than nominal ones.",
-            "Verifica esiti reali (l'HICP, o l'inflazione JST del paese) invece che nominali.",
+            "Check real outcomes (the currency's price index, or a JST country's CPI) rather "
+            "than nominal ones.",
+            "Verifica esiti reali (l'indice dei prezzi della valuta, o l'inflazione JST del "
+            "paese) invece che nominali.",
         ),
         s.mapping(
             "weights",
@@ -680,7 +706,8 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("expanding",),
+    optional_parameters=("expanding", "own_series"),
+    input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

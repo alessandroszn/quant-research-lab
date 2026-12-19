@@ -699,7 +699,7 @@ without protection.
 **In a Lab project** (17.7d), `[protection]` holds the sleeves once, and the history and the
 future runs carry them; the experiments guide, *Portfolio Lab projects*, has the rules.
 
-## Positions and the explorer
+## Positions
 
 A strategy of several options is one **position**: `[parameters.position]` names the run's
 contracts with a quantity each (above 0 bought, below 0 sold) and the units of the underlying
@@ -735,15 +735,42 @@ value today sits under the floor, because the floor is paid at expiry.
 
 ![A collar as one position across the spot](../_static/options/position-collar.png)
 
-**The *Explore* tab** of the app's *Options* screen draws a position as its inputs move. Ten
-strategies are ready (long call and put, covered call, protective put, collar, bull call and
-bear put spreads, long straddle and strangle, long butterfly), with *Sell it* and their
-strikes, the spot, the volatility, the rate, the dividend yield and the days left. Each change
-is the same kind of config, run by the same runner, in the app's own process and into a
-temporary folder (0.13 to 0.14 s on the owner's computer). Nothing is saved until *Keep as an
-analysis* writes it to the workspace, where a run records it with the tables the explorer
-drew. The valuation date is fixed at 2026-01-01 and only the days to expiry matter
-(ACT/365F).
+## The options lab
+
+The kind `options_lab` (step 22.10c) is about a whole strategy, where `option_pricing` is about
+separate contracts. Use it when the options end on different dates, have their own volatility, can
+be exercised early, or are easier to say as "5 % above today's price".
+
+**An option of the strategy** is bought or sold, a call or a put, with:
+
+- a **strike** as a price, a percentage of today's price, or a delta typed without its sign;
+- an **expiry** as a date or as days from the valuation date;
+- the model's **volatility**, or its own: typed, or found from what the option costs;
+- European or American **exercise** (American needs a tree or the grid).
+
+`contract_size` is the units of the underlying behind one option, `units_held` the underlying itself,
+and `fee` an amount per option paid once, at the opening.
+
+**The day the profit is read is the first expiry.** Options that end later are valued on that day by
+the model, with the time they have left and the same volatility and rates. The profit is at face
+value, as above. With one expiry the bounds and the break-evens are exact; with several the profit
+is a curve, so they are searched, and the result says so.
+
+**What the run writes:** `legs` (cost and Greeks of each option, and the total), `summary` (cost,
+best and worst result, before and after fees), `break_evens`, `profile` (across the price),
+`what_if_volatility`, `what_if_time`, `checks` and, if asked for, `simulation`. Vega and rho are per
+point and theta per day.
+
+**`example_options_lab.toml`:** 100 units of a made-up share at 100, a 25-delta put bought, a call
+sold 8 % above, and a later call bought. It costs 10,315 today. On 16 April 2027, the first expiry,
+it can lose 1,080 at most, has no limit above and breaks even at 101.41. After 7.50 of fees these are
+10,322, 1,087 and 101.47.
+
+**In the app,** the *Options* page starts from thirteen ready strategies or from your own options. The
+result at every price, the figures and the *what if* tables follow what you type. A tree, a grid or
+Heston's model takes seconds, so it waits for *Work it out*. Changing how a strike or an expiry is
+given rewrites its value and keeps the option. Nothing is recorded until you run it, and the panel
+uses the run's own functions.
 
 ## The checks
 

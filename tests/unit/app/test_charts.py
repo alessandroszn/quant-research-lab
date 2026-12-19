@@ -149,3 +149,32 @@ def test_reference_dates() -> None:
     assert chart.reference_date("1937") == date(1937, 12, 31)  # a year: its first date
     assert chart.reference_date("1936-12-31") == date(1936, 12, 31)
     assert chart.reference_date(1950) is None
+
+
+def test_weights_of_several_strategies_over_the_same_dates() -> None:
+    dates = ["2026-01-31", "2026-02-28"]
+    frame = pd.DataFrame(
+        {
+            "strategy": ["calm", "calm", "trend", "trend"],
+            "stocks": [0.6, 0.5, 0.7, 0.0],
+            "bonds": [0.4, 0.5, 0.0, 0.0],
+            "cash": [0.0, 0.0, 0.3, 1.0],
+        },
+        index=dates * 2,
+    )
+    chart = ChartModel.for_table("backtest_lab", "weights", frame)
+    assert chart is not None
+    # bonds never held by trend, cash never by calm: no line for them
+    assert chart.columns == ("calm · stocks", "calm · bonds", "trend · stocks", "trend · cash")
+    assert chart.series["trend · cash"] == (0.3, 1.0)
+    assert chart.shown_at_first == ("calm · stocks", "calm · bonds")
+    assert [day.isoformat() for day in chart.dates] == dates
+
+    other = frame.set_axis([*dates, "2026-01-31", "2026-03-31"])
+    assert ChartModel.from_dated_long(other, "strategy") is None  # other dates
+    assert ChartModel.from_dated_long(frame, "nothing") is None
+    assert (
+        ChartModel.from_dated_long(frame.assign(stocks=0.0, bonds=0.0, cash=0.0), "strategy")
+        is None
+    )
+    assert ChartModel.from_dated_long(frame.reset_index(drop=True), "strategy") is None

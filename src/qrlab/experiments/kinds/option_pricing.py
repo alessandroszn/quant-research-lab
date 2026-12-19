@@ -56,7 +56,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
-from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -66,7 +65,6 @@ from qrlab.derivatives import (
     SCHEMES,
     BarrierKind,
     CashDividends,
-    DayCount,
     DividendYield,
     ExerciseStyle,
     FlatRate,
@@ -75,7 +73,6 @@ from qrlab.derivatives import (
     OptionContract,
     OptionType,
     OptionValue,
-    ZeroCurve,
     black76,
     black_scholes,
     bsm_implied_volatility,
@@ -87,6 +84,7 @@ from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
+from qrlab.experiments.kinds import _option_market as option_market
 from qrlab.experiments.kinds import _positions as positions
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
@@ -98,7 +96,6 @@ __all__ = ["KIND", "SCHEMA"]
 _NAME = "option_pricing"
 _MODELS = {"black_scholes", "black76", "heston"}
 _METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson", "monte_carlo"}
-_DAY_COUNTS = {d.value: d for d in DayCount}
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
 _GRID = 41  # spots in a profile, from half to one and a half times the spot
 _TOLERANCE = {
@@ -155,55 +152,6 @@ class _Parameters:
     monte_carlo: monte_carlo.Settings | heston_options.Settings | None = None
     heston: HestonParameters | None = None  # with model = "heston" (17.6c)
     position: positions.Position | None = None  # legs combined, closed forms only (17.7c)
-
-
-def _rates(value: object) -> FlatRate | ZeroCurve:
-    if not isinstance(value, dict):
-        raise ValidationError("rates must be a table with a type")
-    kind = choice(value, "type", {"flat", "curve"})
-    if kind == "flat":
-        require_keys(value, required={"type", "rate"}, optional=set(), where="rates")
-        return FlatRate(number(value, "rate"))
-    require_keys(
-        value,
-        required={"type", "maturities", "rates", "below_first"},
-        optional=set(),
-        where="rates",
-    )
-    maturities, rates = value["maturities"], value["rates"]
-    if not all(
-        isinstance(v, list) and all(type(x) in (int, float) for x in v) for v in (maturities, rates)
-    ):
-        raise ValidationError("rates: maturities and rates must be lists of numbers")
-    assert isinstance(maturities, list)
-    assert isinstance(rates, list)
-    below: Literal["refuse", "flat"] = (
-        "flat" if choice(value, "below_first", {"refuse", "flat"}) == "flat" else "refuse"
-    )
-    return ZeroCurve(
-        tuple(float(m) for m in maturities), tuple(float(r) for r in rates), below_first=below
-    )
-
-
-def _dividends(parameters: Mapping[str, object]) -> DividendYield | CashDividends | None:
-    if "dividends" not in parameters:
-        return None
-    value = parameters["dividends"]
-    if not isinstance(value, dict):
-        raise ValidationError("dividends must be a table with a type")
-    kind = choice(value, "type", {"yield", "cash"})
-    if kind == "yield":
-        require_keys(value, required={"type", "rate"}, optional=set(), where="dividends")
-        return DividendYield(number(value, "rate"))
-    require_keys(value, required={"type", "payments"}, optional=set(), where="dividends")
-    payments = value["payments"]
-    if not isinstance(payments, list) or not all(isinstance(p, dict) for p in payments):
-        raise ValidationError("dividends: payments must be a list of tables {date, amount}")
-    out = []
-    for payment in payments:
-        require_keys(payment, required={"date", "amount"}, optional=set(), where="a payment")
-        out.append((day(payment, "date"), number(payment, "amount")))
-    return CashDividends(tuple(out))
 
 
 def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract, ...]:
@@ -302,9 +250,11 @@ def _market(parameters: Mapping[str, object], volatility: float,
         valuation_date=day(parameters, "valuation_date"),
         spot=number(parameters, "spot"),
         volatility=volatility,
-        rates=_rates(parameters["rates"]),
+        rates=option_market.parse_rates(parameters["rates"]),
         dividends=dividends,
-        day_count=_DAY_COUNTS[choice(parameters, "day_count", set(_DAY_COUNTS))],
+        day_count=option_market.DAY_COUNTS[
+            choice(parameters, "day_count", set(option_market.DAY_COUNTS))
+        ],
     )
 
 
@@ -333,7 +283,7 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
     positions.parse_position(parameters, {}, closed_form=False, futures=False)  # refused
     # The market's volatility is not used under Heston; it holds today's, the square root of v0
     market = _market(parameters, math.sqrt(model.v0 if model.v0 > 0 else model.theta),
-                     _dividends(parameters))  # fmt: skip
+                     option_market.parse_dividends(parameters))  # fmt: skip
     contracts = _contracts(
         parameters["contracts"], text(parameters, "underlying"), text(parameters, "currency")
     )
@@ -384,7 +334,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if (method is not None or simulated is not None) and model != "black_scholes":
         raise ValidationError("the numerical methods value options on a spot: model = "
                               '"black_scholes"')  # fmt: skip
-    dividends = _dividends(parameters)
+    dividends = option_market.parse_dividends(parameters)
     if model == "black76" and dividends is not None:
         raise ValidationError("a futures price carries no dividends: leave them out with black76")
     market = _market(parameters, number(parameters, "volatility"), dividends)
@@ -934,12 +884,6 @@ def _run(context: RunContext) -> ExperimentOutput:
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 
 
-_RATE = s.number(
-    "rate",
-    "The continuously compounded rate a year.",
-    "Il tasso a capitalizzazione continua all'anno.",
-    unit="fraction",
-)
 _MONITORING = s.number(
     "monitoring",
     'Optional: "continuous" (the default) or the number of equally spaced dates up to expiry.',
@@ -1101,64 +1045,10 @@ SCHEMA = KindSchema(
             "day_count",
             "How dates become years.",
             "Come le date diventano anni.",
-            tuple(sorted(_DAY_COUNTS)),
+            tuple(sorted(option_market.DAY_COUNTS)),
         ),
-        s.variant(
-            "rates",
-            "The zero rates: one flat rate, or a curve typed by maturity.",
-            "I tassi zero: un tasso unico, o una curva per scadenza.",
-            "type",
-            {
-                "flat": (_RATE,),
-                "curve": (
-                    s.listing(
-                        "maturities",
-                        "Maturities in years, increasing.",
-                        "Scadenze in anni, crescenti.",
-                        s.number("years", "A maturity.", "Una scadenza.", unit="years"),
-                    ),
-                    s.listing(
-                        "rates",
-                        "One continuously compounded zero rate per maturity.",
-                        "Un tasso zero a capitalizzazione continua per scadenza.",
-                        s.number("rate", "A zero rate.", "Un tasso zero.", unit="fraction"),
-                    ),
-                    s.choice(
-                        "below_first",
-                        "Below the first maturity: refuse, or hold the first rate flat.",
-                        "Sotto la prima scadenza: rifiuta, o usa il primo tasso costante.",
-                        ("flat", "refuse"),
-                    ),
-                ),
-            },
-        ),
-        s.variant(
-            "dividends",
-            "Optional: a continuous yield, or cash amounts on dates (escrowed).",
-            "Facoltativo: un rendimento continuo, o importi in date (modello escrowed).",
-            "type",
-            {
-                "yield": (_RATE,),
-                "cash": (
-                    s.records(
-                        "payments",
-                        "One dividend per date.",
-                        "Un dividendo per data.",
-                        (
-                            s.day("date", "The payment date.", "La data di pagamento."),
-                            s.number(
-                                "amount",
-                                "The amount.",
-                                "L'importo.",
-                                minimum=0.0,
-                                unit="currency units",
-                            ),
-                        ),
-                    ),
-                ),
-            },
-            required=False,
-        ),
+        option_market.RATES,
+        option_market.DIVIDENDS,
         s.records(
             "contracts",
             "The options to value, vanilla or exotic.",

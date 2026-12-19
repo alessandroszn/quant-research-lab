@@ -511,7 +511,9 @@ def _run(context: RunContext) -> ExperimentOutput:
     frequency = history.frequency
     ppy = PERIODS_PER_YEAR[frequency]
     periods = pd.DatetimeIndex(frame.index)
-    inflation = request_inflation(history.blocks, datasets) if p.real else None
+    inflation = (
+        request_inflation(history.blocks, datasets, currency=history.currency) if p.real else None
+    )
     index = None if inflation is None else price_index(inflation, periods)
     initial = Money.of(str(p.initial_value), code)
     flows = None if p.plan is None else plan_flows(periods, p.plan, index)
@@ -784,8 +786,10 @@ SCHEMA = KindSchema(
         b.CURRENCY_FIELD,
         s.boolean(
             "real",
-            "Also in real terms: the euro-area HICP, or a JST country's own CPI.",
-            "Anche in termini reali: l'HICP dell'area euro, o l'inflazione JST del paese.",
+            "Also in real terms: the currency's price index (euro, dollar or pound), or a JST "
+            "country's own CPI.",
+            "Anche in termini reali: l'indice dei prezzi della valuta (euro, dollaro o "
+            "sterlina), o l'inflazione JST del paese.",
         ),
         s.variant(
             "policy",

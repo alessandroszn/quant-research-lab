@@ -10,6 +10,7 @@ runs that were recorded, and the raw files with their provenance.
 from __future__ import annotations
 
 import json
+import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -29,12 +30,16 @@ __all__ = [
     "RunEntry",
     "config_template",
     "create_workspace",
+    "enclosing_workspace",
     "list_configs",
     "list_raw_files",
     "list_runs",
 ]
 
 WORKSPACE_FOLDERS = ("configs", "data", "portfolios", "results")
+
+_MARKS = ("configs", "results")  # the folders every workspace has had since the first version
+_INSIDE = (*WORKSPACE_FOLDERS, "lab")
 
 _CONFIG_ERRORS = (QrlabError, tomllib.TOMLDecodeError, OSError, ValueError, KeyError, TypeError)
 
@@ -89,6 +94,28 @@ def create_workspace(root: Path) -> Path:
     for name in WORKSPACE_FOLDERS:
         (folder / name).mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def enclosing_workspace(folder: Path) -> Path | None:
+    """Return the workspace ``folder`` is, or is inside of; ``None`` when there is none.
+
+    A workspace is a folder with ``configs/`` and ``results/``: the nearest one from
+    ``folder`` up is returned. A folder named like a part of a workspace (``data``,
+    ``portfolios``, ``lab``, …) directly inside one belongs to it even when it has those
+    folders too, as happens when it was once opened by mistake.
+    """
+    here = Path(folder).resolve()
+    found = next((p for p in (here, *here.parents) if _is_workspace(p)), None)
+    parts = {os.path.normcase(name) for name in _INSIDE}
+    while (
+        found is not None and os.path.normcase(found.name) in parts and _is_workspace(found.parent)
+    ):
+        found = found.parent
+    return found
+
+
+def _is_workspace(folder: Path) -> bool:
+    return all((folder / name).is_dir() for name in _MARKS)
 
 
 def list_configs(root: Path, *, kinds: Mapping[str, ExperimentKind]) -> list[ConfigEntry]:

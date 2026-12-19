@@ -335,9 +335,11 @@ def test_cli_runs_every_example(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert {
         "asset_history",
         "option_pricing",
+        "options_lab",
         "vol_surface",
         "hedging_lab",
         "backtest",
+        "backtest_lab",
         "construction_lab",
         "fama_macbeth",
         "future_lab",

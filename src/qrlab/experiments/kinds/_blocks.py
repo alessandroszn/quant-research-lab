@@ -18,6 +18,7 @@ from qrlab.blocks import (
     MAX_TER,
     NATIVE,
     OWN_ASSET_CLASSES,
+    PRICE_INDICES,
     BlockHistory,
     BuildingBlock,
     Splice,
@@ -29,10 +30,23 @@ from qrlab.blocks import (
     needed_datasets,
     own_block,
     price_returns,
+    real_currency,
     splice,
 )
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.bank_of_england import (
+    BANK_OF_ENGLAND_DATASETS,
+    SONIA_DATASET,
+    SONIA_TERMS,
+    UK_CURVE_DATASET,
+    parse_sonia,
+    parse_uk_curve,
+)
+from qrlab.data.bank_of_england import SOURCE as BANK_OF_ENGLAND_SOURCE
+from qrlab.data.bls import CPI_DATASETS, DISCLAIMER, parse_cpi
+from qrlab.data.bls import SOURCE as BLS_SOURCE
+from qrlab.data.bls import TERMS as BLS_TERMS
 from qrlab.data.bundesbank import SOURCE as BUNDESBANK_SOURCE
 from qrlab.data.bundesbank import TERMS as BUNDESBANK_TERMS
 from qrlab.data.bundesbank import parse_bundesbank_curve
@@ -41,18 +55,44 @@ from qrlab.data.ecb import (
     parse_ecb_fx,
     parse_eonia,
     parse_estr,
+    parse_eurosystem_gold,
     parse_hicp,
     parse_yield_curve,
 )
 from qrlab.data.ecb import SOURCE as ECB_SOURCE
 from qrlab.data.ecb import TERMS as ECB_TERMS
+from qrlab.data.federal_reserve import SOURCE as FEDERAL_RESERVE_SOURCE
+from qrlab.data.federal_reserve import TERMS as FEDERAL_RESERVE_TERMS
+from qrlab.data.federal_reserve import (
+    US_CURVE_DATASET,
+    US_REAL_CURVE_DATASET,
+    parse_us_curve,
+    parse_us_real_curve,
+)
 from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.jst import SOURCE as JST_SOURCE
 from qrlab.data.jst import TERMS as JST_TERMS
 from qrlab.data.jst import parse_jst
+from qrlab.data.ken_french import (
+    KEN_FRENCH_DATASETS,
+    SIZE_VALUE_WEIGHTED_MONTHLY,
+    VALUE_WEIGHTED_MONTHLY,
+    parse_ken_french,
+)
 from qrlab.data.ken_french import SOURCE as KEN_FRENCH_SOURCE
-from qrlab.data.ken_french import parse_ken_french
+from qrlab.data.ken_french_countries import COUNTRIES_DATASET, parse_ken_french_countries
+from qrlab.data.ons import SOURCE as ONS_SOURCE
+from qrlab.data.ons import TERMS as ONS_TERMS
+from qrlab.data.ons import UK_CPI_DATASET, parse_uk_cpi
 from qrlab.data.provenance import Dataset, Provenance
+from qrlab.data.snb import (
+    GOLD_DATASET,
+    SWISS_CURVE_DATASET,
+    parse_gold_reserves,
+    parse_swiss_curve,
+)
+from qrlab.data.snb import SOURCE as SNB_SOURCE
+from qrlab.data.snb import TERMS as SNB_TERMS
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
@@ -67,7 +107,10 @@ __all__ = [
     "INPUTS",
     "INPUT_OF",
     "MAX_CANDIDATES",
+    "OWN_NOTICE",
     "Own",
+    "OwnPrices",
+    "RunData",
     "against_datasets",
     "block_notices",
     "check_inputs",
@@ -78,8 +121,11 @@ __all__ = [
     "load",
     "missing_inputs",
     "own_blocks",
+    "own_prices",
     "parse_candidates",
     "parse_own",
+    "refuse_native_own",
+    "run_data",
     "source_of",
     "splice_datasets",
     "splice_own",
@@ -91,15 +137,53 @@ INPUTS: Mapping[str, str] = {
     "kf_developed": "Developed_3_Factors",
     "kf_europe": "Europe_3_Factors",
     "kf_emerging": "Emerging_5_Factors",
+    "kf_japan": "Japan_3_Factors",
+    "kf_asia_pacific": "Asia_Pacific_ex_Japan_3_Factors",
+    "kf_north_america": "North_America_3_Factors",
+    "kf_world_ex_us": "Developed_ex_US_3_Factors",
+    "kf_countries": COUNTRIES_DATASET,
+    "kf_industries": "10_Industry_Portfolios",
+    "kf_size_value": "6_Portfolios_2x3",
+    "kf_size": "Portfolios_Formed_on_ME",
     "ecb_fx": FX_DATASET,
     "eonia": "eonia",
     "estr": "estr",
     "hicp": "hicp_euro_area",
     **{f"yc_{years}y": f"yc_aaa_spot_{years}y" for years in _CURVE},
     **{f"bund_{years}y": f"bund_spot_{years}y" for years in _CURVE},
+    "us_curve": US_CURVE_DATASET,
+    "us_real_curve": US_REAL_CURVE_DATASET,
+    **{f"us_cpi_{name.split('_')[1]}": name for name in CPI_DATASETS},
+    "uk_cpi": UK_CPI_DATASET,
+    "uk_curve": UK_CURVE_DATASET,
+    "swiss_curve": SWISS_CURVE_DATASET,
+    "snb_reserves": GOLD_DATASET,
+    "eurosystem_gold_value": "eurosystem_gold_value",
+    "eurosystem_gold_ounces": "eurosystem_gold_ounces",
+    "sonia": SONIA_DATASET,
     "jst": JST_DATASET,
 }
 """Input name -> source dataset."""
+_SECTIONS = {
+    "10_Industry_Portfolios": VALUE_WEIGHTED_MONTHLY,
+    "6_Portfolios_2x3": VALUE_WEIGHTED_MONTHLY,
+    "Portfolios_Formed_on_ME": SIZE_VALUE_WEIGHTED_MONTHLY,
+}
+"""The section the blocks read of the Ken French files that hold several."""
+_CENTRAL_BANKS = {
+    US_CURVE_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),
+    US_REAL_CURVE_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),
+    SWISS_CURVE_DATASET: (SNB_SOURCE, SNB_TERMS),
+    GOLD_DATASET: (SNB_SOURCE, SNB_TERMS),
+    UK_CPI_DATASET: (ONS_SOURCE, ONS_TERMS),
+    **dict.fromkeys(CPI_DATASETS, (BLS_SOURCE, BLS_TERMS)),
+    **{
+        dataset: (BANK_OF_ENGLAND_SOURCE, terms)
+        for dataset, (_, terms) in BANK_OF_ENGLAND_DATASETS.items()
+    },
+}
+"""Source and terms of each dataset of design note 22.2 (the price indices of 22.2b too) and of
+the Swiss National Bank's gold reserves (22.3)."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 GROUPS = ("own_series", "own_series_mapping")
 MAX_CANDIDATES = 6
@@ -124,9 +208,53 @@ _GERMAN_BOND_NOTICE = (
     "Deutsche Mark before 1999; a zero is more sensitive to rates than a coupon-bond index of "
     "the same maturity."
 )
-_OWN_NOTICE = (
+_FOREIGN_BOND_NOTICE = (
+    "US, UK and Swiss government bond blocks are a model: a constant-maturity zero-coupon bond on "
+    "the central bank's curve, rolled monthly, in the bonds' own currency; a zero is more "
+    "sensitive to rates than a coupon-bond index of the same maturity."
+)
+_TIPS_NOTICE = (
+    "US inflation-linked blocks are a model: a constant-maturity real zero-coupon bond on the "
+    "Federal Reserve Board's TIPS curve, its principal indexed to the Treasury's reference CPI "
+    "(the CPI-U of three months before, by day), rolled monthly; without the floor that protects "
+    "the principal at maturity. The real curve carries the liquidity of TIPS, large in late 2008."
+)
+_OCTOBER_2025_NOTICE = (
+    "The US CPI-U of October 2025 was not published (the 2025 lapse in appropriations): it is "
+    "325.604, the value the US Treasury used to index its bonds. US inflation of October and "
+    "November 2025 together does not depend on it."
+)
+_GOLD_NOTICE = (
+    "Gold is a price implied by central banks' reserves, their value over their fine ounces, not "
+    "a fund: the Eurosystem's (ECB) to December 2010, in dollars at the ECB's rate, and the Swiss "
+    "National Bank's from January 2011, each return within one source; no income, no storage or "
+    "fund costs. The banks value gold at the LBMA Gold Price, a licensed benchmark: the price "
+    "series is for private research and is not published."
+)
+_CENTRAL_BANK_NOTICES = {
+    US_CURVE_DATASET: "Source: Board of Governors of the Federal Reserve System (US curve), a "
+    "staff research product that can be revised without notice; a month counts once the file "
+    "holds a day of the next.",
+    UK_CURVE_DATASET: "Source: Bank of England (UK curve); for personal or internal "
+    "non-commercial use.",
+    SWISS_CURVE_DATASET: "Source: Swiss National Bank (Swiss curve), converted from annually to "
+    "continuously compounded rates; for non-commercial use.",
+    SONIA_DATASET: f"{SONIA_TERMS}.",
+    US_REAL_CURVE_DATASET: "Source: Board of Governors of the Federal Reserve System (TIPS "
+    "curve), a staff research product that can be revised without notice; a month counts once "
+    "the file holds a day of the next.",
+    UK_CPI_DATASET: f"UK CPI: {ONS_TERMS}.",
+    GOLD_DATASET: "Source: Swiss National Bank (gold reserves); for non-commercial use.",
+}
+"""What each curve or rate of design note 22.2 requires to be said."""
+OWN_NOTICE = (
     "Own series are the owner's files, downloaded by hand: qrlab neither checks nor "
     "redistributes them."
+)
+_OWN_LAB_NOTICE = (
+    "An own series is the fund as it was, with its costs and its tracking of its index; a "
+    "block is not: they are compared as they are. Months continued by blocks carry no fund "
+    "costs."
 )
 _AGAINST_NOTICE = (
     "Block difference and block tracking error compare an own series with the blocks it is "
@@ -171,14 +299,20 @@ class Own:
 
 
 def parse_own(
-    parameters: Mapping[str, object], *, compared: bool = False, spliced: bool = False
+    parameters: Mapping[str, object],
+    *,
+    compared: bool = False,
+    spliced: bool = False,
+    exposure: bool = False,
 ) -> tuple[Own, ...]:
     """Read ``[parameters.own_series.<key>]`` (absent: none).
 
     With ``compared`` (``asset_history``), an own series may also give ``against`` (its blocks
     and shares), ``ter`` and ``hedged_to`` (15.4a). With ``spliced``, it may give ``before =
     "blocks"`` with ``against``, to be continued backwards by those blocks (15.4b); without
-    ``compared``, ``against`` is read only for that, so it needs ``before``.
+    ``compared``, ``against`` is read only for that, so it needs ``before``. With ``exposure``
+    (the shock lab, design note 22.5), ``against`` says what the fund holds: it needs no
+    ``before`` and allows price returns, and ``hedged_to`` is refused.
     """
     if "own_series" not in parameters:
         return ()
@@ -192,8 +326,31 @@ def parse_own(
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
         optional = (_COMPARED_KEYS if compared else set()) | (_SPLICED_KEYS if spliced else set())
+        if exposure:
+            optional = {"against", "hedged_to"}
         require_keys(spec, required=_OWN_KEYS, optional=optional, where=where)
         total = choice(spec, "returns", {"total", "price"}) == "total"
+        if exposure:
+            if "hedged_to" in spec:
+                raise ValidationError(
+                    f"{where} hedged_to: the blocks are not hedged, so a currency shock through "
+                    "them would be wrong for a hedged fund; leave against out and type its shock"
+                )
+            against = (
+                check_shares(spec["against"], f"{where} against") if "against" in spec else None
+            )
+            out.append(
+                Own(
+                    key=key,
+                    column=text(spec, "column"),
+                    name_en=text(spec, "name_en"),
+                    name_it=text(spec, "name_it"),
+                    asset_class=choice(spec, "asset_class", set(OWN_ASSET_CLASSES)),
+                    total=total,
+                    against=against,
+                )
+            )
+            continue
         against, ter, hedged_to = _comparison(spec, where, total)
         before = "before" in spec
         if before:
@@ -297,13 +454,28 @@ def check_terms(
         raise ValidationError("annual JST blocks and monthly blocks cannot share a table")
     if annual and currency != NATIVE:
         raise ValidationError('annual JST blocks stay in their own currency: currency = "native"')
-    hicp = [b for b in chosen if b.deflator is None]
-    in_euros = currency == "EUR" or (
-        currency == NATIVE and all(b.currency == "EUR" for b in hicp) and not own
-    )
-    if real and not in_euros:
-        raise ValidationError('real terms use the euro-area HICP: set currency = "EUR"')
+    general = [b for b in chosen if b.deflator is None]
+    if real and (general or own):
+        if currency == NATIVE and own:
+            raise ValidationError(
+                "real terms with own series need the run's currency: EUR, USD or GBP, since an "
+                'own series\' currency is known only from its file; not currency = "native"'
+            )
+        real_currency(general, currency)
     return chosen
+
+
+def refuse_native_own(currency: str, own: tuple[Own, ...]) -> None:
+    """Refuse ``native`` with own series: a lab's columns must share one currency (22.5).
+
+    An own series' currency is known only when its file is read, so a native run could mix
+    it with blocks in another one.
+    """
+    if own and currency == NATIVE:
+        raise ValidationError(
+            "own series need the run's currency (an ISO code such as EUR), since a series' "
+            'currency is known only from its file; not currency = "native"'
+        )
 
 
 def missing_inputs(
@@ -336,12 +508,24 @@ def check_inputs(needed: list[str], given: frozenset[str], own: tuple[Own, ...],
 
 
 def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
-    if dataset in ("F-F_Research_Data_Factors", "Developed_3_Factors", "Europe_3_Factors",
-                   "Emerging_5_Factors"):  # fmt: skip
-        return lambda content, p: parse_ken_french(content, p, frequency=Frequency.MONTHLY)
+    if dataset in KEN_FRENCH_DATASETS:
+        return lambda content, p: parse_ken_french(
+            content, p, frequency=Frequency.MONTHLY, section=_SECTIONS.get(dataset)
+        )
     parsers: dict[str, Callable[[bytes, Provenance], Dataset]] = {
+        COUNTRIES_DATASET: parse_ken_french_countries,
         FX_DATASET: parse_ecb_fx,
         "eonia": parse_eonia,
+        US_CURVE_DATASET: parse_us_curve,
+        UK_CURVE_DATASET: parse_uk_curve,
+        SWISS_CURVE_DATASET: parse_swiss_curve,
+        GOLD_DATASET: parse_gold_reserves,
+        "eurosystem_gold_value": parse_eurosystem_gold,
+        "eurosystem_gold_ounces": parse_eurosystem_gold,
+        SONIA_DATASET: parse_sonia,
+        US_REAL_CURVE_DATASET: parse_us_real_curve,
+        UK_CPI_DATASET: parse_uk_cpi,
+        **dict.fromkeys(CPI_DATASETS, parse_cpi),
         "estr": parse_estr,
         "hicp_euro_area": lambda c, p: parse_hicp(c, p, publication_lag_days=_HICP_LAG_DAYS),
     }
@@ -350,13 +534,13 @@ def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
 
 def source_of(dataset: str) -> str:
     """Return the source (raw-store folder) of one of the blocks' datasets."""
-    if dataset.startswith(("F-F_", "Developed", "Europe", "Emerging")):
+    if dataset in KEN_FRENCH_DATASETS or dataset == COUNTRIES_DATASET:
         return KEN_FRENCH_SOURCE
     if dataset == JST_DATASET:
         return JST_SOURCE
     if dataset.startswith("bund_spot_"):
         return BUNDESBANK_SOURCE
-    return ECB_SOURCE
+    return _CENTRAL_BANKS[dataset][0] if dataset in _CENTRAL_BANKS else ECB_SOURCE
 
 
 def load(path: Path, dataset: str) -> Dataset:
@@ -373,44 +557,61 @@ def load(path: Path, dataset: str) -> Dataset:
         )
         return parse_bundesbank_curve(path.read_bytes(), provenance)
     else:
-        provenance = raw_provenance(path, source=ECB_SOURCE, dataset=dataset, terms=ECB_TERMS)
+        _, terms = _CENTRAL_BANKS.get(dataset, (ECB_SOURCE, ECB_TERMS))
+        provenance = raw_provenance(path, source=source, dataset=dataset, terms=terms)
     return _parser(dataset)(path.read_bytes(), provenance)
+
+
+@dataclass(frozen=True)
+class OwnPrices:
+    """One own series' prices as its file gives them, with its currency and price type."""
+
+    prices: pd.Series
+    currency: str
+    price_type: PriceType
+    file_name: str
+
+
+def own_prices(context: RunContext, spec: Own) -> OwnPrices:
+    """Read one own series' column from its file with its mapping, and check its kind."""
+    path = context.group("own_series")[spec.key]
+    mapping = load_csv_mapping(context.group("own_series_mapping")[spec.key])
+    provenance = local_provenance(path, dataset=f"own_series_{spec.key}", source=mapping.source)
+    data = parse_price_csv(path.read_bytes(), provenance, mapping)
+    if spec.column not in data.dataset.data.columns:
+        raise ValidationError(
+            f"own series {spec.key}: column {spec.column!r} is not in the mapping's "
+            f"{sorted(data.dataset.data.columns)}"
+        )
+    price_type = data.price_types[spec.column]
+    if price_type is PriceType.TOTAL_RETURN and not spec.total:
+        raise ValidationError(
+            f'own series {spec.key}: the mapping says total return, so returns = "total"'
+        )
+    currency = data.dataset.currency
+    assert currency is not None  # a price mapping always declares its currency
+    prices = data.dataset.data[spec.column].rename(spec.key)
+    return OwnPrices(prices, currency.code, price_type, path.name)
 
 
 def own_blocks(context: RunContext, own: tuple[Own, ...]) -> tuple[list[BuildingBlock], list[str]]:
     """Build each own series' block; return them and the notes on cut months."""
-    files, mappings = context.group("own_series"), context.group("own_series_mapping")
     blocks, notes = [], []
     for spec in own:
-        path = files[spec.key]
-        mapping = load_csv_mapping(mappings[spec.key])
-        provenance = local_provenance(path, dataset=f"own_series_{spec.key}", source=mapping.source)
-        data = parse_price_csv(path.read_bytes(), provenance, mapping)
-        if spec.column not in data.dataset.data.columns:
-            raise ValidationError(
-                f"own series {spec.key}: column {spec.column!r} is not in the mapping's "
-                f"{sorted(data.dataset.data.columns)}"
-            )
-        price_type = data.price_types[spec.column]
-        if price_type is PriceType.TOTAL_RETURN and not spec.total:
-            raise ValidationError(
-                f'own series {spec.key}: the mapping says total return, so returns = "total"'
-            )
-        prices = data.dataset.data[spec.column].rename(spec.key)
+        read = own_prices(context, spec)
+        price_type, prices = read.price_type, read.prices
         returns, cut = price_returns(prices)
         if cut:
             notes.append(f"{spec.key}: the file's last month is incomplete and left out.")
         kind = "total" if spec.total else "price"
         method = (
-            f"The owner's file {path.name}: month-end {kind} returns of {spec.column} "
+            f"The owner's file {read.file_name}: month-end {kind} returns of {spec.column} "
             f"({price_type.value} in the mapping)"
         )
         if spec.against:
             method += f"; compared with {spec.against_text}"
         if spec.hedged_to:
             method += f"; hedged to {spec.hedged_to}"
-        currency = data.dataset.currency
-        assert currency is not None  # a price mapping always declares its currency
         blocks.append(
             own_block(
                 spec.key,
@@ -418,7 +619,7 @@ def own_blocks(context: RunContext, own: tuple[Own, ...]) -> tuple[list[Building
                 name_en=spec.name_en,
                 name_it=spec.name_it,
                 asset_class=spec.asset_class,
-                currency=currency.code,
+                currency=read.currency,
                 method=method,
             )
         )
@@ -502,6 +703,45 @@ def splice_own(
     return out, splices, notes
 
 
+@dataclass(frozen=True)
+class RunData:
+    """A run's own series, read and continued, with every dataset it loaded (design note 22.5)."""
+
+    own: tuple[BuildingBlock, ...]
+    datasets: dict[str, Dataset]
+    notes: tuple[str, ...]
+
+
+def run_data(
+    context: RunContext,
+    blocks: tuple[str, ...],
+    own: tuple[Own, ...],
+    *,
+    currency: str,
+    real: bool,
+    kind: str,
+    extra: tuple[str, ...] = (),
+) -> RunData:
+    """Read the own series, load what the blocks and they need, and continue them by blocks.
+
+    The steps of ``history_lab``, shared by the labs of design note 22.5: each own series from
+    its file (its unfinished last month left out), the source files of the blocks, of the FX
+    rates its currency needs and of the blocks that continue it, then :func:`splice_own`.
+    ``notes`` are the own-series notices (empty without own series); ``extra`` names datasets
+    the caller needs as well.
+    """
+    funds, cut_notes = own_blocks(context, own)
+    needed = needed_datasets(blocks, currency=currency, real=real, own=funds)
+    needed = sorted({*needed, *splice_datasets(own, funds), *extra})
+    if funds:
+        currencies = sorted({o.currency for o in funds})
+        missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", kind)
+    datasets = {d: load(context.inputs[INPUT_OF[d]], d) for d in needed}
+    funds, _, splice_notes = splice_own(own, funds, datasets, currency)
+    notes = (OWN_NOTICE, _OWN_LAB_NOTICE, *cut_notes, *splice_notes) if own else ()
+    return RunData(tuple(funds), datasets, notes)
+
+
 def interpolated_years(
     history: BlockHistory, datasets: Mapping[str, Dataset]
 ) -> dict[str, list[int]]:
@@ -540,6 +780,20 @@ def block_notices(
         notice.append(_BOND_NOTICE)
     if any(b.id.startswith("german_gov_") for b in history.blocks):
         notice.extend((_GERMAN_BOND_NOTICE, _BUNDESBANK_NOTICE))
+    if any(b.id.startswith(("us_gov_", "uk_gov_", "swiss_gov_")) for b in history.blocks):
+        notice.append(_FOREIGN_BOND_NOTICE)
+    if any(b.id.startswith("us_tips_") for b in history.blocks):
+        notice.append(_TIPS_NOTICE)
+    if any(b.id == "gold_implied" for b in history.blocks):
+        notice.append(_GOLD_NOTICE)
+    used = {d for b in history.blocks for d in b.datasets} | set(datasets)
+    notice.extend(text for dataset, text in _CENTRAL_BANK_NOTICES.items() if dataset in used)
+    notice.extend(_bls_notices(history, datasets))
+    general = [b for b in history.blocks if b.deflator is None]
+    if history.real and general:
+        index = PRICE_INDICES[real_currency(general, history.currency)]
+        if index is not PRICE_INDICES["EUR"]:  # euro runs keep their notice unchanged
+            notice.append(f"Real terms are deflated by {index.name}, month by month.")
     if JST_DATASET in datasets:
         notice.append(_JST_NOTICE)
         notice.extend(
@@ -548,12 +802,32 @@ def block_notices(
             if years
         )
     if own:
-        notice.append(_OWN_NOTICE)
+        notice.append(OWN_NOTICE)
         notice.extend(cut_notes)
         notice.extend(splice_notes or [])
     if compared:
         notice.append(_AGAINST_NOTICE)
     return notice
+
+
+def _bls_notices(history: BlockHistory, datasets: Mapping[str, Dataset]) -> list[str]:
+    """Return the Bureau's citation with the date of access, and October 2025 if the run has it."""
+    parts = [datasets[name] for name in CPI_DATASETS if name in datasets]
+    if not parts:
+        return []
+    retrieved = max(part.provenance.retrieved_at for part in parts)
+    out = [
+        f"US CPI-U: U.S. Bureau of Labor Statistics, accessed {retrieved:%Y-%m-%d}. {DISCLAIMER}"
+    ]
+    index = pd.DatetimeIndex(history.returns.index)
+    if len(index) and index[0] <= _OCTOBER_2025_LAST and index[-1] >= _OCTOBER_2025_FIRST:
+        out.append(_OCTOBER_2025_NOTICE)
+    return out
+
+
+_OCTOBER_2025_FIRST = pd.Timestamp("2025-10-31")
+_OCTOBER_2025_LAST = pd.Timestamp("2026-02-28")
+"""The months whose US inflation or TIPS return uses the October 2025 value."""
 
 
 def _file(name: str, dataset: str) -> InputSpec:
@@ -728,4 +1002,28 @@ OWN_SERIES_SPLICED_FIELD = _own_series_field(
     "the blocks that continue it before the fund.",
     "Per chiave di serie tua: colonna, nomi, classe di attivo, tipo di rendimenti e, "
     "facoltativi, i mattoni che la continuano prima del fondo.",
+)
+OWN_SERIES_EXPOSURE_FIELD = _own_series_field(
+    (
+        *_OWN_FIELDS,
+        s.mapping(
+            "against",
+            "Optional: what the fund holds, block = share adding up to 1; a shock reaches the "
+            "fund through these blocks.",
+            "Facoltativo: cosa contiene il fondo, mattone = quota con somma 1; uno shock "
+            "raggiunge il fondo attraverso questi mattoni.",
+            FieldKind.TEXT,
+            _SHARE,
+            required=False,
+        ),
+    ),
+    "Per own series key: its column, names, asset class, kind of returns and, optionally, the "
+    "blocks it holds, through which it is shocked.",
+    "Per chiave di serie tua: colonna, nomi, classe di attivo, tipo di rendimenti e, "
+    "facoltativi, i mattoni che contiene, attraverso cui riceve gli shock.",
+)
+OWN_SERIES_FIELD = _own_series_field(
+    _OWN_FIELDS,
+    "Per own series key: its column, names, asset class and kind of returns.",
+    "Per chiave di serie tua: colonna, nomi, classe di attivo e tipo di rendimenti.",
 )

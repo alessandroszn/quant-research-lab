@@ -1,0 +1,65 @@
+# Example experiment: an options strategy (design note 22.10c).
+# Run with: uv run qrlab run configs/experiments/example_options_lab.toml
+#
+# A collar with a later call on top, on a made-up share: 100 shares held, a 25-delta put bought
+# to protect them, a call sold 8 % above the price, and a call nine months out bought on a
+# volatility taken from a price. The options end on two dates, so the profit is read on the first.
+# Every number is made up. A model value is not a price, and this is not investment advice.
+
+[experiment]
+name = "example-options-lab"
+kind = "options_lab"
+hypothesis = "descriptive"
+seed = 20261217
+
+[inputs]
+
+[parameters]
+underlying = "share_x"
+currency = "EUR"
+valuation_date = 2026-12-17
+spot = 100
+contract_size = 100
+units_held = 100
+fee = 2.5
+day_count = "ACT/365F"
+model = { name = "black_scholes", volatility = 0.22 }
+method = { name = "closed_form" }
+rates = { type = "flat", rate = 0.03 }
+dividends = { type = "cash", payments = [{ date = 2027-05-20, amount = 1.5 }] }
+
+[[parameters.legs]]
+side = "buy"
+quantity = 1
+type = "put"
+strike = { as = "delta", value = 0.25 }
+expiry = { as = "days", days = 120 }
+volatility = { as = "typed", value = 0.26 }
+
+[[parameters.legs]]
+side = "sell"
+quantity = 1
+type = "call"
+strike = { as = "percent", value = 1.08 }
+expiry = { as = "days", days = 120 }
+
+[[parameters.legs]]
+side = "buy"
+quantity = 1
+type = "call"
+strike = { as = "price", value = 115 }
+expiry = { as = "date", date = 2027-09-17 }
+volatility = { as = "price", value = 3.2 }
+
+[parameters.what_if]
+spot_moves = [-0.2, -0.1, -0.05, 0.0, 0.05, 0.1, 0.2]
+volatility_moves = [-0.05, 0.0, 0.05, 0.1]
+dates = 5
+chart_range = 0.4
+
+[parameters.simulation]
+paths = 100000
+antithetic = true
+
+[output]
+directory = "../../results/example-options-lab"

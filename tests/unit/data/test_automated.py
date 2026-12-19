@@ -1,4 +1,4 @@
-"""``qrlab fetch``: only Ken French and ECB datasets, no network in tests (design note 14.1)."""
+"""``qrlab fetch``: only the listed datasets, no network in tests (design note 14.1)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,17 @@ import pytest
 
 import qrlab.cli as cli
 from qrlab.core.errors import ValidationError
-from qrlab.data import bundesbank, ecb, ken_french
+from qrlab.data import (
+    bank_of_england,
+    bls,
+    bundesbank,
+    ecb,
+    federal_reserve,
+    ken_french,
+    ken_french_countries,
+    ons,
+    snb,
+)
 from qrlab.data.automated import AUTOMATED, fetch_dataset
 from qrlab.data.errors import FetchError
 from qrlab.data.store import RawStore
@@ -32,13 +42,26 @@ class FakeFetcher:
         return f"bytes of {url}".encode()
 
 
-def test_the_list_is_ken_french_the_ecb_and_the_bundesbank() -> None:
-    assert set(AUTOMATED.values()) == {ken_french.SOURCE, ecb.SOURCE, bundesbank.SOURCE}
+def test_the_list_is_ken_french_and_the_central_banks() -> None:
+    assert set(AUTOMATED.values()) == {
+        ken_french.SOURCE,
+        ecb.SOURCE,
+        bundesbank.SOURCE,
+        federal_reserve.SOURCE,
+        bank_of_england.SOURCE,
+        snb.SOURCE,
+        bls.SOURCE,
+        ons.SOURCE,
+    }
     assert set(AUTOMATED) == (
         set(ken_french.KEN_FRENCH_DATASETS)
+        | {ken_french_countries.COUNTRIES_DATASET}
         | set(ecb.ECB_SERIES)
         | {ecb.FX_DATASET}
         | set(bundesbank.BUNDESBANK_SERIES)
+        | {"feds200628", "glcnominalmonthedata", "sonia", "confederation_spot_rates"}
+        | {"feds200805", "D7BT", *bls.CPI_DATASETS}
+        | {snb.GOLD_DATASET}  # gold (22.3); the Eurosystem series are in ECB_SERIES
     )
     assert "bund_spot_30y" in AUTOMATED
     assert "Emerging_5_Factors" in AUTOMATED
@@ -53,13 +76,28 @@ def test_each_source_is_downloaded_from_its_own_url(tmp_path: Path) -> None:
     fx = fetch_dataset(fetcher, store, ecb.FX_DATASET, now=lambda: NOW)
     curve = fetch_dataset(fetcher, store, "yc_aaa_spot_10y", now=lambda: NOW)
     bund = fetch_dataset(fetcher, store, "bund_spot_10y", now=lambda: NOW)
+    countries = fetch_dataset(fetcher, store, "F-F_International_Countries", now=lambda: NOW)
     assert fetcher.urls == [
         ken_french.ken_french_url("Developed_3_Factors"),
         ecb.FX_URL,
         ecb.ecb_series_url("yc_aaa_spot_10y"),
         "https://api.statistiken.bundesbank.de/rest/data/BBSIS/"
         "M.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A?format=csv&lang=en",
+        ken_french_countries.COUNTRIES_URL,
     ]
+    fetcher.urls.clear()
+    for dataset, source, url in (
+        ("feds200628", "federal_reserve", federal_reserve.US_CURVE_URL),
+        ("glcnominalmonthedata", "bank_of_england", bank_of_england.UK_CURVE_URL),
+        ("sonia", "bank_of_england", bank_of_england.SONIA_URL),
+        ("confederation_spot_rates", "snb", snb.SWISS_CURVE_URL),
+        ("snbimfra_gold", "snb", snb.GOLD_URL),
+        ("eurosystem_gold_value", "ecb", ecb.ecb_series_url("eurosystem_gold_value")),
+    ):
+        stored = fetch_dataset(fetcher, store, dataset, now=lambda: NOW)
+        assert fetcher.urls.pop() == url
+        assert stored.path.parent == tmp_path / "raw" / source / dataset
+    assert countries.path.parent == tmp_path / "raw" / "ken_french" / "F-F_International_Countries"
     assert bund.provenance.terms == bundesbank.TERMS
     assert bund.path.parent == tmp_path / "raw" / "bundesbank" / "bund_spot_10y"
     assert kf.provenance.terms == ken_french.TERMS
@@ -175,3 +213,30 @@ def test_the_command_retries_a_busy_server_and_says_so(
     assert cli.main(argv, fetcher=always, now=lambda: NOW, sleep=slept.append) == cli.RUN_FAILED
     assert (len(always.urls), slept) == (3, [2.0, 4.0])
     assert "failed after 3 attempts: 1: " in capsys.readouterr().err
+
+
+def test_the_bureau_of_labor_statistics_needs_a_post(tmp_path: Path) -> None:
+    """The BLS answers only to POST (design note 22.2b); a GET-only fetcher is refused."""
+
+    class GetOnly:
+        def fetch(self, url: str) -> bytes:
+            raise AssertionError("no GET is made")
+
+    with pytest.raises(FetchError, match="answers only to POST"):
+        fetch_dataset(GetOnly(), RawStore(tmp_path), bls.CPI_DATASETS[0], now=lambda: NOW)
+
+    class Both(GetOnly):
+        def post(self, url: str, body: bytes, *, content_type: str) -> bytes:
+            fields = json.loads(body)
+            assert (fields["startyear"], fields["endyear"]) == ("1921", "1930")
+            rows = [
+                {"year": str(y), "period": f"M{m:02d}", "value": "17.9", "footnotes": [{}]}
+                for y in range(1921, 1931)
+                for m in range(1, 13)
+            ]
+            series = [{"seriesID": bls.CPI_SERIES, "data": rows}]
+            answer = {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": series}}
+            return json.dumps(answer).encode()
+
+    stored = fetch_dataset(Both(), RawStore(tmp_path), bls.CPI_DATASETS[0], now=lambda: NOW)
+    assert stored.provenance.source == bls.SOURCE

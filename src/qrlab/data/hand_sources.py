@@ -128,11 +128,12 @@ _SOURCES = (
         key="euronext",
         name="Euronext (Borsa Italiana)",
         website="https://live.euronext.com",
-        terms_read=date(2026, 11, 22),
+        terms_read=date(2026, 12, 19),
         decision=Decision.ALLOWED,
         terms=(
-            "Euronext website, terms of 2021-04-29 read 2026-11-22: one permanent copy for "
-            "personal, non-commercial use; " + _BY_HAND
+            "Euronext website, terms of 2021-04-29 read 2026-12-19: one permanent copy for "
+            "personal, non-commercial use, from live.euronext.com, not borsaitaliana.it; "
+            + _BY_HAND
         ),
     ),
     HandSource(

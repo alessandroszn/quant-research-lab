@@ -30,6 +30,7 @@ from qrlab_app.viewmodels import (
     WorkspaceViewModel,
 )
 from qrlab_app.widgets import Dialogs
+from table_helpers import column_headers
 
 ROOT = Path(__file__).parents[3]
 NOW = datetime(2026, 11, 19, 12, tzinfo=UTC)
@@ -182,7 +183,7 @@ def test_compare_two_runs(qapp: QApplication, workspace: Path) -> None:
     assert view is not None
     assert view.windowTitle() == "Compare two runs"
     assert (view.a.currentIndex(), view.b.currentIndex()) == (1, 0)  # earlier vs latest
-    headers = [view.table.horizontalHeaderItem(c).text() for c in range(4)]  # type: ignore[union-attr]
+    headers = column_headers(view.table)
     assert headers == ["Number", "A", "B", "B \N{MINUS SIGN} A"]
     assert view.table.rowCount() == 2  # each candidate's worst shock
     assert view.sentences.text().startswith("A: The worst shock is all_together")

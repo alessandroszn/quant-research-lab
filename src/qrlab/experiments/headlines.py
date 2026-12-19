@@ -28,6 +28,7 @@ import pandas as pd
 from qrlab.experiments.labels import Label, Unit, column_label, format_value, scalar_label
 
 __all__ = [
+    "DATED_LONG_CHARTS",
     "LOG_AXES",
     "LONG_CHARTS",
     "MAIN_CHARTS",
@@ -138,8 +139,19 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
 """(kind, table) -> the column grouping a long table and the columns drawn (17.1c, 17.2c):
 the results' details chart them over the table's numeric index, one line per group."""
 
+DATED_LONG_CHARTS: Mapping[tuple[str, str], str] = {
+    ("backtest_lab", "weights"): "strategy",  # 22.10b: what each strategy held, month by month
+}
+"""(kind, table) -> the grouping column of a long table over dates: one line per group and
+numeric column, the groups sharing their dates."""
+
 WIDE_CHARTS: Mapping[tuple[str, str], tuple[str, ...]] = {
     ("option_pricing", "position"): ("value", "payoff_at_expiry", "profit_at_expiry"),  # 17.7c
+    ("options_lab", "profile"): (  # 22.10c
+        "profit_at_horizon",
+        "net_profit_at_horizon",
+        "profit_today",
+    ),
 }
 """(kind, table) -> the columns drawn of a table over a numeric index with no grouping column:
 one line per column (a position across the spot, 17.7c)."""
@@ -166,11 +178,13 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     ),
     "asset_history": MainChart("growth", r".+"),
     "backtest": MainChart("values", r"(gross|net)"),
+    "backtest_lab": MainChart("net_values", r".+"),  # a line per strategy (22.10b)
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart(
         "var_backtest", r"return|var|es", markers="exceedance", flip=("var", "es")
     ),
     "option_pricing": MainChart("profiles", r"value|payoff_at_expiry", by="contract"),
+    "options_lab": MainChart("profile", r"(net_)?profit_at_horizon|profit_today"),  # 22.10c
     "vol_surface": MainChart("surface", r"implied_volatility", by="expiry"),
     "hedging_lab": MainChart("distribution", r"density", by="series"),
     "fama_macbeth": MainChart("cumulative", r".+"),  # 13.2b: the slope is the premium
@@ -328,6 +342,13 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         _scalar("checks_passed"),
         _scalar("checks_failed"),
     ),
+    "options_lab": (  # 22.10c: after the fees, as the sentence above them
+        _rows("summary", "cost", (), {"basis": "after_fees"}, "{label}", "{label}"),
+        _rows("summary", "max_gain", (), {"basis": "after_fees"}, "{label}", "{label}"),
+        _rows("summary", "max_loss", (), {"basis": "after_fees"}, "{label}", "{label}"),
+        _rows("break_evens", "spot", (), {"basis": "after_fees"}, "Break-even", "Pareggio"),
+        _scalar("checks_failed"),
+    ),
     "hedging_lab": (
         _scalar("premium"),
         _scalar("finest_sd_pnl"),
@@ -368,6 +389,10 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     ),
     "construction_lab": (
         _rows("portfolios", "annual_volatility", ("portfolio",), where={"source": "candidate"}),
+    ),
+    "backtest_lab": (
+        _rows("summary", "net_return", ("strategy",)),
+        _scalar("deflated_probability"),
     ),
     "backtest": (
         _scalar("net_annualised_return"),

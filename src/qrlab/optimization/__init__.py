@@ -14,6 +14,7 @@ from qrlab.optimization.rebalancing import (
     CostModel,
     ThresholdPolicy,
     Trade,
+    TradeLimits,
     trade,
 )
 from qrlab.optimization.risk_based import (
@@ -33,6 +34,7 @@ __all__ = [
     "OptimizationResult",
     "ThresholdPolicy",
     "Trade",
+    "TradeLimits",
     "black_litterman",
     "efficient_frontier",
     "equal_weights",

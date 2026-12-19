@@ -34,6 +34,7 @@ from qrlab.data.ken_french import (
     EQUAL_WEIGHTED_MONTHLY,
     KEN_FRENCH_DATASETS,
     NUMBER_OF_FIRMS,
+    SIZE_VALUE_WEIGHTED_MONTHLY,
     VALUE_WEIGHTED_DAILY,
     VALUE_WEIGHTED_MONTHLY,
     download_ken_french,
@@ -281,6 +282,12 @@ def test_catalogue_and_urls() -> None:
         "10_Industry_Portfolios_daily",
         "25_Portfolios_5x5",
         "25_Portfolios_5x5_Daily",
+        "Japan_3_Factors",
+        "Asia_Pacific_ex_Japan_3_Factors",
+        "North_America_3_Factors",
+        "Developed_ex_US_3_Factors",
+        "6_Portfolios_2x3",
+        "Portfolios_Formed_on_ME",
     }
     assert ken_french_url("F-F_Momentum_Factor") == (
         "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Momentum_Factor_CSV.zip"
@@ -633,3 +640,92 @@ def test_daily_international_bad_dates_raise(old: str, new: str, match: str) -> 
             frequency=Frequency.DAILY,
             dataset="Europe_3_Factors_Daily",
         )
+
+
+# --------------------------------------------------------------------------- note 22.1
+def _titled(titles: list[str], columns: str, rows: list[str]) -> str:
+    """Sections with the same columns; the numbers of the k-th section start with k."""
+    blocks = ["This file was created using the 202610 CRSP database."]
+    for k, title in enumerate(titles, start=1):
+        blocks.append("\n".join([f"  {title}", columns, *(r.replace("k", str(k)) for r in rows)]))
+    return "\n\n\n".join(blocks) + "\n"
+
+
+def test_the_six_size_and_value_portfolios_by_hand() -> None:
+    # The real file (read 2026-12-16) gives four decimals and repeats titles of other sections.
+    text = _titled(
+        [
+            "Average Value Weighted Returns -- Monthly",
+            "Average Equal Weighted Returns -- Monthly",
+            "Average Market Cap",
+            "Where Mth is a month from June of t to June of t+1",
+            "Where Mth is a month from June of t to June of t+1",
+        ],
+        ",SMALL LoBM,ME1 BM2,SMALL HiBM,BIG LoBM,ME2 BM2,BIG HiBM",
+        ["202610,   k.1103,   k.0192,   k.6094,  -k.6848,   k.1933,   k.3727"],
+    )
+    content, prov = _portfolio(text, "6_Portfolios_2x3")
+    data = parse_ken_french(
+        content, prov, frequency=Frequency.MONTHLY, section=VALUE_WEIGHTED_MONTHLY
+    ).data
+    assert data.index.tolist() == [pd.Timestamp("2026-10-31")]
+    assert data.iloc[0].tolist() == pytest.approx(
+        [0.011103, 0.010192, 0.016094, -0.016848, 0.011933, 0.013727]
+    )
+    caps = parse_ken_french_table(
+        content, prov, frequency=Frequency.MONTHLY, section=AVERAGE_MARKET_CAP
+    )
+    assert caps.iloc[0, 0] == pytest.approx(3.1103)  # as published, not a percentage
+
+
+def test_the_size_file_has_its_own_title() -> None:
+    # The real file says "Value Weight", not "Value Weighted", and only in this section.
+    assert SIZE_VALUE_WEIGHTED_MONTHLY == "Average Value Weight Returns -- Monthly"
+    columns = (
+        ",<= 0,Lo 30,Med 40,Hi 30,Lo 20,Qnt 2,Qnt 3,Qnt 4,Hi 20,"
+        "Lo 10,2-Dec,3-Dec,4-Dec,5-Dec,6-Dec,7-Dec,8-Dec,9-Dec,Hi 10"
+    )
+    text = _titled(
+        [
+            "Average Value Weight Returns -- Monthly",
+            "Average Equal Weighted Returns -- Monthly",
+            "Number of Firms in Portfolios",
+            "Average Firm Size",
+        ],
+        columns,
+        [
+            "202609,  -99.99,   -k.19" + ",    0.50" * 17,
+            "202610,  -99.99,    k.25" + ",    0.50" * 17,
+        ],
+    )
+    content, prov = _portfolio(text, "Portfolios_Formed_on_ME")
+    data = parse_ken_french(
+        content, prov, frequency=Frequency.MONTHLY, section=SIZE_VALUE_WEIGHTED_MONTHLY
+    ).data
+    assert data["Lo 30"].tolist() == pytest.approx([-0.0119, 0.0125])
+    assert data["<= 0"].isna().all()
+    with pytest.raises(ParseError, match="section must be one of"):
+        parse_ken_french(content, prov, frequency=Frequency.MONTHLY, section=VALUE_WEIGHTED_MONTHLY)
+
+
+@pytest.mark.parametrize(
+    "dataset",
+    [
+        "Japan_3_Factors",
+        "Asia_Pacific_ex_Japan_3_Factors",
+        "North_America_3_Factors",
+        "Developed_ex_US_3_Factors",
+    ],
+)
+def test_the_regional_files_by_hand(dataset: str) -> None:
+    text = (
+        "This file was created using the 202610 Bloomberg database.\n\n"
+        "Missing data are indicated by -99.99.\n\n\n\n,Mkt-RF,SMB,HML,RF\n"
+        "199007    ,0.10    ,6.00    ,3.63    ,0.68\n199008  ,-11.20    ,1.00    ,0.20    ,0.66\n"
+        "\n\n\n"
+        " Annual Factors: January-December\n,Mkt-RF,SMB,HML,RF\n"
+        "1991    ,0.98    ,0.50    ,3.94    ,5.60\n"
+    )
+    data = _parse(text, frequency=Frequency.MONTHLY, dataset=dataset)
+    assert data["Mkt-RF"].tolist() == pytest.approx([0.0010, -0.1120])
+    assert data["RF"].tolist() == pytest.approx([0.0068, 0.0066])

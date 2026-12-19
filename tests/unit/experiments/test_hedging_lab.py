@@ -297,8 +297,8 @@ def test_the_answer_without_a_run_or_with_failed_checks() -> None:
 
     full = {"premium": 8.9, "finest_every_days": 5.0, "finest_sd_pnl": 1.2,
             "finest_mean_cost": 0.0, "checks_failed": 2.0}  # fmt: skip
-    english = answers._hedging_lab(record(**full), Path("."), answers._Writer("en"))
-    italian = answers._hedging_lab(record(**full), Path("."), answers._Writer("it"))
+    english = answers._hedging_lab(record(**full), Path("."), answers.SentenceWriter("en"))
+    italian = answers._hedging_lab(record(**full), Path("."), answers.SentenceWriter("it"))
     assert english is not None
     assert italian is not None
     assert "every 5 days" in english
@@ -307,7 +307,7 @@ def test_the_answer_without_a_run_or_with_failed_checks() -> None:
     assert "ogni 5 giorni" in italian
     assert "2 controlli falliscono" in italian
     del full["premium"]
-    assert answers._hedging_lab(record(**full), Path("."), answers._Writer("en")) is None
+    assert answers._hedging_lab(record(**full), Path("."), answers.SentenceWriter("en")) is None
 
 
 def test_the_run_needs_a_seed(tmp_path: Path) -> None:

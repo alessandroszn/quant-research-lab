@@ -95,17 +95,23 @@ class QueueEntry:
 
 
 class RunQueue:
-    """The session's runs, started one at a time, in the order they were added."""
+    """The session's runs, started at most ``limit`` at a time, in the order they were added."""
 
-    def __init__(self, start: RunStarter, *, clock: Callable[[], float] = time.monotonic) -> None:
-        """Start runs with ``start``; ``clock`` gives seconds for the elapsed times."""
+    def __init__(
+        self, start: RunStarter, *, clock: Callable[[], float] = time.monotonic, limit: int = 1
+    ) -> None:
+        """Start runs with ``start``; ``clock`` gives seconds for the elapsed times.
+
+        ``limit`` is how many may run at the same time (the app's settings, 1 to 4).
+        """
         self._start = start
         self._clock = clock
+        self.limit = limit
         self.entries: list[QueueEntry] = []
 
     # ----------------------------------------------------------------------- reading
     def active(self) -> list[QueueEntry]:
-        """Return the running entry, if any, then the waiting ones, in order."""
+        """Return the running entries, then the waiting ones, in order."""
         running = [e for e in self.entries if e.state == RUNNING]
         return running + [e for e in self.entries if e.state == WAITING]
 
@@ -115,7 +121,7 @@ class RunQueue:
         return found[-1] if found else None
 
     def position(self, entry: QueueEntry) -> int:
-        """Return the place in line: 1 for the running entry; 0 when it is not active."""
+        """Return the place in line, the running entries first; 0 when it is not active."""
         active = self.active()
         return active.index(entry) + 1 if entry in active else 0
 
@@ -155,20 +161,21 @@ class RunQueue:
         return entry
 
     def step(self) -> list[QueueEntry]:
-        """Collect the running entry's outcome and start the next one; return what changed."""
+        """Collect the running entries' outcomes and start the next ones; return what changed."""
         changed: list[QueueEntry] = []
-        running = next((e for e in self.entries if e.state == RUNNING), None)
-        if running is not None:
+        for running in [e for e in self.entries if e.state == RUNNING]:
             assert running.handle is not None  # set when it started
             outcome = running.handle.poll()
-            if outcome is None:
-                return changed
-            self._finish(running, outcome)
-            changed.append(running)
+            if outcome is not None:
+                self._finish(running, outcome)
+                changed.append(running)
+        free = self.limit - sum(e.state == RUNNING for e in self.entries)
         for entry in [e for e in self.entries if e.state == WAITING]:
+            if free <= 0:
+                break
             changed.append(entry)
             if self._unchanged(entry) and self._begin(entry):
-                break
+                free -= 1
         return changed
 
     def cancel(self, entry: QueueEntry) -> None:

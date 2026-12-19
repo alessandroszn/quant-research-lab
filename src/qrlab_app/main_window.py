@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
@@ -27,6 +29,7 @@ from qrlab.experiments.downloads import Fetcher, web_fetcher
 from qrlab.experiments.lab_projects import lab_workspace
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.workspace import RunEntry
+from qrlab_app import preferences
 from qrlab_app.examples import examples_source
 from qrlab_app.help import help_markdown, methodology_folder
 from qrlab_app.help_widgets import HelpView
@@ -44,8 +47,11 @@ from qrlab_app.screens import (
     QueueScreen,
     SettingsScreen,
 )
+from qrlab_app.simple import SimpleViewModel
+from qrlab_app.simple_screen import CompareScreen, TryScreen
+from qrlab_app.simple_widgets import Calculator
 from qrlab_app.strings import tr
-from qrlab_app.theme import current_palette, icon
+from qrlab_app.theme import apply_preferences, current_palette, icon
 from qrlab_app.viewmodels import (
     AppError,
     DataViewModel,
@@ -89,11 +95,12 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
-    ("nav.options", ("option_pricing", "vol_surface", "hedging_lab")),
+    ("nav.options", ("options_lab", "option_pricing", "vol_surface", "hedging_lab")),
     ("nav.premia", ("fama_macbeth",)),  # factor premia across portfolios (13.2b)
     (
         "nav.backtests",
         (
+            "backtest_lab",  # several strategies, validated (22.10b)
             "backtest",
             "study_volatility_managed",
             "study_one_over_n",
@@ -111,6 +118,8 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
     (
         "nav.group.lab",
         (
+            "nav.try",
+            "nav.compare",
             "nav.lab_project",
             "nav.assets",
             "nav.lab",
@@ -126,6 +135,8 @@ NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
 """The side bar: group heading (none for Home) -> its pages, in order (design note 14.6b)."""
 
 NAV_ICONS: dict[str, str] = {
+    "nav.try": "adjustments",
+    "nav.compare": "chart-line",
     "nav.home": "home",
     "nav.lab_project": "flask",
     "nav.portfolios": "briefcase",
@@ -147,6 +158,21 @@ NAV_ICONS: dict[str, str] = {
     "nav.settings": "settings",
 }
 """Page -> its Tabler icon (``resources/icons``)."""
+
+
+ALL_PAGES: tuple[str, ...] = tuple(key for _, keys in NAVIGATION for key in keys)
+MESSAGE_MS = 12_000  # how long a message stays in the status bar
+
+
+def _in_report_folder(dialogs: Dialogs, settings: SettingsViewModel) -> Dialogs:
+    """Return dialogs whose report export starts in the folder chosen in the settings."""
+    ask = dialogs.pick_save_file
+
+    def pick_save_file(title: str, name: str) -> Path | None:
+        folder = settings.preferences().report_folder
+        return ask(title, str(Path(folder) / name) if folder else name)
+
+    return replace(dialogs, pick_save_file=pick_save_file)
 
 
 class MainWindow(QMainWindow):
@@ -190,17 +216,20 @@ class MainWindow(QMainWindow):
         on_language: Callable[[str], None] | None = None,
         notify: Notifier | None = None,
         fetcher: Callable[[], Fetcher] = web_fetcher,
+        on_look: Callable[[], None] | None = None,
     ) -> None:
         """Build every screen; nothing is loaded until a workspace is opened."""
         super().__init__()
         self.language = language = settings.language
+        dialogs = _in_report_folder(dialogs, settings)
         self.dialogs = dialogs
+        self.on_look = on_look
         self.settings = settings
         self.notify = notify
         self.last_screen = settings.last_screen  # read before Home is shown and remembered
         self.on_language = on_language
         self.workspace = workspace if workspace is not None else WorkspaceViewModel()
-        self.queue = RunQueue(starter)
+        self.queue = RunQueue(starter, limit=settings.preferences().parallel_runs)
         self._shown_seconds = -1
         screens = {kind: key for key, kinds in ANALYSIS_SCREENS for kind in kinds}
         self.home = HomeScreen(
@@ -230,10 +259,11 @@ class MainWindow(QMainWindow):
                 language,
                 self.queue,
                 self.tick,
-                explore=key == "nav.options",  # the options explorer (17.7c)
             )
             for key, names in ANALYSIS_SCREENS
         ]
+        for screen in self.analysis:
+            screen.starting = settings.starting_values
         self.lab = LabScreen(
             LabViewModel(self.workspace, examples_source=examples_source, now=now, fetcher=fetcher),
             dialogs,
@@ -246,12 +276,22 @@ class MainWindow(QMainWindow):
         )
         self.queue_screen = QueueScreen(self.queue, dialogs, language, self.tick)
         self.history = HistoryScreen(HistoryViewModel(self.workspace), dialogs, language)
+        # The two quick pages work on the Lab's project (design note 22.9).
+        self.simple = SimpleViewModel(self.lab.model)
+        self.calculator = Calculator(self.simple, self.queue, self.tick, language)
+        self.try_page = TryScreen(self.simple, self.calculator, dialogs, language)
+        self.compare_page = CompareScreen(self.simple, self.calculator, language)
         self.settings_screen = SettingsScreen(
             settings,
+            self.workspace,
             language,
+            open_other=self._open_other,
             settings_file=settings_file,
             on_language=self.change_language,
             on_recent_change=self.home.refresh_recent,
+            on_look=self.change_look,
+            on_runs=self.set_runs,
+            pick_folder=dialogs.pick_folder,
         )
         self.activity = QSplitter(Qt.Orientation.Vertical)
         self.activity.addWidget(self.queue_screen)
@@ -267,6 +307,8 @@ class MainWindow(QMainWindow):
             "nav.data": (self.data, self.data.refresh),
             "nav.activity": (self.activity, self._refresh_activity),
             "nav.settings": (self.settings_screen, self.settings_screen.refresh),
+            "nav.try": (self.try_page, self.try_page.refresh),
+            "nav.compare": (self.compare_page, self.compare_page.refresh),
         }
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
@@ -274,25 +316,18 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.page_keys: list[str] = []  # stack index -> navigation key
         self._refreshers: list[Callable[[], None]] = []  # stack index -> its refresh
-        colour = current_palette(QApplication.instance()).text_secondary  # type: ignore[arg-type]
-        for group, keys in NAVIGATION:
-            if group is not None:
-                heading = QListWidgetItem(tr(group, language))
-                heading.setFlags(Qt.ItemFlag.NoItemFlags)
-                self.navigation.addItem(heading)
-            for key in keys:
-                page, refresh = by_key.pop(key)
-                item = QListWidgetItem(icon(NAV_ICONS[key], colour), tr(key, language))
-                item.setData(Qt.ItemDataRole.UserRole, self.stack.addWidget(page))
-                if len(self.page_keys) < PAGE_SHORTCUTS:
-                    number = len(self.page_keys) + 1
-                    item.setToolTip(tr("nav.shortcut", language, number=number))
-                self.navigation.addItem(item)
-                self.page_keys.append(key)
-                self._refreshers.append(refresh)
+        for key in ALL_PAGES:
+            page, refresh = by_key.pop(key)
+            self.stack.addWidget(page)
+            self.page_keys.append(key)
+            self._refreshers.append(refresh)
         assert not by_key, f"pages missing from NAVIGATION: {sorted(by_key)}"
         self.navigation.currentRowChanged.connect(self._show)
-        self.navigation.setFixedWidth(230)
+        side = QWidget()
+        side.setFixedWidth(230)
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 10)
+        side_layout.addWidget(self.navigation, 1)
         self.page_title = QLabel()
         self.page_title.setProperty("role", "title")
         # Help on every screen: "?" next to the title, or F1 (design note 14.6b, R11).
@@ -311,9 +346,9 @@ class MainWindow(QMainWindow):
         self.refresh_shortcut.activated.connect(self.refresh_current)
         # Ctrl+1 to Ctrl+9 for the first nine screens, Ctrl+R to run (design note 14.6b, R11).
         self.page_shortcuts = []
-        for number, key in enumerate(self.page_keys[:PAGE_SHORTCUTS], start=1):
+        for number in range(1, PAGE_SHORTCUTS + 1):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{number}"), self)
-            shortcut.activated.connect(lambda key=key: self.go_to_key(key))
+            shortcut.activated.connect(partial(self._go_to_number, number))
             self.page_shortcuts.append(shortcut)
         self.run_shortcut = QShortcut(QKeySequence("Ctrl+R"), self)
         self.run_shortcut.activated.connect(self.run_current)
@@ -321,7 +356,7 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(central)
         layout.setContentsMargins(12, 12, 12, 0)
         layout.setSpacing(16)
-        layout.addWidget(self.navigation)
+        layout.addWidget(side)
         right = QVBoxLayout()
         right.setSpacing(4)
         title_row = QHBoxLayout()
@@ -339,6 +374,7 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status)
         self._status(-1)
         self.setWindowIcon(QIcon(str(ICON)))
+        self._fill_navigation()
         self.go_to(self.home)
         self.resize(1280, 800)
         if settings.geometry:
@@ -348,6 +384,38 @@ class MainWindow(QMainWindow):
         self.timer.setInterval(QUEUE_TICK_MS)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
+
+    # ------------------------------------------------------------------------ the side bar
+    def _fill_navigation(self) -> None:
+        """Write the side bar: every page, in its groups."""
+        lang = self.language
+        colour = current_palette(QApplication.instance()).text_secondary  # type: ignore[arg-type]
+        for group, keys in NAVIGATION:
+            if group is not None:
+                heading = QListWidgetItem(tr(group, lang))
+                heading.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.navigation.addItem(heading)
+            for key in keys:
+                item = QListWidgetItem(icon(NAV_ICONS[key], colour), tr(key, lang))
+                item.setData(Qt.ItemDataRole.UserRole, self.page_keys.index(key))
+                number = ALL_PAGES.index(key) + 1
+                if number <= PAGE_SHORTCUTS:
+                    item.setToolTip(tr("nav.shortcut", lang, number=number))
+                self.navigation.addItem(item)
+
+    def _go_to_number(self, number: int) -> None:
+        self.go_to_key(ALL_PAGES[number - 1])
+
+    def _open_other(self) -> None:
+        """Ask for another working folder from Settings; what Home would say is said here."""
+        self.home.choose()
+        self._tell_home()
+
+    def _tell_home(self) -> None:
+        """Put Home's message in the status bar when another page is on show."""
+        text = self.home.message.text()
+        if text and self.stack.currentWidget() is not self.home:
+            self.status.showMessage(text, MESSAGE_MS)
 
     def page_row(self, page: QWidget) -> int:
         """Return the navigation row of a page (group headings take rows too)."""
@@ -402,7 +470,7 @@ class MainWindow(QMainWindow):
         except Exception:  # AppError or OSError: Home stays, with the recent list
             return
         self.workspace_opened()
-        if self.last_screen in self.page_keys:
+        if self.last_screen in ALL_PAGES:
             self.go_to_key(self.last_screen)
 
     def start(self, project: Path | None = None) -> None:
@@ -421,9 +489,8 @@ class MainWindow(QMainWindow):
         try:
             root = lab_workspace(path)
         except Exception as exc:  # ValidationError (not a project file) or OSError
-            self.home.message.setText(
-                tr("start.cannot_open", self.language, path=path, message=str(exc))
-            )
+            text = tr("start.cannot_open", self.language, path=path, message=str(exc))
+            self.home.message.setText(text)
             self.go_to(self.home)
             return
         if root is None:
@@ -432,6 +499,7 @@ class MainWindow(QMainWindow):
         if not self._is_open(root):
             self.home.open_folder(root)
             if not self._is_open(root):  # the user stayed, or it failed: Home says why
+                self._tell_home()
                 return
         self.go_to(self.lab)
         self.lab.refresh()
@@ -457,8 +525,8 @@ class MainWindow(QMainWindow):
             folder = self.dialogs.pick_folder(tr("start.choose_title", self.language))
             if folder is None:
                 return
-            self.home.open_folder(folder)
-            if not self._is_open(folder):
+            if not self.home.open_folder(folder):
+                self._tell_home()
                 return
         self.go_to(self.lab)
         self.lab.import_project(path)
@@ -497,6 +565,7 @@ class MainWindow(QMainWindow):
         for screen in self.analysis:
             screen.queue_changed(changed)
         self.lab.queue_changed(changed)
+        self.calculator.queue_changed(changed)
         self._notify_ended(changed)
         running = next((e for e in self.queue.active() if e.started is not None), None)
         seconds = -1 if running is None else self.queue.elapsed(running)
@@ -537,6 +606,9 @@ class MainWindow(QMainWindow):
             screen.reset()
         self.portfolios.reset()
         self.lab.reset()
+        self.simple.reset()
+        self.calculator.reset()
+        self.try_page.answers = None
         self.home.show_workspace()
         self.data.refresh()
         self.history.refresh()
@@ -555,6 +627,20 @@ class MainWindow(QMainWindow):
         if self.on_language is not None:
             self.on_language(language)
         return True
+
+    def change_look(self) -> None:
+        """Draw the window again with the appearance just chosen (design note 22.10d).
+
+        With runs waiting or running it is not drawn again: the choice is kept for the next
+        start, and the window says so.
+        """
+        if self.on_look is not None and self.confirm_leave("settings.busy_look"):
+            self.on_look()
+
+    def set_runs(self, count: int) -> None:
+        """Let ``count`` runs go at the same time, from the next start on."""
+        self.queue.limit = count
+        self.tick([])
 
     def save_geometry(self) -> None:
         """Remember the window's size and position."""
@@ -581,7 +667,7 @@ class MainWindow(QMainWindow):
         )
 
     def _show(self, row: int) -> None:
-        index = self.navigation.item(row).data(Qt.ItemDataRole.UserRole)
+        index = None if row < 0 else self.navigation.item(row).data(Qt.ItemDataRole.UserRole)
         if index is None:  # a group heading: nothing to show
             return
         self.stack.setCurrentIndex(index)
@@ -590,8 +676,11 @@ class MainWindow(QMainWindow):
         self.page_title.setText(tr(key, self.language))
         self.page_question.setText(tr(f"{key}.question", self.language))
         page = self.stack.currentWidget()
-        if self.workspace.root is not None and isinstance(page, DataScreen):
-            page.refresh()
+        if self.workspace.root is not None:
+            if isinstance(page, DataScreen | TryScreen | CompareScreen):
+                page.refresh()
+            elif isinstance(page, ExperimentScreen | LabScreen):
+                page.shown()  # never an empty page (design note 22.9)
         if page is self.activity:
             self._refresh_activity()
 
@@ -666,7 +755,17 @@ class AppShell:
             settings_file=self._settings_file,
             on_language=self.rebuild,
             notify=self._notify,
+            on_look=self.restyle,
         )
+
+    def restyle(self) -> None:
+        """Apply the appearance chosen in the settings and draw the window again."""
+        chosen = self._settings.preferences()
+        preferences.use(chosen)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_preferences(app, chosen)
+        self.rebuild(self._settings.language)
 
     def rebuild(self, language: str) -> None:
         """Replace the window by one in ``language`` (already saved in the settings)."""
