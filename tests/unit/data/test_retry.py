@@ -271,3 +271,28 @@ def test_a_refused_url_is_not_transient() -> None:
         UrlFetcher(timeout_seconds=1).fetch("http://example.org/a")
     assert not caught.value.transient
     assert caught.value.retry_after is None
+
+
+class ScriptedPoster(Scripted):
+    """Answers POSTs as :class:`Scripted` answers GETs, and records the bodies."""
+
+    def __init__(self, answers: Iterable[bytes | FetchError]) -> None:
+        super().__init__(answers)
+        self.bodies: list[bytes] = []
+
+    def post(self, url: str, body: bytes, *, content_type: str) -> bytes:
+        self.bodies.append(body)
+        return self.fetch(url)
+
+
+def test_a_post_is_retried_like_a_download() -> None:
+    inner = ScriptedPoster([_busy(), b"ok"])
+    slept: list[float] = []
+    assert _retrying(inner, slept).post(URL, b"{}", content_type="application/json") == b"ok"
+    assert inner.bodies == [b"{}", b"{}"]
+    assert slept == [2.0]
+
+
+def test_a_fetcher_that_cannot_post_says_so() -> None:
+    with pytest.raises(FetchError, match="cannot send a request with a body"):
+        _retrying(Scripted([b"x"]), []).post(URL, b"{}", content_type="application/json")

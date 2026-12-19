@@ -2,6 +2,8 @@
 
 :class:`UrlFetcher` makes one attempt and says whether its failure is transient;
 :class:`RetryingFetcher` retries those failures only, with stated delays (design note 18.3).
+Both also send a request with a body (:class:`Poster`), for the one source that answers only to
+POST, the Bureau of Labor Statistics (design note 22.2).
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from qrlab.core.errors import ValidationError
 from qrlab.data.errors import FetchError
@@ -22,6 +24,7 @@ __all__ = [
     "FIRST_RETRY_DELAY_SECONDS",
     "MAX_RETRY_DELAY_SECONDS",
     "Fetcher",
+    "Poster",
     "RetryingFetcher",
     "UrlFetcher",
 ]
@@ -47,6 +50,15 @@ class Fetcher(Protocol):
         ...
 
 
+@runtime_checkable
+class Poster(Protocol):
+    """Anything that returns the raw bytes a URL answers to a request with a body."""
+
+    def post(self, url: str, body: bytes, *, content_type: str) -> bytes:
+        """Send ``body`` to ``url`` and return the answer, or raise ``FetchError``."""
+        ...
+
+
 class UrlFetcher:
     """Fetch over HTTPS with the standard library.
 
@@ -69,6 +81,17 @@ class UrlFetcher:
         if not url.startswith("https://"):
             raise FetchError(f"only https URLs are allowed, got {url!r}")
         request = urllib.request.Request(url, headers={"User-Agent": _user_agent()})
+        return self._send(request, url)
+
+    def post(self, url: str, body: bytes, *, content_type: str) -> bytes:
+        """Send ``body`` to ``url`` by POST; only ``https://`` URLs are accepted."""
+        if not url.startswith("https://"):
+            raise FetchError(f"only https URLs are allowed, got {url!r}")
+        headers = {"User-Agent": _user_agent(), "Content-Type": content_type}
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        return self._send(request, url)
+
+    def _send(self, request: urllib.request.Request, url: str) -> bytes:
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as response:
                 content: bytes = response.read()
@@ -169,10 +192,26 @@ class RetryingFetcher:
             The inner error itself if it is not transient; after the last attempt, one error
             listing every attempt.
         """
+        return self._retried(url, lambda: self._inner.fetch(url))
+
+    def post(self, url: str, body: bytes, *, content_type: str) -> bytes:
+        """Return the answer of the first POST that succeeds, retrying as :meth:`fetch` does.
+
+        Raises
+        ------
+        qrlab.data.errors.FetchError
+            When the inner fetcher cannot POST, or as :meth:`fetch`.
+        """
+        inner = self._inner
+        if not isinstance(inner, Poster):
+            raise FetchError(f"the fetcher cannot send a request with a body to {url}")
+        return self._retried(url, lambda: inner.post(url, body, content_type=content_type))
+
+    def _retried(self, url: str, attempt_once: Callable[[], bytes]) -> bytes:
         errors: list[FetchError] = []
         for attempt in range(1, self._attempts + 1):
             try:
-                return self._inner.fetch(url)
+                return attempt_once()
             except FetchError as exc:
                 if not exc.transient:
                     raise

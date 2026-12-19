@@ -15,21 +15,32 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 
 | Source | Data | Terms (as recorded with every download) |
 |---|---|---|
-| Kenneth R. French Data Library | Fama-French factors, momentum, portfolios, international factors (developed, Europe and, from phase 14.1, emerging markets) | Copyright Eugene F. Fama and Kenneth R. French; no licence published. Used locally for research with citation; raw files are not redistributed. |
-| European Central Bank (ECB Data Portal) | Euro reference FX rates, €STR, EONIA (from 1999, for the cash history before €STR; phase 14.1), euro-area HICP, AAA government yield curve (spot rates at 1 to 30 years) | Free reuse if reproduced accurately, with the ECB cited as source. |
+| Kenneth R. French Data Library | Fama-French factors, momentum, portfolios, international factors (developed, Europe, from phase 14.1 emerging markets and, from step 22.1, Japan, Asia-Pacific, North America and the developed markets without the US), the markets of single countries (22.1) | Copyright Eugene F. Fama and Kenneth R. French; no licence published. Used locally for research with citation; raw files are not redistributed. |
+| European Central Bank (ECB Data Portal) | Euro reference FX rates, €STR, EONIA (from 1999, for the cash history before €STR; phase 14.1), euro-area HICP, AAA government yield curve (spot rates at 1 to 30 years), the Eurosystem's monetary gold in euros and in fine ounces (`eurosystem_gold_value`, `eurosystem_gold_ounces`, dataflow RA6), December 1999 to February 2023 (22.3) | Free reuse if reproduced accurately, with the ECB cited as source. |
 | Deutsche Bundesbank (time-series API) | Term structure of listed Federal securities: monthly zero-coupon rates (Svensson, continuously compounded) at 1 to 30 years, from September 1972 (1 to 10 years) or later (phase 14.1b) | May be saved, forwarded and reproduced for personal or professional use, unaltered, with "Source: Deutsche Bundesbank"; the free reuse of statistics does not cover third-party data. The term structure is the Bundesbank's own estimate. |
+| Federal Reserve Board | Daily zero-coupon curve of US Treasuries (`feds200628`; Gürkaynak, Sack and Wright), from June 1961 (step 22.2), and of TIPS (`feds200805`; Gürkaynak, Sack and Wright), real rates from January 1999 (22.2b) | Public domain unless stated otherwise; cite the Board. A staff research product, not an official statistical release: it can be revised without notice. |
+| Bank of England, yield curves | Monthly nominal zero-coupon curve of UK government bonds (`glcnominalmonthedata`), from January 1970 (22.2) | Personal use or internal non-commercial use; storing it electronically is allowed. Raw files are not redistributed. |
+| Bank of England, database | SONIA, daily from January 1997 (22.2) | UK Open Government Licence v3.0, with the statement "SONIA data licensed under the Open Government Licence v3.0 and copyright the Governor and Company of the Bank of England". |
+| Swiss National Bank (data portal) | Month-end zero-coupon rates of Confederation bonds (`confederation_spot_rates`), from January 1988 (22.2); gold reserves in dollars and fine ounces (`snbimfra_gold`, cube `snbimfra`), from June 1999 (22.3) | May be saved, transmitted and used for non-commercial purposes, with reference to the source. |
+| U.S. Bureau of Labor Statistics (public API v1) | CPI-U, all items, US city average, not seasonally adjusted (`CUUR0000SA0`), monthly from January 1921; one request and one raw file per decade, by POST (22.2b) | Public domain. Cite BLS with the date of access, and show the sentence "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov." Every run that uses it does. |
+| Office for National Statistics | UK CPI, all items, 2015 = 100 (`D7BT`), monthly from January 1988 (22.2b) | Open Government Licence v3.0, with the line "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics". |
 | Jordà-Schularick-Taylor Macrohistory Database, release 6 (July 2022) | Annual equity, government bond and bill returns and CPI of 18 countries, 1870 to 2020 (phase 14.1c); downloaded by hand from macrohistory.net and imported on the Data screen as `JSTdatasetR6` | CC BY-NC-SA 4.0: non-commercial use; cite Jordà, Schularick and Taylor (2017) and, for rates of return, Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019); share only under the same licence; commercial data providers may not integrate or resell it. |
 | Open Source Asset Pricing (Chen and Zimmermann) | Long-short returns of published predictors and their documentation, release 2026.10 at a pinned revision | CC BY 4.0. Cite Chen and Zimmermann (2022), *Critical Finance Review*. Raw files are not redistributed. |
 | Unicode CLDR 49.0.0 (npm `cldr-localenames-full`, `main/it/territories.json`) | Italian country names, for `country_format = "name_it"` (phase 11.5) | Unicode License v3: use, copy and distribution allowed with the copyright and permission notice, which ships as `src/qrlab/instruments/CLDR-LICENSE.txt`. The file was read once to generate the table; it is not downloaded at run time. |
 
 The terms were checked on 2026-11-10 (Kenneth R. French, ECB), 2026-11-12 (Open Source
-Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), and the sources of files downloaded
+Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), 2026-12-16
+(Federal Reserve Board, Bank of England, Swiss National Bank), 2026-12-17 (Bureau of Labor
+Statistics, Office for National Statistics), 2026-12-18 (the Swiss National Bank and the ECB
+again, for gold), and the sources of files downloaded
 by hand on 2026-11-15 and 2026-11-22 (below). Terms change: check them again before
 relying on a source for something new.
 
 **Automated downloads.** `qrlab fetch` (phase 14.1) downloads into the raw store, with
 provenance, only the datasets of the sources above whose terms allow it for local research:
-the Kenneth R. French Data Library, the ECB and the Deutsche Bundesbank. `qrlab fetch --list`
+the Kenneth R. French Data Library, the central banks (the ECB, the Deutsche Bundesbank, the
+Federal Reserve Board, the Bank of England and the Swiss National Bank) and, from 22.2b, the US
+Bureau of Labor Statistics and the UK Office for National Statistics. `qrlab fetch --list`
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
@@ -45,6 +56,106 @@ They wait 2 s and then 4 s, or the server's `Retry-After` up to 30 s
 refused or missing file, HTTP 500, or no network. `qrlab fetch` prints each retry, and the
 final error lists every attempt. Only the bytes of an attempt that succeeded are stored, with
 its provenance, so a failed attempt leaves nothing behind.
+
+**More equity markets and dollar cash** (step 22.1). Twenty-eight blocks from the Ken French Data
+Library, in US dollars:
+
+- four regions, from July 1990;
+- eight countries, from 1975 (Canada 1977): Italy, Germany, France, Spain, Switzerland, the
+  United Kingdom, Canada and Australia;
+- ten US industries, five US size and value portfolios, and one-month Treasury bills
+  (`us_cash`), from July 1926.
+
+What they are not:
+
+- **The country file is updated about once a year.** The copy of December 2026 ends in December
+  2025, so any run with a country block ends there.
+- **The countries are not MSCI indices.** They hold the firms with book-to-market data. Their
+  compounded monthly returns, which qrlab uses, are 0.05 to 0.20 points a year above the annual
+  returns in the same file, and the library does not say why.
+- **Industries** follow SIC codes, not the GICS sectors of sector ETFs. Banks and insurers are in
+  `us_industry_other`.
+- **Small stocks** (`us_small_equity`) are smaller than those of the usual small-cap ETFs.
+- **Value and growth** are sorted on book-to-market alone, unlike index providers' styles.
+- **Blocks overlap.** Japan is inside `world_ex_us_equity`, and the ten industries together are
+  `us_equity`. Weights on overlapping blocks count the same stocks twice.
+- **More blocks make a lucky combination easier to find.** A good past result among many tries
+  says little about the future.
+
+**US, UK and Swiss government bonds, and pound cash** (step 22.2a). Twelve blocks:
+
+| Blocks | Currency | First month |
+|---|---|---|
+| `us_gov_2y`, `us_gov_5y` | USD | July 1961 |
+| `us_gov_10y`, `us_gov_20y` | USD | September 1971, August 1981 |
+| `uk_gov_5y`, `uk_gov_10y` | GBP | February 1970 |
+| `uk_gov_2y`, `uk_gov_20y` | GBP | January 1973, March 1992 |
+| `swiss_gov_2y`, `swiss_gov_5y`, `swiss_gov_10y` | CHF | February 1988 |
+| `uk_cash` | GBP | February 1997 |
+
+- **The bonds are a model,** like the euro and German blocks: a zero-coupon bond rolled each month.
+  A zero has a longer duration than a coupon bond of the same maturity, so the 20-year blocks move
+  much more than a long-bond fund.
+- **In euros they start in 1999,** with the ECB's exchange rates.
+- **United States:** the curve leaves out bills and the newest issues. The file is updated once a
+  week, so a month counts only once the file holds a day of the next one.
+- **United Kingdom:** the file has no 1-year rate in October and November 1972 and no 20-year rate in
+  79 months between June 1979 and January 1992. The 2-year and 20-year blocks start after their last
+  gap. From 18 December 2026 the Bank uses another supplier of bond prices; it measured average
+  differences of 0.5 to 2 basis points.
+- **Switzerland:** the bank publishes annually compounded rates, and qrlab converts them to continuous
+  ones. It uses prices of 11 in the morning, and a new method since August 2025. There is no 20-year
+  block, because the 19-year rate starts that month.
+- **Pound cash** takes the days SONIA was published as business days. A gap of more than five
+  calendar days raises; a single missing fixing would pass as a holiday.
+
+**Gold** (step 22.3). One block, `gold_implied`, in US dollars from January 2000: the month-end
+price of a fine ounce implied by central banks' reserves, their value over their fine ounces.
+
+- **Two sources, each where it is monthly.** To December 2010 the Eurosystem's (ECB), in euros and
+  converted at the ECB's last dollar rate of each month; from January 2011 the Swiss National
+  Bank's, in dollars. The SNB valued its gold at market prices only at quarter ends until 2010,
+  and the ECB's file stops in February 2023. Each return compares two prices of one source, so the
+  switch adds no jump.
+- **How well they agree** where both are monthly (146 months, 2011 to February 2023): monthly
+  returns correlate at 0.993 and differ by 1.9 % a year; the prices differ by 0.37 % on average
+  (at most 2.0 %).
+- **It is not a fund:** no income, no storage or fund costs, and the price of the banks' balance
+  sheet, not an exchange's.
+- **The decision on the terms (approved by the owner on 2026-12-18).** Both banks allow the use
+  of their statistics for non-commercial purposes, with the source named. They value gold at the
+  LBMA Gold Price, a licensed benchmark: converted back to dollars, the Eurosystem's figures give
+  it to the cent. The terms say that rights in data clearly taken from outside sources stay with
+  their owners. So qrlab reads only what the two banks publish, uses the result for private
+  research, and **never publishes the price series**; results built on it (returns, risk,
+  portfolios) are derived figures, as for every other block. Every run with gold says so.
+- **The World Bank's monthly averages are not used:** averages hide part of the volatility.
+
+**Read for step 22.2 and not used:** the Bank of Canada's zero-coupon curves. The terms allow them,
+but the page refuses qrlab's downloader and does not say how the rates are compounded.
+
+**Stored, not yet read by qrlab** (2026-12-17, at the owner's request). These files are in the local raw
+store, each with its address, date, hash and terms. No analysis uses them until a design note adds a
+parser:
+
+| Source | Data | Terms, read 2026-12-17 |
+|---|---|---|
+| Kenneth R. French, Open Source Asset Pricing | the rest of the library; daily and alternative portfolios. Firm-level files are still left out. | as above |
+| Federal Reserve Board | interest rates (H.15), exchange rates (H.10), excess bond premium; the inflation-linked curve (`feds200805`) is read from 22.2b | public domain unless stated otherwise |
+| Bank of England | nominal, real, inflation and overnight curves, daily and monthly; *A millennium of macroeconomic data* | personal or internal non-commercial use |
+| Federal Reserve Bank of New York | EFFR, OBFR, SOFR, BGCR, TGCR; term premia | may be downloaded, stored and used, also automatically, with its attribution line |
+| Bank for International Settlements | exchange rates, consumer prices, policy rates, property prices, credit, debt securities and others | download and redistribution allowed for non-commercial purposes |
+| Eurostat | consumer prices, interest rates and house prices by country | free reuse, source acknowledged |
+| EIOPA | monthly risk-free curves | reproduction allowed, source acknowledged |
+| Bureau of Labor Statistics | US consumer prices since 1921; read from 22.2b | public domain; date of access and the Bureau's sentence |
+| Office for National Statistics | UK retail prices (`CHAW`); the CPI (`D7BT`) is read from 22.2b | Open Government Licence v3.0 |
+| Ministry of Finance Japan | government bond yields since 1974 | Public Data License 1.0 |
+| CFTC | commitments of traders | public domain |
+
+**Read on 2026-12-17 and not downloaded:** AQR's data sets (its terms forbid any copy without written
+consent); the q-factors of global-q.org (no terms of use found); the US Energy Information
+Administration's spot prices (the rights of the price supplier are not clear). The Reserve Bank of Australia's zero-coupon
+curve is CC BY 4.0, but the site refuses qrlab's downloader (error 403).
 
 **Excluded:** FRED. Its terms prohibit storing or caching data without written consent, and
 the raw store keeps every vintage.
@@ -112,7 +223,7 @@ The sources whose files qrlab may read:
 | iShares (BlackRock) | `ishares` | 2026-11-15 | The Italian website is for "personal and internal use", but any copy of information or data needs BlackRock's prior approval, and copying and distribution are forbidden. Downloading for personal use is not expressly allowed. | **Your decision of 2026-11-16:** go ahead anyway, with files downloaded by hand for personal analysis (phase 8.2c). Mappings: `ishares_holdings_it.toml`, `ishares_nav.toml`. Whether the terms allow your use is your call. |
 | Amundi ETF | `amundi` | 2026-11-22 | amundietf.it, "Note legali" of 01/12/2025: pages and sections may be downloaded or printed "per usi strettamente personali", keeping the copyright notices; reproduction, redistribution and public or commercial use need written consent; Morningstar's data may not be copied or redistributed. | **Allowed.** No mapping yet: one is written from a real file of yours. The fund pages offer holdings and NAV history as xlsx. |
 | Invesco | `invesco` | 2026-11-22 | invesco.com/it, terms of 29 June 2022: single sections may be downloaded or printed "solo per uso personale e a scopo informativo", keeping the copyright notices; any public or commercial use needs written permission; MSCI ESG data is for internal use only. | **Allowed.** No mapping yet. No NAV-history file was found on the fund pages, only a holdings export and a performance report. |
-| Euronext (Borsa Italiana) | `euronext` | 2026-11-22 | Euronext's terms of 29 April 2021, which cover borsaitaliana.it and live.euronext.com, allow "a single, unaltered, permanent copy" for personal, non-commercial use, and forbid robots and systematic retrieval. Borsa Italiana's conditions (version of 9/10/2026) allow occasional downloads for personal needs and forbid automatic download software. | **Allowed.** By hand only. The ETFplus page of a fund on live.euronext.com offers its historical prices as csv, xls or txt. Keep one copy: the one the Data screen stores in the workspace. No mapping yet. |
+| Euronext (Borsa Italiana) | `euronext` | 2026-12-19 | Euronext's terms of 29 April 2021, which cover borsaitaliana.it and live.euronext.com, allow "a single, unaltered, permanent copy" for personal, non-commercial use, and forbid robots and systematic retrieval. Borsa Italiana's own conditions (version of 9/10/2026) allow use for personal needs (research, study, processing), forbid automatic download software, and forbid copying, recording or reproducing their data, wholly or in part (3g); an earlier reading here called that "occasional downloads allowed", which was too generous (corrected 2026-12-19, design note 22.5). | **Allowed.** From live.euronext.com only, by hand only. The ETFplus page of a fund on live.euronext.com offers its historical prices as csv, xls or txt; a file saved from borsaitaliana.it is not used. Keep one copy: the one the Data screen stores in the workspace. No mapping yet. |
 | Deutsche Börse (Xetra, Frankfurt) | `deutsche_boerse` | 2026-11-22 | live.deutsche-boerse.com, "Download Price History: Terms of Use": a free, non-transferable right for non-commercial use; a paid licence for commercial use. Automated access is neither allowed nor forbidden. | **Allowed.** By hand only, if the download is offered: none was seen while logged out. No mapping yet. |
 
 **Not used (read on 2026-11-22).** Each is recorded, not worked around, and may be revisited

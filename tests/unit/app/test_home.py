@@ -200,14 +200,18 @@ def test_empty_lists_say_what_to_do(qapp: QApplication, tmp_path: Path) -> None:
     window.home.create_button.click()
     screen = window.screen_for("future_lab")
     screen.refresh()
-    assert screen.empty.isVisibleTo(screen)
-    assert screen.empty.text().startswith("No configs for this analysis yet")
+    assert screen.first_step.isVisibleTo(screen)
+    assert screen.first_step.title.text() == "Nothing here yet."
+    options = window.screen_for("options_lab")  # no tab of its own since 22.10c
+    options.refresh()
+    assert options.first_step.isVisibleTo(options)
+    assert options.empty.text().startswith("No configs for this analysis yet")
     window.data.refresh()
     assert window.data.empty.isVisibleTo(window.data)
     window.history.refresh()
     assert window.history.empty.isVisibleTo(window.history)
     window.portfolios.refresh()
-    assert window.portfolios.empty.isVisibleTo(window.portfolios)
+    assert window.portfolios.first_step.isVisibleTo(window.portfolios)
     window.close()
 
 

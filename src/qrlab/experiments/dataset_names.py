@@ -31,7 +31,75 @@ DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
             "Emerging stock markets and factors (Kenneth R. French)",
             "Mercati azionari emergenti e fattori (Kenneth R. French)",
         ),
+        "Japan_3_Factors": (
+            "Japanese stock market and factors (Kenneth R. French)",
+            "Mercato azionario giapponese e fattori (Kenneth R. French)",
+        ),
+        "Asia_Pacific_ex_Japan_3_Factors": (
+            "Asia-Pacific stock markets without Japan, and factors (Kenneth R. French)",
+            "Mercati azionari Asia-Pacifico senza Giappone, e fattori (Kenneth R. French)",
+        ),
+        "North_America_3_Factors": (
+            "North American stock markets and factors (Kenneth R. French)",
+            "Mercati azionari nordamericani e fattori (Kenneth R. French)",
+        ),
+        "Developed_ex_US_3_Factors": (
+            "Developed stock markets without the US, and factors (Kenneth R. French)",
+            "Mercati azionari sviluppati senza USA, e fattori (Kenneth R. French)",
+        ),
+        "F-F_International_Countries": (
+            "Stock markets of single countries (Kenneth R. French)",
+            "Mercati azionari dei singoli paesi (Kenneth R. French)",
+        ),
+        "10_Industry_Portfolios": (
+            "US stocks by industry, 10 groups (Kenneth R. French)",
+            "Azioni USA per settore, 10 gruppi (Kenneth R. French)",
+        ),
+        "6_Portfolios_2x3": (
+            "US stocks by size and value (Kenneth R. French)",
+            "Azioni USA per dimensione e valore (Kenneth R. French)",
+        ),
+        "Portfolios_Formed_on_ME": (
+            "US stocks by size (Kenneth R. French)",
+            "Azioni USA per dimensione (Kenneth R. French)",
+        ),
         "eurofxref-hist": ("Euro exchange rates (ECB)", "Tassi di cambio dell'euro (BCE)"),
+        "feds200628": (
+            "US government yield curve (Federal Reserve Board)",
+            "Curva dei titoli di Stato USA (Federal Reserve)",
+        ),
+        "feds200805": (
+            "US inflation-linked yield curve, TIPS (Federal Reserve Board)",
+            "Curva dei titoli USA indicizzati all'inflazione, TIPS (Federal Reserve)",
+        ),
+        "D7BT": (
+            "UK consumer prices, CPI (Office for National Statistics)",
+            "Prezzi al consumo britannici, CPI (Office for National Statistics)",
+        ),
+        "glcnominalmonthedata": (
+            "UK government yield curve (Bank of England)",
+            "Curva dei titoli di Stato britannici (Bank of England)",
+        ),
+        "sonia": (
+            "SONIA overnight rate (Bank of England)",
+            "Tasso overnight SONIA (Bank of England)",
+        ),
+        "snbimfra_gold": (
+            "Gold reserves, value and fine ounces (Swiss National Bank)",
+            "Riserve d'oro, valore e once (Banca nazionale svizzera)",
+        ),
+        "eurosystem_gold_value": (
+            "Eurosystem gold reserves, value in euros (ECB)",
+            "Riserve d'oro dell'Eurosistema, valore in euro (BCE)",
+        ),
+        "eurosystem_gold_ounces": (
+            "Eurosystem gold reserves, fine ounces (ECB)",
+            "Riserve d'oro dell'Eurosistema, once di fino (BCE)",
+        ),
+        "confederation_spot_rates": (
+            "Swiss government yield curve (Swiss National Bank)",
+            "Curva dei titoli di Stato svizzeri (Banca nazionale svizzera)",
+        ),
         "eonia": ("EONIA overnight rate (ECB)", "Tasso overnight EONIA (BCE)"),
         "estr": ("\N{EURO SIGN}STR overnight rate (ECB)", "Tasso overnight \N{EURO SIGN}STR (BCE)"),
         "hicp_euro_area": (
@@ -53,6 +121,11 @@ _CURVES = (
         "Rendimento dei titoli di Stato AAA in euro, {years} (BCE)",
     ),
     (
+        re.compile(r"CUUR0000SA0_(\d{4})_(\d{4})"),
+        "US consumer prices, CPI-U, {first} to {last} (Bureau of Labor Statistics)",
+        "Prezzi al consumo USA, CPI-U, dal {first} al {last} (Bureau of Labor Statistics)",
+    ),
+    (
         re.compile(r"bund_spot_(\d+)y"),
         "German government yield, {years} (Bundesbank)",
         "Rendimento dei titoli di Stato tedeschi, {years} (Bundesbank)",
@@ -67,6 +140,9 @@ def dataset_name(dataset: str, language: str) -> str:
         return DATASET_NAMES[dataset][italian]
     for pattern, en, it in _CURVES:
         match = pattern.fullmatch(dataset)
+        if match and match.lastindex == 2:  # a decade of the US CPI
+            first, last = match.groups()
+            return (it if italian else en).format(first=first, last=last)
         if match:
             count = int(match.group(1))
             years = (

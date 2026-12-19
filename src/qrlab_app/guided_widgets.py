@@ -27,8 +27,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -46,6 +44,7 @@ from qrlab.experiments.guided import (
 )
 from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.schema import Field
+from qrlab_app.block_picker import BlockPicker
 from qrlab_app.form import SCALARS, FieldPath, FormModel, help_text
 from qrlab_app.form_widgets import FormView
 from qrlab_app.guided import (
@@ -65,8 +64,7 @@ from qrlab_app.viewmodels import AppError
 
 __all__ = ["GuidedView"]
 
-_BLOCK_ID = Qt.ItemDataRole.UserRole
-_LIST_HEIGHT = 220  # pixels; the catalogue scrolls
+_LIST_HEIGHT = 300  # pixels; the catalogue scrolls
 _DATA_KEYS = {("parameters", "currency"), ("parameters", "real")}
 
 
@@ -93,6 +91,7 @@ class GuidedView(FormView):
         self.skip = skip
         self.show_data = show_data
         self.example: FormModel | None = None
+        self._pickers: dict[FieldPath, tuple[str, tuple[int, ...], int]] = {}
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # fit width
         self.sums: dict[FieldPath, QLabel] = {}
         self.data = QLabel("")
@@ -185,17 +184,12 @@ class GuidedView(FormView):
     def _blocks(self, spec: Field, path: FieldPath) -> QWidget:
         chosen = self._require().value(path)
         ticked = set(chosen) if isinstance(chosen, list) else set()
-        names = QListWidget()
-        names.setMaximumHeight(_LIST_HEIGHT)
-        for block, name in block_names(self.language):
-            item = QListWidgetItem(name)
-            item.setData(_BLOCK_ID, block)
-            item.setToolTip(block)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            on = block in ticked
-            item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
-            names.addItem(item)
-        names.itemChanged.connect(lambda _: self._tick(names, spec, path))
+        names = BlockPicker(self.language)
+        names.setFixedHeight(_LIST_HEIGHT)
+        names.choose(ticked)
+        if path in self._pickers:  # drawn again after a tick: the same search and groups
+            names.restore(self._pickers.pop(path))
+        names.changed.connect(lambda: self._tick(names, spec, path))
         self.editors[path] = names
         shown = dict(block_names(self.language))
         chosen_names = (
@@ -212,18 +206,15 @@ class GuidedView(FormView):
         column.addWidget(summary)
         return box
 
-    def _tick(self, names: QListWidget, spec: Field, path: FieldPath) -> None:
-        chosen = {
-            str(names.item(i).data(_BLOCK_ID))
-            for i in range(names.count())
-            if names.item(i).checkState() == Qt.CheckState.Checked
-        }
+    def _tick(self, names: BlockPicker, spec: Field, path: FieldPath) -> None:
+        chosen = set(names.chosen())
+        self._pickers[path] = names.state()
 
         def change(model: FormModel) -> None:
             set_blocks(model, path, spec, chosen)
             self._apply_data(model)
 
-        QTimer.singleShot(0, lambda: self._structure(change))  # after the list's own signal
+        self._structure(change)  # the picker speaks after its own signal: it may be replaced
 
     def _blocks_of(self) -> list[str]:
         value = self._require().value(("parameters", "blocks"))

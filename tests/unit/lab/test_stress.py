@@ -201,3 +201,15 @@ def test_what_is_refused(rng: np.random.Generator) -> None:
     twins = window.assign(copy=window["equity"])
     table = propagate(twins, {"equity": -0.3, "copy": -0.3}, ["bonds"])
     assert "move together almost exactly" in str(table.loc["bonds", "note"])
+
+
+def test_the_reverse_stress_refuses_blocks_that_move_together_exactly(
+    rng: np.random.Generator,
+) -> None:
+    # Regression (note 22.5): an own series equal to a block made the covariance singular and
+    # the distance overflowed; the normal model has no density off that line, so it refuses.
+    window = _window(rng)
+    window["twin"] = window["equity"]
+    weights = pd.Series({"equity": 0.3, "twin": 0.3, "bonds": 0.4})
+    with pytest.raises(ValidationError, match=r"\['equity', 'twin'\] .*move together exactly"):
+        reverse_stress(window, weights, loss=0.25, horizon=12)

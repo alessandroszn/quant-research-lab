@@ -7,7 +7,7 @@ import stat
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTreeWidgetItem
 
 from qrlab_app.screens import DataScreen, age_text
 from qrlab_app.viewmodels import DataViewModel, HomeViewModel, WorkspaceViewModel
@@ -49,16 +49,24 @@ def test_ages_in_words() -> None:
 def test_the_datasets_by_name_with_the_details_folded(qapp: QApplication, tmp_path: Path) -> None:
     folder = _examples(tmp_path)
     screen = _screen(folder, "it")
-    headers = [screen.plain.horizontalHeaderItem(c).text() for c in range(4)]  # type: ignore[union-attr]
-    assert headers == ["Dataset", "Aggiornato", "Fonte", "Termini d'uso"]
-    names = [screen.plain.item(r, 0).text() for r in range(screen.plain.rowCount())]  # type: ignore[union-attr]
-    assert "Inflazione dell'area euro, HICP (BCE)" in names
-    assert names == sorted(names)  # by name, the newest file of each dataset
-    row = names.index("Inflazione dell'area euro, HICP (BCE)")
-    cells = [screen.plain.item(row, c).text() for c in range(4)]  # type: ignore[union-attr]
-    assert cells[1:3] == ["oggi", "BCE"]
-    assert cells[3].startswith("SYNTHETIC")  # the recorded terms, as they are
-    assert screen.plain.item(row, 3).toolTip() == cells[3]  # type: ignore[union-attr]
+    tree = screen.plain
+    assert [tree.headerItem().text(c) for c in range(3)] == [
+        "Fonte e dataset", "Aggiornato", "Termini d'uso",
+    ]  # fmt: skip
+    listed: dict[str, list[QTreeWidgetItem]] = {}
+    for i in range(tree.topLevelItemCount()):
+        source = tree.topLevelItem(i)
+        assert source is not None
+        listed[source.text(0)] = source.takeChildren()
+    assert list(listed) == sorted(listed)
+    ecb = next(children for title, children in listed.items() if title.startswith("BCE ("))
+    ecb_names = [item.text(0) for item in ecb]
+    assert ecb_names == sorted(ecb_names)  # by name, the newest file of each dataset
+    item = ecb[ecb_names.index("Inflazione dell'area euro, HICP (BCE)")]
+    assert item.text(1) == "oggi"
+    assert item.text(2).startswith("SYNTHETIC")  # the recorded terms, as they are
+    assert item.toolTip(2) == item.text(2)
+    names = [item.text(0) for children in listed.values() for item in children]
     assert screen.summary.text().startswith(f"{len(names)} dataset dei mattoni")
     assert screen.needs.text() == "Ogni analisi qui ha i dati che le servono."
     assert screen.table.isHidden()  # bytes and SHA-256 under Details
@@ -84,7 +92,9 @@ def test_what_the_analyses_miss(qapp: QApplication, tmp_path: Path) -> None:
     assert "example-future-lab: not in this workspace yet: Euro-area inflation, HICP (ECB)." in (
         lines
     )  # the future lab always needs inflation for its real results
-    assert not any(line.startswith(("odd", "broken", "example-backtest")) for line in lines)
+    missing = "not in this workspace yet: Euro-area inflation, HICP (ECB)."
+    assert f"example-backtest-lab: {missing}" in lines  # it asks for real values
+    assert not any(line.startswith(("odd", "broken", "example-backtest:")) for line in lines)
 
 
 def test_an_empty_store_shows_only_what_to_do(qapp: QApplication, tmp_path: Path) -> None:

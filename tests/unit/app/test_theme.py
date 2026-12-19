@@ -74,8 +74,8 @@ def test_apply_theme_follows_the_system(
 
 
 def test_every_page_has_a_shipped_icon(qapp: QApplication) -> None:
-    pages = [key for _, keys in NAVIGATION for key in keys]
-    assert sorted(pages) == sorted(NAV_ICONS)
+    pages = {key for _, keys in NAVIGATION for key in keys}
+    assert pages == set(NAV_ICONS)
     for name in NAV_ICONS.values():
         drawn = icon(name, LIGHT.text)
         assert not drawn.isNull(), name
@@ -85,7 +85,9 @@ def test_every_page_has_a_shipped_icon(qapp: QApplication) -> None:
     licence = (theme.ICONS / "LICENSE-tabler.txt").read_text(encoding="utf-8")
     assert licence.startswith("MIT License")
     shipped = {p.stem for p in theme.ICONS.glob("*.svg")}
-    assert shipped == set(NAV_ICONS.values())  # no icon shipped unused
+    assert shipped == set(NAV_ICONS.values()) | set(theme.STYLE_ICONS) | set(
+        theme.CONTROL_ICONS
+    )  # no icon shipped unused
 
 
 def test_the_typeface() -> None:

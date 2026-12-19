@@ -54,6 +54,17 @@ says that return levels are understated by about the dividend yield.
 
 Risk measured on the whole history is descriptive; the VaR backtest uses only past data for
 each forecast and is tagged ``out_of_sample``.
+
+**From the owner's price files** (design note 22.5, step 22.5b): instead of ``returns``, the
+own series of ``[inputs.own_series]``, ``[inputs.own_series_mapping]`` and
+``[parameters.own_series.<key>]``, declared as in the labs, and ``[parameters.prices]``: the
+``frequency`` (daily, weekly or monthly), the ``currency`` (an ECB code, or native when every
+file shares one) and ``repeated_prices`` (keep or drop a day repeating the previous price).
+The returns are built by :func:`qrlab.blocks.aligned_returns` on the days every file holds,
+converted at the ECB rate of the same day (input ``ecb_fx``). ``returns_format`` and
+``returns_price_type`` are then left out: the price type is ``price`` when any series says
+``returns = "price"``. A ``coverage`` table gives each file's dates, rows used, repeated
+prices, weekend rows, longest gap, price type and currency.
 """
 
 from __future__ import annotations
@@ -61,17 +72,20 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
 
+from qrlab.blocks import FX_DATASET, NATIVE, Aligned, PriceFile, aligned_returns
+from qrlab.blocks.aligned import FREQUENCIES, REPEATED
 from qrlab.core.calendar import require_periods_per_year
 from qrlab.core.errors import ValidationError
 from qrlab.core.returns import ReturnKind
 from qrlab.core.series import NanPolicy
 from qrlab.data.user_csv import PriceType
 from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as f
 from qrlab.experiments.kinds._frames import (
     COPULA_FIT_COLUMNS,
@@ -85,7 +99,7 @@ from qrlab.experiments.kinds._frames import (
     returns_notice,
     weights,
 )
-from qrlab.experiments.kinds._params import boolean, choice, number, table, whole
+from qrlab.experiments.kinds._params import boolean, choice, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.metrics.errors import UndefinedMetricError
@@ -227,8 +241,6 @@ REGIME_SERIES = ("portfolio", "assets")
 """The highest level of the joint-crash check: beyond it, it is no longer a tail."""
 
 _PARAMETERS = (
-    "returns_format",
-    "returns_price_type",
     "weights",
     "covariance",
     "confidence",
@@ -236,7 +248,12 @@ _PARAMETERS = (
     "filtered",
     "backtest",
 )
-_OPTIONAL = ("evt", "garch", "copula", "regimes")
+_OPTIONAL = (
+    "evt", "garch", "copula", "regimes", "returns_format", "returns_price_type", "own_series",
+    "prices",
+)  # fmt: skip
+_PRICES_KEYS = {"frequency", "currency", "repeated_prices"}
+_FILE_KEYS = ("returns_format", "returns_price_type")
 _GARCH_KEYS = {"model", "distribution", "mean", "diagnostic_lags", "refit_every", "dcc"}
 
 
@@ -276,8 +293,15 @@ class _EsTests:
 
 
 @dataclass(frozen=True)
+class _Prices:
+    frequency: str
+    currency: str
+    repeated: str
+
+
+@dataclass(frozen=True)
 class _Parameters:
-    returns_format: Mapping[str, str]
+    returns_format: Mapping[str, str] | None  # None: the returns come from own series
     returns_price_type: PriceType
     weights: Mapping[str, object]
     covariance: Mapping[str, object]
@@ -292,6 +316,43 @@ class _Parameters:
     garch: _Garch | None = None
     copula: _Copula | None = None
     regimes: _Regimes | None = None
+    own: tuple[b.Own, ...] = ()
+    prices: _Prices | None = None
+
+
+def _parse_source(
+    parameters: Mapping[str, object],
+) -> tuple[Mapping[str, str] | None, PriceType, tuple[b.Own, ...], _Prices | None]:
+    """Read where the returns come from: a returns file, or own series (design note 22.5)."""
+    if "own_series" not in parameters:
+        missing = [k for k in _FILE_KEYS if k not in parameters]
+        if missing:
+            raise ValidationError(
+                f"[parameters] needs {missing} for a returns file, or own_series and prices "
+                "for price files"
+            )
+        if "prices" in parameters:
+            raise ValidationError("prices goes with own_series: the returns file needs neither")
+        return returns_format(parameters), price_type(parameters, "returns_price_type"), (), None
+    given = [k for k in _FILE_KEYS if k in parameters]
+    if given:
+        raise ValidationError(
+            f"with own_series the returns are built from the price files: leave {given} out"
+        )
+    if "prices" not in parameters:
+        raise ValidationError("own_series need [parameters.prices]: frequency, currency, "
+                              "repeated_prices")  # fmt: skip
+    spec = table(parameters, "prices", required=_PRICES_KEYS, optional=set())
+    prices = _Prices(
+        frequency=choice(spec, "frequency", set(FREQUENCIES)),
+        currency=text(spec, "currency"),
+        repeated=choice(spec, "repeated_prices", set(REPEATED)),
+    )
+    if prices.currency != NATIVE and (len(prices.currency) != 3 or not prices.currency.isupper()):
+        raise ValidationError(f"prices.currency must be an ISO code or {NATIVE!r}")
+    own = b.parse_own(parameters)
+    kind = PriceType.TOTAL_RETURN if all(o.total for o in own) else PriceType.PRICE
+    return None, kind, own, prices
 
 
 def _parse_garch(parameters: Mapping[str, object]) -> _Garch | None:
@@ -418,6 +479,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters, required=set(_PARAMETERS), optional=set(_OPTIONAL), where="[parameters]"
     )
+    source, declared, own, prices = _parse_source(parameters)
     confidence = number(parameters, "confidence")
     if not 0.5 < confidence < 1.0:
         raise ValidationError("confidence must be in (0.5, 1), e.g. 0.99")
@@ -445,8 +507,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     copula = _parse_copula(parameters, garch, len(weights_value))
     regimes = _parse_regimes(parameters)
     return _Parameters(
-        returns_format=returns_format(parameters),
-        returns_price_type=price_type(parameters, "returns_price_type"),
+        returns_format=source,
+        returns_price_type=declared,
         weights=weights_value,
         covariance=covariance_spec(parameters),
         confidence=confidence,
@@ -460,7 +522,97 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         garch=garch,
         copula=copula,
         regimes=regimes,
+        own=own,
+        prices=prices,
     )
+
+
+def _check_inputs(parameters: object, given: frozenset[str]) -> None:
+    assert isinstance(parameters, _Parameters)
+    groups = sorted(n for n in given if n.split(".", 1)[0] in b.GROUPS)
+    if not parameters.own:
+        if "returns" not in given:
+            raise ValidationError("[inputs] for risk_report: give returns, or own series")
+        if groups or "ecb_fx" in given:
+            raise ValidationError(
+                "[inputs] for risk_report: a returns file needs no own series or ECB rates: "
+                f"got {groups or ['ecb_fx']}"
+            )
+        return
+    if "returns" in given:
+        raise ValidationError(
+            "[inputs] for risk_report: give either a returns file or own series, not both"
+        )
+    b.check_inputs([], given, parameters.own, "risk_report")
+
+
+def _from_prices(context: RunContext, p: _Parameters) -> tuple[pd.DataFrame, Aligned]:
+    """Build the returns from the own series' price files (design note 22.5)."""
+    assert p.prices is not None
+    read = {spec.key: b.own_prices(context, spec) for spec in p.own}
+    files = {
+        key: PriceFile(item.prices, item.currency, item.price_type.value)
+        for key, item in read.items()
+    }
+    target = p.prices.currency
+    if target == NATIVE:
+        target = files[p.own[0].key].currency
+    fx = None
+    if any(item.currency != target for item in files.values()):
+        if "ecb_fx" not in context.inputs:
+            currencies = sorted({item.currency for item in files.values()})
+            raise ValidationError(
+                f"[inputs] for risk_report: the own series (in {currencies}) need ['ecb_fx'] "
+                f"to be shown in {target}"
+            )
+        fx = b.load(context.inputs["ecb_fx"], FX_DATASET).data
+    aligned = aligned_returns(files, frequency=p.prices.frequency, repeated=p.prices.repeated,
+                              currency=p.prices.currency, fx=fx)  # fmt: skip
+    return aligned.returns, aligned
+
+
+def _prices_notice(p: _Parameters, aligned: Aligned) -> str:
+    """Say what the returns built from price files leave out, and what that does to the risk."""
+    assert p.prices is not None
+    coverage = aligned.coverage
+    currency = p.prices.currency
+    if currency == NATIVE:
+        currency = str(coverage["currency"].iloc[0])
+    parts = [
+        f"Returns built from the owner's price files, {p.prices.frequency}, in {currency}, on "
+        f"the {aligned.common_days} days every file holds, from {aligned.first_common} to "
+        f"{aligned.last_common}. Outside that span {aligned.outside_span} days of the longer "
+        f"files are left out; inside it {aligned.lost_to_calendars} days held by some files "
+        "only are left out, and nothing is filled, so a return spans a gap for every series "
+        "alike."
+    ]
+    if coverage["converted"].astype(bool).any():
+        parts.append(
+            f"Files in another currency are converted at the ECB reference rate of the same day "
+            f"({aligned.lost_to_fx} common days without a rate were left out); the rate is set "
+            "at 14:10 CET, at another time than a NAV or a close."
+        )
+    if p.prices.frequency == "daily" and (len(coverage) > 1 or coverage["converted"].any()):
+        parts.append(
+            "Prices struck at different times (fund valuation points, exchanges, the ECB rate) "
+            "understate daily correlations and so overstate diversification; weekly returns "
+            "are less affected."
+        )
+    repeated = int(coverage["repeated_prices"].sum())
+    if p.prices.repeated == "drop" and repeated:
+        parts.append(f"{repeated} days repeating the previous price were dropped, so the next "
+                     "return spans both days.")  # fmt: skip
+    elif repeated:
+        parts.append(f"{repeated} days repeat the previous price and are kept as zero returns, "
+                     "which understate volatility.")  # fmt: skip
+    priced = [o.key for o in p.own if not o.total]
+    if priced:
+        parts.append(f"{', '.join(priced)}: price returns leave the dividends out and drop on "
+                     "each ex-date, which a VaR backtest reads as losses.")  # fmt: skip
+    if aligned.last_cut:
+        period = "week" if p.prices.frequency == "weekly" else "month"
+        parts.append(f"The last {period} is still running and is left out.")
+    return " ".join(parts)
 
 
 def _evt_model(p: _Parameters, name: str) -> Callable[[pd.Series], Evt]:
@@ -686,27 +838,27 @@ def _copula_tables(
     q = c.tail_quantile
     tail: dict[str, dict[str, float]] = {}
     matrix: dict[str, dict[str, float]] = {}
-    for (a, b), label in zip(pairs, index, strict=True):
-        count = empirical_joint_crash(u[a].to_numpy(), u[b].to_numpy(), q)
+    for (a, z), label in zip(pairs, index, strict=True):
+        count = empirical_joint_crash(u[a].to_numpy(), u[z].to_numpy(), q)
         row = {
-            "kendall_tau": float(tau.loc[a, b]),  # type: ignore[arg-type]
+            "kendall_tau": float(tau.loc[a, z]),  # type: ignore[arg-type]
             "first_below": float(count.below),
             "joint_events": float(count.events),
             "joint_crash_counted": count.probability,
         }
         for family in c.families:
             fit = fits.get(family)
-            row[f"joint_crash_{family}"] = math.nan if fit is None else fit.joint_crash(a, b, q)
+            row[f"joint_crash_{family}"] = math.nan if fit is None else fit.joint_crash(a, z, q)
         for family in c.families:
             fit = fits.get(family)
             row[f"tail_dependence_{family}"] = (
-                math.nan if fit is None else fit.tail_dependence(a, b)
+                math.nan if fit is None else fit.tail_dependence(a, z)
             )
         tail[label] = row
         entries: dict[str, float] = {}
         for family in elliptical:
             fit = fits.get(family)
-            entries[family] = math.nan if fit is None else fit.rho(a, b)
+            entries[family] = math.nan if fit is None else fit.rho(a, z)
             if family == "gaussian":
                 entries["se_gaussian"] = math.nan if fit is None else fit.std_errors[label]
         matrix[label] = entries
@@ -884,7 +1036,11 @@ def _evt_tables(p: _Parameters, portfolio: pd.Series) -> dict[str, pd.DataFrame]
 
 def _run(context: RunContext) -> ExperimentOutput:
     p: _Parameters = context.parameters  # type: ignore[assignment]
-    returns = read_returns(context.inputs["returns"].read_bytes(), p.returns_format)
+    aligned = None
+    if p.returns_format is None:
+        returns, aligned = _from_prices(context, p)
+    else:
+        returns = read_returns(context.inputs["returns"].read_bytes(), p.returns_format)
     require_periods_per_year(p.periods_per_year, returns.index)
     assets = [str(c) for c in returns.columns]
     w = weights(p.weights, assets)
@@ -1010,6 +1166,10 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
         if used
     )
+    if aligned is not None:
+        caveats = " ".join((_prices_notice(p, aligned), b.OWN_NOTICE, caveats))
+        extra["coverage"] = Tagged(aligned.coverage, "descriptive")
+        scalars["common_days"] = Tagged(float(aligned.common_days), "descriptive")
     return ExperimentOutput(
         tables={
             "covariance": Tagged(cov.matrix, "descriptive"),
@@ -1028,13 +1188,56 @@ SCHEMA = KindSchema(
     inputs=(
         f.file(
             "returns",
-            "CSV of simple returns, one column per asset, read with returns_format.",
-            "CSV di rendimenti semplici, una colonna per attivo, letto con returns_format.",
+            "CSV of simple returns, one column per asset, read with returns_format; or give "
+            "own series instead.",
+            "CSV di rendimenti semplici, una colonna per attivo, letto con returns_format; "
+            "oppure dai le tue serie.",
+            required=False,
         ),
+        f.file(
+            "ecb_fx",
+            "The ECB's reference rates (eurofxref-hist.zip), when an own series is in another "
+            "currency.",
+            "I cambi di riferimento della BCE (eurofxref-hist.zip), quando una tua serie è in "
+            "un'altra valuta.",
+            required=False,
+        ),
+        *b.input_specs()[-2:],
     ),
     parameters=(
-        f.RETURNS_FORMAT,
-        f.RETURNS_PRICE_TYPE,
+        replace(f.RETURNS_FORMAT, required=False),
+        replace(f.RETURNS_PRICE_TYPE, required=False),
+        b.OWN_SERIES_FIELD,
+        f.table(
+            "prices",
+            "With own series: how their price files become returns.",
+            "Con le tue serie: come i loro file di prezzi diventano rendimenti.",
+            (
+                f.choice(
+                    "frequency",
+                    "daily, weekly (the last common day of each week) or monthly.",
+                    "giornaliera, settimanale (l'ultimo giorno comune di ogni settimana) o "
+                    "mensile.",
+                    FREQUENCIES,
+                ),
+                f.text(
+                    "currency",
+                    "The returns' currency, an ECB code such as EUR, or native when every file "
+                    "shares one.",
+                    "La valuta dei rendimenti, un codice BCE come EUR, oppure native se tutti i "
+                    "file ne hanno una sola.",
+                ),
+                f.choice(
+                    "repeated_prices",
+                    "keep or drop a day whose price equals the previous one (a file repeating "
+                    "the last NAV on a closed day).",
+                    "tenere o togliere un giorno con il prezzo uguale al precedente (un file che "
+                    "ripete l'ultimo NAV in un giorno di chiusura).",
+                    REPEATED,
+                ),
+            ),
+            required=False,
+        ),
         f.mapping(
             "weights",
             "Fixed weight of each asset, by asset name; every column of the file is listed.",
@@ -1270,11 +1473,14 @@ SCHEMA = KindSchema(
 KIND = ExperimentKind(
     name="risk_report",
     description="Portfolio risk: covariance, contributions, VaR/ES and a VaR backtest",
-    inputs=("returns",),
+    inputs=(),
     needs_seed=False,
     parameters=_PARAMETERS,
     optional_parameters=_OPTIONAL,
     parse=_parse,
     run=_run,
+    optional_inputs=("returns", "ecb_fx"),
+    input_groups=b.GROUPS,
+    check_inputs=_check_inputs,
     schema=SCHEMA,
 )

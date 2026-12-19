@@ -54,7 +54,7 @@ directory = "../../results/example-risk-report"
 | `qrlab validate CONFIG` | Checks the config, the kind, the input files and the parameters, without running. |
 | `qrlab run CONFIG` | Runs, writes the outputs and the record. |
 | `qrlab run CONFIG --overwrite` | Replaces an existing output folder. |
-| `qrlab fetch DATASET ... --data-dir DIR` | Downloads Ken French, ECB and Bundesbank source files into the raw store under `DIR`, with provenance (phases 14.1 and 14.1b). Nothing else is downloaded. |
+| `qrlab fetch DATASET ... --data-dir DIR` | Downloads source files of the Ken French library and of the central banks (`--list` names them) into the raw store under `DIR`, with provenance (phases 14.1 and 14.1b, step 22.2). Nothing else is downloaded. |
 | `qrlab fetch --list` | Lists the datasets `qrlab fetch` can download. |
 | `qrlab lab PROJECT.qrlab` | Writes the configs a Portfolio Lab project stands for, runs them and writes the comparison (phase 14.6a; see below). |
 | `qrlab lab PROJECT.qrlab --write-only` | Writes the configs without running them. |
@@ -224,4 +224,6 @@ configurations means less than one found at the first attempt. The deflated Shar
 Every table and scalar is tagged `in_sample`, `out_of_sample` or `descriptive`. A kind that
 fits on the whole history labels its results `in_sample` and says so. Kinds that evaluate
 forecasts only on data the forecast never saw, such as the walk-forward backtest and the VaR
-backtest, label those results `out_of_sample`.
+backtest, label those results `out_of_sample`. In `backtest_lab` a strategy whose weights are
+estimated each month from the past alone is `out_of_sample`; one with numbers you typed is
+`in_sample`, because you may have chosen them after seeing the same history.

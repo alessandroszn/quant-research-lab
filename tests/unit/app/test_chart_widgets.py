@@ -50,9 +50,18 @@ CHARTABLE = {
     "example_shock_lab.toml": [],
     "example_shock_lab_stress.toml": [],
     "example_construction_lab.toml": [],
+    "example_construction_lab_views.toml": [],
     "example_fama_macbeth.toml": ["cumulative", "per_period"],  # 13.2b
     "example_backtest.toml": ["values", "weights"],
+    "example_backtest_lab.toml": [
+        "drawdowns",
+        "gross_values",
+        "net_values",
+        "real_values",
+        "weights",
+    ],
     "example_optimisation.toml": [],
+    "example_options_lab.toml": ["profile"],  # a line per column over the spot (22.10c)
     "example_option_pricing.toml": ["profiles"],  # over the spot (17.1c)
     "example_option_pricing_futures.toml": ["profiles"],
     "example_option_pricing_position.toml": ["position", "profiles"],  # 17.7c
@@ -79,6 +88,7 @@ CHARTABLE = {
     "example_risk_report_garch.toml": ["dcc_correlations", "garch_volatility", "var_backtest"],
     "example_risk_report_copula.toml": ["garch_volatility", "var_backtest"],
     "example_risk_report_regimes.toml": ["regime_probabilities", "var_backtest"],
+    "example_risk_report_prices.toml": ["var_backtest"],
     "example_scenarios.toml": [],
 }
 

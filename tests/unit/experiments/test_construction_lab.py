@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from frame_helpers import number
 from qrlab.core.errors import ValidationError
 from qrlab.experiments import run_experiment, validate_experiment
 from qrlab.experiments.kinds import KINDS
@@ -110,7 +111,7 @@ def test_the_example(tmp_path: Path) -> None:
     assert cash[cash["method"] != "risk_parity"]["p95"].max() <= 0.3 + 1e-8
     notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
     for phrase in ("in-sample", "not a recommendation", "Window: 2015-01 to 2021-12, 84 months",
-                   "the least reliable input", "risk_parity and hrp do not take",
+                   "the least reliable input", "risk_parity, risk_budgeting and hrp do not take",
                    "200 stationary-bootstrap resamples"):  # fmt: skip
         assert phrase in notice, phrase
 
@@ -360,3 +361,112 @@ def test_two_jst_countries_are_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(ValidationError, match="one country's blocks"):
         validate_experiment(path, kinds=KINDS)
+
+
+# ------------------------------------------------------------------------------ 22.10d
+BLACK_LITTERMAN = (
+    '[parameters.expected]\nsource = "black_litterman"\nrisk_aversion = 2.5\ntau = 0.05\n'
+    "market = { us_equity = 0.3, developed_equity = 0.3, euro_gov_10y = 0.2, "
+    "german_gov_10y = 0.1, euro_cash = 0.1 }\n"
+    'views = [{ long = "us_equity", short = "developed_equity", excess = 0.02 }]'
+)
+FROM = (
+    "[parameters.turnover]\nmost = 0.2\nfrom = { us_equity = 0.2, developed_equity = 0.2, "
+    "euro_gov_10y = 0.2, german_gov_10y = 0.2, euro_cash = 0.2 }\n\n"
+)
+BUDGETS = (
+    "[parameters.risk_budgets]\nus_equity = 0.3\ndeveloped_equity = 0.3\neuro_gov_10y = 0.2\n"
+    "german_gov_10y = 0.1\neuro_cash = 0.1\n\n"
+)
+
+
+def test_black_litterman_moves_one_view_halfway(tmp_path: Path) -> None:
+    path = _localise(
+        tmp_path,
+        **{WINDOW: BLACK_LITTERMAN, METHODS: 'methods = ["maximum_sharpe", "frontier"]',
+           "risk_free = 0.0": "risk_free = 0.01"},
+    )  # fmt: skip
+    result = run_experiment(path, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "out"
+    record = json.loads((out / "record.json").read_text(encoding="utf-8"))
+    assert record["outputs"]["black_litterman.csv"]["tag"] == "descriptive"
+    assert record["outputs"]["portfolios.csv"]["tag"] == "descriptive"
+    table = _read(out, "black_litterman").set_index("row")
+    prior, posterior = (number(table, "view_1", c) for c in ("prior", "posterior"))
+    # One view with Omega = diag(tau P Sigma P'): the posterior spread is halfway between the
+    # market's and the view's.
+    assert posterior == pytest.approx((prior + 0.02) / 2, abs=1e-12)
+    inputs = _rows(out, "inputs", "block")
+    for name, row in inputs.items():
+        assert row["expected_source"] == "black-litterman"
+        assert row["expected_return"] == pytest.approx(
+            number(table, name, "posterior") + 0.01, abs=1e-12
+        )
+    assert "Black-Litterman" in (out / "NOTICE.txt").read_text(encoding="utf-8")
+
+
+def test_risk_budgets_give_each_block_its_share(tmp_path: Path) -> None:
+    path = _localise(tmp_path, **{METHODS: 'methods = ["risk_budgeting", "maximum_sharpe",\n'
+                                  '           "frontier"]', BOUNDS_TABLE:
+                                  BUDGETS + BOUNDS_TABLE})  # fmt: skip
+    result = run_experiment(path, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    risk = _read(tmp_path / "out", "risk")
+    part = risk[risk["portfolio"] == "risk_budgeting"].set_index("block")
+    shares = {"us_equity": 0.3, "developed_equity": 0.3, "euro_gov_10y": 0.2,
+              "german_gov_10y": 0.1, "euro_cash": 0.1}  # fmt: skip
+    for name, share in shares.items():
+        assert part.loc[name, "volatility_share"] == pytest.approx(share, abs=1e-8)
+    row = _rows(tmp_path / "out", "portfolios", "portfolio")["risk_budgeting"]
+    assert row["constraints"] == "not taken by this method"
+
+
+def test_turnover_binds_minimum_variance_and_is_checked_elsewhere(tmp_path: Path) -> None:
+    path = _localise(tmp_path, **{BOUNDS_TABLE: FROM + BOUNDS_TABLE})
+    result = run_experiment(path, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    out = tmp_path / "out"
+    rows = _rows(out, "portfolios", "portfolio")
+    assert rows["minimum_variance"]["turnover"] <= 0.2 + 1e-7
+    assert rows["minimum_variance"]["constraints"] == "imposed"
+    assert rows["maximum_sharpe"]["constraints"] == "imposed, turnover checked only"
+    for name, row in rows.items():
+        if row["turnover"] > 0.2 + 1e-7:
+            assert "turnover" in row["breaks"], name
+    frontier = _read(out, "frontier")
+    blocks = ["us_equity", "developed_equity", "euro_gov_10y", "german_gov_10y", "euro_cash"]
+    moved = (frontier[blocks] - 0.2).abs().sum(axis=1)
+    assert (moved <= 0.2 + 1e-6).all()
+    assert "turnover" in (out / "NOTICE.txt").read_text(encoding="utf-8").lower()
+
+
+@pytest.mark.parametrize(
+    ("replace", "message"),
+    [
+        ({METHODS: 'methods = ["risk_budgeting"]', "risk_free = 0.0\nfrontier_points = 7\n": "",
+          '[parameters.expected]\nsource = "window"\n': ""}, "needs risk_budgets"),
+        ({BOUNDS_TABLE: BUDGETS + BOUNDS_TABLE}, "risk_budgets goes with"),
+        ({METHODS: 'methods = ["risk_budgeting"]', "risk_free = 0.0\nfrontier_points = 7\n": "",
+          '[parameters.expected]\nsource = "window"\n': "",
+          BOUNDS_TABLE: BUDGETS.replace("0.3\ndev", "0.4\ndev") + BOUNDS_TABLE}, "sum to 1"),
+        ({BOUNDS_TABLE: BUDGETS.replace("euro_cash = 0.1\n", "gold = 0.1\n") + BOUNDS_TABLE},
+         "risk_budgets"),
+        ({BOUNDS_TABLE: FROM.replace("most = 0.2", "most = -0.1") + BOUNDS_TABLE}, "most"),
+        ({BOUNDS_TABLE: FROM.replace("euro_cash = 0.2 }", "euro_cash = 0.3 }") + BOUNDS_TABLE},
+         "sum to 1"),
+        ({BOUNDS_TABLE: FROM.replace(", euro_cash = 0.2 }", " }") + BOUNDS_TABLE},
+         "every chosen block"),
+        ({WINDOW: BLACK_LITTERMAN, "risk_free = 0.0\n": ""}, "risk_free"),
+        ({WINDOW: BLACK_LITTERMAN.replace("euro_cash = 0.1 }", "euro_cash = 0.2 }")},
+         "sum to 1"),
+        ({WINDOW: BLACK_LITTERMAN.replace('long = "us_equity"', 'long = "gold"')},
+         "not chosen"),
+        ({WINDOW: BLACK_LITTERMAN.replace('short = "developed_equity"', 'short = "us_equity"')},
+         "long and short"),
+        ({WINDOW: BLACK_LITTERMAN.replace("tau = 0.05", "tau = 0.0")}, "tau"),
+    ],
+)  # fmt: skip
+def test_refusals_of_the_new_keys(tmp_path: Path, replace: dict[str, str], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_experiment(_localise(tmp_path, **replace), kinds=KINDS)

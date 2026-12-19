@@ -30,11 +30,17 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
+from qrlab_app.preferences import Preferences
+
 __all__ = [
+    "CONTROL_ICONS",
     "DARK",
+    "DENSITIES",
     "ICONS",
     "LIGHT",
+    "STYLE_ICONS",
     "Palette",
+    "apply_preferences",
     "apply_theme",
     "icon",
     "is_dark",
@@ -44,6 +50,13 @@ __all__ = [
 
 ICONS = Path(__file__).parent / "resources" / "icons"
 """The Tabler outline icons shipped with the app."""
+
+STYLE_ICONS = ("check", "chevron-down", "switch-off", "switch-on")
+"""The icons the style sheet draws: a box's tick, a drop-down list's arrow, a switch."""
+
+CONTROL_ICONS = ("arrow-back-up", "bookmark", "calendar", "chevron-down-text", "chevron-right",
+                 "minus", "plus", "search", "x")  # fmt: skip
+"""The icons of the small buttons of the settings page."""
 
 
 @dataclass(frozen=True)
@@ -84,7 +97,7 @@ DARK = Palette(
 FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
 _SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 2.2,
-          "card_label": 1.0,
+          "card_label": 1.0, "lead": 1.4, "bar_value": 1.1, "cell": 1.2,
           "answer": 1.25}  # fmt: skip
 
 
@@ -104,9 +117,24 @@ def ui_font_family(available: Iterable[str]) -> str | None:
     return next((family for family in FONT_FAMILIES if family in installed), None)
 
 
-def stylesheet(p: Palette, points: int = FONT_POINTS, family: str | None = None) -> str:
-    """Return the style sheet of a palette; every colour of the app is set here."""
+DENSITIES = {"compact": 0.5, "normal": 1.0, "roomy": 1.5}
+"""How much room buttons, boxes and list rows get, against the normal one."""
+
+
+def stylesheet(
+    p: Palette, points: int = FONT_POINTS, family: str | None = None, density: str = "normal"
+) -> str:
+    """Return the style sheet of a palette; every colour of the app is set here.
+
+    ``points`` is the body text size and ``density`` one of :data:`DENSITIES`.
+    """
     size = {k: round(points * v, 1) for k, v in _SCALE.items()}
+    room = DENSITIES[density]
+
+    def px(*values: int) -> str:
+        return " ".join(f"{max(1, round(v * room))}px" for v in values)
+
+    images = ICONS.as_posix()  # drawn by the style sheet itself: their colours are fixed
     typeface = f' font-family: "{family}";' if family else ""
     return f"""
 * {{ color: {p.text}; font-size: {points}pt;{typeface} }}
@@ -121,11 +149,17 @@ QLabel[role="caption"] {{ font-size: {size["caption"]}pt; color: {p.text_muted};
 QLabel[role="card_label"] {{ font-size: {size["card_label"]}pt; color: {p.text_secondary}; }}
 QLabel[role="error"] {{ color: {p.danger}; }}
 QLabel[role="value"] {{ font-size: {size["value"]}pt; font-weight: 600; }}
+QLabel[role="lead"] {{ font-size: {size["lead"]}pt; font-weight: 600; }}
+QLabel[role="bar_value"] {{ font-size: {size["bar_value"]}pt; font-weight: 600; }}
+QLabel[role="cell"] {{ font-size: {size["cell"]}pt; }}
+QLabel[role="column"] {{ font-size: {size["bar_value"]}pt; font-weight: 600; }}
+QLabel[role="total"] {{ font-weight: 600; color: {p.text_secondary}; }}
+QLabel[role="total"][state="off"] {{ color: {p.danger}; }}
 QLabel[role="banner"] {{ background: {p.warning_bg}; color: {p.warning_text};
     border-radius: 6px; padding: 6px 10px; }}
 QLabel[role="answer"] {{ font-size: {size["answer"]}pt; background: {p.surface};
     border: 1px solid {p.border}; border-left: 4px solid {p.accent}; border-radius: 6px;
-    padding: 10px 14px; }}
+    border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 10px 14px; }}
 QFrame[role="card"] {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: 10px; }}
 QLabel[badge] {{ border-radius: 6px; padding: 2px 8px; font-size: {size["caption"]}pt; }}
@@ -134,28 +168,102 @@ QLabel[badge="in_sample"], QLabel[badge="descriptive"] {{ background: {p.info_bg
 QLabel[badge="out_of_sample"] {{ background: {p.success_bg}; color: {p.success_text}; }}
 QLabel[badge="warning"] {{ background: {p.warning_bg}; color: {p.warning_text}; }}
 QPushButton {{ background: {p.surface}; border: 1px solid {p.border}; border-radius: 6px;
-    padding: 6px 14px; }}
+    padding: {px(6, 14)}; }}
 QPushButton:hover {{ background: {p.surface_alt}; }}
 QPushButton:disabled {{ color: {p.text_muted}; }}
+QPushButton[role="flat"], QToolButton[role="flat"] {{ background: transparent;
+    border: 1px solid transparent; border-radius: 6px; padding: 3px 6px;
+    color: {p.text_secondary}; }}
+QPushButton[role="flat"]:hover, QToolButton[role="flat"]:hover {{ background: {p.surface_alt}; }}
+QPushButton[role="flat"]:focus, QToolButton[role="flat"]:focus {{
+    border: 1px solid {p.accent}; }}
+QToolButton::menu-indicator {{ image: none; }}
+QPushButton[role="flat"]:checked {{ color: {p.accent}; }}
+QPushButton[role="segment"] {{ padding: 4px 12px; }}
+QPushButton[role="segment"]:focus {{ border: 1px solid {p.accent}; }}
+QPushButton[role="segment"]:checked {{ background: {p.info_bg}; color: {p.info_text};
+    border: 1px solid {p.accent}; }}
+QFrame[role="fold"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: 10px; }}
+QFrame[role="fold"] QWidget {{ background-color: transparent; }}
+QFrame[role="fold"] QLineEdit, QFrame[role="fold"] QComboBox, QFrame[role="fold"] QSpinBox,
+QFrame[role="fold"] QTreeView, QFrame[role="fold"] QPushButton {{
+    background-color: {p.surface}; }}
+QFrame[role="fold"] QPushButton:hover {{ background-color: {p.surface_alt}; }}
+QFrame[role="fold"] QPushButton[role="flat"] {{ background-color: transparent; }}
+QFrame[role="fold"] QPushButton[role="segment"]:checked {{ background-color: {p.info_bg}; }}
+QLabel[role="fold_title"] {{ font-weight: 600; font-size: {size["bar_value"]}pt; }}
+QLabel[role="card_head"] {{ font-weight: 600; color: {p.text_secondary}; }}
+QLabel[role="group_title"] {{ font-weight: 600; }}
+QLabel[role="setting"][changed="true"] {{ color: {p.accent}; font-weight: 600; }}
+QLabel[role="unit"] {{ color: {p.text_secondary}; }}
+QLabel[role="column_head"] {{ font-size: {size["caption"]}pt; color: {p.text_secondary};
+    font-weight: 600; }}
+QLabel[role="fact"] {{ color: {p.text_secondary}; }}
+QLabel[role="fact_value"] {{ font-weight: 600; }}
+QLabel[role="good"] {{ color: {p.success_text}; }}
+QLabel[role="warning_text"] {{ color: {p.warning_text}; font-weight: 600; }}
+QLabel[badge="changed"] {{ background: {p.info_bg}; color: {p.info_text}; }}
+QFrame[role="group"] {{ border: none; border-left: 2px solid {p.border}; }}
+QFrame[role="flat_group"] {{ border: none; }}
+QFrame[role="record"] {{ border: 1px solid {p.border}; border-radius: 8px; }}
+QFrame[role="chip"] {{ border: 1px solid {p.border}; border-radius: 12px; }}
+QLineEdit[role="chip"], QLineEdit[role="chip"]:focus {{ border: none; padding: 2px; }}
+QPushButton[role="question"] {{ padding: 12px 14px; font-size: {size["bar_value"]}pt;
+    border-radius: 8px; }}
+QPushButton[role="question"]:focus {{ padding: 11px 13px; }}
+QPushButton[role="question"]:checked {{ padding: 11px 13px; border: 2px solid {p.accent};
+    font-weight: 600; background: {p.info_bg}; color: {p.info_text}; }}
 QPushButton[role="primary"] {{ background: {p.accent}; color: {p.on_accent};
     border: 1px solid {p.accent}; font-weight: 600; }}
 QPushButton[role="primary"]:disabled {{ background: {p.surface_alt}; color: {p.text_muted};
     border: 1px solid {p.border}; }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit, QTextEdit {{
     background: {p.surface}; border: 1px solid {p.border}; border-radius: 6px;
-    padding: 4px 6px; selection-background-color: {p.accent};
+    padding: {px(4, 6)}; selection-background-color: {p.accent};
     selection-color: {p.on_accent}; }}
-QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border: 1px solid {p.accent}; }}
+QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 22px; }}
+QComboBox::down-arrow, QDateEdit::down-arrow {{ width: 14px; height: 14px;
+    image: url("{images}/chevron-down.svg"); }}
+QSpinBox[role="plain"]::up-button, QSpinBox[role="plain"]::down-button,
+QDoubleSpinBox[role="plain"]::up-button, QDoubleSpinBox[role="plain"]::down-button {{
+    border: none; width: 0; }}
+QCheckBox::indicator, QListWidget::indicator, QTreeView::indicator {{ width: 14px;
+    height: 14px; border: 1px solid {p.text_muted}; border-radius: 4px;
+    background: {p.surface}; }}
+QCheckBox::indicator:checked, QListWidget::indicator:checked, QTreeView::indicator:checked {{
+    border: 1px solid {p.accent}; background: {p.accent}; image: url("{images}/check.svg"); }}
+QCheckBox::indicator:focus {{ border: 2px solid {p.accent}; }}
+QCheckBox::indicator:disabled, QTreeView::indicator:disabled {{ background: {p.border};
+    border: 1px solid {p.border}; }}
+QCheckBox[role="switch"] {{ font-weight: 600; spacing: 8px; }}
+QCheckBox[role="switch"]::indicator {{ width: 32px; height: 18px; border: none;
+    background: transparent; image: url("{images}/switch-off.svg"); }}
+QCheckBox[role="switch"]::indicator:checked {{ image: url("{images}/switch-on.svg"); }}
+QLineEdit[formError="true"], *[formError="true"] QLineEdit, QComboBox[formError="true"] {{
+    border: 1px solid {p.danger}; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle {{ background: {p.border}; border-radius: 4px; margin: 1px; }}
+QScrollBar::handle:hover {{ background: {p.text_muted}; }}
+QScrollBar::handle:vertical {{ min-height: 30px; }}
+QScrollBar::handle:horizontal {{ min-width: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QPlainTextEdit:focus {{ border: 1px solid {p.accent}; }}
 QPushButton:focus {{ border: 2px solid {p.accent}; }}
 QListWidget:focus, QTableView:focus, QTableWidget:focus {{ border: 1px solid {p.accent}; }}
 QTabBar::tab:focus {{ color: {p.text}; border-bottom: 2px solid {p.accent}; }}
 QListWidget, QTableView, QTableWidget, QTreeView {{ background: {p.surface};
     border: 1px solid {p.border}; border-radius: 8px; alternate-background-color:
     {p.surface_alt}; gridline-color: {p.border}; }}
-QListWidget::item {{ padding: 6px 8px; border-radius: 6px; }}
+QTreeView::item {{ padding: {px(4, 2)}; }}
+QListWidget::item {{ padding: {px(6, 8)}; border-radius: 6px; }}
 QListWidget::item:hover {{ background: {p.surface_alt}; }}
 QListWidget::item:selected {{ background: {p.surface_alt}; color: {p.text};
-    border-left: 3px solid {p.accent}; }}
+    border-left: 3px solid {p.accent}; border-top-left-radius: 0;
+    border-bottom-left-radius: 0; }}
 QListWidget#navigation {{ background: {p.window}; border: none; }}
 QListWidget#navigation::item:disabled {{ color: {p.text_muted}; font-size:
     {size["section"]}pt; font-weight: 600; padding-top: 14px; background: transparent; }}
@@ -171,6 +279,12 @@ QGroupBox {{ border: 1px solid {p.border}; border-radius: 8px; margin-top: 14px;
     padding-top: 8px; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px;
     color: {p.text_secondary}; }}
+QSlider::groove:horizontal {{ height: 6px; border-radius: 3px; background: {p.surface_alt}; }}
+QSlider::sub-page:horizontal {{ height: 6px; border-radius: 3px; background: {p.accent}; }}
+QSlider::handle:horizontal {{ width: 16px; height: 16px; margin: -5px 0; border-radius: 8px;
+    background: {p.surface}; border: 2px solid {p.accent}; }}
+QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{
+    background: {p.border}; border-color: {p.border}; }}
 QStatusBar {{ background: {p.surface}; color: {p.text_secondary};
     border-top: 1px solid {p.border}; }}
 QScrollArea {{ border: none; background: {p.window}; }}
@@ -197,24 +311,34 @@ def qt_palette(p: Palette) -> QPalette:
     return palette
 
 
-def apply_theme(app: QApplication, *, dark: bool | None = None) -> Palette:
+def apply_theme(
+    app: QApplication, *, dark: bool | None = None, points: int = FONT_POINTS,
+    density: str = "normal",
+) -> Palette:  # fmt: skip
     """Give ``app`` the Fusion style, the body font and a palette.
 
-    The palette is the one the system asks for, unless ``dark`` says which.
+    The palette is the one the system asks for, unless ``dark`` says which; ``points`` and
+    ``density`` are the app's settings (design note 22.10d).
     """
     app.setStyle("Fusion")
     family = ui_font_family(QFontDatabase.families())
     font = QFont(app.font())
-    font.setPointSize(FONT_POINTS)
+    font.setPointSize(points)
     if family is not None:
         font.setFamily(family)
     app.setFont(font)
     palette = DARK if (is_dark(app) if dark is None else dark) else LIGHT
     app.setPalette(qt_palette(palette))
-    app.setStyleSheet(stylesheet(palette, family=family))
+    app.setStyleSheet(stylesheet(palette, points, family, density))
     app.setProperty("qrlab_palette", "dark" if palette is DARK else "light")
     app.setProperty("qrlab_font", family or "")
     return palette
+
+
+def apply_preferences(app: QApplication, chosen: Preferences) -> Palette:
+    """Apply the theme, text size and density of the app's settings."""
+    dark = None if chosen.theme == "system" else chosen.theme == "dark"
+    return apply_theme(app, dark=dark, points=chosen.text_points, density=chosen.density)
 
 
 def current_font_family(app: QApplication | None) -> str | None:

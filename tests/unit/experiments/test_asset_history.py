@@ -183,8 +183,9 @@ def test_a_window_outside_the_data_fails(tmp_path: Path) -> None:
         ('"us_equity", "developed_equity", "euro_gov_10y", "euro_cash"', "1",
          "must be a list of building blocks"),
         ('currency = "EUR"', 'currency = "eur"', "ISO code or 'native'"),
-        ('currency = "EUR"', 'currency = "USD"', "real terms use the euro-area HICP"),
-        ('currency = "EUR"', 'currency = "native"', "real terms use the euro-area HICP"),
+        ('currency = "EUR"', 'currency = "USD"', r"need \['us_cpi_1921'"),  # 22.2b
+        ('currency = "EUR"', 'currency = "CHF"', "real terms need a price index"),
+        ('currency = "EUR"', 'currency = "native"', "need blocks in one currency"),
         ("real = true", 'real = "yes"', "real"),
         ("start = 2016-01-01", "start = 2016-01-01\nend = 2015-01-01", "start must not be after"),
         ("start = 2016-01-01", "start = 2016-01-01\nweights = 1", "weights"),

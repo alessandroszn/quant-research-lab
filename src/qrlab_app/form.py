@@ -351,6 +351,10 @@ class FormModel:
         """Return the config as TOML (without comments)."""
         return tomli_w.dumps(self.to_config())
 
+    def restore(self, config: Mapping[str, object]) -> None:
+        """Hold another config of the same kind (one :meth:`to_config` returned earlier)."""
+        self._config = copy.deepcopy(dict(config))
+
     def check(self) -> str | None:
         """Check the parameters against the kind's schema; return the message or None."""
         schema = self.kind.schema
@@ -374,6 +378,13 @@ class FormModel:
             self.remove(path)
             return
         self._set(path, parse_scalar(spec, text))
+
+    def put(self, path: FieldPath, value: object | None) -> None:
+        """Set a whole value, a copy of it; ``None`` removes the key."""
+        if value is None:
+            self.remove(path)
+        else:
+            self._set(path, copy.deepcopy(value))
 
     def include(self, path: FieldPath, spec: Field, on: bool) -> None:
         """Switch an optional table, list, map, records, matrix or variant on (empty) or off."""

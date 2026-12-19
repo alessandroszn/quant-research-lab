@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import platform
-import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -22,16 +21,19 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.examples import WorkspaceData
-from qrlab.experiments.guided import questions
-from qrlab.experiments.workspace import RunEntry
+from qrlab.experiments.workspace import RawFileEntry, RunEntry, enclosing_workspace
+from qrlab_app.app_settings import PreferencesPanel
 from qrlab_app.compare_widgets import CompareView
 from qrlab_app.display import date_text, run_time_text, timestamp_text
 from qrlab_app.download_widgets import DownloadRunner
@@ -39,9 +41,9 @@ from qrlab_app.downloads import DownloadResult
 from qrlab_app.explorer import ExplorerInputs, keep
 from qrlab_app.explorer_widgets import ExplorerView, Submit
 from qrlab_app.form import FormModel
-from qrlab_app.form_widgets import FormView
-from qrlab_app.guided_widgets import GuidedView
+from qrlab_app.preferences import starting_line
 from qrlab_app.runs import ACTIVE, CANCELLED, RUNNING, WAITING, QueueEntry, RunQueue
+from qrlab_app.settings_view import SettingsView
 from qrlab_app.strings import LANGUAGES, tr, tr_value
 from qrlab_app.viewmodels import (
     AppError,
@@ -54,7 +56,7 @@ from qrlab_app.viewmodels import (
     SettingsViewModel,
     WorkspaceViewModel,
 )
-from qrlab_app.widgets import Dialogs, ResultsPanel, fill_table
+from qrlab_app.widgets import Dialogs, FirstStep, ResultsPanel, fill_table
 
 __all__ = [
     "DataScreen",
@@ -299,20 +301,38 @@ class HomeScreen(QWidget):
         self.refresh()
 
     # ------------------------------------------------------------------------ actions
-    def open_folder(self, folder: Path, *, create: bool = False) -> None:
-        """Open (or create) ``folder`` after the other screens agree to leave."""
+    def open_folder(self, folder: Path, *, create: bool = False) -> bool:
+        """Open (or create) ``folder`` after the other screens agree to leave.
+
+        A folder inside a workspace opens that workspace. One that is not part of any is made a
+        workspace only if the user says so (design note 22.9). ``False`` when nothing was opened.
+        """
+        lang = self.language
+        if not create and folder.is_dir() and enclosing_workspace(folder) is None:
+            if not self.dialogs.confirm(tr("home.not_workspace", lang, folder=folder)):
+                self.message.setText(tr("home.left_alone", lang, folder=folder))
+                return False
+            create = True
         if not self.can_leave():
-            return
+            return False
         try:
             self.workspace.create(folder) if create else self.workspace.open(folder)
         except AppError as exc:
-            self.message.setText(exc.text(self.language))
-            return
-        assert self.workspace.root is not None  # set by open or create
-        self.settings.remember(self.workspace.root)
-        self.message.setText("")
+            self.message.setText(exc.text(lang))
+            return False
+        root = self.workspace.require()
+        self.settings.remember(root)
+        inside = root.resolve() != folder.resolve()
+        self.message.setText(
+            tr("home.inside", lang, chosen=folder.name, path=root) if inside else ""
+        )
         self.show_workspace()
         self.on_change()
+        return True
+
+    def choose(self) -> None:
+        """Ask for a folder and open it (also from Settings)."""
+        self._choose(create=False)
 
     def _choose(self, *, create: bool) -> None:
         key = "home.create" if create else "home.open"
@@ -351,19 +371,16 @@ class HomeScreen(QWidget):
 
 
 class ExperimentScreen(QWidget):
-    """Configs of some kinds, the Essentials, Advanced and TOML tabs, and the results.
+    """Configs of some kinds, their settings as a page or as TOML, and the results.
 
-    The three tabs edit the same text (design 12.1b; 14.6b, R4). *Essentials* asks the kind's
-    few questions in plain words, *Advanced* is the full form of the schema, *TOML* the file.
-    Opening a form tab reads the text; a text the forms cannot show stays in the TOML tab with
-    the reason. Every change in a form writes the text again, as TOML without comments: saving
-    it asks first when the file has comments. A config opens in *Essentials* when its kind has
-    questions, else in *Advanced*.
+    The two tabs edit the same text (design 12.1b; 22.10a). *Settings* is the page built from
+    the kind's schema, *TOML* the file. Opening the page reads the text; a text the page cannot
+    show stays in the TOML tab with the reason. Every change on the page writes the text again,
+    as TOML without comments: saving it asks first when the file has comments.
     """
 
-    GUIDED_TAB = 0
-    FORM_TAB = 1
-    TOML_TAB = 2
+    FORM_TAB = 0
+    TOML_TAB = 1
     RESULTS_VIEW = 0
     SETTINGS_VIEW = 1
     EXPLORE_VIEW = 2  # the Options screen only (design note 17.7c)
@@ -387,6 +404,7 @@ class ExperimentScreen(QWidget):
         through ``submit`` (a worker thread by default).
         """
         super().__init__()
+        self.starting: Callable[[], Mapping[str, object]] = dict  # the settings' values
         self.model = model
         self.dialogs = dialogs
         self.language = language
@@ -408,12 +426,11 @@ class ExperimentScreen(QWidget):
         self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.editor.textChanged.connect(self._edited)
-        self.form = FormView(language, dialogs.pick_file, self._form_changed)
-        self.guided = GuidedView(
-            language, dialogs.pick_file, self._form_changed, model.workspace_root
-        )
+        self.form = SettingsView(
+            language, dialogs.pick_file, self._form_changed, model.workspace_root,
+            ask_text=dialogs.ask_text, confirm=dialogs.confirm,
+        )  # fmt: skip
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.guided, tr("screen.guided", language))
         self.tabs.addTab(self.form, tr("screen.form", language))
         self.tabs.addTab(self.editor, tr("screen.toml", language))
         self.tabs.currentChanged.connect(self._tab_changed)
@@ -473,7 +490,6 @@ class ExperimentScreen(QWidget):
             row.addWidget(button)
         row.addWidget(self.cancel_button)
         centre_layout.addLayout(row)
-        centre_layout.addWidget(self.message)
         # The results take the whole width; the settings have their own tab (14.6b, R3).
         self.views = QTabWidget()
         self.views.addTab(results_page, tr("screen.results_tab", language))
@@ -486,8 +502,18 @@ class ExperimentScreen(QWidget):
         for part in (left, self.views):
             splitter.addWidget(part)
         splitter.setSizes([240, 1040])
+        self.first_step = FirstStep(
+            tr("screen.nothing_title", language),
+            tr("screen.nothing_yet", language),
+            tr("screen.new", language),
+            self._new,
+        )
+        self.pages = QStackedWidget()  # without an analysis, only the first step (22.9)
+        self.pages.addWidget(splitter)
+        self.pages.addWidget(self.first_step)
         layout = QVBoxLayout(self)
-        layout.addWidget(splitter)
+        layout.addWidget(self.pages, 1)
+        layout.addWidget(self.message)
         self._enable()
 
     # ------------------------------------------------------------------------ actions
@@ -561,7 +587,27 @@ class ExperimentScreen(QWidget):
             if summary.path == self.model.selected:
                 self.configs.setCurrentItem(item)
         self.empty.setVisible(not entries)
+        # The Options page has its explorer, useful without any analysis.
+        self.pages.setCurrentIndex(0 if entries or self.explorer is not None else 1)
         self._enable()
+
+    def shown(self) -> None:
+        """Show an analysis when the page comes in sight: never an empty page (design 22.9).
+
+        The one selected, else the one that ran last on its results; when none ever ran, the
+        first one on its settings.
+        """
+        if self.model.selected is not None:
+            return
+        self.refresh()
+        summaries = self.model.summaries()
+        if not summaries:
+            return
+        ran = [s for s in summaries if s.finished is not None]
+        chosen = max(ran, key=lambda s: str(s.finished)) if ran else summaries[0]
+        self.open_config(chosen.path)
+        if not ran:
+            self.message.setText(tr("screen.first_run", self.language))
 
     def open_config(self, path: Path) -> None:
         """Show ``path`` in the editor (a config another screen created)."""
@@ -601,45 +647,24 @@ class ExperimentScreen(QWidget):
         self.editor.setPlainText(text)
         self._loading = False
         if self.tabs.currentIndex() != self.TOML_TAB:
-            self._pick_form_tab(text)
             self._load_form()
 
-    def _pick_form_tab(self, text: str) -> None:
-        """Open a config in *Essentials* when its kind has questions, else in *Advanced*."""
-        try:
-            kind = str(tomllib.loads(text).get("experiment", {}).get("kind", ""))
-        except tomllib.TOMLDecodeError:
-            return  # the form tab will send it to the TOML tab with the reason
-        wanted = self.GUIDED_TAB if questions(kind) else self.FORM_TAB
-        if text and self.tabs.currentIndex() != wanted:
-            self.tabs.blockSignals(True)
-            self.tabs.setCurrentIndex(wanted)
-            self.tabs.blockSignals(False)
-
-    def _view(self) -> FormView:
-        """Return the form of the current tab (the guided one is a FormView too)."""
-        return self.guided if self.tabs.currentIndex() == self.GUIDED_TAB else self.form
-
     def _load_form(self) -> None:
-        """Show the text in the current form, or go to the TOML tab with the reason it cannot."""
-        view = self._view()
+        """Show the text on the settings page, or go to the TOML tab with the reason it cannot."""
         if self.model.selected is None:
-            view.show_model(None)
+            self.form.show_model(None)
             return
         try:
             form = FormModel.from_text(self.model.text, self.model.kinds)
         except AppError as exc:
-            view.show_model(None)
+            self.form.show_model(None)
             self.tabs.blockSignals(True)
             self.tabs.setCurrentIndex(self.TOML_TAB)
             self.tabs.blockSignals(False)
             self.message.setText(exc.text(self.language))
             return
-        if view is self.guided:
-            example = self._example(form.kind.name, self.model.selected)
-            self.guided.show_model(form, self.model.selected, example)
-        else:
-            self.form.show_model(form, self.model.selected)
+        example = self._example(form.kind.name, self.model.selected)
+        self.form.show_model(form, self.model.selected, example)
 
     def _example(self, kind: str, selected: Path) -> FormModel | None:
         """Return the example to compare with, as a form, or None.
@@ -664,7 +689,7 @@ class ExperimentScreen(QWidget):
             self._load_form()
 
     def _form_changed(self) -> None:
-        form = self._view().model
+        form = self.form.model
         assert form is not None  # a form changes only while it shows a config
         self.model.set_form_text(form.to_text())
         self._loading = True
@@ -719,7 +744,11 @@ class ExperimentScreen(QWidget):
             self._guard(lambda: self.model.new_from_template(kind, name))
         else:
             chosen = examples[options.index(start)]
-            self._guard(lambda: self.model.new_from_example(name, chosen))
+            starting = self.starting()
+            self._guard(lambda: self.model.new_from_example(name, chosen, starting=starting))
+            line = starting_line(self.model.starting_changes, self.language)
+            if line:
+                self.message.setText(line)
 
     def keep_explored(self, inputs: ExplorerInputs) -> None:
         """Save the explorer's inputs as an analysis of this screen and show its settings."""
@@ -854,7 +883,6 @@ class ExperimentScreen(QWidget):
         self.new_button.setEnabled(self.model.workspace.root is not None)
         self.editor.setReadOnly(not idle or not selected)
         self.form.setEnabled(idle and selected)
-        self.guided.setEnabled(idle and selected)
 
 
 class QueueScreen(QWidget):
@@ -993,8 +1021,9 @@ class DataScreen(QWidget):
         self.language = language
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
-        self.plain = QTableWidget()
-        self.plain.verticalHeader().setVisible(False)
+        self.plain = QTreeWidget()  # the datasets by name, under their source (design 22.9)
+        self.plain.setHeaderLabels(tr("data.by_source", language).split("|"))
+        self.plain.setUniformRowHeights(True)
         self.needs = QLabel("")
         self.needs.setWordWrap(True)
         self.table = QTableWidget()  # the technical listing
@@ -1029,17 +1058,18 @@ class DataScreen(QWidget):
         layout.addWidget(self.plain, 2)
         layout.addWidget(_section(tr("data.needs", language)))
         layout.addWidget(self.needs)
-        layout.addWidget(self.details_button)
+        layout.addWidget(self.details_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.table, 2)
         layout.addWidget(_section(tr("data.download_section", language)))
         layout.addWidget(self.download_hint)
         downloads = QHBoxLayout()
         downloads.addWidget(self.missing_button)
         downloads.addWidget(self.refresh_data_button)
+        downloads.addWidget(self.import_button)
+        downloads.addStretch(1)
         layout.addLayout(downloads)
         layout.addWidget(self.by_hand)
         layout.addWidget(self.progress)
-        layout.addWidget(self.import_button)
         layout.addWidget(self.message)
 
     def _import(self) -> None:
@@ -1080,19 +1110,7 @@ class DataScreen(QWidget):
         ]
         fill_table(self.table, tr("data.columns", lang).split("|"), rows, lang)
         self.empty.setVisible(not rows)
-        newest = sorted((f for f in files if f.latest), key=lambda f: dataset_name(f.dataset, lang))
-        plain = [
-            (
-                dataset_name(f.dataset, lang),
-                age_text(f.age_days, lang),
-                tr_value("source", f.source, lang),
-                f.terms,
-            )
-            for f in newest
-        ]
-        fill_table(self.plain, tr("data.plain_columns", lang).split("|"), plain, lang)
-        for row, f in enumerate(newest):
-            self.plain.item(row, 3).setToolTip(f.terms)  # type: ignore[union-attr]
+        self._show_sources([f for f in files if f.latest])
         for part in (self.summary, self.plain, self.needs, self.details_button):
             part.setVisible(bool(rows))
         self.table.setVisible(bool(rows) and self.details_button.isChecked())
@@ -1105,6 +1123,39 @@ class DataScreen(QWidget):
         ]  # fmt: skip
         self.needs.setText("\n".join(lines) if lines else tr("data.needs_none", lang))
         self._show_downloads()
+
+    def _show_sources(self, newest: Sequence[RawFileEntry]) -> None:
+        """List the newest file of each dataset under its source, both by name.
+
+        A dataset no analysis uses yet has no name in words: those are counted, not listed
+        (the technical details have them all).
+        """
+        lang = self.language
+        sources: dict[str, list[RawFileEntry]] = {}
+        for f in newest:
+            sources.setdefault(tr_value("source", f.source, lang), []).append(f)
+        self.plain.clear()
+        for source, files in sorted(sources.items()):
+            age = age_text(min(f.age_days for f in files), lang)
+            count = len(files)
+            top = QTreeWidgetItem([tr("data.source_line", lang, source=source, count=count), age])
+            font = top.font(0)
+            font.setBold(True)
+            top.setFont(0, font)
+            named = [(dataset_name(f.dataset, lang), f) for f in files]
+            for name, f in sorted((n, f) for n, f in named if n != f.dataset):
+                item = QTreeWidgetItem([name, age_text(f.age_days, lang), f.terms])
+                item.setToolTip(2, f.terms)
+                top.addChild(item)
+            unused = sum(name == f.dataset for name, f in named)
+            if unused:
+                item = QTreeWidgetItem([tr("data.unused", lang, count=unused)])
+                item.setToolTip(0, tr("data.unused_tip", lang))
+                top.addChild(item)
+            self.plain.addTopLevelItem(top)
+            top.setExpanded(True)
+        self.plain.setColumnWidth(0, 460)
+        self.plain.resizeColumnToContents(1)
 
     # ------------------------------------------------------------------------ downloads
     def _show_downloads(self) -> None:
@@ -1171,18 +1222,26 @@ class SettingsScreen(QWidget):
     def __init__(
         self,
         settings: SettingsViewModel,
+        workspace: WorkspaceViewModel,
         language: str,
         *,
         settings_file: str,
         on_language: Callable[[str], bool],
         on_recent_change: Callable[[], None],
+        open_other: Callable[[], None],
+        on_look: Callable[[], None] = lambda: None,
+        on_runs: Callable[[int], None] = lambda _count: None,
+        pick_folder: Callable[[str], Path | None] = lambda _title: None,
     ) -> None:
         """Build the screen.
 
-        ``on_language`` applies a new language and returns ``False`` when it was refused.
+        ``on_language`` applies a choice and returns ``False`` when it was refused;
+        ``open_other`` asks for another working folder; ``on_look`` draws the window again
+        with a new appearance and ``on_runs`` lets more runs go at once (design note 22.10d).
         """
         super().__init__()
         self.settings = settings
+        self.workspace = workspace
         self.language = language
         self.on_language = on_language
         self.on_recent_change = on_recent_change
@@ -1191,7 +1250,12 @@ class SettingsScreen(QWidget):
             self.languages.addItem(tr(f"language.{code}", language), code)
         self.languages.setCurrentIndex(LANGUAGES.index(language))
         self.languages.currentIndexChanged.connect(self._language_chosen)
+        self.folder = QLabel("")
+        self.folder.setWordWrap(True)
+        self.open_button = QPushButton(tr("settings.open_other", language))
+        self.open_button.clicked.connect(open_other)
         self.recent = QListWidget()
+        self.recent.setMaximumHeight(160)
         self.remove_button = QPushButton(tr("settings.remove", language))
         self.clear_button = QPushButton(tr("settings.clear", language))
         self.remove_button.clicked.connect(self._remove)
@@ -1212,13 +1276,28 @@ class SettingsScreen(QWidget):
         buttons = QHBoxLayout()
         buttons.addWidget(self.remove_button)
         buttons.addWidget(self.clear_button)
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("settings.language", language)))
-        layout.addWidget(self.languages)
-        layout.addWidget(QLabel(tr("settings.recent", language)))
+        content = QWidget()
+        area = QScrollArea()  # a small window scrolls: it is never forced to grow
+        area.setWidgetResizable(True)
+        area.setWidget(content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(area)
+        layout = QVBoxLayout(content)
+        layout.setSpacing(8)
+        layout.addWidget(_section(tr("settings.language", language)))
+        layout.addWidget(self.languages, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.preferences = PreferencesPanel(
+            settings, language, on_look=on_look, on_runs=on_runs, pick_folder=pick_folder
+        )
+        layout.addWidget(self.preferences)
+        layout.addWidget(_section(tr("settings.folder", language)))
+        layout.addWidget(self.folder)
+        layout.addWidget(self.open_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(_section(tr("settings.recent", language)))
         layout.addWidget(self.recent)
         layout.addLayout(buttons)
-        layout.addWidget(QLabel(tr("settings.about", language)))
+        layout.addWidget(_section(tr("settings.about", language)))
         layout.addWidget(self.about)
         layout.addWidget(disclaimer)
         layout.addWidget(self.file_label)
@@ -1226,7 +1305,9 @@ class SettingsScreen(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        """List the recent workspaces."""
+        """Show the working folder, and list the recent workspaces."""
+        current = self.workspace.root
+        self.folder.setText(tr("home.none", self.language) if current is None else str(current))
         self.recent.clear()
         for entry in self.settings.recent():
             text = str(entry.path)

@@ -269,7 +269,8 @@ def test_available_from_and_status_must_align_with_data() -> None:
 # --------------------------------------------------------------------------- downloads
 def test_series_catalogue_and_urls() -> None:
     curve = {f"yc_aaa_spot_{n}y" for n in range(1, 31)}  # every whole maturity (design 14.1)
-    assert set(ECB_SERIES) == {"estr", "eonia", "hicp_euro_area"} | curve
+    gold = {"eurosystem_gold_value", "eurosystem_gold_ounces"}  # design note 22.3
+    assert set(ECB_SERIES) == {"estr", "eonia", "hicp_euro_area"} | curve | gold
     assert ECB_SERIES["yc_aaa_spot_20y"].key == "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_20Y"
     assert ECB_SERIES["eonia"].key == "D.EONIA_TO.RATE"
     assert ecb_series_url("yc_aaa_spot_7y") == (

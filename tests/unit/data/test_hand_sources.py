@@ -34,7 +34,7 @@ def test_the_list_is_the_one_recorded_in_the_note() -> None:
         "ishares": READ_15,
         "amundi": READ_22,
         "invesco": READ_22,
-        "euronext": READ_22,
+        "euronext": date(2026, 12, 19),  # read again for design note 22.5
         "deutsche_boerse": READ_22,
     }
     owner = {key for key, s in HAND_SOURCES.items() if s.decision is Decision.OWNER_DECISION}

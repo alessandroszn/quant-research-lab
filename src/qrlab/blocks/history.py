@@ -1,8 +1,9 @@
 """The monthly history of chosen building blocks, in one currency, nominal or real (14.1).
 
 :func:`block_returns` builds each block from parsed source data, converts it to the requested
-currency with the ECB's month-end reference rates, deflates it with the euro-area HICP when
-real terms are asked, and returns the months all blocks share. Nothing is filled: a block
+currency with the ECB's month-end reference rates, deflates it with the price index of that
+currency when real terms are asked (the euro-area HICP, the US CPI-U or the UK CPI, design note
+22.2), and returns the months all blocks share. Nothing is filled: a block
 that lacks a month inside the window raises, naming the block and the month.
 
 Annual blocks (JST, 14.1c) work the same way over years: they are deflated with their own
@@ -11,25 +12,30 @@ country's CPI, stay in their own currency and are never mixed with monthly block
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
 import pandas as pd
 
-from qrlab.blocks.catalogue import BuildingBlock, block
+from qrlab.blocks.catalogue import BuildingBlock, block, uk_inflation, us_inflation
 from qrlab.blocks.series import convert_returns, deflate, inflation_returns
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.bls import CPI_DATASETS
+from qrlab.data.ons import UK_CPI_DATASET
 from qrlab.data.provenance import Dataset
 
 __all__ = [
     "FX_DATASET",
     "HICP_DATASET",
     "NATIVE",
+    "PRICE_INDICES",
     "BlockHistory",
+    "PriceIndex",
     "block_returns",
     "needed_datasets",
+    "real_currency",
     "request_inflation",
 ]
 
@@ -37,6 +43,27 @@ NATIVE = "native"
 """Keep each block in the currency it is published in."""
 FX_DATASET = "eurofxref-hist"
 HICP_DATASET = "hicp_euro_area"
+
+
+@dataclass(frozen=True)
+class PriceIndex:
+    """The price index that deflates real terms in one currency."""
+
+    name: str
+    datasets: tuple[str, ...]
+    inflation: Callable[[Mapping[str, Dataset]], pd.Series]
+
+
+def _hicp(data: Mapping[str, Dataset]) -> pd.Series:
+    return inflation_returns(data[HICP_DATASET].data["HICP"])
+
+
+PRICE_INDICES: Mapping[str, PriceIndex] = {
+    "EUR": PriceIndex("the euro-area HICP", (HICP_DATASET,), _hicp),
+    "USD": PriceIndex("the US CPI-U", CPI_DATASETS, us_inflation),
+    "GBP": PriceIndex("the UK CPI", (UK_CPI_DATASET,), uk_inflation),
+}
+"""Currency -> the price index of real terms in it."""
 
 
 @dataclass(frozen=True)
@@ -68,9 +95,34 @@ def needed_datasets(
     names = [name for b in chosen for name in b.datasets]
     if currency != NATIVE and any(b.currency != currency for b in chosen):
         names.append(FX_DATASET)
-    if real and any(b.deflator is None for b in chosen):
-        names.append(HICP_DATASET)
+    general = [b for b in chosen if b.deflator is None]
+    if real and general:
+        names.extend(PRICE_INDICES[real_currency(general, currency)].datasets)
     return sorted(set(names))
+
+
+def real_currency(blocks: Sequence[BuildingBlock], currency: str) -> str:
+    """Return the currency whose price index deflates ``blocks`` in real terms.
+
+    The run's currency, or with :data:`NATIVE` the one currency the blocks share. It must have a
+    price index (:data:`PRICE_INDICES`).
+
+    Raises
+    ------
+    ValidationError
+        For native blocks in several currencies, or a currency without a price index.
+    """
+    if currency == NATIVE:
+        found = sorted({b.currency for b in blocks})
+        if len(found) != 1:
+            raise ValidationError(
+                f'real terms with currency = "native" need blocks in one currency; got {found}'
+            )
+        currency = found[0]
+    if currency not in PRICE_INDICES:
+        known = ", ".join(f"{code} ({index.name})" for code, index in PRICE_INDICES.items())
+        raise ValidationError(f"real terms need a price index; there is one for {known}")
+    return currency
 
 
 def block_returns(
@@ -94,7 +146,8 @@ def block_returns(
     currency
         An ISO code with ECB reference rates (``"EUR"`` included), or :data:`NATIVE`.
     real
-        Deflate with the euro-area HICP. Only for returns in euros.
+        Deflate with the price index of the currency (:data:`PRICE_INDICES`): returns in
+        euros, dollars or pounds.
     start, end
         Optional limits; their months must lie inside the window the data allow.
     own
@@ -103,7 +156,8 @@ def block_returns(
     Raises
     ------
     ValidationError
-        For an unknown or repeated block, missing source data, real terms not in euros, a
+        For an unknown or repeated block, missing source data, real terms in a currency
+        without a price index, a
         limit outside the data, or a month missing inside the window.
     """
     if not block_ids and not own:
@@ -120,10 +174,8 @@ def block_returns(
             'annual JST blocks stay in their own currency: set currency = "native" '
             "(JST's exchange rate is not documented as a year-end rate)"
         )
-    if real and not _all_in_euros([b for b in chosen if b.deflator is None], currency):
-        raise ValidationError(
-            "real terms use the euro-area HICP, so they need returns in euros (currency EUR)"
-        )
+    general = [b for b in chosen if b.deflator is None]
+    index = PRICE_INDICES[real_currency(general, currency)] if real and general else None
     missing = [
         n
         for n in needed_datasets(block_ids, currency=currency, real=real, own=own)
@@ -131,11 +183,7 @@ def block_returns(
     ]
     if missing:
         raise ValidationError(f"missing source data {missing}")
-    hicp = (
-        inflation_returns(datasets[HICP_DATASET].data["HICP"])
-        if real and any(b.deflator is None for b in chosen)
-        else None
-    )
+    prices = index.inflation(datasets) if index is not None else None
     series: dict[str, pd.Series] = {}
     for item in chosen:
         values = item.returns(datasets)
@@ -144,7 +192,7 @@ def block_returns(
                 values, datasets[FX_DATASET].data, source=item.currency, target=currency
             )
         if real:
-            inflation = item.deflator(datasets) if item.deflator is not None else hicp
+            inflation = item.deflator(datasets) if item.deflator is not None else prices
             assert inflation is not None
             values = deflate(values, inflation)
         if values.dropna().empty:
@@ -172,26 +220,22 @@ _OFFSET = {Frequency.MONTHLY: pd.offsets.MonthEnd(0), Frequency.ANNUAL: pd.offse
 
 
 def request_inflation(
-    blocks: Sequence[BuildingBlock], datasets: Mapping[str, Dataset]
+    blocks: Sequence[BuildingBlock], datasets: Mapping[str, Dataset], *, currency: str
 ) -> pd.Series:
-    """Return the period inflation that real terms use for ``blocks``.
+    """Return the period inflation that real terms use for ``blocks`` in ``currency``.
 
     The blocks' own deflator when every block has one (JST blocks of one country), else the
-    euro-area HICP's month-on-month change.
+    month-on-month change of the currency's price index (:func:`real_currency`).
     """
     if blocks and all(b.deflator is not None for b in blocks):
         deflator = blocks[0].deflator
         assert deflator is not None
         return deflator(datasets)
-    if HICP_DATASET not in datasets:
-        raise ValidationError(f"missing source data ['{HICP_DATASET}']")
-    return inflation_returns(datasets[HICP_DATASET].data["HICP"])
-
-
-def _all_in_euros(chosen: Sequence[BuildingBlock], currency: str) -> bool:
-    if currency == NATIVE:
-        return all(b.currency == "EUR" for b in chosen)
-    return currency == "EUR"
+    general = [b for b in blocks if b.deflator is None]
+    index = PRICE_INDICES[real_currency(general, currency)]
+    if missing := [name for name in index.datasets if name not in datasets]:
+        raise ValidationError(f"missing source data {missing}")
+    return index.inflation(datasets)
 
 
 def _window(

@@ -12,6 +12,9 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.returns import ReturnKind
 from qrlab.core.series import NanPolicy
 from qrlab.lab import (
+    View,
+    black_litterman_returns,
+    black_litterman_table,
     constraint_binding,
     constraint_breaks,
     construct,
@@ -20,6 +23,7 @@ from qrlab.lab import (
     frontier_table,
     risk_table,
     stability_table,
+    turnover,
     window_moments,
 )
 from qrlab.optimization import Constraints, minimum_variance
@@ -312,3 +316,144 @@ def test_constraint_binding_names_the_limits_reached() -> None:
         "a at its max 50%; bonds at its min 50%"
     )
     assert constraint_binding(pd.Series({"a": 0.3, "b": 0.7}), constraints) == ""
+
+
+# ------------------------------------------------------------------------------ 22.10d
+# Note 22.10d: volatilities 20 % and 10 %, correlation 0.15, per year.
+CORRELATED = [[0.04, 0.006], [0.006, 0.01]]
+MARKET = pd.Series({"a": 0.6, "b": 0.4})
+SPREAD = View({"a": 1.0, "b": -1.0}, 0.02)
+
+
+def _turnover(most: float, start: tuple[float, float] = (0.6, 0.4)) -> Constraints:
+    current = pd.Series(dict(zip(NAMES, start, strict=True)))
+    return Constraints(long_only=True, bounds={}, groups={}, turnover=most, current=current)
+
+
+@pytest.mark.parametrize("periods", [1, 12, 52])
+def test_black_litterman_by_hand_on_any_frequency(periods: int) -> None:
+    covariance = _cov([[x / periods for x in row] for row in CORRELATED])
+    found = black_litterman_returns(
+        covariance, market=MARKET, risk_aversion=2.5, tau=0.05, views=[SPREAD],
+        periods_per_year=periods,
+    )  # fmt: skip
+    assert found.prior.tolist() == pytest.approx([0.066, 0.019], abs=1e-12)
+    assert found.posterior.tolist() == pytest.approx([0.053921053, 0.020421053], abs=1e-9)
+    # The view's spread lands halfway between the market's 4.7 % and the view's 2 %.
+    assert found.posterior["a"] - found.posterior["b"] == pytest.approx(0.0335, abs=1e-12)
+    table = black_litterman_table(found, market=MARKET, views=[SPREAD], risk_free=0.02)
+    assert table.loc["a", "total_posterior"] == pytest.approx(0.073921053, abs=1e-9)
+    assert table.loc["b", "market_weight"] == 0.4
+    assert table.loc["view_1", "target"] == 0.02
+    assert table.loc["view_1", "posterior"] == pytest.approx(0.0335, abs=1e-12)
+
+
+def test_black_litterman_without_views_is_the_prior() -> None:
+    found = black_litterman_returns(
+        _cov(CORRELATED), market=MARKET, risk_aversion=2.5, tau=0.05, views=[],
+        periods_per_year=1,
+    )  # fmt: skip
+    assert found.posterior.tolist() == pytest.approx(found.prior.tolist(), abs=1e-15)
+
+
+@pytest.mark.parametrize(
+    ("market", "views", "aversion", "message"),
+    [
+        (pd.Series({"a": 0.6, "b": 0.5}), [], 2.5, "sum to 1"),
+        (pd.Series({"a": 1.0}), [], 2.5, "every chosen block"),
+        (MARKET, [View({"c": 1.0}, 0.01)], 2.5, "not chosen"),
+        (MARKET, [View({"a": 0.0}, 0.01)], 2.5, "coefficient"),
+        (MARKET, [], 0.0, "risk_aversion"),
+    ],
+)
+def test_black_litterman_refusals(
+    market: pd.Series, views: list[View], aversion: float, message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        black_litterman_returns(
+            _cov(CORRELATED), market=market, risk_aversion=aversion, tau=0.05, views=views,
+            periods_per_year=1,
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("budgets", "weights"), [((0.9, 0.1), [0.6, 0.4]), ((0.8, 0.2), [0.5, 0.5])]
+)
+def test_risk_budgets_by_hand(budgets: tuple[float, float], weights: list[float]) -> None:
+    shares = pd.Series(dict(zip(NAMES, budgets, strict=True)))
+    found = construct(
+        "risk_budgeting", UNCORRELATED, constraints=LONG_ONLY, excess=None, budgets=shares
+    )
+    assert found.weights.tolist() == pytest.approx(weights, abs=1e-10)
+
+
+def test_equal_budgets_are_risk_parity_and_budgets_are_required() -> None:
+    equal = pd.Series({"a": 0.5, "b": 0.5})
+    budgeted = construct(
+        "risk_budgeting", UNCORRELATED, constraints=LONG_ONLY, excess=None, budgets=equal
+    )
+    parity = construct("risk_parity", UNCORRELATED, constraints=LONG_ONLY, excess=None)
+    assert budgeted.weights.tolist() == pytest.approx(parity.weights.tolist(), abs=1e-12)
+    with pytest.raises(ValidationError, match="risk_budgets"):
+        construct("risk_budgeting", UNCORRELATED, constraints=LONG_ONLY, excess=None)
+
+
+def test_turnover_by_hand() -> None:
+    covariance = _cov(CORRELATED)
+    found = construct("minimum_variance", covariance, constraints=_turnover(0.2), excess=None)
+    assert found.weights.tolist() == pytest.approx([0.5, 0.5], abs=1e-7)
+    assert turnover(found.weights, _turnover(0.2)) == pytest.approx(0.2, abs=1e-7)
+    assert constraint_binding(found.weights, _turnover(0.2)) == "turnover at its max 20%"
+    free = construct("minimum_variance", covariance, constraints=_turnover(2.0), excess=None)
+    assert free.weights.tolist() == pytest.approx([0.004 / 0.038, 0.034 / 0.038], abs=1e-7)
+    stay = construct("minimum_variance", covariance, constraints=_turnover(0.0), excess=None)
+    assert stay.weights.tolist() == pytest.approx([0.6, 0.4], abs=1e-7)
+
+
+def test_methods_the_turnover_cannot_bind_say_they_break_it() -> None:
+    covariance = _cov(CORRELATED)
+    limit = _turnover(0.2)
+    excess = pd.Series({"a": 0.04, "b": 0.02})
+    for method in ("maximum_sharpe", "maximum_diversification", "risk_parity", "hrp"):
+        found = construct(method, covariance, constraints=limit, excess=excess)
+        free = construct(method, covariance, constraints=LONG_ONLY, excess=excess)
+        assert found.weights.tolist() == pytest.approx(free.weights.tolist(), abs=1e-9)
+        moved = turnover(found.weights, limit)
+        assert moved is not None
+        broken = constraint_breaks(found.weights, limit)
+        assert (f"turnover {moved:.1%} above 20%" in broken) == (moved > 0.2 + 1e-8)
+    assert turnover(pd.Series({"a": 0.6, "b": 0.4}), LONG_ONLY) is None
+
+
+def test_a_frontier_with_a_turnover_limit() -> None:
+    # From (0.6, 0.4) with 20 %: a lies in [0.5, 0.7]. Lowest risk (0.5, 0.5), highest return
+    # (0.7, 0.3) with per-period expected (0.04, 0.02): 0.034.
+    expected = pd.Series({"a": 0.04, "b": 0.02})
+    table = frontier_table(expected, _cov(CORRELATED), _turnover(0.2), points=3, periods_per_year=1)
+    assert table["a"].tolist() == pytest.approx([0.5, 0.6, 0.7], abs=1e-6)
+    assert table["annual_return"].iloc[-1] == pytest.approx(0.034, abs=1e-9)
+
+
+def test_stability_recomputes_black_litterman_on_each_resample(rng: np.random.Generator) -> None:
+    window = pd.DataFrame(rng.normal(0.005, 0.03, (60, 2)), columns=NAMES,
+                          index=pd.date_range("2000-01-31", periods=60, freq="ME"))  # fmt: skip
+
+    def expected_of(covariance: CovarianceEstimate) -> pd.Series:
+        found = black_litterman_returns(covariance, market=MARKET, risk_aversion=2.5, tau=0.05,
+                                        views=[SPREAD], periods_per_year=12)  # fmt: skip
+        return (found.posterior + 0.02) / 12
+
+    seen: list[pd.Series] = []
+
+    def spy(covariance: CovarianceEstimate) -> pd.Series:
+        seen.append(expected_of(covariance))
+        return seen[-1]
+
+    table = stability_table(
+        window, ["maximum_sharpe"], estimator="sample", constraints=LONG_ONLY,
+        typed_expected=None, risk_free=0.02 / 12, resamples=100, mean_block_length=3.0,
+        rng=np.random.default_rng(1), expected_of=spy,
+    )  # fmt: skip
+    assert len(seen) == 100
+    assert not seen[0].equals(seen[1])
+    assert set(table["method"]) == {"maximum_sharpe"}

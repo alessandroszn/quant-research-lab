@@ -1,0 +1,52 @@
+# Risk of two funds straight from their price files (design note 22.5, step 22.5b).
+#
+# The files are synthetic (scripts/make_example_own_prices.py): a world fund's NAV in dollars and
+# a European fund's price in euros, on different calendars. The returns are weekly, in euros at
+# the ECB rate of the same day, on the days both files hold; the world fund's repeated NAVs are
+# dropped. Replace the files and mappings with your own, under data/.
+
+[experiment]
+name = "example-risk-report-prices"
+kind = "risk_report"
+hypothesis = "descriptive"
+
+[inputs]
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+
+[inputs.own_series]
+world = "../../examples/data/own_prices/world_fund_nav_usd.csv"
+europe = "../../examples/data/own_prices/europe_fund_price_eur.csv"
+
+[inputs.own_series_mapping]
+world = "../../examples/data/own_prices/world_fund_nav_usd_mapping.toml"
+europe = "../../examples/data/own_prices/europe_fund_price_eur_mapping.toml"
+
+[parameters]
+confidence = 0.99
+periods_per_year = 52
+weights = { world = 0.6, europe = 0.4 }
+covariance = { estimator = "sample" }
+filtered = { decay = 0.94, warmup = 26 }
+backtest = { window = 104, model = "historical" }
+
+[parameters.prices]
+frequency = "weekly"
+currency = "EUR"
+repeated_prices = "drop"
+
+[parameters.own_series.world]
+column = "WORLDFUND"
+name_en = "A world equity fund (synthetic)"
+name_it = "Un fondo azionario mondiale (sintetico)"
+asset_class = "equity"
+returns = "total"
+
+[parameters.own_series.europe]
+column = "EUROPEFUND"
+name_en = "A European equity fund, distributing (synthetic)"
+name_it = "Un fondo azionario europeo, a distribuzione (sintetico)"
+asset_class = "equity"
+returns = "price"
+
+[output]
+directory = "../../results/example-risk-report-prices"

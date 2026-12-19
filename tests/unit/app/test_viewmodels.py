@@ -50,8 +50,15 @@ def test_workspace_open_create_and_require(tmp_path: Path) -> None:
     with pytest.raises(AppError, match="not a folder"):
         ws.open(tmp_path / "missing")
     (tmp_path / "plain").mkdir()
-    assert ws.open(tmp_path / "plain") == tmp_path / "plain"
+    with pytest.raises(AppError, match="plain is not a workspace"):
+        ws.open(tmp_path / "plain")
+    assert list((tmp_path / "plain").iterdir()) == []  # left as it was
+    assert ws.root is None
+    assert ws.create(tmp_path / "plain") == tmp_path / "plain"
     assert (tmp_path / "plain" / "configs").is_dir()
+    # A folder inside a workspace opens the workspace, and nothing is made inside the folder.
+    assert ws.open(tmp_path / "plain" / "portfolios") == tmp_path / "plain"
+    assert list((tmp_path / "plain" / "portfolios").iterdir()) == []
     file = tmp_path / "file.txt"
     file.write_text("x")
     with pytest.raises(AppError, match="is a file"):

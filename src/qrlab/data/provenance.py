@@ -91,6 +91,7 @@ class Unit(Enum):
     INDEX_LEVEL = "index_level"  # e.g. a price index such as HICP
     PRICE = "price"  # price in a currency
     FX_RATE = "fx_rate"  # units of quote currency per one unit of base currency
+    AMOUNT = "amount"  # a stock of money or of a good, e.g. gold reserves; scale in the notes
 
 
 @dataclass(frozen=True)

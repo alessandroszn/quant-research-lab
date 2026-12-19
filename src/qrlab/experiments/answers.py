@@ -26,7 +26,7 @@ import pandas as pd
 
 from qrlab.experiments.labels import Unit, format_value
 
-__all__ = ["ANSWERS", "Answer", "answer", "italian_article"]
+__all__ = ["ANSWERS", "Answer", "SentenceWriter", "answer", "italian_article"]
 
 
 @dataclass(frozen=True)
@@ -97,13 +97,14 @@ _Record = Mapping[str, Any]
 
 
 @dataclass
-class _Writer:
+class SentenceWriter:
     """Writes the run's values in one language and keeps every value it wrote."""
 
     language: str
     quotes: list[tuple[object, Unit]] = field(default_factory=list)
 
     def __call__(self, value: object, unit: Unit) -> str:
+        """Write ``value`` in its unit and keep it in :attr:`quotes`."""
         self.quotes.append((value, unit))
         text = format_value(value, unit, self.language)
         if unit is Unit.BLOCK and any(mark in text for mark in ",:"):
@@ -117,10 +118,11 @@ class _Writer:
 
     @property
     def en(self) -> bool:
+        """Whether the writer writes English."""
         return self.language == "en"
 
 
-_Template = Callable[[_Record, Path, _Writer], str | None]
+_Template = Callable[[_Record, Path, SentenceWriter], str | None]
 
 
 def _scalar(record: _Record, name: str) -> object:
@@ -150,7 +152,7 @@ def _plain(value: object) -> object:
     return item() if callable(item) else value
 
 
-def _period(record: _Record, w: _Writer) -> str:
+def _period(record: _Record, w: SentenceWriter) -> str:
     """Write *from 2015-01 to 2021-12, * (or years), or nothing when the run has no period."""
     for first, last in (("first_month", "last_month"), ("first_year", "last_year")):
         start, end = _scalar(record, first), _scalar(record, last)
@@ -166,7 +168,7 @@ P, M, K, N, R, T, B = (Unit.PERCENT, Unit.MONEY, Unit.COUNT, Unit.NUMBER, Unit.R
                        Unit.BLOCK)  # fmt: skip
 
 
-def _future_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _future_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     found = []
     for name in record["scalars"]:
         value = _scalar(record, name)
@@ -183,7 +185,7 @@ def _future_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     return _series([lead, *(f"{w(c, T)} {w.article('in', p, P)}" for c, p in rest)], "it") + "."
 
 
-def _projection(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _projection(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     p_goal, goal = _scalar(record, "p_goal"), _parameter(record, "goal_real")
     mean, p_depleted = _scalar(record, "terminal_mean_real"), _scalar(record, "p_depleted")
     paths = _parameter(record, "paths")
@@ -216,7 +218,7 @@ def _projection(record: _Record, folder: Path, w: _Writer) -> str | None:
     return f"{lead}{text}."
 
 
-def _history_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _history_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     net, fall = _scalar(record, "net_annualised_return"), _scalar(record, "net_max_drawdown")
     if net is None or fall is None:
         return None
@@ -246,7 +248,7 @@ def _history_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     return out[0].upper() + out[1:]
 
 
-def _asset_history(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _asset_history(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     frame = _table(record, folder, "summary", "block", "annualised_return")
     if frame is None:
         return None
@@ -278,7 +280,7 @@ def _asset_history(record: _Record, folder: Path, w: _Writer) -> str | None:
     return out[0].upper() + out[1:]
 
 
-def _model_check(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _model_check(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     frame = _table(record, folder, "coverage", "method", "horizon_years", "band", "observed")
     if frame is None:
         return None
@@ -315,7 +317,7 @@ def _worst_rows(frame: pd.DataFrame, value: str, by: str | None) -> list[pd.Seri
     return [g.iloc[int(np.argmin(g["_value"].to_numpy(dtype=float)))] for g in groups if len(g)]
 
 
-def _option_pricing(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _option_pricing(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     contracts = _scalar(record, "contracts")
     passed, failed = _scalar(record, "checks_passed"), _scalar(record, "checks_failed")
     if contracts is None or passed is None or failed is None:
@@ -333,7 +335,63 @@ def _option_pricing(record: _Record, folder: Path, w: _Writer) -> str | None:
             "entro.")  # fmt: skip
 
 
-def _vol_surface(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _options_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    """Say the cost, the range of results at the first expiry and the break-evens, after fees."""
+    summary = _table(
+        record, folder, "summary", "basis", "cost", "fees", "max_gain", "max_loss", "horizon"
+    )
+    evens = _table(record, folder, "break_evens", "basis", "spot")
+    currency = _parameter(record, "currency")
+    if summary is None or evens is None or currency is None:
+        return None
+    rows = summary[summary["basis"] == "after_fees"]
+    if rows.empty:
+        return None
+    row = {str(k): _plain(v) for k, v in rows.iloc[0].items()}
+
+    def money(value: object) -> str:
+        return f"{w(value, M)} {w(currency, T)}"
+
+    cost, worst, best = (float(row[k]) for k in ("cost", "max_loss", "max_gain"))  # type: ignore[arg-type]
+    zero = _zero_at(evens[evens["basis"] == "after_fees"], w)
+    paid = money(cost).lstrip("-\N{MINUS SIGN}")
+    fees = bool(float(row["fees"]))  # type: ignore[arg-type]
+    if w.en:
+        fee = ", fees included" if fees else ""
+        lead = f"You {'pay' if cost >= 0 else 'receive'} {paid} today{fee}."
+        low = "has no limit" if math.isinf(worst) else f"is {money(worst)}"
+        high = "has no limit" if math.isinf(best) else f"is {money(best)}"
+        text = (f"{lead} On {w(row['horizon'], T)}, the first expiry, the worst result {low} and "
+                f"the best {high}")  # fmt: skip
+        return text + (f"; it is zero {zero}." if zero else ".")
+    fee = ", commissioni comprese" if fees else ""
+    lead = f"Oggi {'paghi' if cost >= 0 else 'ricevi'} {paid}{fee}."
+    low = "non ha limite" if math.isinf(worst) else f"è {money(worst)}"
+    high = "non ha limite" if math.isinf(best) else f"è {money(best)}"
+    text = (f"{lead} Il {w(row['horizon'], T)}, alla prima scadenza, il risultato peggiore {low} "
+            f"e il migliore {high}")  # fmt: skip
+    return text + (f"; è zero {zero}." if zero else ".")
+
+
+def _zero_at(rows: pd.DataFrame, w: SentenceWriter) -> str:
+    """Return where a result is zero: at some prices, and along some stretches of them."""
+    points, parts = [], []
+    until = rows["until"] if "until" in rows.columns else pd.Series(math.nan, index=rows.index)
+    for spot, end in zip(rows["spot"], until, strict=True):
+        if math.isnan(end):
+            points.append(w(_plain(spot), M))
+        elif math.isinf(end):
+            parts.append(f"from {w(_plain(spot), M)} up" if w.en
+                         else f"da {w(_plain(spot), M)} in su")  # fmt: skip
+        else:
+            low, high = w(_plain(spot), M), w(_plain(end), M)
+            parts.append(f"from {low} to {high}" if w.en else f"da {low} a {high}")
+    if points:
+        parts.insert(0, f"{'at' if w.en else 'a'} {_series(points, w.language)}")
+    return _series(parts, w.language) if parts else ""
+
+
+def _vol_surface(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     used, expiries = _scalar(record, "quotes_used"), _scalar(record, "expiries")
     failed, refused = _scalar(record, "checks_failed"), _scalar(record, "local_volatility_refused")
     if used is None or expiries is None or failed is None or refused is None:
@@ -356,7 +414,7 @@ def _vol_surface(record: _Record, folder: Path, w: _Writer) -> str | None:
     return text + _heston_sentence(record, w)
 
 
-def _heston_sentence(record: _Record, w: _Writer) -> str:
+def _heston_sentence(record: _Record, w: SentenceWriter) -> str:
     """Heston on the same quotes (17.6c): its error, and the largest gap between the models."""
     error, gap = _scalar(record, "heston_rmse_points"), _scalar(record, "heston_largest_gap")
     if error is None:
@@ -373,7 +431,7 @@ def _heston_sentence(record: _Record, w: _Writer) -> str:
     return f"{text}; sui contratti i due modelli differiscono fino a {w(gap, M)}."
 
 
-def _hedging_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _hedging_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     premium, every = _scalar(record, "premium"), _scalar(record, "finest_every_days")
     width, cost = _scalar(record, "finest_sd_pnl"), _scalar(record, "finest_mean_cost")
     failed = _scalar(record, "checks_failed")
@@ -399,7 +457,7 @@ def _hedging_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     return f"{text}; {w(failed, K)} controlli falliscono."
 
 
-def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _shock_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     frame = _table(record, folder, "shocks", "candidate", "shock", "nominal_return")
     if frame is None:
         return None
@@ -419,7 +477,7 @@ def _shock_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     return f"{lead}{_series(parts, w.language)}."
 
 
-def _construction_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _construction_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     frame = _table(record, folder, "portfolios", "portfolio", "source", "annual_volatility")
     if frame is None:
         return None
@@ -446,7 +504,7 @@ def _construction_lab(record: _Record, folder: Path, w: _Writer) -> str | None:
     return f"La volatilità annua è {_series(parts, 'it')}."
 
 
-def _backtest(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _backtest(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     net, gross = (
         _scalar(record, "net_annualised_return"),
         _scalar(record, "gross_annualised_return"),
@@ -461,7 +519,32 @@ def _backtest(record: _Record, folder: Path, w: _Writer) -> str | None:
             f"prima dei costi); la caduta massima è stata {w(fall, P)}.")  # fmt: skip
 
 
-def _portfolio_report(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _backtest_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    net, gross = _scalar(record, "best_net_return"), _scalar(record, "best_gross_return")
+    chance, name = _scalar(record, "deflated_probability"), _scalar(record, "best_strategy")
+    if net is None or gross is None or name is None:
+        return None
+    other = _scalar(record, "benchmark_net_return")
+    if w.en:
+        text = (
+            f"The best for its risk was {w(name, T)}: {w(net, P)} a year after costs "
+            f"({w(gross, P)} before)"
+        )
+        text += "" if other is None else f", against {w(other, P)} for the benchmark"
+        if not isinstance(chance, int | float) or not math.isfinite(chance):
+            return f"{text}."
+        return f"{text}. The probability that it beats luck is {w(chance, P)}."
+    text = (
+        f"La migliore per il suo rischio è stata {w(name, T)}: {w(net, P)} l'anno dopo i costi "
+        f"({w(gross, P)} prima)"
+    )
+    text += "" if other is None else f", contro {w.article('', other, P)} del benchmark"
+    if not isinstance(chance, int | float) or not math.isfinite(chance):
+        return f"{text}."
+    return f"{text}. La probabilità che superi la fortuna è {w.article('di', chance, P)}."
+
+
+def _portfolio_report(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     twr, end = _scalar(record, "twr_total"), _scalar(record, "end_value")
     critical = _scalar(record, "critical_findings")
     if twr is None or end is None or critical is None:
@@ -485,7 +568,7 @@ def _portfolio_report(record: _Record, folder: Path, w: _Writer) -> str | None:
     )
 
 
-def _risk_report(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _risk_report(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     volatility = _scalar(record, "volatility_annual")
     if volatility is None:
         return None
@@ -510,7 +593,7 @@ def _risk_report(record: _Record, folder: Path, w: _Writer) -> str | None:
     return out + "."
 
 
-def _scenario_analysis(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _scenario_analysis(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     frame = _table(record, folder, "scenarios", "scenario", "portfolio_return")
     if frame is None:
         return None
@@ -526,7 +609,7 @@ def _scenario_analysis(record: _Record, folder: Path, w: _Writer) -> str | None:
             f"{w.article('di', value, P)}.")  # fmt: skip
 
 
-def _optimisation(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _optimisation(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     method, mean = _scalar(record, "method"), _scalar(record, "mean_return_annual")
     volatility, bets = (
         _scalar(record, "volatility_annual"),
@@ -543,7 +626,7 @@ def _optimisation(record: _Record, folder: Path, w: _Writer) -> str | None:
             f"e {w(bets, R)} scommesse effettive.")  # fmt: skip
 
 
-def _fama_macbeth(record: _Record, folder: Path, w: _Writer) -> str | None:
+def _fama_macbeth(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     months, portfolios = _scalar(record, "months"), _scalar(record, "test_portfolios")
     r_squared = _scalar(record, "cross_sectional_r_squared")
     error = _scalar(record, "mean_absolute_pricing_error")
@@ -567,11 +650,13 @@ ANSWERS: Mapping[str, _Template] = {
     "model_check": _model_check,
     "shock_lab": _shock_lab,
     "option_pricing": _option_pricing,
+    "options_lab": _options_lab,
     "vol_surface": _vol_surface,
     "hedging_lab": _hedging_lab,
     "fama_macbeth": _fama_macbeth,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
+    "backtest_lab": _backtest_lab,
     "portfolio_report": _portfolio_report,
     "risk_report": _risk_report,
     "scenario_analysis": _scenario_analysis,
@@ -590,7 +675,7 @@ def answer(output_dir: Path) -> Answer | None:
     template = ANSWERS.get(str(record.get("experiment", {}).get("kind", "")))
     if record.get("status") != "success" or template is None:
         return None
-    english, italian = _Writer("en"), _Writer("it")
+    english, italian = SentenceWriter("en"), SentenceWriter("it")
     en = template(record, Path(output_dir), english)
     it = template(record, Path(output_dir), italian)
     if en is None or it is None:

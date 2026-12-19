@@ -36,6 +36,180 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - **A methodology page** on what the ES tests can and cannot say, with their simulated
     rejection rates (`scripts/es_backtest_rejections.py`).
 
+- **Twenty-eight more building blocks** (step 22.1, design note
+  `docs/design/22.1-more-equity-markets.md`), all from the Ken French Data Library and usable
+  wherever the present ones are.
+  - **Regions:** Japan, Asia-Pacific without Japan, North America, and the developed markets
+    without the US, from 1990.
+  - **Countries:** Italy, Germany, France, Spain, Switzerland, the United Kingdom, Canada and
+    Australia, from 1975 or 1977 to December 2025.
+  - **US stocks:** ten industries, small caps, and large and small value and growth, from 1926.
+  - **US dollar cash:** one-month Treasury bills, from 1926.
+  - **`qrlab.data.ken_french_countries`:** a strict parser of the country file, which has its own
+    format.
+  - `qrlab fetch` and the app download the eight new files. Suggestions for your funds, existing
+    configs and their results do not change. No new dependency.
+- **US, UK and Swiss government bonds, and pound cash** (step 22.2a, design note
+  `docs/design/22.2-bonds-cash-inflation.md`): twelve more building blocks.
+  - **Bonds:** the United States and the United Kingdom at 2, 5, 10 and 20 years, Switzerland at
+    2, 5 and 10, on the bond model of the euro and German blocks. They start between 1961 and
+    1992.
+  - **Pound cash:** SONIA compounded ACT/365, from February 1997.
+  - **Parsers:** `qrlab.data.federal_reserve`, `qrlab.data.bank_of_england` and
+    `qrlab.data.snb`. The Swiss rates are published annually compounded and are converted.
+  - `closed_month_bond_returns` counts a month only when the curve holds a day of the next one, for
+    a file updated once a week.
+  - `qrlab fetch` and the app download the four new files. Existing configs and their results do
+    not change. No new dependency.
+- **US and UK inflation, real terms in dollars and pounds, and US inflation-linked bonds** (step
+  22.2b, design note `docs/design/22.2-bonds-cash-inflation.md`): five more building blocks, 77 in
+  all.
+  - **Inflation:** `us_inflation` (BLS CPI-U, from February 1921) and `uk_inflation` (ONS CPI
+    D7BT, from February 1988).
+  - **TIPS:** `us_tips_5y`, `_10y` and `_20y`, from February 1999: a real zero-coupon bond on the
+    Federal Reserve Board's TIPS curve, its principal indexed to the Treasury's reference CPI
+    (`reference_cpi`, `tips_returns`). The floor at maturity is left out. A new group in the app,
+    *Inflation-linked bonds*.
+  - **Real terms by currency:** euros deflate by the HICP, dollars by the CPI-U, pounds by the UK
+    CPI (`PRICE_INDICES`, `real_currency`). Other currencies still raise. `request_inflation` now
+    takes the currency.
+  - **October 2025:** the US CPI was not published; qrlab uses 325.604, the US Treasury's value,
+    and every run that covers the month says so.
+  - **Parsers:** `qrlab.data.bls` (one POST request and one raw file per decade; the fetcher gains
+    `Poster` and `UrlFetcher.post`) and `qrlab.data.ons`; `parse_us_real_curve` for the TIPS curve.
+  - `qrlab fetch` and the app download the thirteen new files. Runs that use the BLS data cite it
+    with the date of access. Euro runs give the same numbers to the bit. No new dependency.
+- **Gold** (step 22.3, design note `docs/design/22.3-gold.md`): one more building block,
+  `gold_implied`, 78 in all, in US dollars from January 2000.
+  - **The month-end price of a fine ounce implied by central banks' reserves:** the Eurosystem's
+    (ECB, dataflow RA6) to December 2010, the Swiss National Bank's (cube `snbimfra`) from January
+    2011, each return within one source (`implied_gold_price`, `gold_returns`, `GOLD_SWITCH`).
+  - **Parsers:** `qrlab.data.snb.parse_gold_reserves` and `qrlab.data.ecb.parse_eurosystem_gold`;
+    `Unit.AMOUNT` for stocks of money or gold. The ECB parser now checks each series' `UNIT_MULT`.
+  - **The name** is `gold_implied`, not `gold`: the example `example_asset_history_own.toml` and
+    any config may name an own series `gold`.
+  - **A notice:** the price is not a fund, and the banks value gold at the LBMA Gold Price, a
+    licensed benchmark; the price series is for private research and is not published.
+  - A new group in the app, *Gold*. `qrlab fetch` and the app download the three new files.
+    Existing configs and their results do not change. No new dependency.
+- **Own series in four more labs** (step 22.5a, design note
+  `docs/design/22.5-own-series-everywhere.md`): `future_lab`, `construction_lab`, `model_check`
+  and `shock_lab` take `[inputs.own_series]` as `asset_history` and `backtest_lab` do.
+  - **Future, construction and trust labs:** an own series is a column beside the blocks, cut to
+    the common window or continued by its `before` blocks. A notice says the fund carries its
+    costs and its tracking and a block does not. Own series need the run's currency, not
+    `native`; the typed method of the future lab takes none.
+  - **The shock lab** shocks a fund through the blocks of its `against`, at its shares:
+    `qrlab.lab.FundFacts` and `shocked_returns(..., funds=...)`. A fund without `against` takes
+    only a typed or a propagated move. `hedged_to` is refused there: the blocks are not hedged.
+  - **The reverse stress test** refuses, with a clear message, blocks that move together exactly
+    (an own series equal to a block), instead of overflowing on a singular covariance.
+- **The risk report from price files** (step 22.5b, same design note).
+  - **`qrlab.blocks.aligned_returns`** builds the returns of several price files (`PriceFile`) on
+    the days they all hold, with nothing filled, converted at the ECB rate of the same day through
+    the euro, daily, weekly (the last common day of each week) or monthly. A day repeating the
+    previous price is kept or dropped as asked. The result counts the days lost to calendars and
+    to missing rates, and gives a coverage row per file.
+  - **The kind `risk_report`** takes either its returns file, as before, or own series with
+    `[parameters.prices]`: `frequency`, `currency` and `repeated_prices`, and the input `ecb_fx`
+    when a file is in another currency. The price type comes from the series. A new table
+    `coverage`, the headline `common_days` and a notice on what was left out and on prices struck
+    at different times.
+  - **A new example,** `example_risk_report_prices.toml`, on two synthetic daily files
+    (`scripts/make_example_own_prices.py`).
+  - Existing configs and their results do not change. No new dependency.
+- **One settings page for every analysis** (step 22.10a, design note
+  `docs/design/22.10-advanced-workbench.md`), in place of the app's two forms.
+  - Folding sections, and a name in English and Italian for every setting, with its unit and
+    explanation.
+  - A calendar, percentages, buttons, small boxes for lists, portfolios side by side, correlations
+    typed once, and data files by name with their dates.
+  - A side panel that says what will be computed and what is missing; search, *changed only*, undo,
+    back to the example's value, and presets saved in the workspace.
+  - **`qrlab.experiments.setting_names` and `run_facts`:** the names, the sections and the panel's
+    lines, with no screen.
+  - Configs do not change: every example survives the page value by value. No new dependency.
+- **The backtest lab** (step 22.10b, design note `docs/design/22.10b-backtest-lab.md`): a new kind
+  `backtest_lab`, beside the old `backtest`, which does not change.
+  - **Up to six strategies and a benchmark** on building blocks and own series, over one common
+    window, with the same costs, fees, taxes and lag.
+  - **Eleven rules:** fixed weights, volatility target, trend, momentum, dual momentum, inverse
+    volatility, risk budgets, minimum variance, maximum diversification, HRP and maximum Sharpe
+    with shrunk means.
+  - **Limits** per block, class and named group; relative bands, a cap on trades and a smallest
+    trade; costs and yearly fees per block; a monthly saving or withdrawal.
+  - **Checks:** sub-periods, sensitivity to each number, a grid judged on the months after the
+    choice, the deflated Sharpe ratio over every run, and Holm-corrected tests against the benchmark.
+  - **`qrlab.lab.strategies` and `qrlab.lab.strategy_runs`:** the rules and the runs, as pure
+    functions. `qrlab.backtest` and `qrlab.optimization` gain the new trade settings, off by default.
+  - **In the app:** blocks picked by name, each rule explained in a sentence, and a chart of what
+    each strategy held.
+  - The app's tests no longer keep a table's header item across a redraw, which crashed the suite now
+    and then (the fix of `e03afc5`, also seen on Windows).
+  - No new dependency.
+- **The options lab** (step 22.10c, design note `docs/design/22.10c-options-lab.md`): a new kind
+  `options_lab`, beside the old `option_pricing`, which does not change.
+  - **A strategy of up to twelve options** and the underlying. A strike is a price, a percentage or a
+    delta; an expiry is a date or a number of days, and the options may end on different dates; each
+    option may have its own volatility, typed or taken from its price.
+  - **Results:** cost, best and worst result and break-evens, before and after fees; Greeks by option;
+    the profit at every price; what if the price and the volatility move, or the days go by.
+  - **Every model and method:** Black-Scholes, Black-76 and Heston; formulas, trees and
+    Crank-Nicolson, with American exercise. Every value is checked a second way.
+  - **In the app:** thirteen ready strategies to start from, and a chart, figures and what-if tables
+    that follow what is typed.
+  - **`qrlab.derivatives.strategies`** and **`qrlab.experiments.option_builder`:** the calculations
+    and the ready shapes, with no screen.
+  - The *Explore* tab of the options page is no longer shown: the lab replaces it.
+  - No new dependency.
+- **The construction lab takes views, risk budgets and a turnover limit** (step 22.10d, design note
+  `docs/design/22.10d-construction-and-settings.md`). Existing configs and their tables do not change.
+  - **Black-Litterman expected returns:** `expected = { source = "black_litterman", market, risk_aversion,
+    tau, views }`. Views are absolute ("A returns 3 %") or relative ("A beats B by 2 %"), with He and
+    Litterman's uncertainty. A table `black_litterman` gives the prior and the posterior of every block
+    and view; the stability resamples recompute both.
+  - **Risk budgets:** a method `risk_budgeting` with `risk_budgets`, each block's share of the risk.
+  - **Turnover:** `turnover = { from, most }` binds minimum variance and the frontier. The other
+    methods are computed without it, and the portfolios table gives every turnover and names a limit
+    broken.
+  - **`qrlab.lab`:** `black_litterman_returns`, `black_litterman_table`, `View`, `turnover` and the
+    method `risk_budgeting` in `construct`. Checked against hand examples.
+  - **A new example,** `example_construction_lab_views.toml`.
+- **The app's own settings** (step 22.10d): theme, text size and spacing, significant digits, chart
+  colours and height, up to four runs at once, the first folder for reports, and starting values
+  (currency, tax on gains, cost per trade, starting sum, window) that a new analysis copied from an
+  example takes, saying which. **`qrlab.experiments.starting_values`** maps each value to the settings
+  of every kind. No new dependency.
+- **Two quick pages in the app** (step 22.9, design note `docs/design/22.9-simple-mode.md`).
+  - **Try a portfolio:** sliders, three invented starting mixes, one button and four questions: how
+    did it do, how much could I lose, what if markets crash, will I reach my goal.
+  - **Compare:** up to four portfolios side by side.
+  - Both write a lab project and run it with the command line's runner: byte-identical tables.
+  - **`qrlab.experiments.simple` and `simple_answers`:** the numbers, the sentences in English and
+    Italian, the starting mixes and the standard analyses, with no screen.
+  - **`qrlab.experiments.block_groups`:** every building block in one named group, with a search.
+  - No new dependency.
+
+### Changed
+
+- **The app never opens on an empty page** (step 22.9). An analysis opens on its newest result, the
+  lab on its comparison or its weights, and a page never used says what to do first.
+- **Building blocks** are chosen in a grouped list with a search field, their currency and first year.
+- **The Data screen** lists the data in words, grouped by source.
+- **The page *Portfolios*** is now called *My funds*.
+
+### Fixed
+
+- **Percentages are converted exactly.** In the app's form a percentage could come back as a neighbour
+  of the number in the file (one unit in the sixteenth digit) when it was typed again.
+- **Removing a block or an asset** also removes its line from the correlation matrix typed next to it,
+  so the correlations left stay with their assets.
+- **The shock lab moved only euro and German bonds with `rates_bp`** (step 22.5a). US, UK and
+  Swiss government bonds, added in 22.2a, now move with it too; inflation-linked bonds are left
+  untouched, with a note, since a nominal rate move is not a real-rate move.
+- **Opening a folder inside a workspace** made a second, empty workspace in it. It now opens the
+  workspace, and a folder that is not a workspace is never changed without asking.
+
 ## [1.4.0] - 2026-12-14
 
 Milestone M13, *deeper research* (phases 13.2 to 13.4), and Level 18, *release quality* (18.1

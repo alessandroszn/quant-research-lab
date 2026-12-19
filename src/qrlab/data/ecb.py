@@ -1,4 +1,4 @@
-"""European Central Bank data: euro reference FX rates, €STR, EONIA, HICP and AAA spot rates.
+"""ECB data: euro reference FX rates, €STR, EONIA, HICP, AAA spot rates and Eurosystem gold.
 
 Terms (checked 2026-11-10, ECB website disclaimer): free use of information taken from the site
 if reproduced accurately with the ECB cited as source; modifications must be stated. The
@@ -14,6 +14,10 @@ Sources:
   4 February 2026 (base 2025 = 100). EONIA ran from 4 January 1999 to 3 January 2022; from
   1 October 2019 it was €STR plus 8.5 basis points (the ECB's own series description). The AAA
   spot rates are published for every whole maturity from 1 to 30 years (design note 14.1).
+- Eurosystem gold (design note 22.3): the monetary gold of the euro area's central banks in the
+  reserves template (dataflow ``RA6``), at market value in EUR million and in million fine troy
+  ounces, monthly from December 1999 to February 2023, where the dataflow stops. The area is the
+  euro area of each month: dividing the value by the ounces takes the changes of composition out.
 
 Nothing is forward-filled. A missing rate stays missing; callers decide how stale a rate may be.
 """
@@ -55,6 +59,7 @@ __all__ = [
     "parse_ecb_fx",
     "parse_eonia",
     "parse_estr",
+    "parse_eurosystem_gold",
     "parse_hicp",
     "parse_yield_curve",
 ]
@@ -78,6 +83,7 @@ class _Series:
     unit_field: str  # SDMX attribute that carries the unit
     unit_code: str  # expected value of that attribute
     scale: float  # multiplier applied to OBS_VALUE (0.01 converts percent to decimal)
+    unit_mult: str = "0"  # expected UNIT_MULT, the power of ten of the published values
 
     @property
     def full_key(self) -> str:
@@ -127,6 +133,27 @@ ECB_SERIES: Mapping[str, _Series] = MappingProxyType(
             )
             for years in CURVE_MATURITIES
         },
+        # Eurosystem monetary gold, end of month: market value and fine troy ounces (22.3).
+        "eurosystem_gold_value": _Series(
+            flow="RA6",
+            key="M.N.U2.W1.S121.S1.LE.A.FA.R.F11._Z.EUR.XAU.M.N",
+            column="GOLD_EUR",
+            frequency=Frequency.MONTHLY,
+            unit_field="UNIT_MEASURE",
+            unit_code="EUR",
+            scale=1.0,
+            unit_mult="6",
+        ),
+        "eurosystem_gold_ounces": _Series(
+            flow="RA6",
+            key="M.N.U2.W1.S121.S1.LE.A.FA.R.F11._Z.XGO.XAU._Z.N",
+            column="OUNCES",
+            frequency=Frequency.MONTHLY,
+            unit_field="UNIT_MEASURE",
+            unit_code="XGO",
+            scale=1.0,
+            unit_mult="6",
+        ),
     }
 )
 """Supported Data Portal series, pinned to exact SDMX keys."""
@@ -375,6 +402,38 @@ def parse_hicp(content: bytes, provenance: Provenance, *, publication_lag_days: 
     )
 
 
+def parse_eurosystem_gold(content: bytes, provenance: Provenance) -> Dataset:
+    """Parse ``eurosystem_gold_value`` (``GOLD_EUR``, EUR million) or ``eurosystem_gold_ounces``.
+
+    ``OUNCES`` is in million fine troy ounces. Both are end-of-month stocks of the euro area of
+    each month, labelled by month end.
+    """
+    name = provenance.dataset
+    if name not in ("eurosystem_gold_value", "eurosystem_gold_ounces"):
+        raise ParseError(f"not a Eurosystem gold series: {name!r}")
+    spec = _series_spec(name)
+    _require_source(provenance, name)
+    frame, status = _parse_sdmx(content, spec)
+    value = name == "eurosystem_gold_value"
+    return Dataset(
+        data=frame,
+        provenance=provenance,
+        frequency=Frequency.MONTHLY,
+        unit=Unit.AMOUNT,
+        return_kind=None,
+        currency=Currency("EUR") if value else None,
+        availability="Published with the reserves of the month, a few weeks after its end.",
+        notes=(
+            "Market value, EUR million (UNIT_MULT 6)."
+            if value
+            else "Fine troy ounces, million (UNIT_MULT 6).",
+            "Eurosystem: the euro area of each month (changing composition).",
+            "Reference months labelled by month end.",
+        ),
+        status=status,
+    )
+
+
 # --------------------------------------------------------------------------- helpers
 _SDMX_REQUIRED = ("KEY", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS", "UNIT_MULT")
 
@@ -396,8 +455,10 @@ def _parse_sdmx(content: bytes, spec: _Series) -> tuple[pd.DataFrame, pd.Series]
             raise ParseError(
                 f"line {number}: unit {row[spec.unit_field]!r} is not {spec.unit_code!r}"
             )
-        if row["UNIT_MULT"] != "0":
-            raise ParseError(f"line {number}: UNIT_MULT {row['UNIT_MULT']!r} is not supported")
+        if row["UNIT_MULT"] != spec.unit_mult:
+            raise ParseError(
+                f"line {number}: UNIT_MULT {row['UNIT_MULT']!r} is not {spec.unit_mult!r}"
+            )
         stamp = _parse_date(row["TIME_PERIOD"], date_format, number)
         if spec.frequency is Frequency.MONTHLY:
             stamp = stamp + pd.offsets.MonthEnd(0)

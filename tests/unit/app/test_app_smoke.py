@@ -34,6 +34,7 @@ from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
 from qrlab_app.app import main as app_main
+from qrlab_app.controls import TextBox
 from qrlab_app.form import FormModel
 from qrlab_app.main_window import ANALYSIS_SCREENS, ICON, AppShell, MainWindow
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
@@ -42,6 +43,7 @@ from qrlab_app.screens import ExperimentScreen
 from qrlab_app.viewmodels import ResultView, SettingsViewModel, TableView, has_comments
 from qrlab_app.widgets import Dialogs, FrameModel, QtSettingsStore, ResultsPanel
 from run_helpers import InlineStarter
+from table_helpers import column_headers
 
 ROOT = Path(__file__).parents[3]
 PROJECTION = ROOT / "configs" / "experiments" / "example_projection.toml"
@@ -103,6 +105,7 @@ class MemoryStore:
 def _workspace(tmp: Path) -> Path:
     root = tmp / "ws"
     (root / "configs").mkdir(parents=True)
+    (root / "results").mkdir()  # with configs/, the mark of a workspace
     text = PROJECTION.read_text(encoding="utf-8").replace("paths = 5000", "paths = 50")
     start = text.index('directory = "')
     end = text.index('"', start + len('directory = "'))
@@ -179,7 +182,7 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     user = FakeUser(root)
     window = _window(user)
     # Home, Portfolios, Lab, Data, Activity, Settings, the analyses, four group headings.
-    assert window.navigation.count() == 6 + len(ANALYSIS_SCREENS) + 4
+    assert window.navigation.count() == 8 + len(ANALYSIS_SCREENS) + 4
     headings = [
         window.navigation.item(r).text()
         for r in range(window.navigation.count())
@@ -367,9 +370,7 @@ def _cell(table: QTableWidget, row: int, column: int) -> str:
 
 
 def _header(table: QTableWidget, column: int) -> str:
-    item = table.horizontalHeaderItem(column)
-    assert item is not None
-    return item.text()
+    return column_headers(table)[column]
 
 
 def _selected(screen: ExperimentScreen) -> Path | None:
@@ -871,7 +872,7 @@ def test_a_portfolio_built_on_the_screen(qapp: QApplication, tmp_path: Path) -> 
     screen.start_button.click()
     assert screen.message.text().startswith("Added a transfer in per instrument")
     assert screen.transactions.rowCount() == 2
-    header = [screen.transactions.horizontalHeaderItem(c).text() for c in range(9)]  # type: ignore[union-attr]
+    header = column_headers(screen.transactions)
     assert header == ["Date", "Kind", "Fund", "Units", "Price", "Amount", "Fees", "Taxes", "Note"]
 
     # Each row is filled in its own form: a deposit has an amount, a transfer in has none.
@@ -1069,19 +1070,18 @@ def test_the_form_and_toml_tabs_edit_the_same_config(qapp: QApplication, tmp_pat
     window.home.open_button.click()
     screen = window.screen_for("projection")
     form_tab, toml_tab = ExperimentScreen.FORM_TAB, ExperimentScreen.TOML_TAB
-    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB
+    assert screen.tabs.currentIndex() == form_tab
     assert _form_model(screen) is None
     assert not screen.form.isEnabled()  # nothing selected
 
-    # The full form (Advanced) shows the selected config; an edit there writes the TOML text.
+    # The page shows the selected config; an edit there writes the TOML text.
     screen.open_config(path)
-    assert screen.tabs.currentIndex() == ExperimentScreen.GUIDED_TAB  # a kind with questions
-    screen.tabs.setCurrentIndex(form_tab)
+    assert screen.tabs.currentIndex() == form_tab
     assert screen.form.isEnabled()
     edit = screen.form.editors[("parameters", "paths")]
-    assert isinstance(edit, QLineEdit)
-    edit.setText("60")
-    edit.textEdited.emit("60")
+    assert isinstance(edit, TextBox)
+    edit.edit.setText("60")
+    edit.edit.textEdited.emit("60")
     assert tomllib.loads(screen.editor.toPlainText())["parameters"]["paths"] == 60
     assert screen.model.dirty
     assert _loses_comments(screen) is True

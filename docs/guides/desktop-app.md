@@ -23,6 +23,35 @@ files with the program, so a double click on a Portfolio Lab project runs
 - **Each double click starts its own window.** A project double-clicked while the app is
   already open opens in a second window.
 
+## The quick pages
+
+*Try a portfolio* and *Compare* are a fast way in, with no file names and no configs. They edit the
+same lab projects as the rest of the app and show the same results. Every other page is always there.
+
+**Try a portfolio.** Pick a starting mix (invented examples, not advice), move the weights, press
+*Calculate*. Four questions, each with a few numbers, a sentence and a chart or bars:
+
+| Question | Analysis behind it |
+|---|---|
+| How did it do? | `history_lab`: return a year, deepest fall, worst 12 months |
+| How much could I lose? | `history_lab`: the worst 1, 3, 5 and 10 years, and the deepest falls |
+| And if markets crash? | `shock_lab`: equities -30 %, rates +2 points, dollar -10 %, all together |
+| Will I reach my goal? | `future_lab`: the share of simulated futures that reach the goal |
+
+- **Saved as you go.** The page writes a project in `lab/` and runs it with the runner the command
+  line uses: the same project gives byte-identical tables. Only what changed is run again.
+- **Weights must add up to 100 %.** The page says how many points are missing or too many.
+- **A changed portfolio** keeps its last answer on show, marked as old, until it is calculated again.
+- **What limits the answer stays visible:** the months covered, the block that makes the history
+  short, how many portfolios were tried, and *What is assumed*. *All the details* opens the full
+  result.
+- **Annual blocks** (JST) and protected sleeves are for the other Lab pages.
+
+**Compare** puts up to four portfolios of the project side by side. Each keeps its colour.
+
+**Building blocks** are grouped by kind everywhere, with a search field, their currency and the
+first year of their data.
+
 ## Workspaces
 
 A workspace is a folder with four sub-folders:
@@ -31,55 +60,54 @@ A workspace is a folder with four sub-folders:
 |---|---|
 | `configs/` | the experiment configs (TOML) |
 | `data/` | your files and the raw store; keep real data here |
-| `portfolios/` | one folder per portfolio described on the Portfolios screen |
+| `portfolios/` | one folder per portfolio described on the *My funds* screen |
 | `results/` | the outputs of every run, with their records |
 
-On the **Home** screen, open a workspace or create a new one; recent workspaces are listed
-there too. The app never copies your files elsewhere, never connects to the internet and writes
-no logs outside `results/`.
+On the **Home** screen, open a workspace or create a new one;
+recent workspaces are listed there too. The app never copies your files elsewhere, downloads only
+the official data you ask for on the *Data* screen, and writes no logs outside `results/`.
+
+- **A folder inside a workspace** opens that workspace.
+- **A folder that is not a workspace** is never changed without asking. Answer no and it stays as
+  it was.
 
 ## Screens
 
-The side bar groups the screens by what they are for. Each screen opens with its name and the
+The side bar groups the screens by what they are for. An analysis
+screen opens on its newest result; one never used says what to do first. Each screen opens with its name and the
 question it answers. The status bar at the bottom says what is running and what waits. The
 app follows Windows' light or dark mode.
 
 | Group | Screen | What it shows |
 |---|---|---|
 |  | Home | open or create a workspace; the recent ones |
-| My portfolios | Portfolios | describe a portfolio in two tables, then create its report config |
+| My portfolios | My funds | describe a portfolio in two tables, then create its report config |
 | My portfolios | Report | `portfolio_report` |
-| My portfolios | Risk and scenarios | `risk_report` and `scenario_analysis` |
+| My portfolios | Risk and scenarios | `risk_report` (from a returns file, or straight from your price files: daily, weekly or monthly, on the days they all hold, in one currency at the ECB rate, with a coverage table; step 22.5b) and `scenario_analysis` |
 | My portfolios | Projections | `projection` |
 | Portfolio Lab | Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
 | Portfolio Lab | The past | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
 | Portfolio Lab | The future | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
 | Portfolio Lab | Trust in the models | `model_check`: the future lab's methods calibrated before every origin date and checked against what came next: PIT, band coverage, CRPS, tests on non-overlapping origins (phase 14.4) |
-| Portfolio Lab | What if | `shock_lab`: stated shocks (equities, rates through each bond model's maturity, a currency, inflation, named blocks) on up to six candidates, block by block, with every unshocked block listed (phase 14.5a) |
+| Portfolio Lab | What if | `shock_lab`: stated shocks (equities, rates through each bond model's maturity, a currency, inflation, named blocks) on up to six candidates, block by block, with every unshocked block listed (phase 14.5a); your own series are shocked through the blocks they are mapped to (step 22.5a) |
 | Portfolio Lab | Construction | `construction_lab`: on a stated window, each candidate's risk contributions (volatility and expected shortfall), the construction methods under bounds and group bounds, the constrained frontier, and how stable each method's weights are over resamples of the window (phase 14.5b) |
 | Advanced research | Optimiser | `optimisation` |
-| Advanced research | Options | `option_pricing`: options valued with Black-Scholes, Black-76, trees, Crank-Nicolson (American and barrier options too), Monte Carlo (with standard errors and variance reduction) or Heston's stochastic volatility (by COS, or on paths), their Greeks, every value checked a second way, and the value's convergence (phases 17.1b, 17.2c, 17.3b, 17.6c); `vol_surface`: an implied-volatility surface fitted to synthetic or imported quotes, its static-arbitrage checks, Dupire's local volatility and values under it, and Heston calibrated to the same quotes with its stability (phases 17.5c, 17.6c); `hedging_lab`: delta hedging simulated on discrete dates with costs, in a GBM or a Heston world, the P&L's distribution against the cost, every mean checked against an identity (phase 17.7a) |
+| Advanced research | Options | `options_lab`: a strategy of up to twelve options and the underlying, from a ready shape or leg by leg, with its result at every price drawn as you type (step 22.10c); `option_pricing`: options valued with Black-Scholes, Black-76, trees, Crank-Nicolson (American and barrier options too), Monte Carlo (with standard errors and variance reduction) or Heston's stochastic volatility (by COS, or on paths), their Greeks, every value checked a second way, and the value's convergence (phases 17.1b, 17.2c, 17.3b, 17.6c); `vol_surface`: an implied-volatility surface fitted to synthetic or imported quotes, its static-arbitrage checks, Dupire's local volatility and values under it, and Heston calibrated to the same quotes with its stability (phases 17.5c, 17.6c); `hedging_lab`: delta hedging simulated on discrete dates with costs, in a GBM or a Heston world, the P&L's distribution against the cost, every mean checked against an identity (phase 17.7a) |
 | Advanced research | Factor premia | `fama_macbeth`: Fama-MacBeth regressions of Ken French portfolios on CAPM, FF3 or FF5 (with or without momentum), with Fama-MacBeth and Shanken errors side by side, the pricing errors and the cross-sectional R², in sample (phase 13.2b) |
-| Advanced research | Backtests and studies | `backtest` and the four studies |
-| Other | Data | the raw store: source, dataset, download date, age, size, hash and terms of each file; *Import a downloaded file* |
+| Advanced research | Backtests and studies | `backtest_lab` (up to six strategies and a benchmark on building blocks), `backtest` (one strategy on a returns file) and the studies |
+| Other | Data | the building blocks' data in words, by source, with their age and terms; under *Technical details*, every file of the raw store with its size and hash; the downloads; *Import a downloaded file* |
 | Other | Activity | the runs of this session (waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished*) above every run of the workspace, newest first, with status, configurations tried and errors |
-| Other | Settings | language, recent workspaces, version information and the settings file |
+| Other | Settings | language, appearance, numbers, charts, runs at once, report folder, starting values of new analyses, the open folder, recent workspaces, version information and the settings file |
 
 Each analysis screen has three columns:
 
 - **Left:** the configs of its kinds, with *New from template* and *Duplicate*.
 - **Centre:** the config in two tabs, *Form* and *TOML*, with *Save*, *Validate*, *Run* and
-  *Cancel*.
-  Validation shows the runner's messages unchanged.
-  - **Form** is built from the kind's schema (the same keys as {doc}`kinds`). Each key's
-    tooltip is its help, and its label carries its unit. Values are typed as text and can be
-    left blank: the form fills nothing in. Optional tables and lists have a tick box, lists
-    and maps have *Add* and *Remove*, and an input has *Choose…*. After each change the
-    schema check runs, and the field it names is marked in red.
-  - **TOML** is the file as text. A config the form cannot show exactly, such as one with an
-    unknown key, stays here with the reason.
-  - **Comments:** the form writes TOML without comments. When the file has comments and the
-    form changed it, *Save* (and *Validate* or *Run*, which save first) asks before writing.
+  *Cancel*. Validation shows the runner's messages unchanged.
+  - **Form** is the settings page described below. **TOML** is the file as text: a config the page
+    cannot show exactly, such as one with an unknown key, stays there with the reason.
+  - **Comments:** the page writes TOML without comments. When the file has comments and the
+    page changed it, *Save* (and *Validate* or *Run*, which save first) asks before writing.
 - **Right:** the results.
   - Each table carries its sample tag (in-sample, out-of-sample or descriptive).
   - **A dated table also has a Chart view** next to its Table view: a backtest's values and
@@ -95,7 +123,59 @@ Each analysis screen has three columns:
     report with a wide table prints in landscape. For a print exactly as the browser shows it,
     use *Open report* and the browser's *Save as PDF*.
 
-## Describing a portfolio (Portfolios)
+## The settings page
+
+One page for all the analyses, built from each kind's schema (the keys of {doc}`kinds`).
+
+- **Sections** in plain words, which fold. A closed one sums itself up in a line. The first two start
+  open.
+- **Every setting** has a name, its unit and an explanation. Its key in the file is in the tooltip and
+  in the side panel.
+- **Controls that suit the value:** a calendar, percentages typed as percentages, buttons for a few
+  choices, minus and plus for whole numbers, one small box per item of a list, portfolios side by
+  side with their totals, and correlations typed once for both sides.
+- **Numbers as you write them.** In Italian a decimal comma and `31/12/2026` are read, and so is the
+  file's own way. Text the page cannot read is kept as typed and said next to the box.
+- **Nothing is filled in.** A blank box is a setting not given. The page counts the settings that still
+  have the example's value.
+- **Data by name:** when a file was downloaded, or a returns file's assets and dates. *Path* shows
+  where it is.
+- **The side panel** says what will be computed (blocks, the months they share, portfolios, simulated
+  futures, money paid in, periods only used to learn), whether the settings are complete, with *Show me
+  where*, and what the setting in use does. These are counts of what is typed, not results.
+- **Blocks by name.** Where a setting names one of the portfolio's blocks (what a strategy chooses among,
+  what it holds when it is out), the page offers the chosen blocks and your own series. Costs and weights
+  have a line for each. *My own series* is in the data section of the past, future, trust, what-if and
+  construction labs (step 22.5a); in the risk report, without a returns file, the weights have a line
+  for each of your series. A strategy's rule is explained in a sentence, and its grid shows only the numbers
+  that rule has.
+- **Search** finds a setting by its name, key or explanation in either language. *Changed only* shows
+  what differs from the example, and the arrow beside a setting puts the example's value back. *Undo*
+  is Ctrl+Z.
+- **Presets** (the bookmark): the settings saved under a name in the workspace's `presets/` folder, to
+  use in another analysis of the same kind. The data files and the results folder are not part of it.
+
+## The app's own settings
+
+The *Settings* page, beside the language:
+
+- **Appearance:** the theme (as the system, light or dark), the text size (9 to 14 points) and the
+  room around buttons and boxes (compact, normal, roomy). The window is drawn again to show a
+  change, after asking if something is unsaved.
+- **Numbers:** the significant digits of the numbers in tables (3 to 10). Files on disk keep every
+  digit.
+- **Charts:** the colours of the lines (safe with colour blindness, the default; bright; soft) and
+  the height of a chart (low, normal, tall).
+- **Runs at the same time:** 1 to 4. More than one ends sooner and uses more memory; each run is
+  the same command-line runner either way, so the results do not change.
+- **Folders:** where a report is saved first; *Forget* goes back to the folder last chosen.
+- **Starting values of new analyses:** currency, tax on gains, cost per trade, starting sum and the
+  window of history. A new analysis copied from an example takes a ticked value wherever the example
+  has that setting, and says which ones it took; each can be put back with *Back to the example's
+  value*. Nothing already saved changes, and an example that would no longer validate is refused
+  with the reason.
+
+## Describing a portfolio (My funds)
 
 A portfolio is a folder `portfolios/<name>/` with `transactions.csv`, the native qrlab file,
 and `instruments.toml`, and `blocks.toml` once building blocks are typed. No broker export
@@ -195,7 +275,7 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
 
 ## Things to know
 
-- **Runs wait in a queue and run one at a time.** *Run* saves, validates and adds the config
+- **Runs wait in a queue and run one at a time** (or up to four at once, in *Settings*). *Run* saves, validates and adds the config
   to the queue; the screen shows its place in line, then the seconds it has run. Runs of
   several screens line up in the order they were added.
   - Each run starts its own process, so it can be cancelled at once, whatever it is
@@ -216,8 +296,8 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   change. The runner's own messages and identifiers (kinds, files, tables, columns) stay as
   recorded.
 - **Settings** are stored in an INI file, never in the Windows registry:
-  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the recent workspaces
-  and the window size. The only registry entries are the installer's `.qrlab` association,
+  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the mode, the recent
+  workspaces, the last page, the window size and the choices of *Settings*. The only registry entries are the installer's `.qrlab` association,
   under your user's `Software\Classes`; uninstalling removes them.
 - **Shortcuts:** `Ctrl+S` saves the config and `F5` refreshes the screen.
 

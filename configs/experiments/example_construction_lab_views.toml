@@ -1,0 +1,70 @@
+# Example experiment: the construction lab with your own views (design note 22.10d).
+# Expected returns by Black-Litterman: the market weights imply a return for each block, and two
+# views move it. Risk budgets give each block a stated share of the risk, and minimum variance may
+# trade at most 20 % away from today's weights.
+# Run with: uv run qrlab run configs/experiments/example_construction_lab_views.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. The views and the market weights are made up too; nothing here is advice.
+
+[experiment]
+name = "example-construction-lab-views"
+kind = "construction_lab"
+hypothesis = "descriptive"
+seed = 20261218
+
+[inputs]
+kf_us = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+bund_9y = "../../examples/data/blocks/bund_spot_9y.csv"
+bund_10y = "../../examples/data/blocks/bund_spot_10y.csv"
+
+[parameters]
+blocks = ["us_equity", "developed_equity", "euro_gov_10y", "german_gov_10y", "euro_cash"]
+currency = "EUR"
+real = false
+window_start = 2015-01-01
+window_end = 2021-12-31
+covariance = "ledoit_wolf"
+methods = ["minimum_variance", "risk_budgeting", "maximum_sharpe", "frontier"]
+es_confidence = 0.95
+risk_free = 0.01
+frontier_points = 7
+
+[parameters.candidates]
+today = { us_equity = 0.3, developed_equity = 0.3, euro_gov_10y = 0.2, german_gov_10y = 0.1, euro_cash = 0.1 }
+
+[parameters.stability]
+resamples = 200
+mean_block_length = 6
+
+[parameters.risk_budgets]
+us_equity = 0.3
+developed_equity = 0.3
+euro_gov_10y = 0.2
+german_gov_10y = 0.1
+euro_cash = 0.1
+
+[parameters.turnover]
+most = 0.2
+from = { us_equity = 0.3, developed_equity = 0.3, euro_gov_10y = 0.2, german_gov_10y = 0.1, euro_cash = 0.1 }
+
+[parameters.constraints.classes]
+government_bond = [0.2, 0.6]
+
+[parameters.expected]
+source = "black_litterman"
+risk_aversion = 2.5
+tau = 0.05
+market = { us_equity = 0.35, developed_equity = 0.25, euro_gov_10y = 0.2, german_gov_10y = 0.1, euro_cash = 0.1 }
+views = [
+    { long = "us_equity", short = "developed_equity", excess = 0.01 },
+    { long = "euro_gov_10y", excess = 0.005 },
+]
+
+[output]
+directory = "../../results/example-construction-lab-views"

@@ -21,15 +21,29 @@ __all__ = [
     "cell_text",
     "date_text",
     "run_time_text",
+    "set_significant_digits",
+    "significant_digits",
     "timestamp_text",
 ]
 
 SIGNIFICANT_DIGITS = 6
+"""Significant digits of a table's numbers unless the app's settings say otherwise."""
+_DIGITS = [SIGNIFICANT_DIGITS]
 MISSING = "—"
 
 
 def _language(language: str) -> Language:
     return Language(language)
+
+
+def set_significant_digits(digits: int) -> None:
+    """Show table numbers with ``digits`` significant digits (the app's settings)."""
+    _DIGITS[0] = int(digits)
+
+
+def significant_digits() -> int:
+    """Return the significant digits table numbers are shown with."""
+    return _DIGITS[0]
 
 
 def cell_text(value: object, language: str) -> str:
@@ -47,7 +61,7 @@ def cell_text(value: object, language: str) -> str:
         if math.isinf(number):
             return "∞" if number > 0 else "-∞"
         style = style_for(_language(language))
-        return format_significant(number, SIGNIFICANT_DIGITS, style=style)
+        return format_significant(number, _DIGITS[0], style=style)
     return str(value)
 
 

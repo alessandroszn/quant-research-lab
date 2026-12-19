@@ -156,18 +156,31 @@ Seed: not used.
 
 **Inputs**
 
-- `returns` (required): CSV of simple returns, one column per asset, read with returns_format.
+- `returns` (optional): CSV of simple returns, one column per asset, read with returns_format; or give own series instead.
+- `ecb_fx` (optional): The ECB's reference rates (eurofxref-hist.zip), when an own series is in another currency.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
 | Key | Type | Required | Unit, choices or range | Meaning |
 |---|---|---|---|---|
-| `returns_format` | table | yes |  | How the returns CSV is written: its date column and format, delimiter and decimal separator. |
+| `returns_format` | table | no |  | How the returns CSV is written: its date column and format, delimiter and decimal separator. |
 | `returns_format.date_column` | text | yes |  | Name of the date column. |
 | `returns_format.date_format` | text | yes |  | Date format, e.g. %Y-%m-%d. |
 | `returns_format.delimiter` | text | yes |  | Field delimiter, e.g. a comma. |
 | `returns_format.decimal_separator` | text | yes |  | Decimal separator, a point or a comma. |
-| `returns_price_type` | choice | yes | `total_return`, `price` | Whether the returns include dividends: total_return, or price (dividends excluded). |
+| `returns_price_type` | choice | no | `total_return`, `price` | Whether the returns include dividends: total_return, or price (dividends excluded). |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class and kind of returns. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `prices` | table | no |  | With own series: how their price files become returns. |
+| `prices.frequency` | choice | yes | `daily`, `weekly`, `monthly` | daily, weekly (the last common day of each week) or monthly. |
+| `prices.currency` | text | yes |  | The returns' currency, an ECB code such as EUR, or native when every file shares one. |
+| `prices.repeated_prices` | choice | yes | `keep`, `drop` | keep or drop a day whose price equals the previous one (a file repeating the last NAV on a closed day). |
 | `weights` | map of number | yes | keys: text | Fixed weight of each asset, by asset name; every column of the file is listed. |
 | `covariance` | variant | yes |  | How the covariance of returns is estimated. |
 | `covariance.estimator` | choice | yes | `sample`, `ledoit_wolf`, `ewma` | Selects the fields below. |
@@ -409,6 +422,14 @@ Seed: not used.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -429,6 +450,26 @@ Seed: not used.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -439,7 +480,7 @@ Seed: not used.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
-| `real` | boolean | yes |  | Deflate with the euro-area HICP (returns in euros only). |
+| `real` | boolean | yes |  | Deflate with the currency's price index: euro-area HICP, US CPI-U or UK CPI. |
 | `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
 | `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
 | `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks to compare it with and to continue it by. |
@@ -471,6 +512,14 @@ Seed: not used.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -491,6 +540,26 @@ Seed: not used.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -502,7 +571,7 @@ Seed: not used.
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `weights` | map of number | yes | keys: text | The weight of each block (and own series), adding up to 1; long only. |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
-| `real` | boolean | yes |  | Also in real terms: the euro-area HICP, or a JST country's own CPI. |
+| `real` | boolean | yes |  | Also in real terms: the currency's price index (euro, dollar or pound), or a JST country's own CPI. |
 | `policy` | variant | yes |  | When the portfolio trades back to its weights, chosen by type. |
 | `policy.type` | choice | yes | `buy_and_hold`, `calendar`, `threshold` | Selects the fields below. |
 | `policy(type = calendar).every` | integer | yes | periods; ≥ 1 | Periods between two rebalancings. |
@@ -590,6 +659,14 @@ Seed: not used.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -610,7 +687,29 @@ Seed: not used.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
@@ -619,6 +718,14 @@ Seed: not used.
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
 | `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional, with before: the blocks the fund is mapped to, block = share adding up to 1, that continue it before its first month. |
+| `own_series.<key>.before` | choice | no | `blocks` | Optional, with against: "blocks" continues the series before the fund's first month by those blocks, with no costs; it needs 36 months of the fund's own. |
 | `assumptions` | variant | yes |  | How the future paths are made, by method; never mixed. |
 | `assumptions.method` | choice | yes | `estimated`, `bootstrap`, `copula`, `regimes`, `typed` | Selects the fields below. |
 | `assumptions(method = estimated).window_start` | date | yes |  | First day of the window. |
@@ -721,6 +828,14 @@ Seed: required.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -741,7 +856,29 @@ Seed: required.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
@@ -749,7 +886,15 @@ Seed: required.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
-| `real` | boolean | yes |  | Check real outcomes (the HICP, or a JST country's CPI) rather than nominal ones. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional, with before: the blocks the fund is mapped to, block = share adding up to 1, that continue it before its first month. |
+| `own_series.<key>.before` | choice | no | `blocks` | Optional, with against: "blocks" continues the series before the fund's first month by those blocks, with no costs; it needs 36 months of the fund's own. |
+| `real` | boolean | yes |  | Check real outcomes (the currency's price index, or a JST country's CPI) rather than nominal ones. |
 | `weights` | map of number | yes | keys: text | The weight of each block in the portfolio checked, adding up to 1; long only. |
 | `methods` | map of variant | yes | keys: text | The methods to check, by name, each as in future_lab's assumptions. |
 | `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `regimes`, `copula`, `typed` | Selects the fields below. |
@@ -790,6 +935,14 @@ Seed: required.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -810,7 +963,29 @@ Seed: required.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
@@ -819,9 +994,16 @@ Seed: required.
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
 | `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks it holds, through which it is shocked. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional: what the fund holds, block = share adding up to 1; a shock reaches the fund through these blocks. |
 | `shocks` | map of table | yes | keys: text | Named what-ifs; each sets any of its rules. |
 | `shocks.<key>.equity` | number | no | fraction; > -1 | A return for every equity block. |
-| `shocks.<key>.rates_bp` | number | no | basis points | A parallel move of the curve, in basis points. |
+| `shocks.<key>.rates_bp` | number | no | basis points | One parallel move of every nominal curve at once, in basis points. |
 | `shocks.<key>.currencies` | map of number | no | keys: currency | A move of a currency against the portfolio's. |
 | `shocks.<key>.inflation` | number | no | fraction; > -1 | One year's inflation, for the real result. |
 | `shocks.<key>.blocks` | map of number | no | keys: text | A return for named blocks, overriding every rule. |
@@ -852,6 +1034,14 @@ Seed: not used.
 - `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -872,7 +1062,29 @@ Seed: not used.
 - `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
 - `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
 
 **Parameters**
 
@@ -880,6 +1092,14 @@ Seed: not used.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional, with before: the blocks the fund is mapped to, block = share adding up to 1, that continue it before its first month. |
+| `own_series.<key>.before` | choice | no | `blocks` | Optional, with against: "blocks" continues the series before the fund's first month by those blocks, with no costs; it needs 36 months of the fund's own. |
 | `real` | boolean | yes |  | Deflate by inflation before estimating. |
 | `window_start` | date | yes |  | First day of the window. |
 | `window_end` | date | yes |  | Last day of the window. |
@@ -897,15 +1117,352 @@ Seed: not used.
 | `constraints.groups.<key>.blocks` | list of text | yes |  | The group's blocks. |
 | `constraints.groups.<key>.range` | list of number | yes |  | [min, max], fractions between 0 and 1. |
 | `expected` | variant | no |  | Expected returns, for maximum_sharpe and frontier only. |
-| `expected.source` | choice | yes | `window`, `typed` | Selects the fields below. |
+| `expected.source` | choice | yes | `window`, `black_litterman`, `typed` | Selects the fields below. |
+| `expected(source = black_litterman).market` | map of number | yes | keys: text | Per block, the market weight; they sum to 1. |
+| `expected(source = black_litterman).risk_aversion` | number | yes | > 0 | The market's risk aversion: the prior is it times the covariance times the market weights. |
+| `expected(source = black_litterman).tau` | number | yes | > 0 | How uncertain the prior is, relative to the covariance (often 0.025 to 0.05). |
+| `expected(source = black_litterman).views` | records | yes | may be empty | The views: a block's annual excess return, or how much it beats another. |
+| `expected(source = black_litterman).views[].long` | text | yes |  | The block the view is about. |
+| `expected(source = black_litterman).views[].short` | text | no |  | The block it beats (leave out for an absolute view). |
+| `expected(source = black_litterman).views[].excess` | number | yes | fraction per year | The annual excess return, or the difference. |
 | `expected(source = typed).returns` | map of number | yes | keys: text | Per block, the expected annual return. |
 | `risk_free` | number | no | fraction per year | Annual risk-free rate, for maximum Sharpe and Sharpe ratios. |
 | `frontier_points` | integer | no | ≥ 2 | Points on the frontier (at least 2). |
+| `risk_budgets` | map of number | no | keys: text | For risk_budgeting: per block, its share of the risk; above zero, summing to 1. |
+| `turnover` | table | no |  | A limit on the trades from today's weights, for minimum variance and the frontier. |
+| `turnover.from` | map of number | yes | keys: text | Today's weights, per block; they sum to 1. |
+| `turnover.most` | number | yes | fraction; ≥ 0 | The largest sum of all trades (0.2: 10 % sold and 10 % bought). |
 
 Seed: required.
 
 ```{eval-rst}
 .. automodule:: qrlab.experiments.kinds.construction_lab
+   :no-members:
+   :no-index:
+```
+
+### `backtest_lab`
+
+*Up to six strategies and a benchmark on building blocks, with costs, limits, cash flows, sub-periods, sensitivity, a grid and the deflated Sharpe ratio.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
+| `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `real` | boolean | yes |  | Report real values too, deflated by the inflation of the currency (euro, dollar or pound). |
+| `strategies` | map of variant | yes | keys: text | One to six strategies by name, each with its rule. |
+| `strategies.<key>.rule` | choice | yes | `fixed`, `volatility_target`, `trend`, `momentum`, `inverse_volatility`, `risk_budget`, `minimum_variance`, `maximum_diversification`, `hrp`, `maximum_sharpe`, `dual_momentum` | Selects the fields below. |
+| `strategies.<key>(rule = fixed).weights` | map of number | yes | keys: text | Block = weight, adding up to 1. |
+| `strategies.<key>(rule = fixed).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = fixed).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = fixed).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = fixed).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = fixed).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = fixed).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = volatility_target).weights` | map of number | yes | keys: text | Block = weight, adding up to 1. |
+| `strategies.<key>(rule = volatility_target).target` | number | yes | fraction per year; > 0 | The yearly volatility aimed at. |
+| `strategies.<key>(rule = volatility_target).lookback` | integer | yes | months; ≥ 2 | Months the volatility is measured on. |
+| `strategies.<key>(rule = volatility_target).maximum` | number | yes | fraction; > 0 and ≤ 1 | The most the mix may take; up to 1, because nothing is borrowed. |
+| `strategies.<key>(rule = volatility_target).defensive` | text | yes |  | The block held when out of the market, e.g. cash. |
+| `strategies.<key>(rule = volatility_target).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = volatility_target).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = volatility_target).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = volatility_target).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = volatility_target).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = volatility_target).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = trend).weights` | map of number | yes | keys: text | Block = weight, adding up to 1. |
+| `strategies.<key>(rule = trend).signal` | choice | yes | `moving_average`, `trailing_return` | When a block's trend is up: its level is above the average of its last month-end levels, or its return over those months is positive. |
+| `strategies.<key>(rule = trend).lookback` | integer | yes | months; ≥ 1 | Months the trend is read on. |
+| `strategies.<key>(rule = trend).defensive` | text | yes |  | The block held when out of the market, e.g. cash. |
+| `strategies.<key>(rule = trend).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = trend).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = trend).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = trend).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = trend).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = trend).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = momentum).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = momentum).lookback` | integer | yes | months; ≥ 1 | Months the return is measured on. |
+| `strategies.<key>(rule = momentum).skip` | integer | yes | months; ≥ 0 | Latest months left out of that return (1 with 12 is the classic 12-1). |
+| `strategies.<key>(rule = momentum).hold` | integer | yes | ≥ 1 | How many of the best blocks to hold, equally weighted. |
+| `strategies.<key>(rule = momentum).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = momentum).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = momentum).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = momentum).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = momentum).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = momentum).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = inverse_volatility).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = inverse_volatility).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = inverse_volatility).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = inverse_volatility).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = inverse_volatility).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = inverse_volatility).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = inverse_volatility).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = risk_budget).budgets` | map of number | yes | keys: text | Block = share of the risk it must bring, adding up to 1; equal shares are risk parity. |
+| `strategies.<key>(rule = risk_budget).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = risk_budget).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = risk_budget).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = risk_budget).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = risk_budget).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = risk_budget).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = minimum_variance).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = minimum_variance).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = minimum_variance).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = minimum_variance).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = minimum_variance).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = minimum_variance).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = minimum_variance).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = maximum_diversification).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = maximum_diversification).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = maximum_diversification).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = maximum_diversification).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = maximum_diversification).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = maximum_diversification).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = maximum_diversification).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = hrp).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = hrp).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = hrp).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = hrp).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = hrp).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = hrp).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = hrp).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = maximum_sharpe).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = maximum_sharpe).shrinkage` | number | yes | fraction; ≥ 0 and ≤ 1 | How far the past mean returns are pulled towards their average: 0 keeps them, 1 makes them equal. |
+| `strategies.<key>(rule = maximum_sharpe).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = maximum_sharpe).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = maximum_sharpe).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = maximum_sharpe).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = maximum_sharpe).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = maximum_sharpe).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `strategies.<key>(rule = dual_momentum).blocks` | list of text | yes |  | The blocks the strategy chooses among. |
+| `strategies.<key>(rule = dual_momentum).lookback` | integer | yes | months; ≥ 1 | Months the return is measured on. |
+| `strategies.<key>(rule = dual_momentum).skip` | integer | yes | months; ≥ 0 | Latest months left out of that return (1 with 12 is the classic 12-1). |
+| `strategies.<key>(rule = dual_momentum).hold` | integer | yes | ≥ 1 | How many of the best blocks to hold, equally weighted. |
+| `strategies.<key>(rule = dual_momentum).defensive` | text | yes |  | The block held when out of the market, e.g. cash. |
+| `strategies.<key>(rule = dual_momentum).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
+| `strategies.<key>(rule = dual_momentum).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `strategies.<key>(rule = dual_momentum).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `strategies.<key>(rule = dual_momentum).policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `strategies.<key>(rule = dual_momentum).policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `strategies.<key>(rule = dual_momentum).policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `decide_every` | integer | yes | months; ≥ 1 | Months between two decisions of every strategy. |
+| `execution_lag` | integer | yes | months; ≥ 1 | Months between a decision and its trade. |
+| `policy` | variant | yes |  | When the portfolios trade towards their strategies' weights. |
+| `policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `costs` | table | yes |  | Transaction costs of each trade. |
+| `costs.proportional` | number | yes | fraction; ≥ 0 | Cost as a fraction of the traded value. |
+| `costs.fixed` | number | yes | currency units; ≥ 0 | Fixed cost of each order. |
+| `costs.by_block` | map of number | no | keys: text; may be empty | Another fraction for the blocks named, e.g. dearer to trade. |
+| `capital_gains_tax` | number | yes | fraction; ≥ 0 and < 1 | Tax rate on realised gains; 0 means no tax. |
+| `initial_value` | number | yes | currency units; > 0 | Starting value of each portfolio. |
+| `start` | date | no |  | First month tested; the months before it are still read by the rules. Absent: as soon as every strategy can decide. |
+| `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
+| `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
+| `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
+| `own_series.<key>.name_en` | text | yes |  | Name in English. |
+| `own_series.<key>.name_it` | text | yes |  | Name in Italian. |
+| `own_series.<key>.asset_class` | choice | yes | `equity`, `government_bond`, `cash`, `gold`, `commodities`, `credit`, `inflation_linked`, `other` | The asset class it stands for. |
+| `own_series.<key>.returns` | choice | yes | `price`, `total` | "total" if the prices include reinvested income (an accumulating fund, gold), else "price". |
+| `own_series.<key>.against` | map of number | no | keys: text | Optional, with before: the blocks the fund is mapped to, block = share adding up to 1, that continue it before its first month. |
+| `own_series.<key>.before` | choice | no | `blocks` | Optional, with against: "blocks" continues the series before the fund's first month by those blocks, with no costs; it needs 36 months of the fund's own. |
+| `benchmark` | table | no |  | Typed weights to measure every strategy against, with the same costs and taxes. Absent: no comparison. |
+| `benchmark.weights` | map of number | yes | keys: text | Block = weight, adding up to 1. |
+| `benchmark.policy` | variant | no |  | When the benchmark trades. Absent: as the strategies. |
+| `benchmark.policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
+| `benchmark.policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
+| `benchmark.policy(type = threshold).band` | number | yes | fraction; > 0 | Drift of a weight from its target that triggers a trade. |
+| `benchmark.policy(type = threshold).to` | choice | yes | `target`, `band` | Where a trade goes: back to the target, or to the edge of the band. |
+| `benchmark.policy(type = threshold).relative` | boolean | no |  | Whether the band is a share of each target (25 % of a 10 % target is 2.5 points) instead of points of weight. Absent: points. |
+| `risk_free` | text | no |  | The chosen block that stands for the risk-free rate in Sharpe ratios. Absent: the rate counts as zero. |
+| `estimation` | table | no |  | How the rules that estimate a covariance do it. Needed by those only. |
+| `estimation.window` | choice | yes | `growing`, `rolling` | Growing: all the months so far. Rolling: only the latest ones. |
+| `estimation.months` | integer | yes | months; ≥ 2 | The rolling window's months, or the fewest a growing one starts with. |
+| `estimation.covariance` | choice | yes | `sample`, `ledoit_wolf`, `ewma` | The covariance estimator. |
+| `estimation.decay` | number | no | > 0 and < 1 | With ewma only: the weight of each older month, between 0 and 1. |
+| `limits` | table | no | may be empty | Limits on the weights the rules choose; the weights you type are left as typed. |
+| `limits.max_weight` | number | no | fraction; > 0 and ≤ 1 | The most one block may weigh; a strategy's defensive block is exempt. |
+| `limits.bounds` | map of list | no | keys: text | Per block, [min, max]. |
+| `limits.classes` | map of list | no | keys: text | Per asset class, [min, max] of its blocks together. |
+| `limits.groups` | map of table | no | keys: text | Named groups of blocks with a [min, max] together. |
+| `limits.groups.<key>.blocks` | list of text | yes |  | The group's blocks. |
+| `limits.groups.<key>.range` | list of number | yes |  | [min, max], fractions between 0 and 1. |
+| `trading` | table | no | may be empty | How much of a due trade is made. Absent: all of it. |
+| `trading.max_turnover` | number | no | fraction; > 0 | The most bought plus sold at one rebalancing, as a share of the portfolio. |
+| `trading.min_trade` | number | no | fraction; ≥ 0 and < 1 | Moves of a block below this share of the portfolio are not made. |
+| `fees` | table | no | may be empty | Yearly costs of holding, taken every month. Absent: none. |
+| `fees.by_block` | map of number | no | keys: text; may be empty | Block = yearly fee, e.g. the TER of the fund that follows it. |
+| `fees.cash` | number | no | fraction per year; ≥ 0 and < 1 | What an account keeps of the market rate, a year, on every cash block. |
+| `losses` | table | no |  | Italian loss rules for the capital-gains tax. Absent: no loss rules. |
+| `losses.carry_years` | integer | yes | years; ≥ 0 | Years in which a realised loss can offset later gains. |
+| `losses.fund_assets` | list of text | yes | may be empty | Blocks held through funds, whose gains cannot absorb losses. |
+| `plan` | table | no |  | The same amount every month, paid in (above 0) or taken out (below 0). Absent: none. |
+| `plan.flow` | number | yes | currency units | The monthly amount. |
+| `plan.indexed` | boolean | yes |  | Grow the amount with inflation (needs real = true). |
+| `validation` | table | no | may be empty | How far to trust the result. |
+| `validation.subperiods` | integer | no | ≥ 2 and ≤ 10 | Equal parts the period is cut into, each with its own figures. Absent: none. |
+| `validation.vary_by` | list of number | no |  | Multiply every number of every strategy by these, one at a time, then the costs, then add a month of delay. Absent: no sensitivity. |
+| `validation.earlier_trials` | integer | no | ≥ 0 | Other settings you tried before on this history: they raise the bar for the best result. |
+| `validation.grid` | table | no |  | Every combination of several values of one strategy's settings. Absent: no grid. |
+| `validation.grid.strategy` | text | yes |  | The strategy to vary, by name. |
+| `validation.grid.lookback` | list of integer | no |  | Months looked back. |
+| `validation.grid.skip` | list of integer | no |  | Latest months left out. |
+| `validation.grid.hold` | list of integer | no |  | How many blocks to hold. |
+| `validation.grid.target` | list of number | no |  | Yearly volatilities aimed at. |
+| `validation.grid.maximum` | list of number | no |  | The most the mix may take. |
+| `validation.grid.shrinkage` | list of number | no |  | How far the means are pulled together. |
+| `validation.grid.decide_every` | list of integer | no |  | Months between two decisions. |
+| `validation.grid.estimation_months` | list of integer | no |  | Months of the estimation window. |
+| `validation.grid.choose_until` | date | no |  | The best combination up to this day is judged on the months after it. Absent: the grid is only described. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.backtest_lab
+   :no-members:
+   :no-index:
+```
+
+### `options_lab`
+
+*Options strategies: any legs, strikes by price, percentage or delta, what-ifs, fees and checks.*
+
+**Inputs**
+
+- none
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `underlying` | text | yes |  | The underlying's name. |
+| `currency` | currency | yes |  | The currency of the strikes and the values. |
+| `valuation_date` | date | yes |  | The date of the values: days to expiry are counted from here. |
+| `spot` | number | yes | currency units; > 0 | The underlying's price that day (the futures price with black76). |
+| `model` | variant | yes |  | How prices are assumed to move. |
+| `model.name` | choice | yes | `black_scholes`, `black76`, `heston` | Selects the fields below. |
+| `model(name = black_scholes).volatility` | number | yes | fraction; > 0 | The volatility a year, for every leg that does not say its own. |
+| `model(name = black76).volatility` | number | yes | fraction; > 0 | The volatility a year, for every leg that does not say its own. |
+| `model(name = heston).v0` | number | yes | fraction; > 0 | Today's variance: the square of today's volatility (0.04 for 20 %). |
+| `model(name = heston).kappa` | number | yes | > 0 | How fast the variance goes back to its long-run level, a year. |
+| `model(name = heston).theta` | number | yes | fraction; > 0 | The long-run variance. |
+| `model(name = heston).sigma` | number | yes | ≥ 0 | How much the variance itself moves: more of it bends the smile. |
+| `model(name = heston).rho` | number | yes | > -1 and < 1 | The correlation of price and variance; below 0, falls come with more volatility. |
+| `rates` | variant | yes |  | The zero rates: one flat rate, or a curve typed by maturity. |
+| `rates.type` | choice | yes | `flat`, `curve` | Selects the fields below. |
+| `rates(type = flat).rate` | number | yes | fraction | The continuously compounded rate a year. |
+| `rates(type = curve).maturities` | list of number | yes |  | Maturities in years, increasing. |
+| `rates(type = curve).rates` | list of number | yes |  | One continuously compounded zero rate per maturity. |
+| `rates(type = curve).below_first` | choice | yes | `flat`, `refuse` | Below the first maturity: refuse, or hold the first rate flat. |
+| `dividends` | variant | no |  | Optional: a continuous yield, or cash amounts on dates (escrowed). |
+| `dividends.type` | choice | yes | `yield`, `cash` | Selects the fields below. |
+| `dividends(type = yield).rate` | number | yes | fraction | The continuously compounded rate a year. |
+| `dividends(type = cash).payments` | records | yes |  | One dividend per date. |
+| `dividends(type = cash).payments[].date` | date | yes |  | The payment date. |
+| `dividends(type = cash).payments[].amount` | number | yes | currency units; ≥ 0 | The amount. |
+| `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
+| `legs` | records | yes |  | The options held together, one per line. |
+| `legs[].side` | choice | yes | `buy`, `sell` | Bought, or sold (written). |
+| `legs[].quantity` | number | yes | options; > 0 | How many options of this kind. |
+| `legs[].type` | choice | yes | `call`, `put` | A call gains when the price rises, a put when it falls. |
+| `legs[].strike` | variant | yes |  | The price at which the option can be exercised. |
+| `legs[].strike.as` | choice | yes | `price`, `percent`, `delta` | Selects the fields below. |
+| `legs[].strike(as = price).value` | number | yes | currency units; > 0 | The strike, as a price. |
+| `legs[].strike(as = percent).value` | number | yes | fraction; > 0 | The strike as a share of today's price: 105 % is 5 % above it. |
+| `legs[].strike(as = delta).value` | number | yes | delta; > 0 and < 1 | The option's delta without its sign: 0.50 is about at the money, 0.25 farther away. |
+| `legs[].expiry` | variant | yes |  | The day the option ends. |
+| `legs[].expiry.as` | choice | yes | `days`, `date` | Selects the fields below. |
+| `legs[].expiry(as = days).days` | integer | yes | days; ≥ 1 | Calendar days from the date of the values. |
+| `legs[].expiry(as = date).date` | date | yes |  | The expiry date. |
+| `legs[].volatility` | variant | no |  | Optional: this leg's own volatility, typed or taken from a price. Without it, the model's. |
+| `legs[].volatility.as` | choice | yes | `typed`, `price` | Selects the fields below. |
+| `legs[].volatility(as = typed).value` | number | yes | fraction; > 0 | This leg's volatility a year. |
+| `legs[].volatility(as = price).value` | number | yes | currency units; > 0 | What one option costs per unit of the underlying: its volatility is found. |
+| `legs[].style` | choice | no | `european`, `american` | Optional: european (only at expiry, the default) or american (any time, with a tree or a grid). |
+| `contract_size` | number | yes | units; > 0 | Units of the underlying behind one option: often 100 on shares, 1 for a plain example. |
+| `units_held` | number | yes | units | Units of the underlying held with the options: 0 for none, below 0 if owed. |
+| `fee` | number | no | currency units; ≥ 0 | Optional: what the broker takes for each option, paid once at the start. |
+| `method` | variant | yes |  | How the options are valued. American exercise needs a tree or the grid. |
+| `method.name` | choice | yes | `closed_form`, `binomial`, `trinomial`, `crank_nicolson` | Selects the fields below. |
+| `method(name = binomial).steps` | integer | yes | steps; ≥ 2 and ≤ 1000 | How many steps the tree takes to expiry: more is finer and slower. |
+| `method(name = trinomial).steps` | integer | yes | steps; ≥ 2 and ≤ 1000 | How many steps the tree takes to expiry: more is finer and slower. |
+| `method(name = crank_nicolson).spot_steps` | integer | yes | steps; ≥ 4 and ≤ 500 | Steps of the grid in the price. |
+| `method(name = crank_nicolson).time_steps` | integer | yes | steps; ≥ 2 and ≤ 500 | Steps of the grid in time. |
+| `what_if` | table | yes |  | Other prices, volatilities and days to try. |
+| `what_if.spot_moves` | list of number | yes |  | Moves of the price, as shares of today's: -10 % and 10 %. |
+| `what_if.volatility_moves` | list of number | yes |  | Points added to every volatility: 5 % turns 20 % into 25 %. |
+| `what_if.dates` | integer | yes | dates; ≥ 2 and ≤ 12 | How many days to look at, from today to the first expiry. |
+| `what_if.chart_range` | number | yes | fraction; > 0 and < 1 | How far the charts go on each side of today's price. |
+| `simulation` | table | no |  | Optional: value the strategy on random paths too, as a second opinion. Needs a seed. |
+| `simulation.paths` | integer | yes | paths; ≥ 1024 | How many paths: four times as many halve the error. |
+| `simulation.antithetic` | boolean | yes |  | Pair every path with its mirror image. |
+
+Seed: required with a simulation, refused otherwise.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.options_lab
    :no-members:
    :no-index:
 ```

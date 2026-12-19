@@ -27,9 +27,11 @@ from qrlab.blocks import (
 from qrlab.blocks import catalogue as catalogue_module
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.bls import CPI_DATASETS
 from qrlab.data.bundesbank import BUNDESBANK_SERIES
 from qrlab.data.ecb import ECB_SERIES, FX_DATASET
 from qrlab.data.ken_french import KEN_FRENCH_DATASETS
+from qrlab.data.ken_french_countries import COUNTRIES_DATASET, COUNTRY_FILES
 from qrlab.data.provenance import Dataset, Provenance, Unit
 
 MONTHS = pd.date_range("2024-01-31", periods=4, freq="ME")  # January to April 2024
@@ -78,19 +80,93 @@ def _data() -> dict[str, Dataset]:
     }
 
 
+INDUSTRIES = {
+    "nondurables": "NoDur", "durables": "Durbl", "manufacturing": "Manuf", "energy": "Enrgy",
+    "technology": "HiTec", "telecom": "Telcm", "shops": "Shops", "health": "Hlth",
+    "utilities": "Utils", "other": "Other",
+}  # fmt: skip
+REGIONS = {
+    "japan_equity": "Japan_3_Factors",
+    "asia_pacific_equity": "Asia_Pacific_ex_Japan_3_Factors",
+    "north_america_equity": "North_America_3_Factors",
+    "world_ex_us_equity": "Developed_ex_US_3_Factors",
+}
+CORNERS = {
+    "us_small_growth": "SMALL LoBM", "us_small_value": "SMALL HiBM",
+    "us_large_growth": "BIG LoBM", "us_large_value": "BIG HiBM",
+}  # fmt: skip
+PORTFOLIOS = {
+    **{f"us_industry_{k}": ("10_Industry_Portfolios", c) for k, c in INDUSTRIES.items()},
+    **{k: ("6_Portfolios_2x3", c) for k, c in CORNERS.items()},
+    "us_small_equity": ("Portfolios_Formed_on_ME", "Lo 30"),
+    **{f"{k}_equity": (COUNTRIES_DATASET, k) for k in COUNTRY_FILES},
+}
+EQUITY_22_1 = [*REGIONS, *PORTFOLIOS]
+
+
+def test_the_regions_of_22_1_by_hand() -> None:
+    """October 2026 in the note: Mkt-RF -1.37 % and RF 0.36 % make -1.01 %."""
+    factors = pd.DataFrame({"Mkt-RF": [0.0200, -0.0137], "RF": [0.0040, 0.0036]}, index=MONTHS[:2])
+    for name, dataset in REGIONS.items():
+        data = {dataset: _dataset(dataset, factors, Unit.RETURN, Frequency.MONTHLY)}
+        assert block(name).returns(data).tolist() == pytest.approx([0.0240, -0.0101])
+        assert block(name).first_month == "1990-07"
+    us = "F-F_Research_Data_Factors"
+    data = {us: _dataset(us, factors, Unit.RETURN, Frequency.MONTHLY)}
+    assert block("us_cash").returns(data).tolist() == [0.0040, 0.0036]
+    assert block("us_cash").asset_class == "cash"
+    assert "ICE BofA" in block("us_cash").method
+
+
+def test_every_portfolio_block_reads_its_own_column() -> None:
+    """Each column holds its own number, so a swapped column cannot pass."""
+    for name, (dataset, column) in PORTFOLIOS.items():
+        if dataset == COUNTRIES_DATASET:
+            columns: tuple[str, ...] = tuple(COUNTRY_FILES)
+        else:
+            columns = KEN_FRENCH_DATASETS[dataset].columns
+        frame = pd.DataFrame(
+            {c: [k / 1000, k / 500] for k, c in enumerate(columns, start=1)}, index=MONTHS[:2]
+        )
+        data = {dataset: _dataset(dataset, frame, Unit.RETURN, Frequency.MONTHLY)}
+        k = columns.index(column) + 1
+        assert block(name).returns(data).tolist() == [k / 1000, k / 500], name
+        assert block(name).asset_class == "equity"
+        assert block(name).currency == "USD"
+
+
+def test_the_method_says_what_the_name_must_not_promise() -> None:
+    assert "not GICS" in block("us_industry_technology").method
+    assert "banks" in block("us_industry_other").method
+    assert "30th" in block("us_small_equity").method
+    assert "book-to-market" in block("us_large_value").method
+    assert "once a year" in block("italy_equity").method
+    assert block("italy_equity").first_month == "1975-01"
+    assert block("canada_equity").first_month == "1977-01"
+
+
 def test_the_catalogue_is_complete() -> None:
-    known = set(KEN_FRENCH_DATASETS) | set(ECB_SERIES) | set(BUNDESBANK_SERIES) | {"JSTdatasetR6"}
+    known = {COUNTRIES_DATASET, "JSTdatasetR6"}
+    known |= set(KEN_FRENCH_DATASETS) | set(ECB_SERIES) | set(BUNDESBANK_SERIES)
+    known |= {"feds200628", "glcnominalmonthedata", "confederation_spot_rates", "sonia"}
+    known |= {"feds200805", "D7BT", *CPI_DATASETS}
+    known |= {"snbimfra_gold", "eurofxref-hist"}  # gold (22.3)
+    foreign = [f"{c}_gov_{m}y" for c in ("us", "uk") for m in BOND_MATURITIES]
+    foreign += ["swiss_gov_2y", "swiss_gov_5y", "swiss_gov_10y", "uk_cash"]
+    foreign += ["us_inflation", "uk_inflation", "us_tips_5y", "us_tips_10y", "us_tips_20y"]
     jst = [f"jst_{k}_{iso.lower()}" for iso in JST_COUNTRIES for k in ("equity", "bonds", "bills")]
     assert sorted(CATALOGUE) == sorted(
         ["us_equity", "developed_equity", "europe_equity", "emerging_equity", "euro_cash",
-         "euro_inflation", *(f"euro_gov_{m}y" for m in BOND_MATURITIES),
-         *(f"german_gov_{m}y" for m in BOND_MATURITIES), *jst]
+         "us_cash", *EQUITY_22_1, "euro_inflation", *(f"euro_gov_{m}y" for m in BOND_MATURITIES),
+         *(f"german_gov_{m}y" for m in BOND_MATURITIES), *foreign, "gold_implied", *jst]
     )  # fmt: skip
     assert len(jst) == 18
+    assert len(EQUITY_22_1) == 27
+    assert len(CATALOGUE) == 78
     for item in CATALOGUE.values():
         assert item.name_en.strip()
         assert item.name_it.strip()
-        assert item.currency in ("USD", "EUR", "GBP", "JPY")
+        assert item.currency in ("USD", "EUR", "GBP", "JPY", "CHF")
         assert item.construction in ("published", "model")
         annual = item.frequency is Frequency.ANNUAL
         assert annual == item.id.startswith("jst_")
@@ -175,10 +251,15 @@ def test_what_is_refused() -> None:
         block_returns([], data, currency="EUR", real=False)
     with pytest.raises(ValidationError, match="chosen twice"):
         block_returns(["us_equity", "us_equity"], data, currency="EUR", real=False)
-    with pytest.raises(ValidationError, match="need returns in euros"):
+    # Real terms in dollars need the US CPI (design note 22.2b), and CHF has no price index.
+    with pytest.raises(ValidationError, match=r"missing source data \['CUUR0000SA0_1921_1930'"):
         block_returns(["us_equity"], data, currency="USD", real=True)
-    with pytest.raises(ValidationError, match="need returns in euros"):
+    with pytest.raises(ValidationError, match=r"missing source data \['CUUR0000SA0_1921_1930'"):
         block_returns(["us_equity"], data, currency=NATIVE, real=True)
+    with pytest.raises(ValidationError, match=r"price index; there is one for EUR \(the euro"):
+        block_returns(["us_equity"], data, currency="CHF", real=True)
+    with pytest.raises(ValidationError, match=r"need blocks in one currency; got \['EUR', 'USD'\]"):
+        block_returns(["us_equity", "euro_cash"], data, currency=NATIVE, real=True)
     real_native = block_returns(["euro_cash"], data, currency=NATIVE, real=True)
     assert real_native.real  # euro blocks kept in euros can be real
     without_fx = {k: v for k, v in data.items() if k != FX_DATASET}
@@ -223,7 +304,7 @@ def test_an_own_series_next_to_the_catalogue_by_hand() -> None:
     assert alone.returns["gold"].tolist() == pytest.approx([0.01, 0.02, -0.01])
     with pytest.raises(ValidationError, match="chosen twice"):
         block_returns([], _data(), currency=NATIVE, real=False, own=[gold, _own()])
-    with pytest.raises(ValidationError, match="need returns in euros"):
+    with pytest.raises(ValidationError, match="missing source data"):  # gold is in dollars
         block_returns([], _data(), currency=NATIVE, real=True, own=[gold])
 
 
@@ -350,9 +431,66 @@ def test_annual_windows_gaps_and_refusals() -> None:
 
 
 def test_the_inflation_of_real_terms() -> None:
-    hicp = request_inflation([block("euro_cash")], _data())
+    hicp = request_inflation([block("euro_cash")], _data(), currency="EUR")
     assert hicp.tolist() == pytest.approx([0.0, 0.005, 0.0, 101.0 / 100.5 - 1])
-    own = request_inflation([block("jst_equity_ita"), block("jst_bonds_ita")], _jst())
+    assert request_inflation([block("euro_cash")], _data(), currency=NATIVE).equals(hicp)
+    own = request_inflation(
+        [block("jst_equity_ita"), block("jst_bonds_ita")], _jst(), currency=NATIVE
+    )
     assert own.tolist() == pytest.approx([0.02, 101 / 102 - 1, 0.02, 0.0])  # from 1901
     with pytest.raises(ValidationError, match=r"missing source data \['hicp_euro_area'\]"):
-        request_inflation([block("euro_cash")], {})
+        request_inflation([block("euro_cash")], {}, currency="EUR")
+    with pytest.raises(ValidationError, match=r"missing source data \['D7BT'\]"):
+        request_inflation([block("us_equity")], {}, currency="GBP")
+
+
+def _price_indices(data: dict[str, Dataset]) -> dict[str, Dataset]:
+    """Return ``data`` with the US and UK CPI of December 2023 to April 2024 (design note 22.2b).
+
+    The last US decade holds the months, the others are empty.
+    """
+    months = pd.date_range("2023-12-31", periods=5, freq="ME")
+    out = dict(data)
+    for name in CPI_DATASETS:
+        values = [300.0, 303.0, 303.0, 300.0, 303.0] if name.endswith("2030") else []
+        frame = pd.DataFrame({"CPI": values}, index=months if values else pd.DatetimeIndex([]))
+        out[name] = _dataset(name, frame, Unit.INDEX_LEVEL, Frequency.MONTHLY)
+    uk = pd.DataFrame({"CPI": [130.0, 131.3, 131.3, 130.0, 130.0]}, index=months)
+    out["D7BT"] = _dataset("D7BT", uk, Unit.INDEX_LEVEL, Frequency.MONTHLY)
+    return out
+
+
+def test_real_terms_in_dollars_use_the_us_cpi() -> None:
+    """US market 2.4 %, 1.4 %, -2.6 %, 0.9 %; CPI-U 300, 303, 303, 300, 303.
+
+    Real: 1.024 / 1.01 - 1 = 1.38614 %; 1.4 %; 0.974 * 303 / 300 - 1 = -1.626 %;
+    1.009 / 1.01 - 1 = -0.0990 %. With currency native the dollar block is deflated the same way.
+    """
+    history = block_returns(["us_equity"], _price_indices(_data()), currency="USD", real=True)
+    expected = [1.024 / 1.01 - 1, 0.014, 0.974 * 1.01 - 1, 1.009 / 1.01 - 1]
+    assert history.returns["us_equity"].tolist() == pytest.approx(expected, abs=1e-12)
+    native = block_returns(["us_equity"], _price_indices(_data()), currency=NATIVE, real=True)
+    assert native.returns["us_equity"].tolist() == pytest.approx(expected, abs=1e-12)
+
+
+def test_real_terms_in_pounds_use_the_uk_cpi() -> None:
+    data = _price_indices(_data())
+    fx = data[FX_DATASET].data.assign(GBP=[0.85, 0.86, 0.85, 0.84, 0.85])
+    data[FX_DATASET] = _dataset(FX_DATASET, fx, Unit.FX_RATE, Frequency.DAILY)
+    nominal = block_returns(["us_equity"], data, currency="GBP", real=False).returns["us_equity"]
+    real = block_returns(["us_equity"], data, currency="GBP", real=True).returns["us_equity"]
+    uk = [0.01, 0.0, 130.0 / 131.3 - 1, 0.0]
+    assert real.tolist() == pytest.approx(
+        [(1 + n) / (1 + p) - 1 for n, p in zip(nominal, uk, strict=True)], abs=1e-12
+    )
+
+
+def test_each_currency_needs_its_own_index() -> None:
+    assert "hicp_euro_area" in needed_datasets(["us_equity"], currency="EUR", real=True)
+    dollars = needed_datasets(["us_equity"], currency="USD", real=True)
+    assert set(CPI_DATASETS) <= set(dollars)
+    assert "hicp_euro_area" not in dollars
+    assert "D7BT" in needed_datasets(["us_equity"], currency="GBP", real=True)
+    assert set(CPI_DATASETS) <= set(needed_datasets(["us_tips_10y"], currency="USD", real=False))
+    with pytest.raises(ValidationError, match="price index"):
+        needed_datasets(["us_equity"], currency="JPY", real=True)

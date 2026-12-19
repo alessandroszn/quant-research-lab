@@ -26,7 +26,13 @@ from datetime import date
 
 import pandas as pd
 
-from qrlab.experiments.headlines import LOG_AXES, LONG_CHARTS, WIDE_CHARTS, ChartPlan
+from qrlab.experiments.headlines import (
+    DATED_LONG_CHARTS,
+    LOG_AXES,
+    LONG_CHARTS,
+    WIDE_CHARTS,
+    ChartPlan,
+)
 from qrlab.experiments.labels import Unit, format_value
 from qrlab_app.display import cell_text, date_text
 
@@ -65,6 +71,7 @@ class ChartModel:
     x_unit: Unit | None = None  # how the x values are written
     groups: tuple[int, ...] = ()  # a long table's group of each line: one colour per group
     dashed: tuple[str, ...] = ()  # lines drawn dashed (a group's second column and after)
+    opening: tuple[str, ...] = ()  # the lines drawn at first, when not simply the first ones
     log_x: bool = False  # a logarithmic numeric axis (17.3b: steps and paths that double)
 
     @property
@@ -127,6 +134,8 @@ class ChartModel:
         columns that it has and that are not all missing, one line per group.
         """
         chart = cls.from_frame(frame)
+        if chart is None and (kind, table) in DATED_LONG_CHARTS:
+            return cls.from_dated_long(frame, DATED_LONG_CHARTS[(kind, table)])
         if chart is None and (kind, table) in WIDE_CHARTS:
             return cls.from_wide(frame, WIDE_CHARTS[(kind, table)])
         if chart is not None or (kind, table) not in LONG_CHARTS:
@@ -140,6 +149,32 @@ class ChartModel:
         if chart is None or (kind, table) not in LOG_AXES:
             return chart
         return replace(chart, log_x=True)
+
+    @classmethod
+    def from_dated_long(cls, frame: pd.DataFrame, by: str) -> ChartModel | None:
+        """Return one line per value of ``by`` and numeric column, over the dates of the index.
+
+        A line that is zero at every date is left out, and the chart opens on the first group.
+        ``None`` when a group is not a dated
+        series of its own or the groups do not share their dates.
+        """
+        if by not in frame.columns:
+            return None
+        dates: tuple[date, ...] = ()
+        series: dict[str, tuple[float, ...]] = {}
+        for group in dict.fromkeys(str(g) for g in frame[by]):
+            rows = cls.from_frame(frame[frame[by].astype(str) == group].drop(columns=by))
+            if rows is None or (dates and rows.dates != dates):
+                return None
+            dates = rows.dates
+            for column in rows.columns:
+                if any(rows.series[column]):
+                    series[f"{group}{_JOIN}{column}"] = rows.series[column]
+        if not series:
+            return None
+        first = next(iter(series)).rpartition(_JOIN)[0]
+        opening = tuple(name for name in series if name.rpartition(_JOIN)[0] == first)
+        return cls(dates, tuple(series), series, opening=opening[:MAX_LINES])
 
     @classmethod
     def from_wide(
@@ -249,8 +284,10 @@ class ChartModel:
             return cls.from_long(frame, plan.by, plan.lines, names, x_name=x_label,
                                  x_unit=x_unit, unit=unit)  # fmt: skip
         base = cls.from_frame(frame[list(plan.lines)])
-        if base is None:
-            return None
+        if base is None:  # a line per column over a numeric axis (22.10c), if it is one
+            x_label = names.get(str(frame.index.name), str(frame.index.name))
+            wide = cls.from_wide(frame, plan.lines, names, x_name=x_label)
+            return None if wide is None else replace(wide, unit=unit, x_unit=x_unit)
         label = {
             line: f"{_MINUS}{names.get(line, line)}" if line in plan.flip else names.get(line, line)
             for line in plan.lines
@@ -288,6 +325,8 @@ class ChartModel:
 
         A long table's chart opens on its first two groups, so it stays readable.
         """
+        if self.opening:
+            return self.opening
         if self.groups:
             first = tuple(c for c, g in zip(self.columns, self.groups, strict=True) if g < 2)
             return first[:MAX_LINES]

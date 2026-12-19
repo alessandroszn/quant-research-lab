@@ -319,6 +319,81 @@ def test_backtest(tmp_path: Path) -> None:
     )
 
 
+def _strategy(cost: float, gain: float, loss: float, fees: float) -> dict[str, pd.DataFrame]:
+    rows = [
+        {"basis": "before_fees", "cost": 1.0, "fees": 0.0, "max_gain": 9.0, "max_loss": -9.0,
+         "horizon": "2027-04-16"},
+        {"basis": "after_fees", "cost": cost, "fees": fees, "max_gain": gain, "max_loss": loss,
+         "horizon": "2027-04-16"},
+    ]  # fmt: skip
+    evens = pd.DataFrame(
+        {"basis": ["before_fees", "after_fees", "after_fees"], "spot": [80.0, 91.5, 108.5]}
+    )
+    return {"summary": pd.DataFrame(rows), "break_evens": evens}
+
+
+def test_options_lab(tmp_path: Path) -> None:
+    money = {"currency": "EUR"}
+    tables = _strategy(112.5, math.inf, -112.5, 2.5)
+    found = _check(
+        answer(_run(tmp_path / "a", "options_lab", tables=tables, parameters=money)),
+        tmp_path / "a",
+    )
+    assert found.en == (
+        "You pay 112.50 EUR today, fees included. On 2027-04-16, the first expiry, the worst "
+        "result is -112.50 EUR and the best has no limit; it is zero at 91.50 and 108.50."
+    )
+    assert found.it == (
+        "Oggi paghi 112,50 EUR, commissioni comprese. Il 2027-04-16, alla prima scadenza, il "
+        "risultato peggiore è -112,50 EUR e il migliore non ha limite; è zero a 91,50 e 108,50."
+    )
+    tables = _strategy(-40.0, 40.0, -math.inf, 0.0)
+    tables["break_evens"] = tables["break_evens"].iloc[:1]
+    found = _check(
+        answer(_run(tmp_path / "b", "options_lab", tables=tables, parameters=money)),
+        tmp_path / "b",
+    )
+    assert found.en == (
+        "You receive 40.00 EUR today. On 2027-04-16, the first expiry, the worst result has no "
+        "limit and the best is 40.00 EUR."
+    )
+    assert found.it.startswith("Oggi ricevi 40,00 EUR. Il 2027-04-16")
+    assert answer(_run(tmp_path / "c", "options_lab", tables=tables)) is None
+    tables["break_evens"] = pd.DataFrame(
+        {"basis": "after_fees", "spot": [60.0, 0.0, 110.0], "until": [math.nan, 50.0, math.inf]}
+    )
+    folder = _run(tmp_path / "e", "options_lab", tables=tables, parameters=money)
+    found = _check(answer(folder), folder)
+    assert found.en.endswith("it is zero at 60.00, from 0.00 to 50.00 and from 110.00 up.")
+    assert found.it.endswith("è zero a 60,00, da 0,00 a 50,00 e da 110,00 in su.")
+    tables["summary"] = tables["summary"].iloc[:1]
+    assert answer(_run(tmp_path / "d", "options_lab", tables=tables, parameters=money)) is None
+
+
+def test_backtest_lab(tmp_path: Path) -> None:
+    scalars: dict[str, object] = {
+        "best_strategy": "calm", "best_net_return": 0.041, "best_gross_return": 0.046,
+        "deflated_probability": 0.62, "benchmark_net_return": 0.05}  # fmt: skip
+    folder = _run(tmp_path / "a", "backtest_lab", scalars)
+    found = _check(answer(folder), folder)
+    assert found.en == (
+        "The best for its risk was calm: 4.1% a year after costs (4.6% before), against 5.0% for "
+        "the benchmark. The probability that it beats luck is 62.0%."
+    )
+    assert found.it == (
+        "La migliore per il suo rischio è stata calm: 4,1 % l'anno dopo i costi (4,6 % prima), "
+        "contro il 5,0 % del benchmark. La probabilità che superi la fortuna è del 62,0 %."
+    )
+    del scalars["benchmark_net_return"]
+    scalars["deflated_probability"] = math.nan
+    folder = _run(tmp_path / "b", "backtest_lab", scalars)
+    found = _check(answer(folder), folder)
+    assert found.it.endswith("(4,6 % prima).")
+    assert found.en.endswith("(4.6% before).")
+    del scalars["best_strategy"]
+    assert answer(_run(tmp_path / "c", "backtest_lab", scalars)) is None
+
+
 def test_portfolio_report(tmp_path: Path) -> None:
     folder = _run(tmp_path / "a", "portfolio_report", {"twr_total": 0.032, "end_value": 15480.0,
                   "critical_findings": 2.0}, parameters={"base_currency": "EUR"})  # fmt: skip

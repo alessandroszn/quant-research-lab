@@ -5,7 +5,8 @@ the library's construction methods give under stated constraints, the constraine
 frontier, and how much each method's weights move when the window is resampled
 (:mod:`qrlab.lab.construction`).
 
-Outputs, tagged ``in_sample`` (``descriptive`` when the owner types the expected returns):
+Outputs, tagged ``in_sample`` (``descriptive`` when the owner types the expected returns or
+gives Black-Litterman's market weights and views):
 
 - ``inputs``: per block, the window's annual mean, volatility and the standard error of the
   mean, and the expected return used, with its source;
@@ -16,13 +17,24 @@ Outputs, tagged ``in_sample`` (``descriptive`` when the owner types the expected
   expected shortfall, which add up;
 - ``frontier``: the constrained efficient frontier, when asked for;
 - ``stability``: per method and block, the 5th, 50th and 95th percentiles of the weight over
-  stationary-bootstrap resamples of the window.
+  stationary-bootstrap resamples of the window;
+- ``black_litterman``: per block the market weight, the prior and the posterior annual excess
+  return, and per view its target and what the prior and the posterior give it (note 22.10d).
+
+Optional (note 22.10d): ``risk_budgets`` for the method ``risk_budgeting``, a ``turnover`` limit
+from today's weights (it binds minimum variance and the frontier; the other methods are checked
+against it), and expected returns by Black-Litterman.
+
+Blocks that hold the same stocks (``japan_equity`` and ``world_ex_us_equity``, or a US industry and
+``us_equity``) are highly correlated, so minimum-variance and maximum-Sharpe weights can jump
+from one to the other with a small change of the window. Choose one of them, and read
+``stability``.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -36,6 +48,7 @@ from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._limits import LIMIT_FIELDS, parse_limits
 from qrlab.experiments.kinds._params import boolean, choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
@@ -44,6 +57,10 @@ from qrlab.lab import (
     CONSTRUCTION_METHODS,
     ESTIMATORS,
     PERIODS_PER_YEAR,
+    TURNOVER_BOUND,
+    View,
+    black_litterman_returns,
+    black_litterman_table,
     constraint_binding,
     constraint_breaks,
     construct,
@@ -52,9 +69,11 @@ from qrlab.lab import (
     frontier_table,
     risk_table,
     stability_table,
+    turnover,
     window_moments,
 )
 from qrlab.optimization import Constraints
+from qrlab.risk import CovarianceEstimate
 
 __all__ = ["KIND", "SCHEMA"]
 
@@ -77,9 +96,29 @@ _TYPED = (
     "the covariance still comes from the window."
 )
 _UNCONSTRAINED = (
-    "risk_parity and hrp do not take bounds or groups: the portfolios table names any stated "
-    "constraint their weights break."
+    "risk_parity, risk_budgeting and hrp do not take bounds or groups: the portfolios table "
+    "names any stated constraint their weights break."
 )
+_BLACK_LITTERMAN = (
+    "Expected returns by Black-Litterman: the prior is the excess return the market weights "
+    "imply (risk aversion {aversion:g}), the views move it with He and Litterman's uncertainty "
+    "(tau {tau:g}), and the risk-free rate is added back. The market weights and the views are "
+    "the owner's, so the tables that use them are descriptive; the optimiser uses the window's "
+    "covariance, and the stability resamples recompute the prior and the posterior."
+)
+_TURNOVER = (
+    "Turnover, the sum of all trades from today's weights, is at most {most:.0%} for minimum "
+    "variance and the frontier; the other methods are computed without it, and the portfolios "
+    "table gives every turnover and names a limit broken."
+)
+
+
+@dataclass(frozen=True)
+class _BlackLitterman:
+    market: Mapping[str, float]
+    risk_aversion: float
+    tau: float
+    views: tuple[View, ...]
 
 
 @dataclass(frozen=True)
@@ -93,11 +132,13 @@ class _Parameters:
     frontier: int | None
     candidates: Mapping[str, Mapping[str, float]]
     constraints: Constraints
-    expected: str | Mapping[str, float] | None  # "window", typed annual returns, or none
+    expected: str | Mapping[str, float] | _BlackLitterman | None  # "window", typed, BL, none
+    budgets: Mapping[str, float] | None
     risk_free: float | None
     confidence: float
     resamples: int
     mean_block_length: float
+    own: tuple[b.Own, ...] = ()
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -105,18 +146,21 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "real", "window_start", "window_end", "covariance",
                   "methods", "es_confidence", "stability"},
-        optional={"candidates", "constraints", "expected", "risk_free", "frontier_points"},
+        optional={"candidates", "constraints", "expected", "risk_free", "frontier_points",
+                  "risk_budgets", "turnover", "own_series"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
     real = boolean(parameters, "real")
-    chosen = b.check_terms(parameters["blocks"], currency, real, ())
+    own = b.parse_own(parameters, spliced=True)
+    b.refuse_native_own(currency, own)
+    chosen = b.check_terms(parameters["blocks"], currency, real, own)
     countries = {c.id.rsplit("_", 1)[1] for c in chosen if c.frequency is Frequency.ANNUAL}
     if len(countries) > 1:
         raise ValidationError(f"a JST run uses one country's blocks: got {sorted(countries)}")
     if currency == NATIVE and len({c.currency for c in chosen}) > 1:
         raise ValidationError("the blocks are published in several currencies: set currency")
-    names = [c.id for c in chosen]
+    names = [c.id for c in chosen] + [o.key for o in own]
     window = (day(parameters, "window_start"), day(parameters, "window_end"))
     if window[0] > window[1]:
         raise ValidationError("window_start must not be after window_end")
@@ -138,6 +182,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     risk_free = number(parameters, "risk_free") if "risk_free" in parameters else None
     if "maximum_sharpe" in methods and risk_free is None:
         raise ValidationError("maximum_sharpe needs an annual risk_free rate")
+    if isinstance(expected, _BlackLitterman) and risk_free is None:
+        raise ValidationError("Black-Litterman's returns are excess returns: set risk_free")
     if risk_free is not None and expected is None:
         raise ValidationError("risk_free goes with expected returns")
     frontier = None
@@ -150,6 +196,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     confidence = number(parameters, "es_confidence")
     if not 0.0 < confidence < 1.0:
         raise ValidationError("es_confidence must be between 0 and 1")
+    budgets = _budgets(parameters, names, "risk_budgeting" in methods)
     stability = table(
         parameters, "stability", required={"resamples", "mean_block_length"}, optional=set()
     )
@@ -157,7 +204,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if length < 1:
         raise ValidationError("mean_block_length must be at least 1 period")
     return _Parameters(
-        blocks=tuple(names),
+        blocks=tuple(c.id for c in chosen),
         currency=currency,
         real=real,
         window=window,
@@ -165,12 +212,19 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         methods=methods,
         frontier=frontier,
         candidates=candidates,
-        constraints=_constraints(parameters.get("constraints", {}), names),
+        constraints=_constraints(
+            parameters.get("constraints", {}),
+            names,
+            parameters,
+            {c.id: c.asset_class for c in chosen} | {o.key: o.asset_class for o in own},
+        ),
         expected=expected,
+        budgets=budgets,
         risk_free=risk_free,
         confidence=confidence,
         resamples=whole(stability, "resamples", minimum=_MIN_RESAMPLES),
         mean_block_length=length,
+        own=own,
     )
 
 
@@ -186,11 +240,79 @@ def _methods(value: object) -> tuple[str, ...]:
     return tuple(m for m in known if m in value)
 
 
-def _expected(parameters: Mapping[str, object], names: list[str]) -> str | dict[str, float]:
+def _shares(value: object, names: list[str], key: str) -> dict[str, float]:
+    """Return a weight per chosen block, each at least zero, summing to 1."""
+    if not isinstance(value, dict):
+        raise ValidationError(f"{key} must be a table block = share")
+    shares = {str(k): number(value, k) for k in value}
+    unknown = sorted(set(shares) - set(names))
+    missing = sorted(set(names) - set(shares))
+    if unknown or missing:
+        raise ValidationError(
+            f"{key} needs a share for every chosen block (missing {missing}, not chosen {unknown})"
+        )
+    if any(v < 0.0 for v in shares.values()):
+        raise ValidationError(f"{key}: a share cannot be negative")
+    if abs(sum(shares.values()) - 1.0) > 1e-9:
+        raise ValidationError(f"{key} must sum to 1, got {sum(shares.values()):.6g}")
+    return shares
+
+
+def _budgets(
+    parameters: Mapping[str, object], names: list[str], wanted: bool
+) -> dict[str, float] | None:
+    if "risk_budgets" not in parameters:
+        if wanted:
+            raise ValidationError("risk_budgeting needs risk_budgets, a share per block")
+        return None
+    if not wanted:
+        raise ValidationError("risk_budgets goes with the method risk_budgeting")
+    shares = _shares(parameters["risk_budgets"], names, "risk_budgets")
+    if any(v <= 0.0 for v in shares.values()):
+        raise ValidationError("risk_budgets: every share must be above zero")
+    return shares
+
+
+def _black_litterman(value: Mapping[str, object], names: list[str]) -> _BlackLitterman:
+    require_keys(
+        value, required={"source", "market", "risk_aversion", "tau", "views"}, optional=set(),
+        where="expected",
+    )  # fmt: skip
+    market = _shares(value["market"], names, "expected.market")
+    aversion, tau = number(value, "risk_aversion"), number(value, "tau")
+    for key, level in (("risk_aversion", aversion), ("tau", tau)):
+        if not level > 0.0:
+            raise ValidationError(f"expected.{key} must be above zero")
+    items = value["views"]
+    if not isinstance(items, list):
+        raise ValidationError("expected.views must be a list of tables")
+    views = []
+    for k, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            raise ValidationError(f"expected.views: view {k} must be a table")
+        require_keys(item, required={"long", "excess"}, optional={"short"}, where=f"view {k}")
+        long, short = text(item, "long"), (text(item, "short") if "short" in item else None)
+        for name in (long, short):
+            if name is not None and name not in names:
+                raise ValidationError(f"view {k}: {name} is not chosen")
+        if long == short:
+            raise ValidationError(f"view {k}: long and short must be two blocks")
+        weights = {long: 1.0} if short is None else {long: 1.0, short: -1.0}
+        views.append(View(weights, number(item, "excess")))
+    return _BlackLitterman(market, aversion, tau, tuple(views))
+
+
+def _expected(
+    parameters: Mapping[str, object], names: list[str]
+) -> str | dict[str, float] | _BlackLitterman:
     value = parameters["expected"]
     if not isinstance(value, dict):
-        raise ValidationError('expected must be a table: source = "window" or "typed"')
-    source = choice(value, "source", {"window", "typed"})
+        raise ValidationError(
+            'expected must be a table: source = "window", "typed" or "black_litterman"'
+        )
+    source = choice(value, "source", {"window", "typed", "black_litterman"})
+    if source == "black_litterman":
+        return _black_litterman(value, names)
     if source == "window":
         require_keys(value, required={"source"}, optional=set(), where="expected")
         return "window"
@@ -209,85 +331,66 @@ def _expected(parameters: Mapping[str, object], names: list[str]) -> str | dict[
     return typed
 
 
-def _pair(value: object, where: str) -> tuple[float, float]:
-    if (
-        not isinstance(value, list)
-        or len(value) != 2
-        or not all(type(v) in (int, float) for v in value)
-        or not 0.0 <= value[0] <= value[1] <= 1.0
-    ):
-        raise ValidationError(f"{where} must be [min, max] with 0 <= min <= max <= 1")
-    return float(value[0]), float(value[1])
-
-
-def _constraints(value: object, names: list[str]) -> Constraints:
-    if not isinstance(value, dict):
-        raise ValidationError("constraints must be a table")
-    require_keys(value, required=set(), optional={"bounds", "classes", "groups"},
-                 where="constraints")  # fmt: skip
-    bounds: dict[str, tuple[float, float]] = {}
-    groups: dict[str, tuple[tuple[str, ...], float, float]] = {}
-    for key in value:
-        if not isinstance(value[key], dict):
-            raise ValidationError(f"constraints.{key} must be a table")
-    for name, pair in value.get("bounds", {}).items():
-        if name not in names:
-            raise ValidationError(f"constraints.bounds: {name} is not a chosen block")
-        bounds[name] = _pair(pair, f"constraints.bounds.{name}")
-    for asset_class, pair in value.get("classes", {}).items():
-        members = tuple(n for n in names if block(n).asset_class == asset_class)
-        if not members:
-            raise ValidationError(f"constraints.classes: no chosen block is {asset_class}")
-        groups[f"{asset_class} (class)"] = (
-            members,
-            *_pair(pair, f"constraints.classes.{asset_class}"),
-        )
-    for name, spec in value.get("groups", {}).items():
-        where = f"constraints.groups.{name}"
-        if not isinstance(spec, dict):
-            raise ValidationError(f"{where} must be a table")
-        require_keys(spec, required={"blocks", "range"}, optional=set(), where=where)
-        members = spec["blocks"]
-        if not isinstance(members, list) or not members or not set(members) <= set(names):
-            raise ValidationError(f"{where}.blocks must be a non-empty list of chosen blocks")
-        groups[str(name)] = (tuple(members), *_pair(spec["range"], f"{where}.range"))
-    return Constraints(long_only=True, bounds=bounds, groups=groups, turnover=None, current=None)
+def _constraints(
+    value: object, names: list[str], parameters: Mapping[str, object], classes: Mapping[str, str]
+) -> Constraints:
+    stated = parse_limits(value, {n: classes[n] for n in names}, name="constraints")
+    most, current = None, None
+    if "turnover" in parameters:
+        limit = table(parameters, "turnover", required={"from", "most"}, optional=set())
+        most = number(limit, "most")
+        if not most >= 0.0:
+            raise ValidationError("turnover.most must be zero or more")
+        current = pd.Series(_shares(limit["from"], names, "turnover.from"), dtype=float)
+    return Constraints(
+        long_only=True, bounds=stated.bounds, groups=stated.groups, turnover=most, current=current
+    )
 
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
-    b.check_inputs(needed, given, (), _NAME)
+    needed = sorted({*needed, *b.against_datasets(parameters.own)})
+    b.check_inputs(needed, given, parameters.own, _NAME)
 
 
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
-    needed = needed_datasets(p.blocks, currency=p.currency, real=p.real)
-    datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
+    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=p.real, kind=_NAME)
+    datasets = data.datasets
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=p.real, start=p.window[0], end=p.window[1]
-    )
+        p.blocks, datasets, currency=p.currency, real=p.real, start=p.window[0], end=p.window[1],
+        own=data.own,
+    )  # fmt: skip
     window = history.returns
     ppy = PERIODS_PER_YEAR[history.frequency]
     covariance = estimate_covariance(window, p.estimator)
+    rf = None if p.risk_free is None else p.risk_free / ppy
+    budgets = None if p.budgets is None else pd.Series(p.budgets, dtype=float)
+    views = p.expected if isinstance(p.expected, _BlackLitterman) else None
+    expected_of = None if views is None else _expected_of(views, ppy, float(p.risk_free or 0.0))
     typed = (
         pd.Series(p.expected, dtype=float).reindex(window.columns) / ppy
         if isinstance(p.expected, dict)
         else None
+        if expected_of is None
+        else expected_of(covariance)
     )
-    rf = None if p.risk_free is None else p.risk_free / ppy
     expected = None if p.expected is None else (typed if typed is not None else window.mean())
     excess = excess_returns(window, typed, rf)
     tag = "descriptive" if typed is not None else "in_sample"
     stated = bool(p.constraints.bounds or p.constraints.groups)
+    limited = p.constraints.turnover is not None
 
     portfolios, risk = [], []
     built = [(n, "candidate", pd.Series(w, dtype=float), "") for n, w in p.candidates.items()]
     for method in p.methods:
         if method == _FRONTIER:
             continue
-        result = construct(method, covariance, constraints=p.constraints, excess=excess)
+        result = construct(
+            method, covariance, constraints=p.constraints, excess=excess, budgets=budgets
+        )
         binding = constraint_binding(result.weights, p.constraints) if method in CONSTRAINED else ""
         built.append((method, "method", result.weights, binding))
     for name, source, weights, binding in built:
@@ -306,8 +409,9 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
         portfolios.append({
             "portfolio": name, "source": source,
-            "constraints": _imposed(name, source, stated),
+            "constraints": _imposed(name, source, stated, limited),
             "binding": binding, "breaks": constraint_breaks(weights, p.constraints),
+            **({"turnover": turnover(weights, p.constraints)} if limited else {}),
             "annual_volatility": totals["annual_volatility"], "annual_return": annual,
             "sharpe": sharpe, "es_per_period": totals["es_per_period"],
             "effective_bets": totals["effective_bets"],
@@ -316,18 +420,33 @@ def _run(context: RunContext) -> ExperimentOutput:
             risk.append({"portfolio": name, "block": block_id, **row.to_dict()})
 
     inputs = window_moments(window, periods_per_year=ppy)
-    inputs.insert(0, "asset_class", [block(n).asset_class for n in inputs.index])
+    classes = {item.id: item.asset_class for item in history.blocks}
+    inputs.insert(0, "asset_class", [classes[n] for n in inputs.index])
     inputs["expected_return"] = (
         expected.reindex(inputs.index) * ppy if expected is not None else math.nan
     )
     inputs["expected_source"] = (
-        "" if p.expected is None else ("typed" if typed is not None else "window mean")
-    )
+        "" if p.expected is None
+        else "black-litterman" if views is not None
+        else "typed" if typed is not None
+        else "window mean"
+    )  # fmt: skip
     tables = {
         "inputs": Tagged(inputs.reset_index(), tag),
         "portfolios": Tagged(pd.DataFrame(portfolios), tag),
         "risk": Tagged(pd.DataFrame(risk), tag),
     }
+    if views is not None:
+        found = black_litterman_returns(
+            covariance, market=pd.Series(views.market, dtype=float),
+            risk_aversion=views.risk_aversion, tau=views.tau, views=views.views,
+            periods_per_year=ppy,
+        )  # fmt: skip
+        bl = black_litterman_table(
+            found, market=pd.Series(views.market, dtype=float), views=views.views,
+            risk_free=float(p.risk_free or 0.0),
+        )  # fmt: skip
+        tables["black_litterman"] = Tagged(bl.reset_index(), tag)
     if p.frontier is not None:
         assert expected is not None
         frontier = frontier_table(
@@ -340,6 +459,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             window, methods, estimator=p.estimator, constraints=p.constraints,
             typed_expected=typed, risk_free=rf, resamples=p.resamples,
             mean_block_length=p.mean_block_length, rng=np.random.default_rng(context.seed),
+            budgets=budgets, expected_of=expected_of,
         )  # fmt: skip
         tables["stability"] = Tagged(stability, tag)
     first, last = window.index[0], window.index[-1]
@@ -354,10 +474,14 @@ def _run(context: RunContext) -> ExperimentOutput:
     ]
     if p.expected == "window":
         notice.append(_WINDOW_MEANS)
+    elif views is not None:
+        notice.append(_BLACK_LITTERMAN.format(aversion=views.risk_aversion, tau=views.tau))
     elif typed is not None:
         notice.append(_TYPED)
-    if stated and {"risk_parity", "hrp"} & set(p.methods):
+    if stated and {"risk_parity", "risk_budgeting", "hrp"} & set(p.methods):
         notice.append(_UNCONSTRAINED)
+    if limited:
+        notice.append(_TURNOVER.format(most=p.constraints.turnover))
     if methods:
         notice.append(
             f"Stability: every method re-run on {p.resamples} stationary-bootstrap resamples of "
@@ -366,33 +490,48 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
     interpolated = b.interpolated_years(history, datasets)
     notice.extend(b.block_notices(history, datasets, interpolated, own=False, cut_notes=[]))
+    notice.extend(data.notes)
     notice.append(ADVICE)
     scalars = {"window_periods": Tagged(float(len(window)), tag)}
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
 
 
-def _imposed(name: str, source: str, stated: bool) -> str:
+def _imposed(name: str, source: str, stated: bool, limited: bool) -> str:
     if source == "candidate":
         return "a candidate: checked, not imposed"
-    if not stated:
+    if not (stated or limited):
         return "none stated"
-    return "imposed" if name in CONSTRAINED else "not taken by this method"
+    if name not in CONSTRAINED:
+        return "not taken by this method"
+    return "imposed" if not limited or name in TURNOVER_BOUND else "imposed, turnover checked only"
+
+
+def _expected_of(
+    views: _BlackLitterman, ppy: int, risk_free: float
+) -> Callable[[CovarianceEstimate], pd.Series]:
+    """Return per-period expected returns from a covariance: risk-free plus the posterior."""
+    market = pd.Series(views.market, dtype=float)
+
+    def expected(covariance: CovarianceEstimate) -> pd.Series:
+        found = black_litterman_returns(
+            covariance, market=market, risk_aversion=views.risk_aversion, tau=views.tau,
+            views=views.views, periods_per_year=ppy,
+        )  # fmt: skip
+        return (found.posterior + risk_free) / ppy
+
+    return expected
 
 
 def _currency(p: _Parameters) -> str:
     return p.currency if p.currency != NATIVE else block(p.blocks[0]).currency
 
 
-_RANGE = s.listing(
-    "range", "[min, max], fractions between 0 and 1.", "[min, max], frazioni tra 0 e 1.",
-    s.number("bound", "A bound.", "Un limite.", unit="fraction"),
-)  # fmt: skip
-
 SCHEMA = KindSchema(
-    inputs=b.input_specs()[:-2],  # no own series, as in the future lab
+    inputs=b.input_specs(),
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.OWN_SERIES_SPLICED_FIELD,
         s.boolean(
             "real",
             "Deflate by inflation before estimating.",
@@ -445,45 +584,7 @@ SCHEMA = KindSchema(
             "constraints",
             "Long-only bounds and groups for the methods that take them.",
             "Limiti e gruppi (solo posizioni lunghe) per i metodi che li accettano.",
-            (
-                s.mapping(
-                    "bounds",
-                    "Per block, [min, max].",
-                    "Per blocco, [min, max].",
-                    FieldKind.TEXT,
-                    _RANGE,
-                    required=False,
-                ),
-                s.mapping(
-                    "classes",
-                    "Per asset class, [min, max] of its blocks together.",
-                    "Per classe di attivo, [min, max] dei suoi blocchi insieme.",
-                    FieldKind.TEXT,
-                    _RANGE,
-                    required=False,
-                ),
-                s.mapping(
-                    "groups",
-                    "Named groups of blocks with a [min, max] together.",
-                    "Gruppi di blocchi con nome e un [min, max] insieme.",
-                    FieldKind.TEXT,
-                    s.table(
-                        "group",
-                        "One group.",
-                        "Un gruppo.",
-                        (
-                            s.listing(
-                                "blocks",
-                                "The group's blocks.",
-                                "I blocchi del gruppo.",
-                                s.text("block", "A block.", "Un blocco."),
-                            ),
-                            _RANGE,
-                        ),
-                    ),
-                    required=False,
-                ),
-            ),
+            LIMIT_FIELDS,
             allow_empty=True,
             required=False,
         ),
@@ -494,6 +595,59 @@ SCHEMA = KindSchema(
             "source",
             {
                 "window": (),
+                "black_litterman": (
+                    s.mapping(
+                        "market",
+                        "Per block, the market weight; they sum to 1.",
+                        "Per blocco, il peso di mercato; la somma è 1.",
+                        FieldKind.TEXT,
+                        s.number("weight", "A weight.", "Un peso.", minimum=0.0, unit="fraction"),
+                    ),
+                    s.number(
+                        "risk_aversion",
+                        "The market's risk aversion: the prior is it times the covariance times "
+                        "the market weights.",
+                        "L'avversione al rischio del mercato: il rendimento di partenza è essa per "
+                        "la covarianza per i pesi di mercato.",
+                        minimum=0.0,
+                        open_minimum=True,
+                    ),
+                    s.number(
+                        "tau",
+                        "How uncertain the prior is, relative to the covariance (often 0.025 to "
+                        "0.05).",
+                        "Quanto è incerto il rendimento di partenza rispetto alla covarianza "
+                        "(spesso da 0,025 a 0,05).",
+                        minimum=0.0,
+                        open_minimum=True,
+                    ),
+                    s.records(
+                        "views",
+                        "The views: a block's annual excess return, or how much it beats another.",
+                        "Le opinioni: il rendimento annuo in eccesso di un blocco, o di quanto "
+                        "batte un altro.",
+                        (
+                            s.text(
+                                "long",
+                                "The block the view is about.",
+                                "Il blocco di cui parla l'opinione.",
+                            ),
+                            s.text(
+                                "short",
+                                "The block it beats (leave out for an absolute view).",
+                                "Il blocco che batte (vuoto per un'opinione assoluta).",
+                                required=False,
+                            ),
+                            s.number(
+                                "excess",
+                                "The annual excess return, or the difference.",
+                                "Il rendimento annuo in eccesso, o la differenza.",
+                                unit="fraction per year",
+                            ),
+                        ),
+                        allow_empty=True,
+                    ),
+                ),
                 "typed": (
                     s.mapping(
                         "returns",
@@ -525,6 +679,38 @@ SCHEMA = KindSchema(
             minimum=2,
             required=False,
         ),
+        s.mapping(
+            "risk_budgets",
+            "For risk_budgeting: per block, its share of the risk; above zero, summing to 1.",
+            "Per risk_budgeting: per blocco, la sua quota del rischio; sopra zero, somma 1.",
+            FieldKind.TEXT,
+            s.number(
+                "share", "A share.", "Una quota.", minimum=0.0, open_minimum=True, unit="fraction"
+            ),
+            required=False,
+        ),
+        s.table(
+            "turnover",
+            "A limit on the trades from today's weights, for minimum variance and the frontier.",
+            "Un limite agli scambi dai pesi di oggi, per la varianza minima e la frontiera.",
+            (
+                s.mapping(
+                    "from",
+                    "Today's weights, per block; they sum to 1.",
+                    "I pesi di oggi, per blocco; la somma è 1.",
+                    FieldKind.TEXT,
+                    s.number("weight", "A weight.", "Un peso.", minimum=0.0, unit="fraction"),
+                ),
+                s.number(
+                    "most",
+                    "The largest sum of all trades (0.2: 10 % sold and 10 % bought).",
+                    "La somma massima di tutti gli scambi (0,2: 10 % venduto e 10 % comprato).",
+                    minimum=0.0,
+                    unit="fraction",
+                ),
+            ),
+            required=False,
+        ),
     ),
 )
 
@@ -542,7 +728,8 @@ KIND = ExperimentKind(
     run=_run,
     optional_inputs=tuple(b.INPUTS),
     optional_parameters=("candidates", "constraints", "expected", "risk_free",
-                         "frontier_points"),
+                         "frontier_points", "risk_budgets", "turnover", "own_series"),
+    input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )  # fmt: skip

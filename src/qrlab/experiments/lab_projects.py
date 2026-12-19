@@ -72,6 +72,7 @@ __all__ = [
     "kind_protection",
     "lab_comparison",
     "lab_periods",
+    "lab_statuses",
     "lab_workspace",
     "portfolio_candidate",
     "project_configs",
@@ -737,6 +738,19 @@ _PICKS = (
           "effective_bets"), candidate_column="portfolio"),
 )  # fmt: skip
 """What the comparison copies from each analysis's outputs."""
+
+
+def lab_statuses(project: LabProject, workspace: Path) -> dict[str, str]:
+    """Return each run's status: ``current``, ``stale``, ``not run`` or ``failed``.
+
+    ``current`` means that the run's config is the one the project stands for now.
+    """
+    workspace = Path(workspace).resolve()
+    results = workspace / "results" / LAB_FOLDER / project.id
+    return {
+        Path(name).stem: _status(results / Path(name).stem, text)[0]
+        for name, text in project_configs(project, workspace).items()
+    }
 
 
 def lab_comparison(project: LabProject, workspace: Path) -> tuple[pd.DataFrame, pd.DataFrame]:

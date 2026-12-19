@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -42,7 +43,7 @@ from qrlab_app.portfolio_forms import (
 )
 from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError
-from qrlab_app.widgets import Dialogs
+from qrlab_app.widgets import Dialogs, FirstStep
 
 __all__ = ["BLOCK_HEADERS", "PortfolioScreen", "run_dialog"]
 
@@ -131,15 +132,10 @@ class PortfolioScreen(QWidget):
         self.message = QLabel("")
         self.message.setWordWrap(True)
 
-        self.empty = QLabel(tr("portfolio.empty", language))  # an empty list says what to do
-        self.empty.setWordWrap(True)
-        self.empty.setProperty("role", "caption")
-        self.empty.setVisible(False)
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(QLabel(tr("portfolio.list", language)))
         left_layout.addWidget(self.portfolios)
-        left_layout.addWidget(self.empty)
         left_layout.addWidget(self.new_button)
         left_layout.addWidget(self.refresh_button)
         centre = QWidget()
@@ -160,13 +156,22 @@ class PortfolioScreen(QWidget):
         file_row.addWidget(self.report_button)
         centre_layout.addLayout(edit_row)
         centre_layout.addLayout(file_row)
-        centre_layout.addWidget(self.message)
         splitter = QSplitter()
         splitter.addWidget(left)
         splitter.addWidget(centre)
         splitter.setSizes([220, 1060])
+        self.first_step = FirstStep(
+            tr("portfolio.first_title", language),
+            tr("portfolio.first_text", language),
+            tr("portfolio.new", language),
+            self._new,
+        )
+        self.pages = QStackedWidget()  # without a portfolio, only the first step (22.9)
+        self.pages.addWidget(splitter)
+        self.pages.addWidget(self.first_step)
         layout = QVBoxLayout(self)
-        layout.addWidget(splitter)
+        layout.addWidget(self.pages, 1)
+        layout.addWidget(self.message)
         self._render()
 
     # ------------------------------------------------------------------------ actions
@@ -183,7 +188,7 @@ class PortfolioScreen(QWidget):
             self.portfolios.addItem(item)
             if name == self.model.selected:
                 self.portfolios.setCurrentItem(item)
-        self.empty.setVisible(not names)
+        self.pages.setCurrentIndex(0 if names else 1)
         self._enable()
 
     def reset(self) -> None:

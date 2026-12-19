@@ -30,6 +30,18 @@ ledger, which pays no costs or taxes, keeps its own flows and rebalancing until 
 too, so the two stay comparable. With flows,
 the returns are **time-weighted**: :math:`r_t = V_t / (V_{t-1} + c_t) - 1`, empty after
 depletion. Without flows nothing changes.
+
+**Optional settings** (step 22.10b, :func:`run_backtest_targets` only). Without them nothing
+changes:
+
+- ``begin``: the ledgers open at the close of the period before it, holding the initial
+  weights. Earlier returns are not earned; a target decided before ``begin`` still trades when
+  its execution falls inside the ledger;
+- ``trade_limits``: a cap on each trade and a smallest move per asset
+  (:class:`~qrlab.optimization.TradeLimits`), judged on the net portfolio like the policy;
+- ``ongoing_fees``: per asset, the fraction of the holding that leaves the net ledger at the
+  end of every period, after its return;
+- a :class:`~qrlab.optimization.CostModel` may give named assets their own rate.
 """
 
 from __future__ import annotations
@@ -45,7 +57,12 @@ import pandas as pd
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.core.series import NanPolicy, validate_frame
-from qrlab.optimization.rebalancing import CalendarPolicy, CostModel, ThresholdPolicy
+from qrlab.optimization.rebalancing import (
+    CalendarPolicy,
+    CostModel,
+    ThresholdPolicy,
+    TradeLimits,
+)
 from qrlab.simulation.losses import LossBalance, fund_mask, realised_tax
 from qrlab.simulation.plan import TaxModel
 
@@ -115,6 +132,7 @@ class BacktestResult:
     final_basis: pd.Series  # net-ledger cost basis per asset at the end (average cost)
     flows: tuple[FlowRecord, ...] = ()
     depleted: date | None = None  # the period whose withdrawal emptied the net ledger
+    fees_paid: float = 0.0  # ongoing fees of the net ledger (currency units)
 
     @property
     def costs_paid(self) -> float:
@@ -179,13 +197,18 @@ def run_backtest_targets(
     initial_value: Money,
     long_only: bool,
     flows: pd.Series | None = None,
+    begin: date | None = None,
+    trade_limits: TradeLimits | None = None,
+    ongoing_fees: pd.Series | None = None,
 ) -> BacktestResult:
     """Run precomputed target weights, indexed by the date each was decided.
 
     ``flows`` (optional, 14.2b): cash flows by period date, positive in and negative out,
-    made at the start of their period (see the module note).
+    made at the start of their period. ``begin``, ``trade_limits`` and ``ongoing_fees``
+    (optional, 22.10b): see the module note.
     """
     frame = _returns(returns)
+    opened = _opening(frame.index, begin)
     if not isinstance(targets.index, pd.DatetimeIndex) or not targets.index.isin(frame.index).all():
         raise ValidationError("target dates must be dates of the returns index")
     found = frame.index.get_indexer(targets.index)
@@ -206,7 +229,10 @@ def run_backtest_targets(
         initial_value,
         long_only,
         settings,
-        None if flows is None else _flow_array(flows, frame.index),
+        None if flows is None else _flow_array(flows, frame.index[opened:]),
+        opened,
+        trade_limits,
+        None if ongoing_fees is None else _fee_array(ongoing_fees, frame.columns),
     )
 
 
@@ -222,6 +248,9 @@ def _run(
     long_only: bool,
     settings: dict[str, str | float],
     flow_values: np.ndarray | None = None,
+    opened: int = 0,
+    limits: TradeLimits | None = None,
+    fees: np.ndarray | None = None,
 ) -> BacktestResult:
     if type(lag) is not int or lag < 1:
         raise ValidationError(
@@ -233,6 +262,9 @@ def _run(
     if not (math.isfinite(value) and value > 0):
         raise ValidationError("initial_value must be positive")
     assets = frame.columns
+    whole = frame.index
+    frame = frame.iloc[opened:]
+    rates = costs.rates([str(a) for a in assets])
     w0 = _weights(initial_weights, assets, long_only, "initial weights").to_numpy()
     rate = 0.0 if taxes is None else taxes.capital_gains_rate
     losses = None
@@ -253,17 +285,18 @@ def _run(
     target = pd.Series(w0, index=assets)
     pending: dict[int, tuple[pd.Series, int]] = {}
     not_executed = []
-    for when, weights in decisions.items():
-        if when + lag > len(frame):
-            not_executed.append(frame.index[when - 1].date())
-        else:
-            pending[when + lag] = (weights, when)
+    for when, weights in decisions.items():  # ``when`` counts from the data's first period
+        if when + lag > len(whole):
+            not_executed.append(whole[when - 1].date())
+        elif when + lag > opened:
+            pending[when + lag - opened] = (weights, when)
     values_gross, values_net, realised = [], [], []
     executions: list[Execution] = []
     records: list[FlowRecord] = []
     starts_gross: list[float] = []
     starts_net: list[float] = []
     depleted: date | None = None
+    fees_paid = 0.0
     r = frame.to_numpy()
     for t in range(1, len(frame) + 1):
         if flow_values is not None:
@@ -277,7 +310,7 @@ def _run(
                 year = int(frame.index[t - 1].year)
                 net, basis, record, empty = _flow_net(
                     net, basis, amount, target.to_numpy(dtype=np.float64), costs, rate,
-                    losses, year, frame.index[t - 1].date(),
+                    losses, year, frame.index[t - 1].date(), rates,
                 )  # fmt: skip
                 records.append(record)
                 if empty:
@@ -287,6 +320,10 @@ def _run(
             starts_net.append(begin)
         gross *= 1.0 + r[t - 1]
         net *= 1.0 + r[t - 1]
+        if fees is not None:
+            charged = net * fees
+            net = net - charged
+            fees_paid += float(charged.sum())
         new_signal = t in pending
         decided_at: int | None = None
         if new_signal:
@@ -303,17 +340,21 @@ def _run(
         else:
             due = policy.due(t, current, target)
             destination = policy.destination(current, target) if due else target
+        if due and limits is not None:
+            reached = limits.apply(current, destination.reindex(assets))
+            due = bool((reached != current).any()) or destination.reindex(assets).equals(current)
+            destination = reached
         if due:
             d = destination.reindex(assets).to_numpy(dtype=np.float64)
             gross = d * gross.sum()
             year = int(frame.index[t - 1].year)
             (turnover, traded, cost, tax, count), net, basis = _trade_net(
-                net, basis, d, costs, rate, losses, year
+                net, basis, d, costs, rate, losses, year, rates
             )
             executions.append(
                 Execution(
                     executed=frame.index[t - 1].date(),
-                    decided=None if decided_at is None else frame.index[decided_at - 1].date(),
+                    decided=None if decided_at is None else whole[decided_at - 1].date(),
                     turnover=turnover,
                     traded=traded,
                     cost=cost,
@@ -325,7 +366,12 @@ def _run(
         values_net.append(float(net.sum()))
         realised.append(net / net.sum())
     index = frame.index
-    start = index[0] - (index[1] - index[0]) if len(index) > 1 else index[0] - pd.Timedelta(days=1)
+    if opened:
+        start = whole[opened - 1]
+    elif len(index) > 1:
+        start = index[0] - (index[1] - index[0])
+    else:
+        start = index[0] - pd.Timedelta(days=1)
     gross_values = pd.Series([value, *values_gross], index=[start, *index], name="gross")
     net_values = pd.Series([value, *values_net], index=[start, *index], name="net")
     if flow_values is None:
@@ -356,6 +402,7 @@ def _run(
         final_basis=pd.Series(basis, index=assets, name="basis"),
         flows=tuple(records),
         depleted=depleted,
+        fees_paid=fees_paid,
     )
 
 
@@ -367,6 +414,7 @@ def _trade_net(
     rate: float,
     losses: tuple[np.ndarray, LossBalance, int] | None = None,
     year: int = 0,
+    rates: np.ndarray | None = None,
 ) -> tuple[tuple[float, float, float, float, int], np.ndarray, np.ndarray]:
     value = float(holdings.sum())
     new = destination * value
@@ -374,7 +422,8 @@ def _trade_net(
     delta[np.abs(delta) < 1e-12 * max(value, 1.0)] = 0.0
     traded = float(np.abs(delta).sum())
     count = int((delta != 0).sum())
-    cost = costs.proportional * traded + costs.fixed * count
+    by_rate = costs.proportional * traded if rates is None else float(rates @ np.abs(delta))
+    cost = by_rate + costs.fixed * count
     sold = np.where(delta < 0, -delta / np.where(holdings > 0, holdings, 1.0), 0.0)
     gains = sold * (holdings - basis)
     if losses is None:
@@ -390,6 +439,26 @@ def _trade_net(
         new * keep,
         basis * keep,
     )
+
+
+def _opening(index: pd.Index, begin: date | None) -> int:
+    """Return how many periods end before ``begin``: the ledgers open after them."""
+    if begin is None:
+        return 0
+    opened = int(np.sum(pd.DatetimeIndex(index) < pd.Timestamp(begin)))
+    if opened >= len(index):
+        raise ValidationError(f"begin {begin} is after the last period {index[-1].date()}")
+    return opened
+
+
+def _fee_array(fees: pd.Series, assets: pd.Index) -> np.ndarray:
+    """Return the per-period fee of each asset, a fraction of its holding in [0, 1)."""
+    if set(fees.index) != set(assets):
+        raise ValidationError(f"ongoing_fees must cover exactly the assets {list(assets)}")
+    values = fees.reindex(assets).to_numpy(dtype=np.float64)
+    if not ((values >= 0.0) & (values < 1.0)).all():
+        raise ValidationError("ongoing_fees must be fractions in [0, 1)")
+    return values
 
 
 def _flow_array(flows: pd.Series, index: pd.Index) -> np.ndarray:
@@ -424,12 +493,13 @@ def _flow_net(
     losses: tuple[np.ndarray, LossBalance, int] | None,
     year: int,
     period: date,
+    rates: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, FlowRecord, bool]:
     """Apply a flow to the net ledger; return holdings, basis, the record and depletion."""
     if amount > 0:
         holdings = holdings + amount * target
         basis = basis + amount * target
-        cost = costs.proportional * amount
+        cost = (costs.proportional if rates is None else float(rates @ target)) * amount
         keep = 1.0 - cost / float(holdings.sum())
         return holdings * keep, basis * keep, FlowRecord(period, amount, amount, cost, 0.0), False
     wanted = -amount
@@ -441,7 +511,10 @@ def _flow_net(
     else:
         funds, balance, first_year = losses
         tax = float(realised_tax(gains[None, :], rate, funds, balance, year - first_year)[0])
-    cost = costs.proportional * min(wanted, value)
+    rate_sold = costs.proportional
+    if rates is not None and value > 0:
+        rate_sold = float(rates @ holdings) / value
+    cost = rate_sold * min(wanted, value)
     left = value * (1.0 - share) - tax - cost
     if share >= 1.0 or left <= 0.0:
         received = max(value - tax - cost, 0.0) if share >= 1.0 else wanted + left
@@ -512,4 +585,5 @@ def _describe(policy: Policy) -> str:
         return policy.describe()
     if isinstance(policy, CalendarPolicy):
         return f"calendar every {policy.every} periods"
-    return f"threshold band {policy.band:.2%} to {policy.to}"
+    kind = "relative band" if policy.relative else "band"
+    return f"threshold {kind} {policy.band:.2%} to {policy.to}"

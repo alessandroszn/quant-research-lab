@@ -109,6 +109,35 @@ def test_rules_for_named_columns(column: str, it: str, unit: Unit) -> None:
     assert (label.it, label.unit) == (it, unit)
 
 
+@pytest.mark.parametrize(
+    ("column", "en", "it"),
+    [
+        ("after_0_days", "Today", "Oggi"),
+        ("after_30_days", "After 30 days", "Dopo 30 giorni"),
+        ("volatility_plus_5", "Volatility +5 points", "Volatilità +5 punti"),
+        ("volatility_minus_2.5", "Volatility \N{MINUS SIGN}2.5 points",
+         "Volatilità \N{MINUS SIGN}2,5 punti"),
+        ("volatility_unchanged", "Volatility as it is", "Volatilità com'è"),
+    ],
+)  # fmt: skip
+def test_the_columns_of_the_what_if_tables(column: str, en: str, it: str) -> None:
+    label = column_label("options_lab", "what_if_time", column)
+    assert label is not None
+    assert (label.en, label.it, label.unit) == (en, it, Unit.MONEY)
+
+
+def test_a_strategy_s_name_is_only_a_name() -> None:
+    label = column_label("backtest_lab", "net_values", "volatility")
+    assert label is not None
+    assert (label.it, label.unit) == ("volatility", Unit.MONEY)
+    dates = column_label("backtest_lab", "net_values", "date")
+    assert dates is not None
+    assert dates.it == "Data"
+    assert format_value("lookback", Unit.SETTING, "it") == "Mesi guardati indietro"
+    assert format_value("execution_lag", Unit.SETTING, "en") == "Months of delay"
+    assert format_value("other", Unit.SETTING, "en") == "other"
+
+
 def test_undeclared_things_are_none() -> None:
     assert column_label("future_lab", "candidates", "mystery") is None
     assert column_label("nope", "nope", "mystery") is None
