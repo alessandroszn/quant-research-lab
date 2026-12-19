@@ -90,6 +90,7 @@ from qrlab.blocks.series import (
     reference_cpi,
     sonia_returns,
     tips_returns,
+    unfinished_month,
     zero_coupon_returns,
 )
 
@@ -164,6 +165,7 @@ __all__ = [
     "suggest_blocks",
     "tips_returns",
     "uk_inflation",
+    "unfinished_month",
     "us_inflation",
     "years_against_blocks",
     "zero_coupon_returns",

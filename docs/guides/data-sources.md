@@ -44,6 +44,10 @@ Bureau of Labor Statistics and the UK Office for National Statistics. `qrlab fet
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
+**A file downloaded mid-month.** The ECB's curves and exchange rates are daily, so a file can end
+inside a month. That month is left out until at most one TARGET2 business day is missing at its
+end. The run's notice names it when it is the reason the window stops.
+
 **When a download fails.** `qrlab fetch` and the app's downloads try each file up to three
 times, but only after a failure that another attempt may cure:
 

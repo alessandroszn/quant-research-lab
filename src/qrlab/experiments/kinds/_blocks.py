@@ -32,6 +32,7 @@ from qrlab.blocks import (
     price_returns,
     real_currency,
     splice,
+    unfinished_month,
 )
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
@@ -794,6 +795,7 @@ def block_notices(
         index = PRICE_INDICES[real_currency(general, history.currency)]
         if index is not PRICE_INDICES["EUR"]:  # euro runs keep their notice unchanged
             notice.append(f"Real terms are deflated by {index.name}, month by month.")
+    notice.extend(_unfinished_notice(history, datasets))
     if JST_DATASET in datasets:
         notice.append(_JST_NOTICE)
         notice.extend(
@@ -828,6 +830,19 @@ def _bls_notices(history: BlockHistory, datasets: Mapping[str, Dataset]) -> list
 _OCTOBER_2025_FIRST = pd.Timestamp("2025-10-31")
 _OCTOBER_2025_LAST = pd.Timestamp("2026-02-28")
 """The months whose US inflation or TIPS return uses the October 2025 value."""
+
+
+def _unfinished_notice(history: BlockHistory, datasets: Mapping[str, Dataset]) -> list[str]:
+    """Name the month after the window when a daily ECB file has only part of it."""
+    if history.frequency is Frequency.ANNUAL:
+        return []
+    following = history.returns.index[-1] + pd.offsets.MonthEnd(1)
+    daily = [n for n in datasets if n == FX_DATASET or n.startswith("yc_aaa_spot_")]
+    if not any(
+        unfinished_month(pd.DatetimeIndex(datasets[n].data.index)) == following for n in daily
+    ):
+        return []
+    return [f"{following:%Y-%m} is not finished in the ECB files and is left out."]
 
 
 def _file(name: str, dataset: str) -> InputSpec:

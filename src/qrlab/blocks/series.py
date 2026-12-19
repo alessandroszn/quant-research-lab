@@ -23,6 +23,9 @@ missing month raises, naming it.
   implied by central banks' reserves, the Eurosystem's to 2010 and the Swiss National Bank's from
   2011 (22.3).
 - :func:`price_returns`: monthly returns of the owner's own price series (14.1b).
+
+A month still running in a daily ECB file gives no return: :func:`unfinished_month` says
+which one it is.
 """
 
 from __future__ import annotations
@@ -62,6 +65,7 @@ __all__ = [
     "reference_cpi",
     "sonia_returns",
     "tips_returns",
+    "unfinished_month",
     "zero_coupon_returns",
 ]
 
@@ -89,6 +93,28 @@ The SNB valued its gold at market prices only at quarter ends until 2010, and th
 Eurosystem reserves ends in February 2023: each source is used where it is monthly (design note
 22.3)."""
 """A month-end price must fall in the month's last seven calendar days (weekends, holidays)."""
+MAX_MISSING_DAYS = 1
+"""A finished month of a daily ECB file lacks at most this many of its last TARGET2 days: the
+curve of 31 December was not published in 2015, 2018, 2019, 2020 and 2024."""
+
+
+def unfinished_month(days: pd.DatetimeIndex) -> pd.Timestamp | None:
+    """Return the last month of a daily ECB file, by its month end, if it is still running.
+
+    ``days`` are the file's observation days. The month is still running when more than
+    :data:`MAX_MISSING_DAYS` TARGET2 business days follow the last observation before the
+    month's end. The library's TARGET2 calendar starts in 2002: a file that ends earlier is
+    taken as finished.
+    """
+    if len(days) == 0:
+        raise ValidationError("no observation day")
+    last = pd.Timestamp(days.max()).normalize()
+    end = last + pd.offsets.MonthEnd(0)
+    if last == end or last.year < _TARGET2_FROM:
+        return None
+    calendar = target2_calendar(range(last.year, last.year + 1))
+    missing = calendar.business_days((last + pd.Timedelta(days=1)).date(), end.date())
+    return end if len(missing) > MAX_MISSING_DAYS else None
 
 
 def month_end_observations(daily: pd.DataFrame) -> pd.DataFrame:
@@ -111,6 +137,13 @@ def month_end_observations(daily: pd.DataFrame) -> pd.DataFrame:
     if len(missing):
         raise ValidationError(f"no observation in month {missing[0].date()}")
     return out
+
+
+def _finished_month_ends(daily: pd.DataFrame) -> pd.DataFrame:
+    """:func:`month_end_observations` without a last month that is still running."""
+    month_ends = month_end_observations(daily)
+    running = unfinished_month(pd.DatetimeIndex(month_ends["observed"]))
+    return month_ends if running is None else month_ends.iloc[:-1]
 
 
 def zero_coupon_returns(
@@ -179,10 +212,13 @@ def bond_returns(curve_short: pd.Series, curve_long: pd.Series, *, maturity: int
     """Return the monthly model returns of a ``maturity``-year AAA zero-coupon bond.
 
     ``curve_short`` and ``curve_long`` are the daily spot rates at ``maturity - 1`` and
-    ``maturity`` years, from :func:`qrlab.data.ecb.parse_yield_curve`.
+    ``maturity`` years, from :func:`qrlab.data.ecb.parse_yield_curve`. A last month still
+    running (:func:`unfinished_month`) is left out.
     """
     curve = pd.concat({"short": curve_short, "long": curve_long}, axis=1, join="inner")
-    month_ends = month_end_observations(curve)
+    month_ends = _finished_month_ends(curve)
+    if len(month_ends) < 2:
+        raise ValidationError("the curve must cover at least two finished months")
     returns = zero_coupon_returns(month_ends, short="short", long="long", maturity=maturity)
     return returns.rename(f"bond_{maturity}y")
 
@@ -334,7 +370,7 @@ def convert_returns(returns: pd.Series, fx: pd.DataFrame, *, source: str, target
     ``fx`` holds the ECB reference rates (units of each currency per 1 EUR, daily). One unit
     of ``source`` is worth ``q[target] / q[source]`` units of ``target`` (``q[EUR] = 1``), at
     each month's last fixing; so :math:`(1 + r)\,v_t / v_{t-1} - 1`. The first month needs
-    the previous month's rate.
+    the previous month's rate; a last month still running (:func:`unfinished_month`) has none.
     """
     if source == target:
         return returns
@@ -344,7 +380,7 @@ def convert_returns(returns: pd.Series, fx: pd.DataFrame, *, source: str, target
     quotes = pd.DataFrame(index=fx.index)
     for code in (source, target):
         quotes[code] = 1.0 if code == "EUR" else fx[code]
-    month_ends = month_end_observations(quotes)
+    month_ends = _finished_month_ends(quotes)
     value = (month_ends[target] / month_ends[source]).rename("value")
     growth = value / value.shift(1)
     joined = pd.concat({"r": returns, "g": growth}, axis=1, join="inner").dropna()

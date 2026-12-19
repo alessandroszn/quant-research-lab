@@ -79,6 +79,19 @@ def test_a_monthly_curve_series() -> None:
     assert len(parse_bundesbank_curve(trailing, _provenance(trailing)).data) == 3
 
 
+def test_the_one_year_series_says_year() -> None:
+    """The Bundesbank writes "1.0 year", found with the real file on 2026-12-16."""
+    key = KEY.replace("R10XX", "R01XX")
+    title = TITLE.replace("10.0 years", "1.0 year")
+    content = _csv([f'"",{key},{key}_FLAGS', f'"",{title},', *HEAD[2:]])
+    dataset = parse_bundesbank_curve(content, _provenance(content, "bund_spot_1y"))
+    assert list(dataset.data.columns) == ["R01"]
+    assert len(dataset.data) == 3
+    wrong = _csv([f'"",{key},{key}_FLAGS', f'"",{title}s,', *HEAD[2:]])
+    with pytest.raises(ParseError, match="download with lang=en"):
+        parse_bundesbank_curve(wrong, _provenance(wrong, "bund_spot_1y"))
+
+
 def test_the_published_rates_are_continuously_compounded() -> None:
     """The check of 2026-11-17, kept as a test (Source: Deutsche Bundesbank).
 

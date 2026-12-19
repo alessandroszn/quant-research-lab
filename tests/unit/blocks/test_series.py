@@ -19,6 +19,7 @@ from qrlab.blocks import (
     monthly_curve_bond_returns,
     price_returns,
     published_returns,
+    unfinished_month,
 )
 from qrlab.core.errors import ValidationError
 
@@ -78,6 +79,65 @@ def test_a_ten_year_zero_from_two_curve_points() -> None:
     assert returns.name == "bond_10y"
     assert returns.index.tolist() == [pd.Timestamp("2024-02-29")]
     assert returns.iloc[0] == pytest.approx(end_price / start_price - 1, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("last", "unfinished"),
+    [
+        ("2026-12-15", "2026-12-31"),  # a file downloaded on 16 December
+        ("2024-12-31", None),
+        ("2024-12-30", None),  # the ECB did not publish the curve on 31 December 2024
+        ("2024-12-27", "2024-12-31"),  # Monday 30 and Tuesday 31 are missing
+        ("2026-11-27", None),  # a Friday: only Monday 30 is missing
+        ("2026-11-26", "2026-11-30"),
+        ("2024-03-27", None),  # Thursday 28 is the last business day: Good Friday is 29 March
+        ("2024-03-26", "2024-03-31"),
+        ("2024-06-28", None),  # a Friday, and the month ends on Sunday
+        ("2001-12-14", None),  # before 2002 the library has no TARGET2 calendar
+    ],
+)
+def test_a_month_is_finished_with_at_most_one_business_day_missing(
+    last: str, unfinished: str | None
+) -> None:
+    days = pd.DatetimeIndex(["2001-10-31", last])
+    expected = None if unfinished is None else pd.Timestamp(unfinished)
+    assert unfinished_month(days) == expected
+
+
+def test_a_file_without_observations_has_no_last_month() -> None:
+    with pytest.raises(ValidationError, match="no observation day"):
+        unfinished_month(pd.DatetimeIndex([]))
+
+
+def test_a_bond_has_no_return_for_a_month_still_running() -> None:
+    """The file ends on 15 December 2026: November is the last month, and does not change."""
+    short = _weekdays("2026-10-01", "2026-12-15", 0.029)
+    long = _weekdays("2026-10-01", "2026-12-15", 0.030)
+    short.loc["2026-11-30":] = 0.028
+    long.loc["2026-11-30":] = 0.029
+    short.loc["2026-12-15"] = long.loc["2026-12-15"] = 0.010  # would be a large "December"
+    returns = bond_returns(short, long, maturity=10)
+    assert returns.index.tolist() == [pd.Timestamp("2026-11-30")]
+    delta = 31 / DAYS_PER_YEAR  # Friday 30 October to Monday 30 November
+    z_end = 0.029 - delta * (0.029 - 0.028)
+    by_hand = math.exp(0.030 * 10 - z_end * (10 - delta)) - 1
+    assert returns.iloc[0] == pytest.approx(by_hand, rel=1e-12)
+    # The month counts as soon as one business day at most is missing: Wednesday 30 December.
+    to_the_30th = _weekdays("2026-10-01", "2026-12-30", 0.03)
+    whole = bond_returns(to_the_30th, to_the_30th, maturity=10)
+    assert whole.index[-1] == pd.Timestamp("2026-12-31")
+    with pytest.raises(ValidationError, match="two finished months"):
+        bond_returns(short.loc["2026-11-02":], long.loc["2026-11-02":], maturity=10)
+
+
+def test_a_conversion_stops_before_a_month_still_running() -> None:
+    days = pd.DatetimeIndex(["2026-10-30", "2026-11-30", "2026-12-15"])
+    fx = pd.DataFrame({"USD": [1.10, 1.00, 2.00]}, index=days)
+    months = pd.DatetimeIndex(["2026-11-30", "2026-12-31"])
+    usd = pd.Series([0.02, 0.02], index=months, name="us_equity")
+    eur = convert_returns(usd, fx, source="USD", target="EUR")
+    assert eur.index.tolist() == [months[0]]
+    assert eur.iloc[0] == pytest.approx(1.02 * 1.10 - 1)
 
 
 def test_cash_compounds_each_fixing_over_its_calendar_days() -> None:
