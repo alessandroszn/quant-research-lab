@@ -84,7 +84,12 @@ from qrlab.data.open_asset_pricing import (
 )
 from qrlab.data.open_asset_pricing import REVISION as OSAP_REVISION
 from qrlab.data.provenance import Dataset, Provenance, Unit
-from qrlab.data.sheets import FileFormat, read_spreadsheetml_rows, read_xlsx_rows
+from qrlab.data.sheets import (
+    FileFormat,
+    read_spreadsheetml_rows,
+    read_xlsx_rows,
+    read_xlsx_values_rows,
+)
 from qrlab.data.snb import (
     download_gold_reserves,
     download_swiss_curve,
@@ -172,4 +177,5 @@ __all__ = [
     "parse_yield_curve",
     "read_spreadsheetml_rows",
     "read_xlsx_rows",
+    "read_xlsx_values_rows",
 ]

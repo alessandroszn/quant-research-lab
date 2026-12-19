@@ -332,6 +332,21 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
     ),
     (r"Read sheet (.+) of an xlsx workbook\.", "Letto il foglio {0} di una cartella xlsx.", {}),
     (
+        r"Read sheet (.+) of an xlsx workbook, values only \(styles ignored\)\.",
+        "Letto il foglio {0} di una cartella xlsx, solo i valori (stili ignorati).",
+        {},
+    ),
+    (
+        r"1 non-empty row after the table's first blank row was ignored\.",
+        "Ignorata 1 riga non vuota dopo la prima riga vuota della tabella.",
+        {},
+    ),
+    (
+        r"(\d+) non-empty rows after the table's first blank row were ignored\.",
+        "Ignorate {0} righe non vuote dopo la prima riga vuota della tabella.",
+        {},
+    ),
+    (
         r"Read sheet (.+) of an XML spreadsheet \(SpreadsheetML\)\.",
         "Letto il foglio {0} di un foglio di calcolo XML (SpreadsheetML).",
         {},

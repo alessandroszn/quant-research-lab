@@ -138,6 +138,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     at different times.
   - **A new example,** `example_risk_report_prices.toml`, on two synthetic daily files
     (`scripts/make_example_own_prices.py`).
+- **A mapping for Euronext Milan's price files** (step 22.5c, same design note):
+  `configs/csv_mappings/euronext_prices.toml` reads the closing price of the xlsx that a fund's
+  or a share's *Historical data* page on live.euronext.com exports. Written from 24 files the
+  owner downloaded by hand on 2026-12-19, tested on a synthetic workbook in the same layout.
+- **Mappings for Amundi's NAV files** (step 22.5c): `amundi_nav.toml` reads the official NAV
+  and `amundi_nav_reinvested.toml` the NAV with the distributions reinvested, for distributing
+  funds. Written from 16 files the owner downloaded by hand, tested on a synthetic workbook.
+  - **A file format `xlsx_values`** (`qrlab.data.sheets.read_xlsx_values_rows`) reads an xlsx's
+    cell values with the standard library and ignores its styles: openpyxl refuses Amundi's
+    workbooks, whose stylesheet writes colours as `0xffffff`. A DOCTYPE or entity declaration
+    and a part over 100 MB unpacked are refused. A date stored as a number is refused in a
+    date column, since it cannot be told from a number without the styles.
+  - **A mapping key `end_at_blank_row`**, false by default: the table ends at its first empty
+    row, and the rows after it (an issuer's source line and notices) are counted in a note.
+  - Existing mappings and their results do not change.
   - Existing configs and their results do not change. No new dependency.
 - **One settings page for every analysis** (step 22.10a, design note
   `docs/design/22.10-advanced-workbench.md`), in place of the app's two forms.

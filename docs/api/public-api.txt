@@ -207,7 +207,8 @@ qrlab.data.BANK_OF_ENGLAND_DATASETS  constant mappingproxy
 qrlab.data.BUNDESBANK_SERIES  constant mappingproxy
 qrlab.data.CPI_DATASETS  constant tuple = ['CUUR0000SA0_1921_1930', 'CUUR0000SA0_1931_1940', 'CUUR0000SA0_1941_1950', 'CUUR0000SA0_1951_1960', 'CUUR0000SA0_1961_1970', 'CUUR0000SA0_1971_1980', 'CUUR0000SA0_1981_1990', 'CUUR0000SA0_1991_2000', 'CUUR0000SA0_2001_2010', 'CUUR0000SA0_2011_2020', 'CUUR0000SA0_2021_2030']
 qrlab.data.ColumnSpec  class(instrument: 'str', price_type: 'PriceType') -> None
-qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]', source: 'HandSource | None' = None) -> None
+qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]', source: 'HandSource | None' = None, end_at_blank_row: 'bool' = False) -> None
+qrlab.data.CsvMapping.end_at_blank_row  attribute bool = False
 qrlab.data.DataNotFoundError  exception(inherited)
 qrlab.data.Dataset  class(data: 'pd.DataFrame', provenance: 'Provenance', frequency: 'Frequency', unit: 'Unit', return_kind: 'ReturnKind | None', currency: 'Currency | None', availability: 'str', notes: 'tuple[str, ...]' = <factory>, available_from: 'pd.Series | None' = None, status: 'pd.Series | None' = None) -> None
 qrlab.data.Decision  enum
@@ -222,6 +223,7 @@ qrlab.data.Fetcher.fetch  method(url: 'str') -> 'bytes'
 qrlab.data.FileFormat  enum
 qrlab.data.FileFormat.CSV  member = 'csv'
 qrlab.data.FileFormat.XLSX  member = 'xlsx'
+qrlab.data.FileFormat.XLSX_VALUES  member = 'xlsx_values'
 qrlab.data.FileFormat.SPREADSHEETML  member = 'spreadsheetml'
 qrlab.data.HAND_SOURCES  constant mappingproxy
 qrlab.data.HandSource  class(key: 'str', name: 'str', website: 'str', terms_read: 'date', decision: 'Decision', terms: 'str') -> None
@@ -304,6 +306,7 @@ qrlab.data.parse_us_real_curve  function(content: 'bytes', provenance: 'Provenan
 qrlab.data.parse_yield_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.read_spreadsheetml_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
 qrlab.data.read_xlsx_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
+qrlab.data.read_xlsx_values_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
 qrlab.derivatives.Asian  class(average: 'Average', fixings: 'int') -> None
 qrlab.derivatives.Average  enum
 qrlab.derivatives.Average.GEOMETRIC  member = 'geometric'
