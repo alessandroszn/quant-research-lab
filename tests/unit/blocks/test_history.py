@@ -151,9 +151,12 @@ def test_the_catalogue_is_complete() -> None:
     known |= {"feds200628", "glcnominalmonthedata", "confederation_spot_rates", "sonia"}
     known |= {"feds200805", "D7BT", *CPI_DATASETS}
     known |= {"snbimfra_gold", "eurofxref-hist"}  # gold (22.3)
+    known |= {"nbb_olo_curve", "jgbcme_all", "jgbcme"}  # 22.4
     foreign = [f"{c}_gov_{m}y" for c in ("us", "uk") for m in BOND_MATURITIES]
     foreign += ["swiss_gov_2y", "swiss_gov_5y", "swiss_gov_10y", "uk_cash"]
     foreign += ["us_inflation", "uk_inflation", "us_tips_5y", "us_tips_10y", "us_tips_20y"]
+    foreign += [f"belgium_gov_{m}y" for m in (2, 5, 10, 20)]
+    foreign += [f"japan_gov_{m}y" for m in (2, 5, 10)]  # 20 years missed the bound (22.4)
     jst = [f"jst_{k}_{iso.lower()}" for iso in JST_COUNTRIES for k in ("equity", "bonds", "bills")]
     assert sorted(CATALOGUE) == sorted(
         ["us_equity", "developed_equity", "europe_equity", "emerging_equity", "euro_cash",
@@ -162,7 +165,7 @@ def test_the_catalogue_is_complete() -> None:
     )  # fmt: skip
     assert len(jst) == 18
     assert len(EQUITY_22_1) == 27
-    assert len(CATALOGUE) == 78
+    assert len(CATALOGUE) == 85
     for item in CATALOGUE.values():
         assert item.name_en.strip()
         assert item.name_it.strip()

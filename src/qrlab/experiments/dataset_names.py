@@ -100,6 +100,18 @@ DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
             "Swiss government yield curve (Swiss National Bank)",
             "Curva dei titoli di Stato svizzeri (Banca nazionale svizzera)",
         ),
+        "nbb_olo_curve": (
+            "Belgian government yield curve (National Bank of Belgium)",
+            "Curva dei titoli di Stato belgi (Banca nazionale del Belgio)",
+        ),
+        "jgbcme_all": (
+            "Japanese government bond yields, history (Ministry of Finance)",
+            "Rendimenti dei titoli di Stato giapponesi, storico (Ministero delle Finanze)",
+        ),
+        "jgbcme": (
+            "Japanese government bond yields, this month (Ministry of Finance)",
+            "Rendimenti dei titoli di Stato giapponesi, mese in corso (Ministero delle Finanze)",
+        ),
         "eonia": ("EONIA overnight rate (ECB)", "Tasso overnight EONIA (BCE)"),
         "estr": ("\N{EURO SIGN}STR overnight rate (ECB)", "Tasso overnight \N{EURO SIGN}STR (BCE)"),
         "hicp_euro_area": (

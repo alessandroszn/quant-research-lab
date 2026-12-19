@@ -107,4 +107,4 @@ def test_the_catalogue_entry() -> None:
         "eurofxref-hist",
     )
     assert "no income" in gold.method
-    assert len(CATALOGUE) == 78
+    assert len(CATALOGUE) == 85  # 78, and 7 bond blocks of 22.4

@@ -2,10 +2,11 @@
 
 Only sources whose recorded terms allow an automated download for local research are listed:
 the Kenneth R. French Data Library, the ECB, from 14.1b the Deutsche Bundesbank and, from 22.2,
-the Federal Reserve Board, the Bank of England and the Swiss National Bank, and from 22.2b the
-Bureau of Labor Statistics and the Office for National Statistics
-(``docs/guides/data-sources.md``). Every other file, issuers' files above all, is downloaded by
-hand and imported, as before; qrlab has no code that downloads it.
+the Federal Reserve Board, the Bank of England and the Swiss National Bank, from 22.2b the
+Bureau of Labor Statistics and the Office for National Statistics, and from 22.4 the National Bank
+of Belgium, Japan's Ministry of Finance and the Banco de España (``docs/guides/data-sources.md``).
+Every other file, issuers' files above all, is downloaded by hand and imported, as before; qrlab
+has no code that downloads it.
 """
 
 from __future__ import annotations
@@ -17,12 +18,15 @@ from types import MappingProxyType
 from qrlab.core.errors import ValidationError
 from qrlab.data import (
     bank_of_england,
+    bde,
     bls,
     bundesbank,
     ecb,
     federal_reserve,
     ken_french,
     ken_french_countries,
+    mof_japan,
+    nbb,
     ons,
     snb,
 )
@@ -46,6 +50,9 @@ AUTOMATED: Mapping[str, str] = MappingProxyType(
         **dict.fromkeys(bank_of_england.BANK_OF_ENGLAND_DATASETS, bank_of_england.SOURCE),
         snb.SWISS_CURVE_DATASET: snb.SOURCE,
         snb.GOLD_DATASET: snb.SOURCE,
+        nbb.OLO_CURVE_DATASET: nbb.SOURCE,
+        **dict.fromkeys(mof_japan.JGB_DATASETS, mof_japan.SOURCE),
+        bde.SPAIN_YIELDS_DATASET: bde.SOURCE,
     }
 )
 """Dataset -> source, for every dataset ``qrlab fetch`` may download."""
@@ -72,7 +79,8 @@ def fetch_dataset(
     if source is None:
         raise ValidationError(
             f"qrlab does not download {dataset!r}: only datasets of the Ken French "
-            "library, the central banks and two statistics offices (qrlab fetch --list) are "
+            "library, the central banks, Japan's Ministry of Finance and two statistics offices "
+            "(qrlab fetch --list) are "
             "downloaded automatically; "
             "download other files by hand and import them"
         )
@@ -98,6 +106,12 @@ def fetch_dataset(
         return snb.download_gold_reserves(fetcher, store, now=now)
     if source == snb.SOURCE:
         return snb.download_swiss_curve(fetcher, store, now=now)
+    if source == nbb.SOURCE:
+        return nbb.download_olo_curve(fetcher, store, now=now)
+    if source == mof_japan.SOURCE:
+        return mof_japan.download_jgb_curve(fetcher, store, dataset, now=now)
+    if source == bde.SOURCE:
+        return bde.download_spain_yields(fetcher, store, now=now)
     if dataset == ecb.FX_DATASET:
         return ecb.download_ecb_fx(fetcher, store, now=now)
     return ecb.download_ecb_series(fetcher, store, dataset, now=now)
