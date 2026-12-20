@@ -32,7 +32,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from qrlab.backtest import BacktestResult, TradeOnSignal, run_backtest_targets
+from qrlab.backtest import BacktestResult, Financing, TradeOnSignal, run_backtest_targets
 from qrlab.backtest.engine import Policy
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
@@ -127,6 +127,7 @@ class Terms:
     yearly_fees: Mapping[str, float]
     initial: Money
     plan: Plan | None
+    financing: Financing | None = None  # a margin account (step 22.7)
 
 
 @dataclass(frozen=True)
@@ -241,11 +242,12 @@ def run_strategy(
         taxes=terms.tax,
         initial_weights=decided.iloc[0],
         initial_value=terms.initial,
-        long_only=True,
+        long_only=terms.financing is None,
         flows=None if terms.plan is None else plan_flows(months, terms.plan, price_index),
         begin=months[0].date(),
         trade_limits=terms.trade_limits,
         ongoing_fees=fees,
+        financing=terms.financing,
     )
     return StrategyRun(strategy, result, fallbacks)
 
@@ -322,6 +324,17 @@ def summary_table(
             "taxes_paid": result.taxes_paid + sum(f.tax for f in result.flows),
             "fallbacks": run.fallbacks,
         }
+        record = result.financing
+        if record is not None:
+            living = record.exposure.dropna()
+            row |= {
+                "mean_exposure": float(living.mean()) if len(living) else math.nan,
+                "borrow_fees_paid": record.borrow_fees_paid,
+                "interest_paid": record.interest_paid,
+                "interest_earned": record.interest_earned,
+                "margin_call": "" if record.margin_call is None else f"{record.margin_call:%Y-%m}",
+                "owed": record.owed,
+            }
         rows[run.strategy.name] = row
     table = pd.DataFrame.from_dict(rows, orient="index")
     table.index.name = "strategy"
@@ -639,12 +652,16 @@ def _deflated(returns: pd.Series, price_index: pd.Series) -> pd.Series:
 
 
 def _if_sold(result: BacktestResult, terms: Terms) -> float:
+    """Return the final value less the cost and tax of closing every position, long or short."""
     value = float(result.net_values.iloc[-1])
-    if result.depleted is not None:
+    if result.depleted is not None or value <= 0.0:
         return 0.0
     holdings = result.weights.iloc[-1].to_numpy(dtype=np.float64) * value
     gains = np.clip(holdings - result.final_basis.to_numpy(dtype=np.float64), 0.0, None)
     tax = 0.0 if terms.tax is None else terms.tax.capital_gains_rate * float(gains.sum())
     rates = terms.costs.rates([str(c) for c in result.weights.columns])
-    cost = terms.costs.proportional * value if rates is None else float(rates @ holdings)
-    return value - tax - cost - terms.costs.fixed * int((holdings > 0.0).sum())
+    traded = np.abs(holdings)
+    cost = (
+        terms.costs.proportional * float(traded.sum()) if rates is None else float(rates @ traded)
+    )
+    return value - tax - cost - terms.costs.fixed * int((holdings != 0.0).sum())

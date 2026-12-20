@@ -51,6 +51,14 @@ volatility, drawdowns, worst windows, episodes, and each sleeve's cost a year), 
 (every roll's strikes, volatilities, rate, premiums and payoffs) and ``protection_sensitivity``
 (the comparison at the volatility ratio less and plus 0.2 and with no skew). Protection needs
 monthly blocks.
+
+**A margin account** (22.7, ``docs/design/22.7-short-positions.md``): with
+``[parameters.financing]`` the weights may be negative (shorts) and add up to anything, the rest
+being the account's cash, which earns or pays a cash block's return with stated spreads; shorts
+pay a stated borrowing fee and a maintenance margin closes everything when the equity is too
+small (:mod:`qrlab.experiments.kinds._financing`). The path gains ``exposure`` and
+``cash_weight``; ``borrow_sensitivity`` reruns the net ledger at other borrowing fees when there
+is a short. Not with a plan or protection.
 """
 
 from __future__ import annotations
@@ -64,7 +72,7 @@ import numpy as np
 import pandas as pd
 
 from qrlab.backtest import BacktestSummary, LedgerSummary, summarize_backtest
-from qrlab.backtest.engine import BacktestResult, Policy
+from qrlab.backtest.engine import BacktestResult, Financing, Policy
 from qrlab.blocks import (
     NATIVE,
     BlockHistory,
@@ -82,6 +90,7 @@ from qrlab.derivatives.protection import Sleeve
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _financing as fi
 from qrlab.experiments.kinds import _protection as pr
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import boolean, choice, day, number, table, text, whole
@@ -153,6 +162,14 @@ class _Parameters:
     plan: Plan | None = None
     cohort_years: int | None = None
     protection: tuple[pr.SleeveSpec, ...] = ()
+    financing: fi.FinancingSpec | None = None
+
+    @property
+    def held(self) -> tuple[str, ...]:
+        """The blocks whose history the run reads: the chosen ones and the account's cash."""
+        if self.financing is None or self.financing.cash in self.blocks:
+            return self.blocks
+        return (*self.blocks, self.financing.cash)
 
 
 _RULES = ("constant", "realised")
@@ -163,7 +180,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "weights", "currency", "real", "policy", "costs",
                   "capital_gains_tax", "initial_value"},
-        optional={"start", "end", "horizons", "episodes", "own_series", "plan", "protection"},
+        optional={"start", "end", "horizons", "episodes", "own_series", "plan", "protection",
+                  fi.KEY},
         where="[parameters]",
     )  # fmt: skip
     own = b.parse_own(parameters, spliced=True)
@@ -195,7 +213,25 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             )
         for spec in protection:  # a block held only through its sleeve needs no weight
             weights.setdefault(spec.block, 0.0)
-    check_weights(weights, columns + [spec.name for spec in protection])
+    financing = fi.parse_financing(parameters, currency=currency)
+    if financing is not None:
+        if "plan" in parameters:
+            raise ValidationError("a plan is not modelled with a margin account (financing)")
+        if protection:
+            raise ValidationError("protection is not modelled with a margin account (financing)")
+        if financing.cash in columns:
+            raise ValidationError(
+                f"financing.cash: {financing.cash} is the account's cash; leave it out of blocks"
+            )
+        frequencies = {c.frequency for c in chosen}
+        if frequencies and frequencies != {fi.cash_frequency(financing)}:
+            raise ValidationError(
+                f"financing.cash: {financing.cash} has another frequency than the blocks"
+            )
+        fi.check_signed_weights(weights, financing)
+    check_weights(
+        weights, columns + [spec.name for spec in protection], signed=financing is not None
+    )
     start = day(parameters, "start") if "start" in parameters else None
     end = day(parameters, "end") if "end" in parameters else None
     if start is not None and end is not None and start > end:
@@ -225,6 +261,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         plan=plan,
         cohort_years=cohort_years,
         protection=protection,
+        financing=financing,
     )
 
 
@@ -282,7 +319,7 @@ def _episodes(parameters: Mapping[str, object]) -> tuple[str, ...]:
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(parameters.held, currency=parameters.currency, real=parameters.real)
     needed = sorted({*needed, *b.against_datasets(parameters.own), *_cash_datasets(parameters)})
     b.check_inputs(needed, given, parameters.own, _NAME)
 
@@ -460,6 +497,14 @@ def _path(
     return frame, gross, net, net_real_returns
 
 
+def _living(values: pd.Series) -> pd.Series:
+    """Return the period returns of ``values`` while they live: empty after a value of 0."""
+    previous = values.shift(1).iloc[1:]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        returns = values.iloc[1:] / previous - 1.0
+    return returns[previous.to_numpy() > 0.0]
+
+
 def _deflate(returns: pd.Series, index: pd.Series) -> pd.Series:
     """Return :math:`(1 + r_t) / (I_t / I_{t-1}) - 1`, with :math:`I = 1` before the first."""
     previous = np.concatenate([[1.0], index.to_numpy(dtype=np.float64)[:-1]])
@@ -473,7 +518,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.blocks, currency=p.currency, real=p.real, own=own)
+    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own)
     needed = sorted({*needed, *b.splice_datasets(p.own, own), *_cash_datasets(p)})
     if own:
         currencies = sorted({o.currency for o in own})
@@ -484,12 +529,12 @@ def _run(context: RunContext) -> ExperimentOutput:
     real_history = None
     if p.real:
         real_history = block_returns(
-            p.blocks, datasets, currency=p.currency, real=True, start=start, end=end, own=own
+            p.held, datasets, currency=p.currency, real=True, start=start, end=end, own=own
         )
         start = real_history.returns.index[0].date()
         end = real_history.returns.index[-1].date()
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=False, start=start, end=end, own=own
+        p.held, datasets, currency=p.currency, real=False, start=start, end=end, own=own
     )
     protected = None
     if p.protection:
@@ -507,9 +552,23 @@ def _run(context: RunContext) -> ExperimentOutput:
             f"a portfolio has one currency: the blocks are in {sorted(in_use)}; set currency"
         )
     code = p.currency if p.currency != NATIVE else in_use.pop()
-    weights = check_weights(p.weights, list(frame.columns))
+    cash_returns = None
+    if p.financing is not None:  # the account's cash is read, not held
+        cash_returns = frame[p.financing.cash]
+        frame = frame.drop(columns=[p.financing.cash])
+        if real_frame is not None:
+            real_frame = real_frame.drop(columns=[p.financing.cash])
+    weights = check_weights(p.weights, list(frame.columns), signed=p.financing is not None)
     frequency = history.frequency
     ppy = PERIODS_PER_YEAR[frequency]
+
+    def financed(multiplier: float = 1.0) -> Financing | None:
+        if p.financing is None or cash_returns is None:
+            return None
+        return fi.financing(
+            p.financing, cash_returns, list(frame.columns), ppy, multiplier=multiplier
+        )
+
     periods = pd.DatetimeIndex(frame.index)
     inflation = (
         request_inflation(history.blocks, datasets, currency=history.currency) if p.real else None
@@ -525,6 +584,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         tax=p.tax,
         initial_value=initial,
         flows=flows,
+        financing=financed(),
     )
     planned = flows is not None
     path, gross_terms, net_terms, net_real_returns = _path(result, index, frequency, flows=planned)
@@ -542,14 +602,14 @@ def _run(context: RunContext) -> ExperimentOutput:
             gross_real = _deflate(result.gross_returns, index).dropna()
             rows["gross_real"] = _ledger_row(gross_terms, gross_real, ppy, flows=True)
             rows["net_real"] = _ledger_row(net_terms, net_real_returns.dropna(), ppy, flows=True)
-    else:
+    else:  # after a wipe-out (22.7) the returns are empty: the rows read the living periods
         rows = {
-            "gross_nominal": _ledger_row(result.gross_values, result.gross_returns, ppy),
-            "net_nominal": _ledger_row(result.net_values, result.net_returns, ppy),
+            "gross_nominal": _ledger_row(result.gross_values, result.gross_returns.dropna(), ppy),
+            "net_nominal": _ledger_row(result.net_values, result.net_returns.dropna(), ppy),
         }
         if index is not None:
-            rows["gross_real"] = _ledger_row(gross_terms, gross_terms.pct_change().iloc[1:], ppy)
-            rows["net_real"] = _ledger_row(net_terms, net_terms.pct_change().iloc[1:], ppy)
+            rows["gross_real"] = _ledger_row(gross_terms, _living(gross_terms), ppy)
+            rows["net_real"] = _ledger_row(net_terms, _living(net_terms), ppy)
     summary = pd.DataFrame.from_dict(rows, orient="index")
     summary.index.name = "ledger"
     real_alive = None if net_real_returns is None else net_real_returns.dropna()
@@ -577,6 +637,20 @@ def _run(context: RunContext) -> ExperimentOutput:
     }
     if planned:
         tables["flows"] = Tagged(plan_records(result, frequency), tag)
+    if p.financing is not None:
+        path = path.copy()
+        for name, values in fi.path_columns(result).items():
+            path[name] = np.concatenate([[np.nan], values])
+        tables["path"] = Tagged(path, tag)
+        if fi.has_short(p.weights):
+
+            def rerun(multiplier: float) -> BacktestResult:
+                return hold(frame, weights, policy=p.policy, costs=p.costs, tax=p.tax,
+                            initial_value=initial, financing=financed(multiplier))  # fmt: skip
+
+            tables["borrow_sensitivity"] = Tagged(
+                fi.sensitivity_table(rerun, p.financing, ppy, lambda d: label(d, frequency)), tag
+            )
     if p.plan is not None and p.cohort_years is not None:
         table_ = cohorts(
             frame, weights, policy=p.policy, costs=p.costs, tax=p.tax,
@@ -601,6 +675,11 @@ def _run(context: RunContext) -> ExperimentOutput:
     if index is not None:
         scalars["net_real_annualised_return"] = Tagged(rows["net_real"]["annualised_return"], tag)
         scalars["net_real_max_drawdown"] = Tagged(rows["net_real"]["max_drawdown"], tag)
+    if p.financing is not None:
+        scalars |= {
+            name: Tagged(value, tag)
+            for name, value in fi.scalars(result, lambda d: label(d, frequency)).items()
+        }
     if planned:
         starts = period_starts(periods, frequency)
         scalars["money_weighted_return"] = Tagged(money_weighted(result, starts), tag)
@@ -626,6 +705,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(_PLAN_NOTICE)
     if p.cohort_years is not None:
         notice.append(_COHORT_NOTICE)
+    if p.financing is not None:
+        notice.append(fi.NOTICE)
     if protected is not None and sleeves is not None:
         run = _Run(frame, weights, p, initial, flows, index, frequency, planned, chosen)
         extra, more, without = _protection_tables(run, protected, sleeves)
@@ -753,8 +834,8 @@ def _protection_tables(
 
 
 def _activity(result: BacktestResult, ppy: int) -> BacktestSummary:
-    """Trading activity; with flows the summary's own ledgers are not used."""
-    if not result.flows:
+    """Trading activity; with flows or a margin account the summary's own ledgers are not used."""
+    if not result.flows and result.financing is None:
         return summarize_backtest(result, periods_per_year=ppy)
     years = len(result.net_returns) / ppy
     turnover = sum(e.turnover for e in result.executions)
@@ -778,8 +859,10 @@ SCHEMA = KindSchema(
         b.BLOCKS_FIELD,
         s.mapping(
             "weights",
-            "The weight of each block (and own series), adding up to 1; long only.",
-            "Il peso di ogni blocco (e serie tua), con somma 1; solo posizioni lunghe.",
+            "The weight of each block (and own series), adding up to 1; long only, unless a "
+            "financing table makes the portfolio a margin account.",
+            "Il peso di ogni blocco (e serie tua), con somma 1; solo posizioni lunghe, salvo che "
+            "una tabella financing faccia del portafoglio un conto con margine.",
             FieldKind.TEXT,
             s.number("weight", "Weight of the block.", "Peso del blocco.", unit="fraction"),
         ),
@@ -881,6 +964,7 @@ SCHEMA = KindSchema(
         ),
         b.OWN_SERIES_SPLICED_FIELD,
         pr.protection_field(_RULES),
+        fi.FIELD,
         s.table(
             "plan",
             "Optional: the same flow at the start of every period, and cohorts.",
@@ -940,6 +1024,7 @@ KIND = ExperimentKind(
         "own_series",
         "plan",
         "protection",
+        fi.KEY,
     ),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,

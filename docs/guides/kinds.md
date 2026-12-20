@@ -575,7 +575,7 @@ Seed: not used.
 | Key | Type | Required | Unit, choices or range | Meaning |
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
-| `weights` | map of number | yes | keys: text | The weight of each block (and own series), adding up to 1; long only. |
+| `weights` | map of number | yes | keys: text | The weight of each block (and own series), adding up to 1; long only, unless a financing table makes the portfolio a margin account. |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
 | `real` | boolean | yes |  | Also in real terms: the currency's price index (euro, dollar or pound), or a JST country's own CPI. |
 | `policy` | variant | yes |  | When the portfolio trades back to its weights, chosen by type. |
@@ -642,6 +642,16 @@ Seed: not used.
 | `protection.<key>(strategy = zero_cost_collar).rate` | variant | yes |  | The options' rate: fixed, or the euro cash block's last month. |
 | `protection.<key>(strategy = zero_cost_collar).rate.source` | choice | yes | `fixed`, `euro_cash` | Selects the fields below. |
 | `protection.<key>(strategy = zero_cost_collar).rate(source = fixed).value` | number | yes | fraction | A continuous annual rate. |
+| `financing` | table | no |  | Optional: a margin account. Weights may then be negative (shorts) and add up to anything; the rest is the account's cash. |
+| `financing.cash` | text | yes |  | The cash block whose return the account's cash earns or pays, in the portfolio's currency (e.g. euro_cash). |
+| `financing.credit_spread` | number | yes | fraction; ≥ 0 and < 1 | A year: positive cash earns the cash block's return less this. |
+| `financing.debit_spread` | number | yes | fraction; ≥ 0 and < 1 | A year: negative cash (a loan) pays the cash block's return plus this. |
+| `financing.initial_margin` | number | yes | fraction; > 0 and ≤ 1 | The weights' gross exposure (longs and shorts) is at most 1 / this. |
+| `financing.maintenance_margin` | number | yes | fraction; > 0 and ≤ 1 | A margin call closes everything when the equity falls below this share of the exposure; at most the initial margin. |
+| `financing.borrow_fee` | table | yes |  | The yearly fee of borrowing what is sold short: an assumption. |
+| `financing.borrow_fee.rate` | number | yes | fraction; ≥ 0 and < 1 | A year, for every short. |
+| `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
+| `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
 | `plan` | table | no |  | Optional: the same flow at the start of every period, and cohorts. |
 | `plan.flow` | number | yes | currency units | Per period: positive to contribute, negative to withdraw. |
 | `plan.indexed` | boolean | yes |  | Whether the flow follows the price index (needs real = true). |
@@ -1233,7 +1243,7 @@ Seed: required.
 | `real` | boolean | yes |  | Report real values too, deflated by the inflation of the currency (euro, dollar or pound). |
 | `strategies` | map of variant | yes | keys: text | One to six strategies by name, each with its rule. |
 | `strategies.<key>.rule` | choice | yes | `fixed`, `volatility_target`, `trend`, `momentum`, `inverse_volatility`, `risk_budget`, `minimum_variance`, `maximum_diversification`, `hrp`, `maximum_sharpe`, `dual_momentum` | Selects the fields below. |
-| `strategies.<key>(rule = fixed).weights` | map of number | yes | keys: text | Block = weight, adding up to 1. |
+| `strategies.<key>(rule = fixed).weights` | map of number | yes | keys: text | Block = weight, adding up to 1. With a financing table a weight may be negative (a short) and the sum is free: the rest is the account's cash. |
 | `strategies.<key>(rule = fixed).policy` | variant | no |  | When this strategy alone trades. Absent: as the others. |
 | `strategies.<key>(rule = fixed).policy.type` | choice | yes | `trade_on_signal`, `calendar`, `threshold`, `buy_and_hold` | Selects the fields below. |
 | `strategies.<key>(rule = fixed).policy(type = calendar).every` | integer | yes | months; ≥ 1 | Months between two rebalancings. |
@@ -1379,6 +1389,16 @@ Seed: required.
 | `losses` | table | no |  | Italian loss rules for the capital-gains tax. Absent: no loss rules. |
 | `losses.carry_years` | integer | yes | years; ≥ 0 | Years in which a realised loss can offset later gains. |
 | `losses.fund_assets` | list of text | yes | may be empty | Blocks held through funds, whose gains cannot absorb losses. |
+| `financing` | table | no |  | Optional: a margin account. Weights may then be negative (shorts) and add up to anything; the rest is the account's cash. |
+| `financing.cash` | text | yes |  | The cash block whose return the account's cash earns or pays, in the portfolio's currency (e.g. euro_cash). |
+| `financing.credit_spread` | number | yes | fraction; ≥ 0 and < 1 | A year: positive cash earns the cash block's return less this. |
+| `financing.debit_spread` | number | yes | fraction; ≥ 0 and < 1 | A year: negative cash (a loan) pays the cash block's return plus this. |
+| `financing.initial_margin` | number | yes | fraction; > 0 and ≤ 1 | The weights' gross exposure (longs and shorts) is at most 1 / this. |
+| `financing.maintenance_margin` | number | yes | fraction; > 0 and ≤ 1 | A margin call closes everything when the equity falls below this share of the exposure; at most the initial margin. |
+| `financing.borrow_fee` | table | yes |  | The yearly fee of borrowing what is sold short: an assumption. |
+| `financing.borrow_fee.rate` | number | yes | fraction; ≥ 0 and < 1 | A year, for every short. |
+| `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
+| `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
 | `plan` | table | no |  | The same amount every month, paid in (above 0) or taken out (below 0). Absent: none. |
 | `plan.flow` | number | yes | currency units | The monthly amount. |
 | `plan.indexed` | boolean | yes |  | Grow the amount with inflation (needs real = true). |

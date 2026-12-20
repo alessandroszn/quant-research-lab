@@ -154,6 +154,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     row, and the rows after it (an issuer's source line and notices) are counted in a note.
   - Existing mappings and their results do not change.
   - Existing configs and their results do not change. No new dependency.
+- **Short positions and leverage: a margin account** (step 22.7, design note
+  `docs/design/22.7-short-positions.md`).
+  - **In the engine:** `run_backtest_targets(..., financing=Financing(...))`. Weights may be
+    negative and add up to anything; the rest is the account's cash, which earns a cash block's
+    return less a credit spread, or pays it plus a debit spread. Shorts pay a borrowing fee.
+    An initial margin bounds the targets' gross exposure; a maintenance margin closes every
+    position when the equity falls below its share of the exposure, and an account that ends
+    below zero records what is owed. The result gains a `FinancingRecord`.
+  - **In `history_lab` and in `backtest_lab`'s `fixed` rule:** `[parameters.financing]`. The
+    path or summary gains the exposure, the cash, fees, interest, margin call and debt;
+    `borrow_sensitivity` reruns every portfolio with a short at the fees times 0, 1, 2 and 4,
+    since the fee is an assumption. Refused together with a plan, option protection or trade
+    limits. The other rules of `backtest_lab`, and the kind `backtest`, stay long only.
+  - **Shorts and taxes:** a short's cost basis is the value it was opened at, and a trade that
+    turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
+    positions only these rules give the same numbers as before, to the last digit.
+  - Existing configs and their results do not change. No new dependency.
 - **One settings page for every analysis** (step 22.10a, design note
   `docs/design/22.10-advanced-workbench.md`), in place of the app's two forms.
   - Folding sections, and a name in English and Italian for every setting, with its unit and

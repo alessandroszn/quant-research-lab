@@ -184,12 +184,22 @@ class Decision:
 
 @dataclass(frozen=True)
 class FixedWeights:
-    """The typed weights, always."""
+    """The typed weights, always.
+
+    ``signed`` (a margin account, step 22.7): the weights may be negative and add up to
+    anything, the rest being the account's cash; they are then held exactly as typed.
+    """
 
     weights: Mapping[str, float]
+    signed: bool = False
 
     def __post_init__(self) -> None:
         """Validate the weights."""
+        if self.signed:
+            values = list(self.weights.values())
+            if not values or not all(math.isfinite(v) for v in values):
+                raise ValidationError("weights must be given and finite")
+            return
         _mix(self.weights)
 
     @property
@@ -353,6 +363,10 @@ def decide(
             f"the rule needs {rule.needs(estimation)} months of returns and has {len(history)}"
         )
     fallback = False
+    if isinstance(rule, FixedWeights) and rule.signed:
+        return Decision(
+            pd.Series(rule.weights, dtype=float).reindex(history.columns, fill_value=0.0)
+        )
     if isinstance(rule, FixedWeights):
         weights = pd.Series(rule.weights, dtype=float)
     elif isinstance(rule, VolatilityTarget):
