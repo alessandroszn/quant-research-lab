@@ -120,6 +120,42 @@ How to read it:
 - **The R² of 0.66 flatters** (Lewellen, Nagel and Shanken 2010). The 25 portfolios line up
   on two characteristics, and the factors were built from the same characteristics.
 
+## Joint tests of the pricing errors (step 19.2)
+
+One t-value per test asset is N tests on correlated errors, which cannot be combined by eye.
+{py:mod}`qrlab.stats.pricing_tests` tests that every pricing error is zero at once, in two
+ways, and the kind `fama_macbeth` writes both in its table `joint_tests`.
+
+- **GRS** ({py:func}`qrlab.stats.grs_test`, Gibbons, Ross and Shanken 1989): the time-series
+  intercepts of the test assets on **traded** factors, on F(N, T − N − K). The F is exact when
+  the errors are normal and independent over time given the factors, and the test needs
+  T > N + K. It is read as Sharpe ratios: it asks whether the test assets raise the largest
+  Sharpe ratio the factors reach, and both ratios are reported.
+- **The Fama-MacBeth χ²** ({py:func}`qrlab.stats.pricing_error_tests`, Cochrane 2005, §12.2):
+  the mean cross-sectional errors on χ²(N − k), with Fama-MacBeth's covariance (the stated
+  Newey-West lags) and with Shanken's (iid, for estimated betas). The covariance is singular,
+  of rank N − k; the errors are projected on an orthonormal basis of the space orthogonal to
+  the regressors, which is the Moore-Penrose form exactly. With full-sample betas and no lags
+  the two statistics differ by a scalar, $\chi^2_{Sh}=\chi^2_{FM}\,T/((T-1)(1+c))$.
+
+**What a rejection means.** The errors are not all zero, not that they are large: with 25
+portfolios and fifty years, a small error rejects. The Sharpe ratios and the mean absolute
+error give the economic size, reported apart. **GRS's F is exact only for normal errors;**
+monthly returns have fat tails and changing volatility. Several models on the same portfolios
+are several tests: their p-values are not corrected for multiple testing.
+
+**What guards it:** `tests/unit/stats/test_pricing_tests.py` checks the note's two hand
+examples in exact fractions; the alphas and their t-values against statsmodels; the
+Sharpe-ratio reading; the χ² against a pseudo-inverse and the scalar identity; invariance to
+units and to the assets' order; and GRS's size (2,000 seeded draws at T = 60) and Shanken's
+χ² size (500 draws at T = 600) within three binomial standard errors of 5 %.
+
+**On real data:** the CAPM, FF3 and FF5 on the 25 size and book-to-market portfolios,
+1963-07 to 2013-12, are all rejected. GRS gives 4.43, 3.57 and 3.12, every p below 1e-6; the
+Fama-MacBeth χ² gives 73.3, 54.4 and 54.7, every p below 1e-4. The factors' best monthly Sharpe
+ratio rises from 0.11 to 0.34. With the portfolios added it is 0.45 to 0.51, an in-sample
+maximum that the fit flatters. The numbers are from one vintage of the files (design note 19.2).
+
 ## Limits
 
 - **The bias is reported, not corrected.** Estimators that correct it (for example Shanken's

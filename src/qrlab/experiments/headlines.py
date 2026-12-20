@@ -358,7 +358,7 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     "fama_macbeth": (
         _scalar("cross_sectional_r_squared"),
         _scalar("mean_absolute_pricing_error"),
-        _scalar("shanken_c"),
+        _scalar("grs_pvalue"),
         _scalar("months"),
     ),
     "vol_surface": (

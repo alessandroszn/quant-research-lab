@@ -1178,10 +1178,12 @@ qrlab.stats.FactorSet.FF5  member = ('Mkt-RF', 'SMB', 'HML', 'RMW', 'CMA')
 qrlab.stats.FactorSet.FF3_MOM  member = ('Mkt-RF', 'SMB', 'HML', 'MOM')
 qrlab.stats.FactorSet.FF5_MOM  member = ('Mkt-RF', 'SMB', 'HML', 'RMW', 'CMA', 'MOM')
 qrlab.stats.FamaMacBethResult  class(table: 'pd.DataFrame', betas: 'pd.DataFrame', shanken_c: 'float', cross_section: 'CrossSectionResult') -> None
+qrlab.stats.GRSResult  class(statistic: 'float', df_num: 'int', df_den: 'int', pvalue: 'float', wald: 'float', wald_pvalue: 'float', alphas: 'pd.Series', alpha_tvalues: 'pd.Series', sharpe_factors: 'float', sharpe_all: 'float', residual_covariance: 'pd.DataFrame', n_periods: 'int', n_assets: 'int', n_factors: 'int') -> None
 qrlab.stats.LinearContrast  class(estimate: 'float', std_error: 'float', tvalue: 'float', pvalue: 'float') -> None
 qrlab.stats.OlsResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', r_squared: 'float', r_squared_adj: 'float', residuals: 'pd.Series', nobs: 'int', df_resid: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
 qrlab.stats.OlsResult.interval  method(confidence: 'float') -> 'tuple[pd.Series, pd.Series]'
 qrlab.stats.PanelResult  class(params: 'pd.Series', std_errors: 'pd.Series', tvalues: 'pd.Series', pvalues: 'pd.Series', covariance: 'pd.DataFrame', nobs: 'int', n_entities: 'int', n_clusters: 'int', n_times: 'int | None' = None, n_components: 'int | None' = None) -> None
+qrlab.stats.PricingErrorTests  class(pricing_errors: 'pd.Series', chi2: 'float', pvalue: 'float', chi2_shanken: 'float', pvalue_shanken: 'float', df: 'int', hac_lags: 'int', shanken_c: 'float') -> None
 qrlab.stats.RollingResult  class(params: 'pd.DataFrame', std_errors: 'pd.DataFrame', window: 'int', cov_type: 'CovType', hac_lags: 'int | None') -> None
 qrlab.stats.RomanoWolfTest  class(table: 'pd.DataFrame', alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', alpha: 'float', method: 'str', thin_draws: 'pd.Series | None' = None) -> None
 qrlab.stats.StepdownResult  class(statistics: 'pd.Series', pvalues: 'pd.Series', adjusted: 'pd.Series', rejected: 'pd.Series', alternative: 'str', alpha: 'float', n_resamples: 'int', method: 'str' = 'romano_wolf') -> None
@@ -1194,9 +1196,11 @@ qrlab.stats.cross_sectional_premia  function(excess_returns: 'pd.DataFrame', exp
 qrlab.stats.factor_exposures  function(excess_returns: 'pd.Series', factors: 'pd.DataFrame', *, model: 'FactorSet', periods_per_year: 'float', cov_type: 'CovType', hac_lags: 'int | None', momentum_column: 'str | None') -> 'FactorResult'
 qrlab.stats.fama_macbeth  function(excess_returns: 'pd.DataFrame', factors: 'pd.DataFrame', *, intercept: 'bool', hac_lags: 'int') -> 'FamaMacBethResult'
 qrlab.stats.fixed_effects_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, entity: 'pd.Series', cluster: 'pd.Series') -> 'PanelResult'
+qrlab.stats.grs_test  function(excess_returns: 'pd.DataFrame', factors: 'pd.DataFrame') -> 'GRSResult'
 qrlab.stats.natural_block_covariance  function(centred: 'np.ndarray', *, block_length: 'int') -> 'np.ndarray'
 qrlab.stats.newey_west_lags  function(n: 'int') -> 'int'
 qrlab.stats.ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'OlsResult'
+qrlab.stats.pricing_error_tests  function(excess_returns: 'pd.DataFrame', factors: 'pd.DataFrame', *, intercept: 'bool', hac_lags: 'int') -> 'PricingErrorTests'
 qrlab.stats.rolling_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, window: 'int', add_intercept: 'bool', cov_type: 'CovType', hac_lags: 'int | None') -> 'RollingResult'
 qrlab.stats.romano_wolf  function(statistics: 'pd.Series', null_draws: 'pd.DataFrame', *, alternative: 'str', alpha: 'float') -> 'StepdownResult'
 qrlab.stats.romano_wolf_means  function(returns: 'pd.DataFrame', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float') -> 'RomanoWolfTest'

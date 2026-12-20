@@ -21,6 +21,9 @@ Returns are rarely independent, so inference here is explicit about dependence:
 - ``cross_section``: :func:`fama_macbeth`, the two-pass regressions with Fama-MacBeth
   (Newey-West) and Shanken standard errors side by side, and :func:`cross_sectional_premia`,
   the second pass on given exposures.
+- ``pricing_tests``: joint tests that every pricing error is zero: :func:`grs_test` on the
+  time-series intercepts (Gibbons, Ross and Shanken), and :func:`pricing_error_tests`, the
+  Fama-MacBeth χ² with and without Shanken's correction.
 
 Sharpe-ratio inference (PSR, DSR, tests of differences) is in :mod:`qrlab.metrics`.
 """
@@ -60,6 +63,7 @@ from qrlab.stats.panel import (
     two_way_fixed_effects_ols,
     wald,
 )
+from qrlab.stats.pricing_tests import GRSResult, PricingErrorTests, grs_test, pricing_error_tests
 from qrlab.stats.regression import CovType, OlsResult, newey_west_lags, ols
 from qrlab.stats.rolling import RollingResult, rolling_ols
 
@@ -73,9 +77,11 @@ __all__ = [
     "FactorResult",
     "FactorSet",
     "FamaMacBethResult",
+    "GRSResult",
     "LinearContrast",
     "OlsResult",
     "PanelResult",
+    "PricingErrorTests",
     "RollingResult",
     "RomanoWolfTest",
     "StepdownResult",
@@ -87,9 +93,11 @@ __all__ = [
     "factor_exposures",
     "fama_macbeth",
     "fixed_effects_ols",
+    "grs_test",
     "natural_block_covariance",
     "newey_west_lags",
     "ols",
+    "pricing_error_tests",
     "rolling_ols",
     "romano_wolf",
     "romano_wolf_means",
