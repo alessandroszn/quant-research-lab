@@ -24,6 +24,8 @@ Modules:
   ``snb`` also the Swiss National Bank's gold reserves.
 - ``nbb``, ``mof_japan``, ``bde``: published government bond yields of Belgium, Japan and Spain
   (design note 22.4), from which the library builds bond blocks.
+- ``eiopa``: EIOPA's monthly risk-free curve of the euro, built from swaps, one ZIP a month
+  downloaded by hand (design note 22.8).
 - ``bls``, ``ons``: the US CPI-U (by POST, one file per decade) and the UK CPI.
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
@@ -56,6 +58,7 @@ from qrlab.data.ecb import (
     parse_hicp,
     parse_yield_curve,
 )
+from qrlab.data.eiopa import EIOPA_MATURITIES, eiopa_dataset, parse_eiopa_curve
 from qrlab.data.errors import DataNotFoundError, FetchError, IntegrityError, ParseError
 from qrlab.data.federal_reserve import (
     download_us_curve,
@@ -112,6 +115,7 @@ __all__ = [
     "BUNDESBANK_SERIES",
     "CPI_DATASETS",
     "ECB_SERIES",
+    "EIOPA_MATURITIES",
     "HAND_SOURCES",
     "KEN_FRENCH_DATASETS",
     "OSAP_FILES",
@@ -151,6 +155,7 @@ __all__ = [
     "download_uk_cpi",
     "download_us_curve",
     "download_us_real_curve",
+    "eiopa_dataset",
     "fx_rate",
     "hand_source",
     "import_local_file",
@@ -158,6 +163,7 @@ __all__ = [
     "parse_bundesbank_curve",
     "parse_cpi",
     "parse_ecb_fx",
+    "parse_eiopa_curve",
     "parse_estr",
     "parse_eurosystem_gold",
     "parse_gold_reserves",

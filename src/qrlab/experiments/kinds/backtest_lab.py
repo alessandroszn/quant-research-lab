@@ -38,6 +38,11 @@ anything, the rest being the account's cash (:mod:`qrlab.experiments.kinds._fina
 other rules stay long only and fully invested. The summary gains the exposure, fees, interest,
 margin call and debt; ``borrow_sensitivity`` reruns every strategy with a short at other
 borrowing fees. Not with a plan or trade limits.
+
+**Hedged blocks** (22.8): ``[parameters.hedging]`` hedges chosen blocks in another currency into
+the portfolio's with one-month forwards priced from the two currencies' cash blocks, for every
+rule and the benchmark alike (:mod:`qrlab.experiments.kinds._hedging`); ``hedging`` gives each
+hedge's parts a year.
 """
 
 from __future__ import annotations
@@ -52,13 +57,14 @@ import pandas as pd
 
 from qrlab.backtest import BacktestResult, Financing, TradeOnSignal
 from qrlab.backtest.engine import Policy
-from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import NATIVE, Hedge, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _financing as fi
+from qrlab.experiments.kinds import _hedging as hd
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._limits import parse_limits
 from qrlab.experiments.kinds._params import (
@@ -129,7 +135,7 @@ GRID_KEYS = frozenset({"lookback", "skip", "hold", "target", "maximum", "shrinka
 _REQUIRED = ("blocks", "currency", "real", "strategies", "decide_every", "execution_lag",
              "policy", "costs", "capital_gains_tax", "initial_value")  # fmt: skip
 _OPTIONAL = ("start", "end", "own_series", "benchmark", "risk_free", "estimation", "limits",
-             "trading", "fees", "losses", "plan", "validation", fi.KEY)  # fmt: skip
+             "trading", "fees", "losses", "plan", "validation", fi.KEY, hd.KEY)  # fmt: skip
 _NOTICE = (
     "One historical path per strategy, with the stated lag, costs, fees and taxes. Past results "
     "are not a forecast, and the best of several strategies looks better than it is: read the "
@@ -175,6 +181,12 @@ class _Parameters:
     end: date | None
     validation: _Validation
     financing: fi.FinancingSpec | None = None
+    hedging: hd.HedgingSpec | None = None
+
+    @property
+    def hedges(self) -> dict[str, Hedge]:
+        """The hedged blocks' hedges (none without a hedging table)."""
+        return hd.hedges(self.hedging)
 
     @property
     def held(self) -> tuple[str, ...]:
@@ -216,6 +228,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if risk_free is not None:
         _chosen([risk_free], names, "risk_free")
     policy = _policy(parameters["policy"], "policy")
+    hedging = hd.parse_hedging(
+        parameters, blocks=[c.id for c in chosen], currency=currency, with_cost=True
+    )
     financing = fi.parse_financing(parameters, currency=currency)
     if financing is not None:
         for key, what in (("plan", "a plan"), ("trading", "trade limits")):
@@ -264,6 +279,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         end=end,
         validation=_validation(parameters, strategies),
         financing=financing,
+        hedging=hedging,
     )
 
 
@@ -523,7 +539,10 @@ def _numbers(spec: Mapping[str, object], key: str) -> tuple[float, ...]:
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.held, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(
+        parameters.held, currency=parameters.currency, real=parameters.real,
+        hedged=parameters.hedges,
+    )  # fmt: skip
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
     if parameters.validation.grid_strategy is not None:
@@ -540,11 +559,12 @@ class _Data:
     currency: str
     notices: tuple[str, ...]
     cash: pd.Series | None = None  # the margin account's cash block (22.7), not held
+    hedging: pd.DataFrame | None = None  # each hedge's parts a year (22.8)
 
 
 def _load(context: RunContext, p: _Parameters) -> _Data:
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own)
+    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own, hedged=p.hedges)
     needed = sorted({*needed, *b.splice_datasets(p.own, own)})
     if own:
         currencies = sorted({o.currency for o in own})
@@ -554,12 +574,14 @@ def _load(context: RunContext, p: _Parameters) -> _Data:
     first, last = None, p.end
     if p.real:  # the months real values exist for
         months = block_returns(
-            p.held, datasets, currency=p.currency, real=True, end=p.end, own=own
-        ).returns.index
+            p.held, datasets, currency=p.currency, real=True, end=p.end, own=own,
+            hedged=p.hedges,
+        ).returns.index  # fmt: skip
         first, last = months[0].date(), months[-1].date()
     history = block_returns(
-        p.held, datasets, currency=p.currency, real=False, start=first, end=last, own=own
-    )
+        p.held, datasets, currency=p.currency, real=False, start=first, end=last, own=own,
+        hedged=p.hedges,
+    )  # fmt: skip
     returns, cash = history.returns, None
     if p.financing is not None:
         cash = returns[p.financing.cash]
@@ -579,6 +601,7 @@ def _load(context: RunContext, p: _Parameters) -> _Data:
         currency=p.currency if p.currency != NATIVE else in_use.pop(),
         notices=tuple(notices),
         cash=cash,
+        hedging=None if p.hedging is None else hd.hedging_table(history, 12),
     )
 
 
@@ -696,6 +719,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         borrowed = _borrow_sensitivity(p, data, terms, runs, opened, index)
         if borrowed is not None:
             tables["borrow_sensitivity"] = Tagged(borrowed, tag)
+    if data.hedging is not None:
+        tables["hedging"] = Tagged(data.hedging, tag)
     luck = _luck(runs, cells, cell_runs, risk_free, list(known.values()), count)
     tables["luck"] = Tagged(luck, "in_sample")
     best = str(luck["name"].iloc[0])
@@ -744,6 +769,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
     if p.financing is not None:
         notice.append(fi.NOTICE)
+    if p.hedging is not None:
+        notice.append(hd.NOTICE)
     if p.limits != Limits(None, {}, {}):
         notice.append("The limits bind the weights the rules choose, not the typed ones.")
     notice.append(ADVICE)

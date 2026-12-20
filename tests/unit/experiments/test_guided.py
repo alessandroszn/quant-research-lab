@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import tomllib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -190,6 +190,30 @@ def test_what_is_missing_and_what_cannot_be_told(tmp_path: Path) -> None:
     assert "nope" in unknown.problem
     assert stored_inputs("asset_history", {"blocks": "x", "currency": "EUR"}, store).problem
     assert stored_inputs("asset_history", {"blocks": ["euro_cash"]}, store).problem
+
+
+def test_the_files_of_hedges_and_swaps(tmp_path: Path) -> None:
+    """A hedge reads its two cash blocks; a swap its curve's files (design note 22.8)."""
+    store = _store(tmp_path)
+    hedging = {"hedging": {"blocks": ["developed_equity"], "ratio": 1.0, "cost": 0.0}}
+    hedged = stored_inputs("history_lab", {**BLOCKS, "real": False, **hedging}, store)
+    # developed_equity is in USD: the forward needs euro cash (EONIA, then ESTR) and US cash
+    # (Ken French's risk-free rate), which this store does not hold.
+    assert sorted(hedged.found) == ["ecb_fx", "kf_developed", "yc_10y", "yc_9y"]
+    assert sorted(hedged.missing) == ["F-F_Research_Data_Factors", "eonia", "estr"]
+    # A shock lab hedges without cash: nothing more to read.
+    assert stored_inputs("shock_lab", {**BLOCKS, **hedging}, store) == StoredInputs()
+    swap = {"name": "s", "curve": "euro_aaa", "maturity": 10, "side": "payer", "notional": 1.0}
+    swaps = stored_inputs("shock_lab", BLOCKS | {"swaps": [swap]}, store)
+    assert sorted(swaps.found) == ["yc_10y", "yc_9y"]  # the example store has these two
+    assert len(swaps.missing) == 28
+    assert "yc_aaa_spot_30y" in swaps.missing
+    eiopa = {**swap, "curve": "eiopa_euro", "as_of": date(2026, 10, 31)}
+    both = stored_inputs("shock_lab", BLOCKS | {"swaps": [eiopa]}, store)
+    assert "EIOPA_RFR_20261031" in both.missing  # and the ECB's curve, for curve_check
+    assert len(both.missing) == 29
+    no_day = stored_inputs("shock_lab", BLOCKS | {"swaps": [{**eiopa, "as_of": None}]}, store)
+    assert no_day == StoredInputs()  # the kind says what is wrong
 
 
 def test_block_kinds_are_the_kinds_with_block_inputs() -> None:

@@ -26,6 +26,18 @@ window of the blocks' history (``[parameters.history]``, which needs their data 
 
 These come from the window's estimates and are tagged ``in_sample``, as are the shocks' tables
 once a shock is propagated.
+
+22.8 (design note ``docs/design/22.8-swaps-and-hedging.md``), only when asked:
+
+- ``[parameters.hedging]`` hedges chosen blocks against currency moves at a ratio: a block
+  hedged at :math:`h` loses :math:`h` of the move (:mod:`qrlab.experiments.kinds._hedging`);
+- ``[[parameters.swaps]]`` adds payer or receiver swaps to the candidates, each on a share of
+  the candidate's value and valued on one stored zero curve on one day
+  (:mod:`qrlab.experiments.kinds._swaps`); ``rates_bp`` revalues them on the curve moved in
+  parallel, and each shock's tables give the swap's contribution as a row of its own. ``swaps``
+  gives each swap's par rate, value and DV01, and ``curve_check`` EIOPA's par rates against the
+  ECB AAA curve's when a swap is on EIOPA's curve. Swaps need their curves' files; reverse
+  stress tests do not see swaps and are refused with them.
 """
 
 from __future__ import annotations
@@ -42,6 +54,8 @@ from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _hedging as hd
+from qrlab.experiments.kinds import _swaps as sw
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import boolean, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
@@ -103,13 +117,20 @@ class _Parameters:
     horizon: int | None = None
     own: tuple[b.Own, ...] = ()
     funds: tuple[FundFacts, ...] = ()
+    hedging: hd.HedgingSpec | None = None
+    swaps: tuple[sw.SwapSpec, ...] = ()
+
+    @property
+    def ratios(self) -> dict[str, float]:
+        """Each hedged block's hedge ratio against a currency move."""
+        return {k: h.ratio for k, h in hd.hedges(self.hedging).items()}
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "candidates", "shocks", "value"},
-        optional={"history", "reverse", "own_series"},
+        optional={"history", "reverse", "own_series", hd.KEY, sw.KEY},
         where="[parameters]",
     )
     currency = text(parameters, "currency")
@@ -129,8 +150,12 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     facts = tuple(block_facts(block(n)) for n in names)
     funds = tuple(_fund(o) for o in own)
     shocks = _shocks(parameters["shocks"])
+    hedging = hd.parse_hedging(parameters, blocks=names, currency=currency, with_cost=False)
+    ratios = {k: h.ratio for k, h in hd.hedges(hedging).items()}
     for shock in shocks:  # checked against the blocks now, not at run time
-        shocked_returns(shock, facts, currency, funds=funds)
+        shocked_returns(shock, facts, currency, funds=funds, hedged=ratios)
+    swaps = sw.parse_swaps(parameters, currency=currency, candidates=list(candidates),
+                           taken=set(names) | {o.key for o in own})  # fmt: skip
     value = number(parameters, "value")
     if value <= 0:
         raise ValidationError("value must be positive")
@@ -159,8 +184,10 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "propagate and [parameters.reverse] need [parameters.history]: the window their "
             "estimates come from"
         )
+    if losses and swaps:
+        raise ValidationError("reverse stress tests do not see swaps: leave one of them out")
     return _Parameters(facts, currency, candidates, shocks, value, data_currency, history,
-                       propagated, losses, horizon, own, funds)  # fmt: skip
+                       propagated, losses, horizon, own, funds, hedging, swaps)  # fmt: skip
 
 
 def _fund(spec: b.Own) -> FundFacts:
@@ -232,6 +259,8 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
         blocks = [f.id for f in parameters.facts]
         needed = needed_datasets(blocks, currency=parameters.data_currency, real=False)
     b.check_inputs(needed, given, parameters.own, _NAME)
+    if parameters.swaps:
+        sw.check_inputs(parameters.swaps, given, _NAME)
 
 
 def _window(p: _Parameters, context: RunContext) -> tuple[pd.DataFrame, tuple[str, ...]]:
@@ -309,10 +338,11 @@ def _run(context: RunContext) -> ExperimentOutput:
     assert isinstance(p, _Parameters)
     window, own_notes = _window(p, context) if p.history is not None else (None, ())
     label = "" if window is None else _label(window)
+    priced = sw.price(context, p.swaps) if p.swaps else ()
     results, parts, coverage = [], [], []
     spread_rows: list[dict[str, object]] = []
     for shock in p.shocks:
-        returns = shocked_returns(shock, p.facts, p.currency, funds=p.funds)
+        returns = shocked_returns(shock, p.facts, p.currency, funds=p.funds, hedged=p.ratios)
         if shock.name in p.propagated:
             assert window is not None  # checked by _parse
             returns, rows = _spread(shock, returns, window, label)
@@ -323,10 +353,23 @@ def _run(context: RunContext) -> ExperimentOutput:
                 "shock": shock.name, "block": block_id, "rules": row["rules"],
                 "shocked": bool(row["shocked"]), "note": row["note"],
             })  # fmt: skip
+        moved = {}
+        for swap in priced:
+            rated = shock.rates_bp is not None
+            moved[swap.spec.name] = sw.move(swap, shock.rates_bp) if rated else 0.0  # type: ignore[arg-type]
+            coverage.append({
+                "shock": shock.name, "block": swap.spec.name, "rules": "rates" if rated else "",
+                "shocked": rated, "note": "" if rated else "a swap moves with rates_bp only",
+            })  # fmt: skip
         for name, weights in p.candidates.items():
             nominal, real, contributions = shock_candidate(
                 pd.Series(weights, dtype=float), returns, shock.inflation
             )
+            held = [swap for swap in priced if name in swap.spec.candidates]
+            if held:
+                nominal += sum(moved[swap.spec.name] for swap in held)
+                if shock.inflation is not None:
+                    real = (1.0 + nominal) / (1.0 + shock.inflation) - 1.0
             results.append({
                 "candidate": name, "shock": shock.name, "nominal_return": nominal,
                 "real_return": real, "value_change": p.value * nominal,
@@ -339,6 +382,13 @@ def _run(context: RunContext) -> ExperimentOutput:
                     "weight": weight, "shocked_return": shocked[str(block_id)],
                     "contribution": float(contribution),
                 })  # fmt: skip
+            for swap in held:
+                change = moved[swap.spec.name]
+                parts.append({
+                    "candidate": name, "shock": shock.name, "block": swap.spec.name,
+                    "weight": swap.spec.notional, "shocked_return": change / swap.spec.notional,
+                    "contribution": change,
+                })  # fmt: skip
     tag = "in_sample" if p.propagated else "descriptive"
     tables = {
         "shocks": Tagged(pd.DataFrame(results), tag),
@@ -347,6 +397,11 @@ def _run(context: RunContext) -> ExperimentOutput:
     }
     if p.propagated:
         tables["propagated"] = Tagged(pd.DataFrame(spread_rows), "in_sample")
+    if priced:
+        tables["swaps"] = Tagged(sw.swap_table(priced), "descriptive")
+        check = sw.curve_check(context, priced)
+        if check is not None:
+            tables["curve_check"] = Tagged(check, "descriptive")
     unshocked = sum(1 for row in coverage if not row["shocked"])
     scalars = {
         "shocks": Tagged(float(len(p.shocks)), tag),
@@ -356,6 +411,10 @@ def _run(context: RunContext) -> ExperimentOutput:
     if p.own:
         notice.append(_OWN_NOTICE)
     notice.extend(own_notes)
+    if p.hedging is not None:
+        notice.append(hd.SHOCK_NOTICE)
+    if priced:
+        notice.append(sw.NOTICE)
     if p.propagated:
         notice.append(_PROPAGATE_NOTICE.format(window=label))
     if p.losses:
@@ -371,7 +430,7 @@ def _run(context: RunContext) -> ExperimentOutput:
 
 
 SCHEMA = KindSchema(
-    inputs=b.input_specs(),
+    inputs=(*b.input_specs(), *sw.input_specs(set(b.INPUTS))),
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
@@ -482,6 +541,8 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        hd.SHOCK_FIELD,
+        sw.FIELD,
     ),
 )
 
@@ -496,8 +557,8 @@ KIND = ExperimentKind(
     parameters=("blocks", "currency", "candidates", "shocks", "value"),
     parse=_parse,
     run=_run,
-    optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("history", "reverse", "own_series"),
+    optional_inputs=(*b.INPUTS, *(n for n in sw.CURVE_INPUTS if n not in b.INPUTS), sw.EIOPA_INPUT),
+    optional_parameters=("history", "reverse", "own_series", hd.KEY, sw.KEY),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

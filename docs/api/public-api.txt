@@ -32,21 +32,28 @@ qrlab.blocks.Aligned  class(returns: 'pd.DataFrame', coverage: 'pd.DataFrame', c
 qrlab.blocks.BOND_MATURITIES  constant tuple = [2, 5, 10, 20]
 qrlab.blocks.BlockComparison  class(first: 'pd.Timestamp', last: 'pd.Timestamp', months: 'int', fund_annualised: 'float | None', blocks_annualised: 'float | None', block_difference: 'float | None', block_tracking_error: 'float | None', ter: 'float | None', difference_plus_ter: 'float | None') -> None
 qrlab.blocks.BlockFit  class(months: 'int', correlation: 'float | None', beta: 'float | None') -> None
-qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>) -> None
+qrlab.blocks.BlockHistory  class(returns: 'pd.DataFrame', blocks: 'tuple[BuildingBlock, ...]', currency: 'str', real: 'bool', first: 'Mapping[str, pd.Timestamp]', last: 'Mapping[str, pd.Timestamp]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>, hedges: 'Mapping[str, pd.DataFrame]' = <factory>) -> None
 qrlab.blocks.BlockHistory.frequency  attribute Frequency.MONTHLY
 qrlab.blocks.BlockMapping  class(funds: 'Mapping[str, Mapping[str, float]]', cash: 'Mapping[str, Mapping[str, float]]') -> None
 qrlab.blocks.BlockWeights  class(total: 'float', rows: 'pd.DataFrame', weights: 'pd.Series', unmapped: 'pd.DataFrame', mapped_share: 'float') -> None
 qrlab.blocks.BuildingBlock  class(id: 'str', name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', datasets: 'tuple[str, ...]', construction: 'str', method: 'str', first_month: 'str', build: 'Callable[[Mapping[str, Dataset]], pd.Series]', frequency: 'Frequency' = <Frequency.MONTHLY: 'ME'>, deflator: 'Callable[[Mapping[str, Dataset]], pd.Series] | None' = None) -> None
 qrlab.blocks.BuildingBlock.frequency  attribute Frequency.MONTHLY
 qrlab.blocks.BuildingBlock.returns  method(datasets: 'Mapping[str, Dataset]') -> 'pd.Series'
+qrlab.blocks.CASH_BLOCKS  constant dict
 qrlab.blocks.CASH_TABLE  constant str = 'cash'
 qrlab.blocks.CATALOGUE  constant mappingproxy
 qrlab.blocks.COUPON_FREQUENCIES  constant tuple = [1, 2]
+qrlab.blocks.CURVES  constant dict
+qrlab.blocks.CURVE_YEARS  constant tuple = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+qrlab.blocks.CurveRates  class(name: 'str', day: 'date', maturities: 'tuple[float, ...]', rates: 'tuple[float, ...]', currency: 'str') -> None
+qrlab.blocks.CurveSource  class(currency: 'str', name_en: 'str', name_it: 'str', datasets: 'Callable[[date | None], tuple[str, ...]]', column: 'Callable[[int], tuple[str, str]]', dated: 'bool' = False) -> None
+qrlab.blocks.CurveSource.dated  attribute bool = False
 qrlab.blocks.DAYS_PER_YEAR  constant float = 365.25
 qrlab.blocks.ESTR_START  constant date
 qrlab.blocks.FX_DATASET  constant str = 'eurofxref-hist'
 qrlab.blocks.GOLD_SWITCH  constant Timestamp
 qrlab.blocks.HICP_DATASET  constant str = 'hicp_euro_area'
+qrlab.blocks.Hedge  class(ratio: 'float', cost: 'float') -> None
 qrlab.blocks.JST_COUNTRIES  constant mappingproxy
 qrlab.blocks.MAX_FIXING_GAP_DAYS  constant int = 5
 qrlab.blocks.MAX_TER  constant float = 0.05
@@ -70,7 +77,7 @@ qrlab.blocks.US_CPI_OCTOBER_2025  constant float = 325.604
 qrlab.blocks.against_blocks  function(fund: 'pd.Series', mix: 'pd.Series', *, ter: 'float | None' = None) -> 'BlockComparison'
 qrlab.blocks.aligned_returns  function(files: 'Mapping[str, PriceFile]', *, frequency: 'str', repeated: 'str', currency: 'str', fx: 'pd.DataFrame | None') -> 'Aligned'
 qrlab.blocks.block  function(block_id: 'str') -> 'BuildingBlock'
-qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None, own: 'Sequence[BuildingBlock]' = ()) -> 'BlockHistory'
+qrlab.blocks.block_returns  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool', start: 'date | None' = None, end: 'date | None' = None, own: 'Sequence[BuildingBlock]' = (), hedged: 'Mapping[str, Hedge] | None' = None) -> 'BlockHistory'
 qrlab.blocks.block_weights  function(funds: 'Mapping[str, float]', cash: 'Mapping[str, float]', mapping: 'BlockMapping') -> 'BlockWeights'
 qrlab.blocks.bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.cash_left_out  function(currency: 'str', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
@@ -81,19 +88,22 @@ qrlab.blocks.closed_month_bond_returns  function(curve_short: 'pd.Series', curve
 qrlab.blocks.complete_us_cpi  function(cpi: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.convert_returns  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str') -> 'pd.Series'
 qrlab.blocks.curve_bond_returns  function(par: 'pd.DataFrame', *, maturity: 'int', coupons_per_year: 'int', closed_month: 'bool') -> 'pd.Series'
+qrlab.blocks.curve_datasets  function(name: 'str', as_of: 'date | None') -> 'tuple[str, ...]'
+qrlab.blocks.curve_rates  function(name: 'str', datasets: 'Mapping[str, Dataset]', as_of: 'date | None') -> 'CurveRates'
 qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.exact_par_bond_returns  function(zeros: 'pd.DataFrame', observed: 'pd.DatetimeIndex', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.fit_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'BlockFit'
 qrlab.blocks.fund_left_out  function(*, instrument_type: 'str | None', ter: 'float | None', hedged_to: 'str | None', distribution: 'str | None', benchmark: 'str | None', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
 qrlab.blocks.fund_ter  function(values: 'Mapping[str, float]', ters: 'Mapping[str, float | None]', total: 'float') -> 'float | None'
 qrlab.blocks.gold_returns  function(eurosystem: 'pd.Series', snb: 'pd.Series', fx: 'pd.DataFrame') -> 'pd.Series'
+qrlab.blocks.hedge_parts  function(returns: 'pd.Series', fx: 'pd.DataFrame', *, source: 'str', target: 'str', home_cash: 'pd.Series', foreign_cash: 'pd.Series', ratio: 'float', cost: 'float', periods_per_year: 'int') -> 'pd.DataFrame'
 qrlab.blocks.implied_gold_price  function(value: 'pd.Series', ounces: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.inflation_returns  function(hicp: 'pd.Series') -> 'pd.Series'
 qrlab.blocks.market_returns  function(factors: 'pd.DataFrame') -> 'pd.Series'
 qrlab.blocks.mix_returns  function(blocks: 'pd.DataFrame', shares: 'Mapping[str, float]') -> 'pd.Series'
 qrlab.blocks.month_end_observations  function(daily: 'pd.DataFrame') -> 'pd.DataFrame'
 qrlab.blocks.monthly_curve_bond_returns  function(curve_short: 'pd.Series', curve_long: 'pd.Series', *, maturity: 'int') -> 'pd.Series'
-qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = ()) -> 'list[str]'
+qrlab.blocks.needed_datasets  function(block_ids: 'Sequence[str]', *, currency: 'str', real: 'bool', own: 'Sequence[BuildingBlock]' = (), hedged: 'Mapping[str, Hedge] | None' = None) -> 'list[str]'
 qrlab.blocks.own_block  function(key: 'str', returns: 'pd.Series', *, name_en: 'str', name_it: 'str', asset_class: 'str', currency: 'str', method: 'str') -> 'BuildingBlock'
 qrlab.blocks.par_bond_returns  function(month_ends: 'pd.DataFrame', *, column: 'str', maturity: 'int', coupons_per_year: 'int') -> 'pd.Series'
 qrlab.blocks.par_to_zero  function(par: 'pd.DataFrame', *, coupons_per_year: 'int', maturities: 'Sequence[int]') -> 'pd.DataFrame'
@@ -219,6 +229,7 @@ qrlab.data.Decision  enum
 qrlab.data.Decision.ALLOWED  member = 'allowed'
 qrlab.data.Decision.OWNER_DECISION  member = 'owner_decision'
 qrlab.data.ECB_SERIES  constant mappingproxy
+qrlab.data.EIOPA_MATURITIES  constant tuple = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150]
 qrlab.data.FetchError  exception(message: 'str', *, transient: 'bool' = False, retry_after: 'float | None' = None) -> 'None'
 qrlab.data.FetchError.retry_after  property
 qrlab.data.FetchError.transient  property
@@ -284,6 +295,7 @@ qrlab.data.download_swiss_curve  function(fetcher: 'Fetcher', store: 'RawStore',
 qrlab.data.download_uk_cpi  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_us_curve  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_us_real_curve  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
+qrlab.data.eiopa_dataset  function(day: 'date') -> 'str'
 qrlab.data.fx_rate  function(dataset: 'Dataset', *, quote: 'Currency', on: 'date') -> 'FxRate'
 qrlab.data.hand_source  function(key: 'object') -> 'HandSource'
 qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user', terms: 'str' = 'user-supplied file; stays in the git-ignored data folder') -> 'StoredFile'
@@ -291,6 +303,7 @@ qrlab.data.load_csv_mapping  function(path: 'Path') -> 'CsvMapping'
 qrlab.data.parse_bundesbank_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_cpi  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_ecb_fx  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
+qrlab.data.parse_eiopa_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_estr  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_eurosystem_gold  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_gold_reserves  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
@@ -441,6 +454,7 @@ qrlab.derivatives.OptionType.PUT  member = 'put'
 qrlab.derivatives.OptionValue  class(price: 'float', delta: 'float', gamma: 'float', vega: 'float', theta: 'float', rho: 'float', d1: 'float', d2: 'float', time: 'float', days_per_year: 'int | None' = None) -> None
 qrlab.derivatives.OptionValue.theta_per_day  property
 qrlab.derivatives.OptionValue.vega_per_point  property
+qrlab.derivatives.PAYMENTS_PER_YEAR  constant tuple = [1, 2, 4, 12]
 qrlab.derivatives.POSITIONS  constant tuple = ['short', 'long']
 qrlab.derivatives.PSI_CRITICAL  constant float = 1.5
 qrlab.derivatives.ParityForward  class(time: 'float', discount: 'float', forward: 'float', rate: 'float', strikes: 'tuple[float, ...]', residuals: 'tuple[float, ...]') -> None
@@ -474,6 +488,9 @@ qrlab.derivatives.SviSlice.right_intercept  property
 qrlab.derivatives.SviSlice.right_wing  property
 qrlab.derivatives.SviSlice.slope  method(k: 'ArrayLike') -> 'Array'
 qrlab.derivatives.SviSlice.total_variance  method(k: 'ArrayLike') -> 'Array'
+qrlab.derivatives.Swap  class(maturity: 'float', fixed_rate: 'float', payments_per_year: 'int', side: 'SwapSide', notional: 'float' = 1.0) -> None
+qrlab.derivatives.Swap.notional  attribute float = 1.0
+qrlab.derivatives.SwapSide  constant _LiteralGenericAlias
 qrlab.derivatives.SyntheticQuote  class(time: 'float', strike: 'float', option_type: 'OptionType', bid: 'float', ask: 'float', volatility: 'float', quoted_volatility: 'float') -> None
 qrlab.derivatives.TreeValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', steps: 'int', boundary: 'tuple[tuple[float, float], ...]' = ()) -> None
 qrlab.derivatives.TreeValue.boundary  attribute tuple = []
@@ -490,6 +507,7 @@ qrlab.derivatives.ZeroCurve  class(maturities: 'tuple[float, ...]', rates: 'tupl
 qrlab.derivatives.ZeroCurve.discount  method(time: 'float') -> 'float'
 qrlab.derivatives.ZeroCurve.shifted  method(shift: 'float') -> 'ZeroCurve'
 qrlab.derivatives.ZeroCurve.zero_rate  method(time: 'float') -> 'float'
+qrlab.derivatives.annuity  function(curve: 'ZeroCurve', maturity: 'float', payments_per_year: 'int') -> 'float'
 qrlab.derivatives.asset_or_nothing_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.barrier_value  function(option_type: 'OptionType', kind: 'BarrierKind', *, spot: 'float', strike: 'float', barrier: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', rebate: 'float') -> 'float'
 qrlab.derivatives.bgk_level  function(level: 'float', *, down: 'bool', volatility: 'float', time: 'float', dates: 'int') -> 'float'
@@ -523,6 +541,7 @@ qrlab.derivatives.crank_nicolson  function(option_type: 'OptionType', exercise: 
 qrlab.derivatives.crr_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
 qrlab.derivatives.delta_hedge  function(spots: 'Array', times: 'Array', hedge: 'Hedge') -> 'HedgeOutcome'
 qrlab.derivatives.density_factor  function(k: 'ArrayLike', total_variance: 'ArrayLike', slope: 'ArrayLike', curvature: 'ArrayLike') -> 'Array'
+qrlab.derivatives.dv01  function(swap: 'Swap', curve: 'ZeroCurve') -> 'float'
 qrlab.derivatives.european_estimators  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', accrual: 'float' = 0.0, duration: 'float' = 0.0) -> 'dict[str, np.ndarray]'
 qrlab.derivatives.exotic_monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence', terminal_control: 'bool' = False) -> 'ExoticMonteCarloValue'
 qrlab.derivatives.exotic_value  function(contract: 'OptionContract', market: 'Market') -> 'ExoticValue'
@@ -554,6 +573,7 @@ qrlab.derivatives.local_vol_grid  function(option_type: 'OptionType', *, model: 
 qrlab.derivatives.local_vol_monte_carlo  function(option_type: 'OptionType', *, model: 'LocalVolatility', strike: 'float', time: 'float', paths: 'int', steps: 'int', rng: 'np.random.Generator', antithetic: 'bool' = True) -> 'LocalVolMonteCarlo'
 qrlab.derivatives.lookback_value  function(option_type: 'OptionType', kind: 'LookbackStrike', *, spot: 'float', extreme: 'float', strike: 'float | None', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence') -> 'MonteCarloValue'
+qrlab.derivatives.par_rate  function(curve: 'ZeroCurve', maturity: 'float', payments_per_year: 'int') -> 'float'
 qrlab.derivatives.parity_forward  function(strikes: 'ArrayLike', calls: 'ArrayLike', puts: 'ArrayLike', *, time: 'float', nearest: 'int') -> 'ParityForward'
 qrlab.derivatives.path_dimensions  function(contract: 'OptionContract', market: 'Market') -> 'int'
 qrlab.derivatives.payoff_at_expiry  function(legs: 'Sequence[Leg]', underlying: 'float', spots: 'np.ndarray | Sequence[float]') -> 'np.ndarray'
@@ -570,6 +590,7 @@ qrlab.derivatives.strategy_measures  function(strategy: 'OptionStrategy', market
 qrlab.derivatives.strategy_simulation  function(strategy: 'OptionStrategy', market: 'Market', *, futures: 'bool', paths: 'int', antithetic: 'bool', seed: 'int') -> 'Estimate'
 qrlab.derivatives.strategy_value  function(strategy: 'OptionStrategy', market: 'Market', pricing: 'Pricing', *, on: 'date | None' = None, spot: 'float | None' = None) -> 'float'
 qrlab.derivatives.strike_for_delta  function(option_type: 'OptionType', delta: 'float', market: 'Market', expiry: 'date', volatility: 'float', *, futures: 'bool') -> 'float'
+qrlab.derivatives.swap_value  function(swap: 'Swap', curve: 'ZeroCurve') -> 'float'
 qrlab.derivatives.synthetic_quotes  function(*, spot: 'float', rate: 'float', dividend_yield: 'float', times: 'Sequence[float]', atm_volatility: 'Sequence[float]', parameters: 'SsviParameters', moneyness: 'Sequence[float]', noise: 'float', spread: 'float', rng: 'np.random.Generator') -> 'tuple[SyntheticQuote, ...]'
 qrlab.derivatives.time_nodes  function(time: 'float', steps: 'int', expiries: 'tuple[float, ...]') -> 'Array'
 qrlab.derivatives.trailing_volatility  function(block_returns: 'np.ndarray', *, window: 'int', periods_per_year: 'int') -> 'np.ndarray'
@@ -811,7 +832,7 @@ qrlab.lab.rolling_table  function(returns: 'pd.Series', *, horizons: 'Sequence[i
 qrlab.lab.sensitivity_table  function(scenario: 'Scenario', candidates: 'Mapping[str, pd.Series]', plan: 'Plan', *, goal_real: 'float', derive: 'Callable[[Scenario, str], Scenario] | None' = None) -> 'pd.DataFrame'
 qrlab.lab.shifted_scenario  function(scenario: 'Scenario', key: 'str', *, periods_per_year: 'int') -> 'Scenario | None'
 qrlab.lab.shock_candidate  function(weights: 'pd.Series', returns: 'pd.DataFrame', inflation: 'float | None') -> 'tuple[float, float, pd.Series]'
-qrlab.lab.shocked_returns  function(shock: 'Shock', blocks: 'Sequence[BlockFacts]', currency: 'str', *, funds: 'Sequence[FundFacts]' = ()) -> 'pd.DataFrame'
+qrlab.lab.shocked_returns  function(shock: 'Shock', blocks: 'Sequence[BlockFacts]', currency: 'str', *, funds: 'Sequence[FundFacts]' = (), hedged: 'Mapping[str, float] | None' = None) -> 'pd.DataFrame'
 qrlab.lab.simulate_bootstrap  function(window: 'pd.DataFrame', *, mean_block_length: 'float', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_copula  function(window: 'pd.DataFrame', *, family: 'str', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'
 qrlab.lab.simulate_estimated  function(window: 'pd.DataFrame', *, engine: 'str', dof: 'float | None', paths: 'int', periods: 'int', rng: 'np.random.Generator', periods_per_year: 'int', max_cells: 'int') -> 'Scenario'

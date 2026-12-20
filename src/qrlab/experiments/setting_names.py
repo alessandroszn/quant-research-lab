@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _swaps as sw
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
 __all__ = [
@@ -375,6 +376,21 @@ NAMES: Names = {
         "Fees also shown multiplied by",
         "Costi mostrati anche moltiplicati per",
     ),
+    # --- currency hedging and swaps (22.8)
+    "hedging": ("Currency hedging with forwards", "Copertura del cambio con forward"),
+    "hedging.blocks": ("Blocks hedged", "Mattoni coperti"),
+    "hedging.ratio": ("Share of the value hedged", "Quota del valore coperta"),
+    "hedging.cost": ("Cost of the forwards, a year", "Costo dei forward, all'anno"),
+    "swaps": ("Interest-rate swaps", "Swap su tassi d'interesse"),
+    "swaps.name": ("Name of the swap", "Nome dello swap"),
+    "swaps.curve": ("Zero curve it is valued on", "Curva a zero su cui è valutato"),
+    "swaps.as_of": ("Day of the curve", "Giorno della curva"),
+    "swaps.maturity": ("Maturity, in years", "Scadenza, in anni"),
+    "swaps.side": ("Pays or receives the fixed rate", "Paga o riceve il tasso fisso"),
+    "swaps.notional": ("Notional, a share of the value", "Nozionale, quota del valore"),
+    "swaps.fixed_rate": ("Fixed rate a year", "Tasso fisso all'anno"),
+    "swaps.payments_per_year": ("Fixed payments a year", "Pagamenti fissi all'anno"),
+    "swaps.candidates": ("Candidates that hold it", "Candidati che lo detengono"),
     # --- protection
     "protection": ("Protection with options", "Protezione con opzioni"),
     "protection.strategy": ("Kind of protection", "Tipo di protezione"),
@@ -758,6 +774,22 @@ CHOICES: Names = {
     "yield": ("A continuous yield", "Un rendimento continuo"),
     "dividends.type=cash": ("Amounts at dates", "Importi in date"),
     "side=buy": ("Buy", "Compra"),
+    "swaps.side=payer": ("Pays fixed (payer)", "Paga il fisso (payer)"),
+    "swaps.side=receiver": ("Receives fixed (receiver)", "Riceve il fisso (receiver)"),
+    "swaps.curve=euro_aaa": (
+        "ECB, AAA euro-area government bonds",
+        "BCE, titoli di Stato AAA dell'area euro",
+    ),
+    "swaps.curve=german": (
+        "Bundesbank, German government bonds",
+        "Bundesbank, titoli di Stato tedeschi",
+    ),
+    "swaps.curve=us": ("Federal Reserve, US Treasuries", "Federal Reserve, Treasury USA"),
+    "swaps.curve=uk": ("Bank of England, gilts", "Bank of England, gilt britannici"),
+    "swaps.curve=eiopa_euro": (
+        "EIOPA, euro risk-free rate (swaps)",
+        "EIOPA, tasso privo di rischio in euro (swap)",
+    ),
     "side=sell": ("Sell", "Vendi"),
     "strike.as=price": ("price", "prezzo"),
     "strike.as=percent": ("% of price", "% del prezzo"),
@@ -844,6 +876,10 @@ CHOICES: Names = {
 """Value, or end of a path and ``=value`` -> its name in English and Italian."""
 
 INPUTS: Names = {
+    "eiopa_curve": (
+        "EIOPA's euro curve (swaps), one month end",
+        "Curva dell'euro di EIOPA (swap), una fine mese",
+    ),
     "returns": ("Returns of the assets", "Rendimenti degli attivi"),
     "transactions": ("Transactions", "Operazioni"),
     "transactions_mapping": ("How transactions are read", "Come si leggono le operazioni"),
@@ -894,6 +930,8 @@ INPUTS: Names = {
 """Input -> its name; the building blocks' datasets take theirs from the catalogue of data."""
 
 SECTION_TITLES: Names = {
+    "hedging": ("Currency hedging", "Copertura del cambio"),
+    "swaps": ("Interest-rate swaps", "Swap su tassi d'interesse"),
     "portfolio": ("Portfolio", "Portafoglio"),
     "market": ("Market", "Mercato"),
     "contracts": ("Options", "Opzioni"),
@@ -1036,6 +1074,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         rebalancing: policy
         costs: costs capital_gains_tax
         financing: financing
+        hedging: hedging
         protection: protection
         data: inputs own_series
     """),
@@ -1047,6 +1086,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         rebalancing: policy trading
         costs: costs fees capital_gains_tax losses
         financing: financing
+        hedging: hedging
         limits: limits
         plan: plan
         method: estimation risk_free
@@ -1079,6 +1119,8 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
     "shock_lab": _layout("""
         portfolio: blocks candidates value currency
         shocks: shocks reverse
+        hedging: hedging
+        swaps: swaps
         period: history
         data: inputs own_series
     """),
@@ -1180,6 +1222,8 @@ def input_name(name: str, language: str) -> str:
     """Return an input file's name: what the dataset is, or what the file holds."""
     if name in b.INPUTS:
         return dataset_name(b.INPUTS[name], language)
+    if name in sw.CURVE_INPUTS:  # the swaps' curves (22.8)
+        return dataset_name(sw.CURVE_INPUTS[name], language)
     curve = _CURVE.fullmatch(name)  # a study's own curves
     if curve is not None:
         return dataset_name(f"yc_aaa_spot_{curve.group(1)}", language)

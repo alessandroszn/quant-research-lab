@@ -27,11 +27,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
-from qrlab.blocks import CATALOGUE, needed_datasets
+from qrlab.blocks import CATALOGUE, Hedge, needed_datasets
 from qrlab.core.errors import ValidationError
 from qrlab.data.errors import DataNotFoundError
 from qrlab.data.store import RawStore
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _swaps as sw
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
 __all__ = [
@@ -448,12 +449,15 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     window (it reads them in nominal terms); kinds not on building blocks read none here. A
     history lab sleeve priced at the euro cash rate (17.7b) reads the euro cash block's data,
     EONIA and €STR, even when the block is not among the blocks (design note 17.7c); a table the
-    kind would refuse adds nothing here, and the kind says what is wrong.
+    kind would refuse adds nothing here, and the kind says what is wrong. A hedged block reads
+    the cash blocks of both currencies, and a shock lab's swaps their curve's files (EIOPA's
+    with the ECB's, for the check), even without a history window (design note 22.8).
     """
     if kind not in BLOCK_KINDS:
         return StoredInputs()
+    curves = sw.loose_datasets(parameters.get(sw.KEY)) if kind == "shock_lab" else []
     if kind == "shock_lab" and "history" not in parameters:
-        return StoredInputs()
+        return _found({}, curves, store)
     real = parameters.get("real", False)
     if kind == "future_lab":
         assumptions = parameters.get("assumptions")
@@ -466,8 +470,9 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
         return StoredInputs(problem="blocks must be a list of block names")
     if not isinstance(currency, str):
         return StoredInputs(problem="currency must be given")
+    hedged = _hedged(parameters.get("hedging"), blocks) if kind != "shock_lab" else {}
     try:
-        datasets = needed_datasets(blocks, currency=currency, real=real is True)
+        datasets = needed_datasets(blocks, currency=currency, real=real is True, hedged=hedged)
     except ValidationError as exc:
         return StoredInputs(problem=str(exc))
     if kind == "history_lab" and _cash_rate(parameters.get("protection")):
@@ -480,7 +485,29 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
             found[b.INPUT_OF[dataset]] = store.latest(b.source_of(dataset), dataset).path
         except DataNotFoundError:
             missing.append(dataset)
+    if curves:
+        more = _found(found, curves, store)
+        return StoredInputs(more.found, tuple(sorted({*missing, *more.missing})))
     return StoredInputs(found, tuple(missing))
+
+
+def _found(found: Mapping[str, Path], curves: list[str], store: RawStore) -> StoredInputs:
+    """Add the swaps' curve files to ``found`` (design note 22.8)."""
+    out = dict(found)
+    missing = []
+    for dataset in curves:
+        try:
+            out[sw.input_of(dataset)] = store.latest(sw.source_of(dataset), dataset).path
+        except DataNotFoundError:
+            missing.append(dataset)
+    return StoredInputs(out, tuple(missing))
+
+
+def _hedged(raw: object, blocks: list[str]) -> dict[str, Hedge]:
+    """Return the hedged blocks of a hedging table as typed, for the data they need."""
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("blocks"), list):
+        return {}
+    return {str(n): Hedge(1.0, 0.0) for n in raw["blocks"] if n in blocks}
 
 
 _CASH_BLOCK = "euro_cash"

@@ -171,6 +171,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
     positions only these rules give the same numbers as before, to the last digit.
   - Existing configs and their results do not change. No new dependency.
+- **Interest-rate swaps and currency hedging** (step 22.8, design note
+  `docs/design/22.8-swaps-and-hedging.md`).
+  - **`qrlab.derivatives.swaps`:** a plain fixed-for-floating swap on one zero curve, payer or
+    receiver, with 1, 2, 4 or 12 fixed payments a year: its annuity, par rate, value and DV01.
+    Checked against QuantLib's `VanillaSwap` to 1e-8 and against hand examples.
+  - **Five curves, `qrlab.blocks.curves`:** the ECB's AAA curve, the Bundesbank's, the Federal
+    Reserve's, the Bank of England's, and EIOPA's euro risk-free curve, read from its monthly
+    files by `qrlab.data.parse_eiopa_curve` (annually compounded rates, converted to continuous
+    ones). A curve is the last day on or before `as_of` with every maturity of 1 to 30 years.
+  - **In `shock_lab`:** `[[parameters.swaps]]` holds swaps next to the candidates, with a
+    notional as a share of the value; a swap moves with `rates_bp` only, and its change joins
+    the shocks, the contributions and the coverage. A table `swaps` gives each swap's par rate,
+    value and DV01, and `curve_check` compares EIOPA's par rates with the ECB's when EIOPA's
+    curve is used. Swaps are refused with a reverse stress test, and in another currency than
+    the portfolio's.
+  - **Currency hedging with forwards:** `[parameters.hedging]` in `history_lab`, `backtest_lab`
+    and `shock_lab` hedges chosen blocks into the portfolio's currency. The forward premium is
+    the same month's difference of the two cash blocks (EUR, USD or GBP), which a forward
+    signed at the month's start would know; a cost a year is stated. A table `hedging` gives
+    each block's forward premium, hedge result, cost and hedged return and volatility. In the
+    shock lab a hedged block loses the stated share of the currency move.
+  - **`qrlab.blocks.hedge_parts`**, the parts of a hedged return, and `block_returns(...,
+    hedged=...)`.
+  - Existing configs and their results do not change. No new dependency.
 - **One settings page for every analysis** (step 22.10a, design note
   `docs/design/22.10-advanced-workbench.md`), in place of the app's two forms.
   - Folding sections, and a name in English and Italian for every setting, with its unit and
