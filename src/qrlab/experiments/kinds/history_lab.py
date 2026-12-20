@@ -59,6 +59,12 @@ pay a stated borrowing fee and a maintenance margin closes everything when the e
 small (:mod:`qrlab.experiments.kinds._financing`). The path gains ``exposure`` and
 ``cash_weight``; ``borrow_sensitivity`` reruns the net ledger at other borrowing fees when there
 is a short. Not with a plan or protection.
+
+**Hedged blocks** (22.8, ``docs/design/22.8-swaps-and-hedging.md``): ``[parameters.hedging]``
+hedges chosen blocks in another currency into the portfolio's with one-month forwards priced from
+the two currencies' cash blocks, at a stated ratio and cost a year
+(:mod:`qrlab.experiments.kinds._hedging`); ``hedging`` gives each hedge's parts a year and the
+block with and without it.
 """
 
 from __future__ import annotations
@@ -77,6 +83,7 @@ from qrlab.blocks import (
     NATIVE,
     BlockHistory,
     BuildingBlock,
+    Hedge,
     Splice,
     block_returns,
     needed_datasets,
@@ -91,6 +98,7 @@ from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _financing as fi
+from qrlab.experiments.kinds import _hedging as hd
 from qrlab.experiments.kinds import _protection as pr
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import boolean, choice, day, number, table, text, whole
@@ -163,6 +171,12 @@ class _Parameters:
     cohort_years: int | None = None
     protection: tuple[pr.SleeveSpec, ...] = ()
     financing: fi.FinancingSpec | None = None
+    hedging: hd.HedgingSpec | None = None
+
+    @property
+    def hedges(self) -> dict[str, Hedge]:
+        """The hedged blocks' hedges (none without a hedging table)."""
+        return hd.hedges(self.hedging)
 
     @property
     def held(self) -> tuple[str, ...]:
@@ -181,7 +195,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         required={"blocks", "weights", "currency", "real", "policy", "costs",
                   "capital_gains_tax", "initial_value"},
         optional={"start", "end", "horizons", "episodes", "own_series", "plan", "protection",
-                  fi.KEY},
+                  fi.KEY, hd.KEY},
         where="[parameters]",
     )  # fmt: skip
     own = b.parse_own(parameters, spliced=True)
@@ -198,6 +212,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         raise ValidationError(
             "a portfolio has one currency: set currency, or choose blocks published in one"
         )
+    hedging = hd.parse_hedging(
+        parameters, blocks=[c.id for c in chosen], currency=currency, with_cost=True
+    )
     raw_weights = parameters["weights"]
     if not isinstance(raw_weights, dict) or not raw_weights:
         raise ValidationError("weights must be a table: block = weight")
@@ -262,6 +279,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         cohort_years=cohort_years,
         protection=protection,
         financing=financing,
+        hedging=hedging,
     )
 
 
@@ -319,7 +337,10 @@ def _episodes(parameters: Mapping[str, object]) -> tuple[str, ...]:
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.held, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(
+        parameters.held, currency=parameters.currency, real=parameters.real,
+        hedged=parameters.hedges,
+    )  # fmt: skip
     needed = sorted({*needed, *b.against_datasets(parameters.own), *_cash_datasets(parameters)})
     b.check_inputs(needed, given, parameters.own, _NAME)
 
@@ -360,7 +381,7 @@ def _protect(
     if p.start is not None:  # the blocks' history before the start, to the same end
         last = pd.Timestamp(full.index[-1]).date()
         before = block_returns(p.blocks, datasets, currency=p.currency, real=False, end=last,
-                               own=own).returns  # fmt: skip
+                               own=own, hedged=p.hedges).returns  # fmt: skip
     offset = before.index.get_loc(full.index[0])
     assert isinstance(offset, int)
     cash = None
@@ -373,7 +394,8 @@ def _protect(
         inputs[spec.name] = (rates[offset:], vol[offset:])  # the dates from the start on
     first = pr.first_date(list(inputs.values()), len(full) + 1)
     window = {"currency": p.currency, "start": pd.Timestamp(full.index[first]).date(),
-              "end": pd.Timestamp(full.index[-1]).date(), "own": own}  # fmt: skip
+              "end": pd.Timestamp(full.index[-1]).date(), "own": own,
+              "hedged": p.hedges}  # fmt: skip
     if real_history is not None:
         real_history = block_returns(p.blocks, datasets, real=True, **window)  # type: ignore[arg-type]
     history = block_returns(p.blocks, datasets, real=False, **window)  # type: ignore[arg-type]
@@ -518,7 +540,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own)
+    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own, hedged=p.hedges)
     needed = sorted({*needed, *b.splice_datasets(p.own, own), *_cash_datasets(p)})
     if own:
         currencies = sorted({o.currency for o in own})
@@ -529,13 +551,15 @@ def _run(context: RunContext) -> ExperimentOutput:
     real_history = None
     if p.real:
         real_history = block_returns(
-            p.held, datasets, currency=p.currency, real=True, start=start, end=end, own=own
-        )
+            p.held, datasets, currency=p.currency, real=True, start=start, end=end, own=own,
+            hedged=p.hedges,
+        )  # fmt: skip
         start = real_history.returns.index[0].date()
         end = real_history.returns.index[-1].date()
     history = block_returns(
-        p.held, datasets, currency=p.currency, real=False, start=start, end=end, own=own
-    )
+        p.held, datasets, currency=p.currency, real=False, start=start, end=end, own=own,
+        hedged=p.hedges,
+    )  # fmt: skip
     protected = None
     if p.protection:
         history, real_history, protected = _protect(p, datasets, history, real_history, own)
@@ -637,6 +661,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     }
     if planned:
         tables["flows"] = Tagged(plan_records(result, frequency), tag)
+    if p.hedging is not None:
+        tables["hedging"] = Tagged(hd.hedging_table(history, ppy), tag)
     if p.financing is not None:
         path = path.copy()
         for name, values in fi.path_columns(result).items():
@@ -707,6 +733,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         notice.append(_COHORT_NOTICE)
     if p.financing is not None:
         notice.append(fi.NOTICE)
+    if p.hedging is not None:
+        notice.append(hd.NOTICE)
     if protected is not None and sleeves is not None:
         run = _Run(frame, weights, p, initial, flows, index, frequency, planned, chosen)
         extra, more, without = _protection_tables(run, protected, sleeves)
@@ -965,6 +993,7 @@ SCHEMA = KindSchema(
         b.OWN_SERIES_SPLICED_FIELD,
         pr.protection_field(_RULES),
         fi.FIELD,
+        hd.FIELD,
         s.table(
             "plan",
             "Optional: the same flow at the start of every period, and cohorts.",
@@ -1025,6 +1054,7 @@ KIND = ExperimentKind(
         "plan",
         "protection",
         fi.KEY,
+        hd.KEY,
     ),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,

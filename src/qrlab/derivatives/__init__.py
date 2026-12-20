@@ -21,10 +21,11 @@ discrete dates with costs, in a GBM or a Heston world, and
 :mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
 stated rule, and :mod:`qrlab.derivatives.positions` the payoff of a position of options at
 expiry, its bounds and its break-evens (17.7); :mod:`qrlab.derivatives.strategies` options of
-any expiries valued as one strategy (22.10c). The tests check every value against published
-ones (Hull; Haug; Fang and Oosterlee; Andersen), against QuantLib (a test-only
-dependency, never imported here) and against the model's identities (put-call parity,
-finite-difference Greeks).
+any expiries valued as one strategy (22.10c); :mod:`qrlab.derivatives.swaps` a plain
+interest-rate swap on one zero curve: value, par rate, annuity and DV01 (22.8). The tests check
+every value against published ones (Hull; Haug; Fang and Oosterlee; Andersen), against
+QuantLib (a test-only dependency, never imported here) and against the model's identities
+(put-call parity, finite-difference Greeks).
 
 Research and learning, not trading: no quotes, no orders. A model value is not a price.
 """
@@ -241,6 +242,15 @@ from qrlab.derivatives.surface import (
     ssvi_slice,
     synthetic_quotes,
 )
+from qrlab.derivatives.swaps import (
+    PAYMENTS_PER_YEAR,
+    Swap,
+    SwapSide,
+    annuity,
+    dv01,
+    par_rate,
+    swap_value,
+)
 
 __all__ = [
     "BGK_BETA",
@@ -261,6 +271,7 @@ __all__ = [
     "MIN_STEPS",
     "MIN_TIME_STEPS",
     "MIN_VOLATILITY",
+    "PAYMENTS_PER_YEAR",
     "POSITIONS",
     "PSI_CRITICAL",
     "REACH",
@@ -334,12 +345,15 @@ __all__ = [
     "SurfaceCheck",
     "SviFit",
     "SviSlice",
+    "Swap",
+    "SwapSide",
     "SyntheticQuote",
     "TreeValue",
     "VarianceDerivatives",
     "VolSurface",
     "World",
     "ZeroCurve",
+    "annuity",
     "asset_or_nothing_value",
     "barrier_value",
     "bgk_level",
@@ -373,6 +387,7 @@ __all__ = [
     "crr_value",
     "delta_hedge",
     "density_factor",
+    "dv01",
     "european_estimators",
     "exotic_monte_carlo_value",
     "exotic_value",
@@ -404,6 +419,7 @@ __all__ = [
     "local_vol_monte_carlo",
     "lookback_value",
     "monte_carlo_value",
+    "par_rate",
     "parity_forward",
     "path_dimensions",
     "payoff_at_expiry",
@@ -420,6 +436,7 @@ __all__ = [
     "strategy_simulation",
     "strategy_value",
     "strike_for_delta",
+    "swap_value",
     "synthetic_quotes",
     "time_nodes",
     "trailing_volatility",

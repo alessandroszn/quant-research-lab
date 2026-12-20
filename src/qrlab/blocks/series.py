@@ -13,7 +13,9 @@ missing month raises, naming it.
   :func:`closed_month_bond_returns`: on a daily curve published late (the Federal Reserve's, 22.2).
 - :func:`cash_returns`: euro overnight cash, EONIA spliced with €STR, compounded ACT/360;
   :func:`sonia_returns`: pound overnight cash, ACT/365 (22.2).
-- :func:`convert_returns`: the same returns in another currency, with month-end ECB rates.
+- :func:`convert_returns`: the same returns in another currency, with month-end ECB rates;
+  :func:`hedge_parts`: the same returns hedged into it with one-month forwards priced from the
+  two currencies' cash (22.8).
 - :func:`deflate` and :func:`inflation_returns`: real terms with a price index (the euro-area
   HICP, the US CPI-U or the UK CPI, 22.2); :func:`complete_us_cpi` gives the US index its one
   unpublished month.
@@ -55,6 +57,7 @@ __all__ = [
     "convert_returns",
     "deflate",
     "gold_returns",
+    "hedge_parts",
     "implied_gold_price",
     "inflation_returns",
     "market_returns",
@@ -387,6 +390,61 @@ def convert_returns(returns: pd.Series, fx: pd.DataFrame, *, source: str, target
     converted = (1.0 + joined["r"]) * joined["g"] - 1.0
     converted.name = returns.name
     return converted
+
+
+def hedge_parts(
+    returns: pd.Series,
+    fx: pd.DataFrame,
+    *,
+    source: str,
+    target: str,
+    home_cash: pd.Series,
+    foreign_cash: pd.Series,
+    ratio: float,
+    cost: float,
+    periods_per_year: int,
+) -> pd.DataFrame:
+    r"""Return a block hedged into ``target`` with one-month forwards, and the hedge's parts.
+
+    A forward sold at each month's start on a share ``ratio`` of the block's value then, at the
+    covered-interest-parity premium of the two cash returns of that month,
+    :math:`f = (1 + c_{home}) / (1 + c_{foreign}) - 1`, settled in cash at the month's end:
+
+    .. math:: r_h = (1 + r)(1 + s) - 1 - h\,(s - f) - h\,c / \text{ppy},
+
+    with :math:`s` the change of one unit of ``source`` in ``target`` (ECB month-end rates). The
+    month's own return stays unhedged (:math:`r s`). Columns: ``unhedged``, ``spot``,
+    ``forward_premium``, ``hedge_result`` (:math:`-h(s - f)`), ``cost`` and ``hedged``, on the
+    months the block, the rates and both cash returns share.
+    """
+    if not 0.0 <= ratio <= 1.0:
+        raise ValidationError(f"a hedge ratio must be between 0 and 1, got {ratio}")
+    if not (0.0 <= cost < 1.0 and math.isfinite(cost)):
+        raise ValidationError(f"a hedge's cost must be at least 0 and below 1 a year, got {cost}")
+    if source == target:
+        raise ValidationError(f"a block in {target} needs no hedge into {target}")
+    unhedged = convert_returns(returns, fx, source=source, target=target)
+    spot = convert_returns(pd.Series(0.0, index=returns.index), fx, source=source, target=target)
+    parts = pd.concat(
+        {"unhedged": unhedged, "spot": spot, "home": home_cash, "foreign": foreign_cash},
+        axis=1,
+        join="inner",
+    ).dropna()
+    premium = (1.0 + parts["home"]) / (1.0 + parts["foreign"]) - 1.0
+    result = -ratio * (parts["spot"] - premium)
+    charge = pd.Series(ratio * cost / periods_per_year, index=parts.index)
+    out = pd.DataFrame(
+        {
+            "unhedged": parts["unhedged"],
+            "spot": parts["spot"],
+            "forward_premium": premium,
+            "hedge_result": result,
+            "cost": charge,
+            "hedged": parts["unhedged"] + result - charge,
+        }
+    )
+    out.index.name = returns.index.name
+    return out
 
 
 def inflation_returns(hicp: pd.Series) -> pd.Series:

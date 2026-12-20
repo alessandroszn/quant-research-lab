@@ -7,6 +7,7 @@ from dataclasses import replace
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _financing as fi
+from qrlab.experiments.kinds import _hedging as hd
 from qrlab.experiments.kinds._limits import LIMIT_FIELDS
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 from qrlab.lab.strategies import COVARIANCES, TREND_SIGNALS
@@ -454,6 +455,7 @@ SCHEMA = KindSchema(
             required=False,
         ),
         fi.FIELD,
+        hd.FIELD,
         s.table(
             "plan",
             "The same amount every month, paid in (above 0) or taken out (below 0). Absent: none.",

@@ -652,6 +652,10 @@ Seed: not used.
 | `financing.borrow_fee.rate` | number | yes | fraction; ≥ 0 and < 1 | A year, for every short. |
 | `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
 | `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
+| `hedging` | table | no |  | Optional: hedge blocks in another currency into the portfolio's with one-month forwards. |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
+| `hedging.cost` | number | yes | fraction; ≥ 0 and < 1 | A year, on the hedged value: the forwards' spread, an assumption. |
 | `plan` | table | no |  | Optional: the same flow at the start of every period, and cohorts. |
 | `plan.flow` | number | yes | currency units | Per period: positive to contribute, negative to withdraw. |
 | `plan.indexed` | boolean | yes |  | Whether the flow follows the price index (needs real = true). |
@@ -1011,6 +1015,51 @@ Seed: required.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
+- `yc_3y` (optional): Source file of yc_aaa_spot_3y, for the swaps' curve.
+- `yc_6y` (optional): Source file of yc_aaa_spot_6y, for the swaps' curve.
+- `yc_7y` (optional): Source file of yc_aaa_spot_7y, for the swaps' curve.
+- `yc_8y` (optional): Source file of yc_aaa_spot_8y, for the swaps' curve.
+- `yc_11y` (optional): Source file of yc_aaa_spot_11y, for the swaps' curve.
+- `yc_12y` (optional): Source file of yc_aaa_spot_12y, for the swaps' curve.
+- `yc_13y` (optional): Source file of yc_aaa_spot_13y, for the swaps' curve.
+- `yc_14y` (optional): Source file of yc_aaa_spot_14y, for the swaps' curve.
+- `yc_15y` (optional): Source file of yc_aaa_spot_15y, for the swaps' curve.
+- `yc_16y` (optional): Source file of yc_aaa_spot_16y, for the swaps' curve.
+- `yc_17y` (optional): Source file of yc_aaa_spot_17y, for the swaps' curve.
+- `yc_18y` (optional): Source file of yc_aaa_spot_18y, for the swaps' curve.
+- `yc_21y` (optional): Source file of yc_aaa_spot_21y, for the swaps' curve.
+- `yc_22y` (optional): Source file of yc_aaa_spot_22y, for the swaps' curve.
+- `yc_23y` (optional): Source file of yc_aaa_spot_23y, for the swaps' curve.
+- `yc_24y` (optional): Source file of yc_aaa_spot_24y, for the swaps' curve.
+- `yc_25y` (optional): Source file of yc_aaa_spot_25y, for the swaps' curve.
+- `yc_26y` (optional): Source file of yc_aaa_spot_26y, for the swaps' curve.
+- `yc_27y` (optional): Source file of yc_aaa_spot_27y, for the swaps' curve.
+- `yc_28y` (optional): Source file of yc_aaa_spot_28y, for the swaps' curve.
+- `yc_29y` (optional): Source file of yc_aaa_spot_29y, for the swaps' curve.
+- `yc_30y` (optional): Source file of yc_aaa_spot_30y, for the swaps' curve.
+- `bund_3y` (optional): Source file of bund_spot_3y, for the swaps' curve.
+- `bund_6y` (optional): Source file of bund_spot_6y, for the swaps' curve.
+- `bund_7y` (optional): Source file of bund_spot_7y, for the swaps' curve.
+- `bund_8y` (optional): Source file of bund_spot_8y, for the swaps' curve.
+- `bund_11y` (optional): Source file of bund_spot_11y, for the swaps' curve.
+- `bund_12y` (optional): Source file of bund_spot_12y, for the swaps' curve.
+- `bund_13y` (optional): Source file of bund_spot_13y, for the swaps' curve.
+- `bund_14y` (optional): Source file of bund_spot_14y, for the swaps' curve.
+- `bund_15y` (optional): Source file of bund_spot_15y, for the swaps' curve.
+- `bund_16y` (optional): Source file of bund_spot_16y, for the swaps' curve.
+- `bund_17y` (optional): Source file of bund_spot_17y, for the swaps' curve.
+- `bund_18y` (optional): Source file of bund_spot_18y, for the swaps' curve.
+- `bund_21y` (optional): Source file of bund_spot_21y, for the swaps' curve.
+- `bund_22y` (optional): Source file of bund_spot_22y, for the swaps' curve.
+- `bund_23y` (optional): Source file of bund_spot_23y, for the swaps' curve.
+- `bund_24y` (optional): Source file of bund_spot_24y, for the swaps' curve.
+- `bund_25y` (optional): Source file of bund_spot_25y, for the swaps' curve.
+- `bund_26y` (optional): Source file of bund_spot_26y, for the swaps' curve.
+- `bund_27y` (optional): Source file of bund_spot_27y, for the swaps' curve.
+- `bund_28y` (optional): Source file of bund_spot_28y, for the swaps' curve.
+- `bund_29y` (optional): Source file of bund_spot_29y, for the swaps' curve.
+- `bund_30y` (optional): Source file of bund_spot_30y, for the swaps' curve.
+- `eiopa_curve` (optional): EIOPA's ZIP of the swaps' month end (EIOPA_RFR_<YYYYMMDD>.zip), downloaded by hand.
 
 **Parameters**
 
@@ -1040,6 +1089,19 @@ Seed: required.
 | `reverse` | table | no |  | Reverse stress tests: the most likely move behind each stated loss (optional). |
 | `reverse.losses` | list of number | yes |  | The losses, each strictly between 0 and 1, e.g. 0.10 and 0.25. |
 | `reverse.horizon_periods` | integer | yes | periods; ≥ 1 | Over how many periods of the blocks (months, or years for JST). |
+| `hedging` | table | no |  | Optional: blocks hedged against currency moves, at a ratio. |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
+| `swaps` | records | no |  | Optional: interest-rate swaps added to the candidates, moved by rates_bp. |
+| `swaps[].name` | text | yes |  | The swap's name in the tables. |
+| `swaps[].curve` | choice | yes | `euro_aaa`, `german`, `us`, `uk`, `eiopa_euro` | The zero curve it is valued on. |
+| `swaps[].as_of` | date | no |  | The curve's day; absent: its last day (needed for eiopa_euro). |
+| `swaps[].maturity` | integer | yes | ≥ 1 and ≤ 30 | Years, 1 to 30. |
+| `swaps[].side` | choice | yes | `payer`, `receiver` | payer pays the fixed rate, receiver receives it. |
+| `swaps[].notional` | number | yes | fraction; > 0 | A share of the candidate's value. |
+| `swaps[].fixed_rate` | number | no | fraction | A year; absent: the par rate on the day. |
+| `swaps[].payments_per_year` | integer | no | ≥ 1 and ≤ 12 | Fixed payments a year: 1, 2, 4 or 12; absent: 1. |
+| `swaps[].candidates` | list of text | no |  | The candidates that hold it; absent: all of them. |
 
 Seed: not used.
 
@@ -1399,6 +1461,10 @@ Seed: required.
 | `financing.borrow_fee.rate` | number | yes | fraction; ≥ 0 and < 1 | A year, for every short. |
 | `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
 | `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
+| `hedging` | table | no |  | Optional: hedge blocks in another currency into the portfolio's with one-month forwards. |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
+| `hedging.cost` | number | yes | fraction; ≥ 0 and < 1 | A year, on the hedged value: the forwards' spread, an assumption. |
 | `plan` | table | no |  | The same amount every month, paid in (above 0) or taken out (below 0). Absent: none. |
 | `plan.flow` | number | yes | currency units | The monthly amount. |
 | `plan.indexed` | boolean | yes |  | Grow the amount with inflation (needs real = true). |

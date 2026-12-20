@@ -8,7 +8,8 @@ currency, nominal or real (:mod:`qrlab.blocks.history`). It reads no files and u
 the experiment kind ``asset_history`` parses the inputs and records their provenance. Since
 15.2, :mod:`qrlab.blocks.mapping` says the funds of a real portfolio in blocks; since 15.4,
 :mod:`qrlab.blocks.compare` compares a fund's own returns with the blocks it is mapped to and
-continues a fund backwards by them.
+continues a fund backwards by them. Since 22.8, :mod:`qrlab.blocks.curves` gives the zero
+curves a swap is valued on, and a block may be hedged into the requested currency.
 """
 
 from qrlab.blocks.aligned import Aligned, PriceFile, aligned_returns
@@ -41,12 +42,22 @@ from qrlab.blocks.compare import (
     splice,
     years_against_blocks,
 )
+from qrlab.blocks.curves import (
+    CURVE_YEARS,
+    CURVES,
+    CurveRates,
+    CurveSource,
+    curve_datasets,
+    curve_rates,
+)
 from qrlab.blocks.history import (
+    CASH_BLOCKS,
     FX_DATASET,
     HICP_DATASET,
     NATIVE,
     PRICE_INDICES,
     BlockHistory,
+    Hedge,
     PriceIndex,
     block_returns,
     needed_datasets,
@@ -89,6 +100,7 @@ from qrlab.blocks.series import (
     convert_returns,
     deflate,
     gold_returns,
+    hedge_parts,
     implied_gold_price,
     inflation_returns,
     market_returns,
@@ -105,9 +117,12 @@ from qrlab.blocks.series import (
 
 __all__ = [
     "BOND_MATURITIES",
+    "CASH_BLOCKS",
     "CASH_TABLE",
     "CATALOGUE",
     "COUPON_FREQUENCIES",
+    "CURVES",
+    "CURVE_YEARS",
     "DAYS_PER_YEAR",
     "ESTR_START",
     "FX_DATASET",
@@ -134,6 +149,9 @@ __all__ = [
     "BlockMapping",
     "BlockWeights",
     "BuildingBlock",
+    "CurveRates",
+    "CurveSource",
+    "Hedge",
     "PriceFile",
     "PriceIndex",
     "Splice",
@@ -152,12 +170,15 @@ __all__ = [
     "complete_us_cpi",
     "convert_returns",
     "curve_bond_returns",
+    "curve_datasets",
+    "curve_rates",
     "deflate",
     "exact_par_bond_returns",
     "fit_against_blocks",
     "fund_left_out",
     "fund_ter",
     "gold_returns",
+    "hedge_parts",
     "implied_gold_price",
     "inflation_returns",
     "market_returns",

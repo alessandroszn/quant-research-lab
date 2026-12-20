@@ -144,6 +144,11 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Rules and optimisers that choose shorts | 22.7 Shorts | Only the `fixed` rule takes signed weights. A minimum-variance or risk-parity rule with shorts allowed, a 130/30 rule, or a volatility target above 1 (borrowing) are new methods, with their own limits and tests. |
 | Margin checked within the month | 22.7 Shorts | The margin is checked at month ends; with daily blocks a fall within the month that a broker would call could be seen. |
 | Consob's net short positions on Italian shares | 22.7 Shorts | The plan (22, 2026-12-16) says they can be stored as context. A new source, whose terms must be read first; left after 22.8 by the owner's decision of 2026-12-20. |
+| Swaps held over time | 22.8 Swaps | 22.8 values swaps in the shock lab, at one day. A swap held in `history_lab` or a backtest would need its daily or monthly value from a curve history, its floating fixings and a rule for rolling it at maturity. |
+| Two curves: discounting apart from the floating rate | 22.8 Swaps | 22.8 discounts and projects on one curve. Since 2008 swaps are discounted on the overnight curve (€STR, SOFR) and projected on their index's curve (EURIBOR); the basis between them is left out, and the curve_check table measures only a part of it. |
+| Cross-currency swaps, basis swaps and swaptions | 22.8 Swaps | Each needs a second curve or a volatility; the cross-currency basis would also price the forwards of the hedge more exactly than cash rates do. |
+| Hedging in currencies without a cash block | 22.8 Hedging | 22.8 hedges in EUR, USD and GBP only. Swiss, Japanese and Canadian cash rates, from their central banks, would give their forwards; each source's terms must be read first. |
+| A per-curve rate shock for the swaps | 22.8 Swaps | A swap moves with the common `rates_bp`. A shock on its own curve, or a twist (short and long rates apart), would need stated scenarios. |
 | A future-lab example on own files | 22.5 Own series | 22.5 ships one example on synthetic price files, the risk report's. The labs' own-series runs are checked by tests on a block written as a file; an example config for them would need a second synthetic monthly file. |
 
 ## Moved into the roadmap

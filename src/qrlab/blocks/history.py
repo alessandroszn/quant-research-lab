@@ -8,18 +8,22 @@ that lacks a month inside the window raises, naming the block and the month.
 
 Annual blocks (JST, 14.1c) work the same way over years: they are deflated with their own
 country's CPI, stay in their own currency and are never mixed with monthly blocks.
+
+A block in another currency may be **hedged** into the requested one (design note 22.8): one-month
+forwards priced from the two currencies' cash blocks (:data:`CASH_BLOCKS`), with a stated ratio and
+cost (:class:`Hedge`, :func:`~qrlab.blocks.series.hedge_parts`), before real terms are taken.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 import pandas as pd
 
 from qrlab.blocks.catalogue import BuildingBlock, block, uk_inflation, us_inflation
-from qrlab.blocks.series import convert_returns, deflate, inflation_returns
+from qrlab.blocks.series import convert_returns, deflate, hedge_parts, inflation_returns
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.data.bls import CPI_DATASETS
@@ -27,11 +31,13 @@ from qrlab.data.ons import UK_CPI_DATASET
 from qrlab.data.provenance import Dataset
 
 __all__ = [
+    "CASH_BLOCKS",
     "FX_DATASET",
     "HICP_DATASET",
     "NATIVE",
     "PRICE_INDICES",
     "BlockHistory",
+    "Hedge",
     "PriceIndex",
     "block_returns",
     "needed_datasets",
@@ -43,6 +49,16 @@ NATIVE = "native"
 """Keep each block in the currency it is published in."""
 FX_DATASET = "eurofxref-hist"
 HICP_DATASET = "hicp_euro_area"
+CASH_BLOCKS: Mapping[str, str] = {"EUR": "euro_cash", "USD": "us_cash", "GBP": "uk_cash"}
+"""Currency -> the cash block whose returns price a forward in it (design note 22.8)."""
+
+
+@dataclass(frozen=True)
+class Hedge:
+    """A block's currency hedge: the share of its value hedged and the cost a year."""
+
+    ratio: float
+    cost: float
 
 
 @dataclass(frozen=True)
@@ -81,6 +97,31 @@ class BlockHistory:
     first: Mapping[str, pd.Timestamp]
     last: Mapping[str, pd.Timestamp]
     frequency: Frequency = Frequency.MONTHLY
+    hedges: Mapping[str, pd.DataFrame] = field(default_factory=dict)
+    """Per hedged block, :func:`~qrlab.blocks.series.hedge_parts` over the window, nominal."""
+
+
+def _cash_blocks(hedged: Mapping[str, Hedge], currency: str) -> list[BuildingBlock]:
+    """Return the cash blocks the hedges need, refusing a hedge that cannot be priced."""
+    if not hedged:
+        return []
+    if currency == NATIVE:
+        raise ValidationError('a hedge needs a currency to hedge into, not "native"')
+    needed = {currency}
+    for name in hedged:
+        item = block(name)
+        if item.frequency is not Frequency.MONTHLY:
+            raise ValidationError(f"{name}: an annual block cannot be hedged with monthly forwards")
+        if item.currency == currency:
+            raise ValidationError(f"{name} is published in {currency}: it needs no hedge")
+        needed.add(item.currency)
+    for code in sorted(needed):
+        if code not in CASH_BLOCKS:
+            raise ValidationError(
+                f"no cash block in {code} to price a forward: hedging works in "
+                f"{', '.join(CASH_BLOCKS)}"
+            )
+    return [block(CASH_BLOCKS[code]) for code in sorted(needed)]
 
 
 def needed_datasets(
@@ -89,10 +130,15 @@ def needed_datasets(
     currency: str,
     real: bool,
     own: Sequence[BuildingBlock] = (),
+    hedged: Mapping[str, Hedge] | None = None,
 ) -> list[str]:
-    """Return the source datasets a request needs: the blocks', the FX rates', the HICP's."""
+    """Return the source datasets a request needs: the blocks', the FX rates', the HICP's.
+
+    ``hedged`` adds the cash blocks of both currencies of each hedge.
+    """
     chosen = [*(block(b) for b in block_ids), *own]
     names = [name for b in chosen for name in b.datasets]
+    names.extend(n for b in _cash_blocks(hedged or {}, currency) for n in b.datasets)
     if currency != NATIVE and any(b.currency != currency for b in chosen):
         names.append(FX_DATASET)
     general = [b for b in chosen if b.deflator is None]
@@ -134,6 +180,7 @@ def block_returns(
     start: date | None = None,
     end: date | None = None,
     own: Sequence[BuildingBlock] = (),
+    hedged: Mapping[str, Hedge] | None = None,
 ) -> BlockHistory:
     """Return the monthly history of ``block_ids`` over their common window.
 
@@ -152,6 +199,9 @@ def block_returns(
         Optional limits; their months must lie inside the window the data allow.
     own
         The owner's own series (:func:`qrlab.blocks.own_block`), after the catalogue blocks.
+    hedged
+        Catalogue blocks among ``block_ids`` hedged into ``currency``, with their hedges
+        (design note 22.8).
 
     Raises
     ------
@@ -176,18 +226,31 @@ def block_returns(
         )
     general = [b for b in chosen if b.deflator is None]
     index = PRICE_INDICES[real_currency(general, currency)] if real and general else None
+    hedged = dict(hedged or {})
+    if unknown := sorted(set(hedged) - set(block_ids)):
+        raise ValidationError(f"hedged blocks must be among the chosen blocks: {unknown}")
     missing = [
         n
-        for n in needed_datasets(block_ids, currency=currency, real=real, own=own)
+        for n in needed_datasets(block_ids, currency=currency, real=real, own=own, hedged=hedged)
         if n not in datasets
     ]
     if missing:
         raise ValidationError(f"missing source data {missing}")
     prices = index.inflation(datasets) if index is not None else None
+    cash = {b.currency: b.returns(datasets) for b in _cash_blocks(hedged, currency)}
     series: dict[str, pd.Series] = {}
+    parts: dict[str, pd.DataFrame] = {}
     for item in chosen:
         values = item.returns(datasets)
-        if currency not in (NATIVE, item.currency):
+        if item.id in hedged:
+            hedge = hedged[item.id]
+            parts[item.id] = hedge_parts(
+                values, datasets[FX_DATASET].data, source=item.currency, target=currency,
+                home_cash=cash[currency], foreign_cash=cash[item.currency], ratio=hedge.ratio,
+                cost=hedge.cost, periods_per_year=12,
+            )  # fmt: skip
+            values = parts[item.id]["hedged"].rename(item.id)
+        elif currency not in (NATIVE, item.currency):
             values = convert_returns(
                 values, datasets[FX_DATASET].data, source=item.currency, target=currency
             )
@@ -211,7 +274,8 @@ def block_returns(
         columns[name] = part
     frame = pd.DataFrame(columns)
     frame.index = pd.DatetimeIndex(frame.index, name="date")
-    return BlockHistory(frame, chosen, currency, real, first, last, frequency)
+    hedges = {k: v.loc[window_start:window_end] for k, v in parts.items()}
+    return BlockHistory(frame, chosen, currency, real, first, last, frequency, hedges)
 
 
 _ALIAS = {Frequency.MONTHLY: "ME", Frequency.ANNUAL: "YE"}

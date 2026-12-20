@@ -10,7 +10,9 @@ and not a forecast. Its rules, together or alone:
   block whose maturity is not known (a JST bond) is not touched and is listed as unshocked, and so
   is an inflation-linked block (a nominal move is not a real-rate move);
 - ``currencies``: a move of a currency against the portfolio's,
-  :math:`(1 + r)(1 + \text{fx}) - 1` for every block published in it;
+  :math:`(1 + r)(1 + \text{fx}) - 1` for every block published in it, less
+  :math:`h \cdot \text{fx}` for a block hedged at the ratio :math:`h` (22.8: a forward hedge
+  settled at once, its premium left out);
 - ``blocks``: a return for named blocks, in the portfolio's currency, overriding every rule;
 - ``inflation``: one year's inflation for the real result, :math:`(1 + r)/(1 + \pi) - 1`.
 
@@ -112,7 +114,9 @@ class Shock:
             raise ValidationError(f"shock {self.name}: rates_bp must be a finite number")
 
 
-def _one(shock: Shock, item: BlockFacts, currency: str) -> tuple[float, list[str], str]:
+def _one(
+    shock: Shock, item: BlockFacts, currency: str, hedged: Mapping[str, float] | None = None
+) -> tuple[float, list[str], str]:
     """Return one block's shocked return, the rules applied and a note."""
     if item.id in shock.blocks:
         return shock.blocks[item.id], ["block"], ""
@@ -129,8 +133,12 @@ def _one(shock: Shock, item: BlockFacts, currency: str) -> tuple[float, list[str
         note = "rates not applied: a nominal rate move is not a real-rate move"
     fx = shock.currencies.get(item.currency) if item.currency != currency else None
     if fx is not None:
-        value = (1.0 + value) * (1.0 + fx) - 1.0
+        ratio = (hedged or {}).get(item.id, 0.0)
+        value = (1.0 + value) * (1.0 + fx) - 1.0 - ratio * fx
         rules.append("currency")
+        if ratio:
+            hedge = f"currency hedged at {ratio:.0%}"
+            note = f"{note}; {hedge}" if note else hedge
     return value, rules, note
 
 
@@ -160,8 +168,12 @@ def shocked_returns(
     currency: str,
     *,
     funds: Sequence[FundFacts] = (),
+    hedged: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
     """Return each block's and fund's shocked return in ``currency``, the rules and a note.
+
+    ``hedged`` gives the hedge ratio of chosen blocks against a currency move (22.8); a fund's
+    blocks are not hedged.
 
     Columns: ``return``, ``rules`` (comma-separated), ``shocked`` and ``note``. The blocks come
     first, then the ``funds`` (design note 22.5): a fund with its blocks is shocked through
@@ -185,7 +197,9 @@ def shocked_returns(
             f"currency is {currency})"
         )
     rows = {}
-    results = [(item.id, _one(shock, item, currency)) for item in blocks]
+    if unknown_hedges := sorted(set(hedged or {}) - ids):
+        raise ValidationError(f"shock {shock.name}: hedged blocks not chosen {unknown_hedges}")
+    results = [(item.id, _one(shock, item, currency, hedged)) for item in blocks]
     results += [(fund.id, _through(shock, fund, currency)) for fund in funds]
     for name, (value, rules, note) in results:
         if value <= -1.0:
