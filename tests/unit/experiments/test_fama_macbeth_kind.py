@@ -30,7 +30,7 @@ from qrlab.experiments.config import file_sha256
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds._studies import ken_french_provenance
 from qrlab.experiments.kinds.fama_macbeth import _excess
-from qrlab.stats import fama_macbeth
+from qrlab.stats import fama_macbeth, grs_test, pricing_error_tests
 
 P25, IND10 = "25_Portfolios_5x5", "10_Industry_Portfolios"
 FF3, FF5, MOM = (
@@ -506,3 +506,74 @@ def test_the_synthetic_example_finds_premia_near_the_factor_means(tmp_path: Path
     assert (distance < 3.0 * factors["std_error_shanken"]).all(), premia
     premium, error = premia.loc["const", ["premium", "std_error_shanken"]].to_numpy(dtype=float)
     assert abs(premium) < 3.0 * error
+
+
+# ------------------------------------------------------------- joint tests (design note 19.2)
+@pytest.mark.parametrize(("intercept", "lags"), [(True, 0), (False, 2)])
+def test_the_joint_tests_equal_the_library(
+    tmp_path: Path, files: dict[str, Path], intercept: bool, lags: int
+) -> None:
+    config = _config(
+        tmp_path,
+        files,
+        replace={"intercept = true": f"intercept = {str(intercept).lower()}",
+                 "hac_lags = 0": f"hac_lags = {lags}"},
+    )  # fmt: skip
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    window = slice("2000-01-31", "2004-12-31")
+    portfolios = _parsed(files[P25], P25, VALUE_WEIGHTED_MONTHLY).loc[window]
+    factor_file = _parsed(files[FF3], FF3).loc[window]
+    excess = portfolios.sub(factor_file["RF"], axis=0)
+    factors = factor_file[["Mkt-RF", "SMB", "HML"]]
+    grs = grs_test(excess, factors)
+    chi2 = pricing_error_tests(excess, factors, intercept=intercept, hac_lags=lags)
+    joint = pd.read_csv(result.output_dir / "joint_tests.csv", index_col=0)
+    assert joint.index.tolist() == ["grs", "fm_chi2", "fm_chi2_shanken"]
+    assert joint.loc["grs", "statistic"] == pytest.approx(grs.statistic, rel=1e-14)
+    assert joint.loc["grs", "distribution"] == "F(25, 32)"  # T - N - K = 60 - 25 - 3
+    assert joint.loc["grs", "pvalue"] == pytest.approx(grs.pvalue, rel=1e-12)
+    assert joint.loc["grs", "sharpe_all"] == pytest.approx(grs.sharpe_all, rel=1e-14)
+    df = 25 - (4 if intercept else 3)
+    assert joint.loc["fm_chi2", "distribution"] == f"chi2({df})"
+    assert joint.loc["fm_chi2", "statistic"] == pytest.approx(chi2.chi2, rel=1e-14)
+    assert joint.loc["fm_chi2_shanken", "statistic"] == pytest.approx(chi2.chi2_shanken, rel=1e-14)
+    assert f"{lags} Newey-West lags" in str(joint.loc["fm_chi2", "assumption"])
+    scalars = result.record["scalars"]
+    assert scalars["grs_pvalue"]["value"] == pytest.approx(grs.pvalue, rel=1e-12)
+    assert scalars["fm_chi2_shanken_pvalue"]["value"] == pytest.approx(chi2.pvalue_shanken)
+    assets = _read(result.output_dir, "assets")
+    np.testing.assert_allclose(assets["time_series_alpha"], grs.alphas, rtol=0, atol=1e-15)
+    np.testing.assert_allclose(assets["alpha_tvalue"], grs.alpha_tvalues, rtol=1e-12)
+    assert result.record["outputs"]["joint_tests.csv"]["tag"] == "in_sample"
+    assert "Joint tests of the pricing errors" in result.record["notice"]
+
+
+def test_a_window_too_short_for_grs_still_runs(tmp_path: Path, files: dict[str, Path]) -> None:
+    # 28 months for 25 portfolios and 3 factors: T <= N + K, so GRS is not computed.
+    config = _config(tmp_path, files, replace={"end = 2004-12-31": "end = 2002-04-30"})
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    joint = pd.read_csv(result.output_dir / "joint_tests.csv", index_col=0)
+    assert joint["statistic"].isna().to_dict() == {
+        "grs": True, "fm_chi2": False, "fm_chi2_shanken": False
+    }  # fmt: skip
+    reason = str(joint["assumption"].to_dict()["grs"])
+    assert "not computed: 28 periods for 25 assets and 3 factors" in reason
+    assert np.isnan(result.record["scalars"]["grs_pvalue"]["value"])
+    assert _read(result.output_dir, "assets")["alpha_tvalue"].isna().all()
+
+
+def test_two_identical_portfolios_leave_the_joint_tests_empty(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    def twin(dataset: str, frame: pd.DataFrame) -> None:
+        if dataset == P25:
+            frame[frame.columns[1]] = frame[frame.columns[0]]
+
+    files = _write_files(tmp_path / "twin", rng, twin)
+    result = run_experiment(_config(tmp_path, files), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    joint = pd.read_csv(result.output_dir / "joint_tests.csv", index_col=0)
+    assert joint["statistic"].isna().all()
+    assert all("singular" in text for text in joint["assumption"])

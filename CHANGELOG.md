@@ -171,6 +171,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
     positions only these rules give the same numbers as before, to the last digit.
   - Existing configs and their results do not change. No new dependency.
+- **Joint tests of the pricing errors** (step 19.2, design note
+  `docs/design/19.2-joint-pricing-tests.md`).
+  - **`qrlab.stats.grs_test`:** Gibbons, Ross and Shanken's F test that every time-series
+    intercept on traded factors is zero, exact for normal iid errors, with the asymptotic Wald
+    form beside it, each asset's alpha and t-value, and the largest Sharpe ratios of the factors
+    alone and with the test assets.
+  - **`qrlab.stats.pricing_error_tests`:** the Fama-MacBeth χ² of the cross-sectional pricing
+    errors, with Fama-MacBeth's covariance (explicit Newey-West lags) and with Shanken's. The
+    singular covariance is handled by projecting on the space orthogonal to the regressors,
+    with no tolerance to choose.
+  - **Checked against** two hand examples in exact fractions, statsmodels, a pseudo-inverse, the
+    Sharpe-ratio reading, an exact identity between the two χ², and the tests' size in seeded
+    simulations.
+  - **In the kind `fama_macbeth`:** a table `joint_tests`, the headline numbers `grs`,
+    `grs_pvalue`, `fm_chi2_pvalue` and `fm_chi2_shanken_pvalue`, and each portfolio's
+    time-series alpha and its t-value in `assets`. A test that cannot be computed (too few
+    months for GRS, or a singular covariance) is a row of NaN with its reason, and the run goes
+    on. Every existing config gains these outputs and one sentence in its notice; its other
+    tables and numbers do not change.
+  - No new dependency.
 - **Interest-rate swaps and currency hedging** (step 22.8, design note
   `docs/design/22.8-swaps-and-hedging.md`).
   - **`qrlab.derivatives.swaps`:** a plain fixed-for-floating swap on one zero curve, payer or

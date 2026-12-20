@@ -24,11 +24,17 @@ annualised:
 - ``assets``: per test portfolio, the mean excess return, the fitted one, the pricing error
   and the first-pass betas;
 - ``per_period``: the cross-sectional coefficients of every month;
-- ``cumulative``: their running sums; the slope of each line is the premium.
+- ``cumulative``: their running sums; the slope of each line is the premium;
+- ``joint_tests`` (design note 19.2): the joint tests that every pricing error is zero, GRS on
+  the time-series intercepts and the Fama-MacBeth χ² on the cross-sectional errors, with
+  Fama-MacBeth's covariance (the stated lags) and with Shanken's. A test that cannot be computed
+  (T <= N + K for GRS, or a singular covariance) is a row of NaN with its reason; the run goes
+  on.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -50,7 +56,7 @@ from qrlab.experiments.kinds._params import boolean, choice, day, whole
 from qrlab.experiments.kinds._studies import HAC_LAGS, describe, ken_french_provenance
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import KindSchema
-from qrlab.stats import fama_macbeth
+from qrlab.stats import GRSResult, PricingErrorTests, fama_macbeth, grs_test, pricing_error_tests
 from qrlab.stats.factors import MOMENTUM, FactorSet
 
 __all__ = ["FACTOR_FILES", "KIND", "MODELS", "MOMENTUM_FILE", "SCHEMA", "TEST_ASSETS", "WEIGHTING"]
@@ -100,6 +106,15 @@ _NOTICE = (
     "cross-sectional tests. The Ken French portfolios and factors are US research data, "
     "revised between vintages."
 )
+_JOINT_NOTICE = (
+    "Joint tests of the pricing errors: GRS tests that every time-series intercept is zero on an "
+    "F distribution that is exact only for normal errors independent over time; the "
+    "Fama-MacBeth chi-squared tests the cross-sectional errors, with Fama-MacBeth's covariance "
+    "and with Shanken's. A rejection says the errors are not all zero, not that they are large: "
+    "the Sharpe ratios and the mean absolute error give their size. P-values of several models "
+    "on the same portfolios are several tests, not corrected for multiple testing."
+)
+_GRS = "time-series intercepts; normal errors independent over time; traded factors"
 
 
 @dataclass(frozen=True)
@@ -215,11 +230,16 @@ def _run(context: RunContext) -> ExperimentOutput:
     per_period = section.gammas.rename_axis("date")
     cumulative = per_period.cumsum()
     errors = section.pricing_errors.to_numpy()
+    alphas = means - result.betas.to_numpy() @ factors.mean().to_numpy()  # OLS intercepts
+    joint, grs = _joint_tests(excess, factors, p)
+    assets.insert(3, "time_series_alpha", alphas)
+    assets.insert(4, "alpha_tvalue", math.nan if grs is None else grs.alpha_tvalues)
     tables = {
         "premia": Tagged(premia, _TAG),
         "assets": Tagged(assets, _TAG),
         "per_period": Tagged(per_period, _TAG),
         "cumulative": Tagged(cumulative, _TAG),
+        "joint_tests": Tagged(joint, _TAG),
     }
     scalars = {
         "cross_sectional_r_squared": Tagged(section.r_squared, _TAG),
@@ -227,9 +247,56 @@ def _run(context: RunContext) -> ExperimentOutput:
         "shanken_c": Tagged(result.shanken_c, _TAG),
         "months": Tagged(float(section.n_periods), _TAG),
         "test_portfolios": Tagged(float(section.n_assets), _TAG),
+        "grs": Tagged(_cell(joint, "grs", "statistic"), _TAG),
+        "grs_pvalue": Tagged(_cell(joint, "grs", "pvalue"), _TAG),
+        "fm_chi2_pvalue": Tagged(_cell(joint, "fm_chi2", "pvalue"), _TAG),
+        "fm_chi2_shanken_pvalue": Tagged(_cell(joint, "fm_chi2_shanken", "pvalue"), _TAG),
     }
-    notice = " ".join([_NOTICE, *(f"Data: {fact}." for fact in facts), ADVICE])
+    notice = " ".join([_NOTICE, _JOINT_NOTICE, *(f"Data: {fact}." for fact in facts), ADVICE])
     return ExperimentOutput(tables=tables, scalars=scalars, notice=notice)
+
+
+def _cell(table: pd.DataFrame, row: str, column: str) -> float:
+    return float(table[column].to_dict()[row])
+
+
+def _joint_tests(
+    excess: pd.DataFrame, factors: pd.DataFrame, p: _Parameters
+) -> tuple[pd.DataFrame, GRSResult | None]:
+    """Return the table of the joint tests, and GRS's result when it could be computed."""
+    nan = math.nan
+    grs: GRSResult | None
+    try:
+        grs = grs_test(excess, factors)
+        grs_row = [grs.statistic, f"F({grs.df_num}, {grs.df_den})", grs.df_num, grs.df_den,
+                   grs.pvalue, grs.sharpe_factors, grs.sharpe_all, _GRS]  # fmt: skip
+    except ValidationError as exc:
+        grs = None
+        grs_row = [nan, "F", nan, nan, nan, nan, nan, f"not computed: {exc}"]
+    lags = f"Fama-MacBeth's covariance with {p.hac_lags} Newey-West lags; betas taken as known"
+    shanken = "Shanken's covariance, for estimated betas; errors iid over time"
+    tests: PricingErrorTests | None
+    try:
+        tests = pricing_error_tests(excess, factors, intercept=p.intercept, hac_lags=p.hac_lags)
+    except ValidationError as exc:
+        tests, lags, shanken = None, f"not computed: {exc}", f"not computed: {exc}"
+    rows = [grs_row]
+    for which, assumption in (("fm", lags), ("shanken", shanken)):
+        if tests is None:
+            rows.append([nan, "chi2", nan, nan, nan, nan, nan, assumption])
+            continue
+        statistic = tests.chi2 if which == "fm" else tests.chi2_shanken
+        pvalue = tests.pvalue if which == "fm" else tests.pvalue_shanken
+        rows.append([statistic, f"chi2({tests.df})", tests.df, nan, pvalue, nan, nan, assumption])
+    table = pd.DataFrame(
+        rows,
+        index=pd.Index(["grs", "fm_chi2", "fm_chi2_shanken"], name="test"),
+        columns=["statistic", "distribution", "df_num", "df_den", "pvalue", "sharpe_factors",
+                 "sharpe_all", "assumption"],
+    )  # fmt: skip
+    for column in ("statistic", "df_num", "df_den", "pvalue", "sharpe_factors", "sharpe_all"):
+        table[column] = table[column].astype(float)
+    return table, grs
 
 
 SCHEMA = KindSchema(

@@ -166,6 +166,7 @@ def _period(record: _Record, w: SentenceWriter) -> str:
 # ------------------------------------------------------------------------------ the kinds
 P, M, K, N, R, T, B = (Unit.PERCENT, Unit.MONEY, Unit.COUNT, Unit.NUMBER, Unit.RATIO, Unit.TEXT,
                        Unit.BLOCK)  # fmt: skip
+PV = Unit.PVALUE
 
 
 def _future_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
@@ -632,14 +633,20 @@ def _fama_macbeth(record: _Record, folder: Path, w: SentenceWriter) -> str | Non
     error = _scalar(record, "mean_absolute_pricing_error")
     if months is None or portfolios is None or r_squared is None or error is None:
         return None
+    grs = _scalar(record, "grs_pvalue")  # 19.2: None in older records, or when not computed
     if w.en:
+        tail = "" if grs is None else (
+            f" GRS's test that every alpha is zero has a p-value of {w(grs, PV)}.")  # fmt: skip
         return (f"Over {w(months, K)} months and {w(portfolios, K)} portfolios, the factors' betas "
                 f"explain {w(r_squared, P)} of the spread in mean excess returns, in sample; the "
-                f"pricing errors average {w(error, P)} a month in absolute value.")  # fmt: skip
+                f"pricing errors average {w(error, P)} a month in absolute value."
+                f"{tail}")  # fmt: skip
+    tail = "" if grs is None else (
+        f" Il test GRS che tutti gli alfa siano zero ha un p-value di {w(grs, PV)}.")  # fmt: skip
     return (f"Su {w(months, K)} mesi e {w(portfolios, K)} portafogli, le beta dei fattori spiegano "
             f"{w.article('', r_squared, P)} delle differenze tra i rendimenti medi in eccesso, in "
             f"campione; gli errori di prezzo valgono in media {w(error, P)} al mese in valore "
-            "assoluto.")  # fmt: skip
+            f"assoluto.{tail}")  # fmt: skip
 
 
 ANSWERS: Mapping[str, _Template] = {

@@ -1371,10 +1371,61 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "The mean excess return the factors leave unexplained.",
                 "Il rendimento medio in eccesso che i fattori non spiegano.",
             ),
+            "time_series_alpha": _l(
+                "Time-series alpha a month",
+                "Alfa nel tempo al mese",
+                P,
+                "The intercept of the portfolio's regression on the factors, which GRS tests.",
+                "L'intercetta della regressione del portafoglio sui fattori, che GRS verifica.",
+            ),
+            "alpha_tvalue": _l("t of the alpha", "t dell'alfa", R),
             **{
                 f"beta_{name}": _l(f"Beta on {name}", f"Beta su {name}", N)
                 for name in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
             },
+        },
+    ),
+    ("fama_macbeth", "joint_tests"): TableLabels(
+        "Joint tests of the pricing errors",
+        "Test congiunti degli errori di prezzo",
+        {
+            "test": _l("Test", "Test", T),
+            "statistic": _l(
+                "Statistic",
+                "Statistica",
+                N,
+                "grs: Gibbons, Ross and Shanken's F on the time-series intercepts; fm_chi2 and "
+                "fm_chi2_shanken: the chi-squared of the cross-sectional pricing errors.",
+                "grs: la F di Gibbons, Ross e Shanken sulle intercette delle regressioni nel "
+                "tempo; fm_chi2 e fm_chi2_shanken: il chi quadro degli errori di prezzo "
+                "cross-section.",
+            ),
+            "distribution": _l("Distribution", "Distribuzione", T),
+            "df_num": _l("Degrees of freedom", "Gradi di libertà", K),
+            "df_den": _l("Degrees of freedom (denominator)", "Gradi di libertà (denominatore)", K),
+            "pvalue": _l(
+                "p-value",
+                "p-value",
+                PV,
+                "In sample; exact for GRS only if the errors are normal and independent over time.",
+                "In campione; esatto per GRS solo se gli errori sono normali e indipendenti nel "
+                "tempo.",
+            ),
+            "sharpe_factors": _l(
+                "Best Sharpe ratio of the factors, a month",
+                "Miglior Sharpe dei fattori, al mese",
+                R,
+                "The largest Sharpe ratio a mix of the factors reached in the sample.",
+                "Il più alto indice di Sharpe raggiunto da un mix dei fattori nel campione.",
+            ),
+            "sharpe_all": _l(
+                "Best Sharpe ratio with the portfolios, a month",
+                "Miglior Sharpe con i portafogli, al mese",
+                R,
+                "The same, with the test portfolios added: GRS asks whether they raise it.",
+                "Lo stesso, aggiungendo i portafogli di prova: GRS chiede se lo alzano.",
+            ),
+            "assumption": _l("What it assumes", "Cosa presuppone", T),
         },
     ),
     ("fama_macbeth", "per_period"): TableLabels(
@@ -3710,6 +3761,24 @@ SCALARS: Mapping[str, Label] = {
         "errori.",
     ),
     "test_portfolios": _l("Test portfolios", "Portafogli di prova", K),
+    "grs": _l(
+        "GRS statistic",
+        "Statistica GRS",
+        N,
+        "Gibbons, Ross and Shanken's F that every time-series intercept is zero.",
+        "La F di Gibbons, Ross e Shanken che tutte le intercette nel tempo siano zero.",
+    ),
+    "grs_pvalue": _l("GRS p-value", "p-value GRS", PV),
+    "fm_chi2_pvalue": _l(
+        "Pricing errors' chi-squared p-value (Fama-MacBeth)",
+        "p-value del chi quadro degli errori (Fama-MacBeth)",
+        PV,
+    ),
+    "fm_chi2_shanken_pvalue": _l(
+        "Pricing errors' chi-squared p-value (Shanken)",
+        "p-value del chi quadro degli errori (Shanken)",
+        PV,
+    ),
     "years": COMMON["years"],
     "depleted_on": COMMON["depleted_on"],
     "method": COMMON["method"],
@@ -4137,6 +4206,12 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         Note(
             "A factor whose betas barely differ can look priced by accident.",
             "Un fattore le cui beta quasi non differiscono può sembrare remunerato per caso.",
+        ),
+        Note(
+            "The joint tests reject when the pricing errors are not all zero, not when they are "
+            "large; GRS's F is exact only for normal errors.",
+            "I test congiunti rifiutano quando gli errori di prezzo non sono tutti zero, non "
+            "quando sono grandi; la F di GRS è esatta solo con errori normali.",
         ),
     ),
     "study_volatility_managed": (_STUDY,),
