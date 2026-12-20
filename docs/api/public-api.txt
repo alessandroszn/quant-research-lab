@@ -10,19 +10,23 @@ qrlab.attribution.FactorAttribution  class(betas: 'pd.Series', contributions: 'p
 qrlab.attribution.brinson_fachler  function(portfolio_weights: 'pd.DataFrame', portfolio_returns: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', benchmark_returns: 'pd.DataFrame', *, interaction: 'str', linking: 'str') -> 'Attribution'
 qrlab.attribution.currency_attribution  function(portfolio_weights: 'pd.Series', benchmark_weights: 'pd.Series', portfolio_local: 'pd.Series', benchmark_local: 'pd.Series', currency_returns: 'pd.Series') -> 'CurrencyAttribution'
 qrlab.attribution.factor_attribution  function(active: 'pd.Series', factors: 'pd.DataFrame', *, cov_type: 'CovType', hac_lags: 'int | None') -> 'FactorAttribution'
-qrlab.backtest.BacktestResult  class(gross_values: 'pd.Series', net_values: 'pd.Series', gross_returns: 'pd.Series', net_returns: 'pd.Series', weights: 'pd.DataFrame', executions: 'tuple[Execution, ...]', not_executed: 'tuple[date, ...]', settings: 'dict[str, str | float]', currency: 'str', final_basis: 'pd.Series', flows: 'tuple[FlowRecord, ...]' = (), depleted: 'date | None' = None, fees_paid: 'float' = 0.0) -> None
+qrlab.backtest.BacktestResult  class(gross_values: 'pd.Series', net_values: 'pd.Series', gross_returns: 'pd.Series', net_returns: 'pd.Series', weights: 'pd.DataFrame', executions: 'tuple[Execution, ...]', not_executed: 'tuple[date, ...]', settings: 'dict[str, str | float]', currency: 'str', final_basis: 'pd.Series', flows: 'tuple[FlowRecord, ...]' = (), depleted: 'date | None' = None, fees_paid: 'float' = 0.0, financing: 'FinancingRecord | None' = None) -> None
 qrlab.backtest.BacktestResult.costs_paid  property
 qrlab.backtest.BacktestResult.fees_paid  attribute float = 0.0
 qrlab.backtest.BacktestResult.flows  attribute tuple = []
 qrlab.backtest.BacktestResult.taxes_paid  property
 qrlab.backtest.BacktestSummary  class(gross: 'LedgerSummary', net: 'LedgerSummary', periods: 'int', periods_per_year: 'int', trades: 'int', executions: 'int', annual_turnover: 'float', costs_paid: 'float', taxes_paid: 'float') -> None
-qrlab.backtest.Execution  class(executed: 'date', decided: 'date | None', turnover: 'float', traded: 'float', cost: 'float', tax: 'float', trades: 'int') -> None
+qrlab.backtest.Execution  class(executed: 'date', decided: 'date | None', turnover: 'float', traded: 'float', cost: 'float', tax: 'float', trades: 'int', margin_call: 'bool' = False) -> None
+qrlab.backtest.Execution.margin_call  attribute bool = False
+qrlab.backtest.Financing  class(cash_returns: 'pd.Series', credit_spread: 'float', debit_spread: 'float', borrow_fees: 'pd.Series', initial_margin: 'float', maintenance_margin: 'float', periods_per_year: 'int') -> None
+qrlab.backtest.Financing.most_exposure  property
+qrlab.backtest.FinancingRecord  class(borrow_fees_paid: 'float', interest_paid: 'float', interest_earned: 'float', margin_call: 'date | None', gross_margin_call: 'date | None', wiped_out: 'bool', owed: 'float', exposure: 'pd.Series', cash: 'pd.Series') -> None
 qrlab.backtest.LedgerSummary  class(total_return: 'float', annualised_return: 'float | None', annualised_volatility: 'float | None', max_drawdown: 'float', final_value: 'float') -> None
 qrlab.backtest.Strategy  constant _CallableGenericAlias
 qrlab.backtest.TradeOnSignal  class() -> None
 qrlab.backtest.TradeOnSignal.describe  method() -> 'str'
 qrlab.backtest.run_backtest  function(returns: 'pd.DataFrame', strategy: 'Strategy', *, decide_every: 'int', execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool') -> 'BacktestResult'
-qrlab.backtest.run_backtest_targets  function(returns: 'pd.DataFrame', targets: 'pd.DataFrame', *, execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool', flows: 'pd.Series | None' = None, begin: 'date | None' = None, trade_limits: 'TradeLimits | None' = None, ongoing_fees: 'pd.Series | None' = None) -> 'BacktestResult'
+qrlab.backtest.run_backtest_targets  function(returns: 'pd.DataFrame', targets: 'pd.DataFrame', *, execution_lag: 'int', policy: 'Policy', costs: 'CostModel', taxes: 'TaxModel | None', initial_weights: 'pd.Series', initial_value: 'Money', long_only: 'bool', flows: 'pd.Series | None' = None, begin: 'date | None' = None, trade_limits: 'TradeLimits | None' = None, ongoing_fees: 'pd.Series | None' = None, financing: 'Financing | None' = None) -> 'BacktestResult'
 qrlab.backtest.summarize_backtest  function(result: 'BacktestResult', *, periods_per_year: 'int') -> 'BacktestSummary'
 qrlab.blocks.Aligned  class(returns: 'pd.DataFrame', coverage: 'pd.DataFrame', common_days: 'int', outside_span: 'int', lost_to_calendars: 'int', first_common: 'str', last_common: 'str', lost_to_fx: 'int', last_cut: 'bool') -> None
 qrlab.blocks.BOND_MATURITIES  constant tuple = [2, 5, 10, 20]
@@ -769,7 +773,7 @@ qrlab.lab.black_litterman_returns  function(covariance: 'CovarianceEstimate', *,
 qrlab.lab.black_litterman_table  function(found: 'BlackLittermanReturns', *, market: 'pd.Series', views: 'Sequence[View]', risk_free: 'float') -> 'pd.DataFrame'
 qrlab.lab.block_facts  function(item: 'BuildingBlock') -> 'BlockFacts'
 qrlab.lab.candidate_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
-qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]') -> 'pd.Series'
+qrlab.lab.check_weights  function(weights: 'Mapping[str, float]', blocks: 'Sequence[str]', *, signed: 'bool' = False) -> 'pd.Series'
 qrlab.lab.cohort_summary  function(table: 'pd.DataFrame', *, real: 'bool') -> 'pd.DataFrame'
 qrlab.lab.cohorts  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money', plan: 'Plan', horizon_years: 'int', frequency: 'Frequency', inflation: 'pd.Series | None') -> 'pd.DataFrame'
 qrlab.lab.constraint_binding  function(weights: 'pd.Series', constraints: 'Constraints') -> 'str'
@@ -786,7 +790,7 @@ qrlab.lab.estimate_covariance  function(window: 'pd.DataFrame', estimator: 'str'
 qrlab.lab.excess_returns  function(window: 'pd.DataFrame', typed: 'pd.Series | None', risk_free: 'float | None') -> 'pd.Series | None'
 qrlab.lab.fan_table  function(summaries: 'Mapping[str, ProjectionSummary]') -> 'pd.DataFrame'
 qrlab.lab.frontier_table  function(expected: 'pd.Series', covariance: 'CovarianceEstimate', constraints: 'Constraints', *, points: 'int', periods_per_year: 'int') -> 'pd.DataFrame'
-qrlab.lab.hold  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money', flows: 'pd.Series | None' = None) -> 'BacktestResult'
+qrlab.lab.hold  function(returns: 'pd.DataFrame', weights: 'pd.Series', *, policy: 'Policy | None', costs: 'CostModel', tax: 'TaxModel | None', initial_value: 'Money', flows: 'pd.Series | None' = None, financing: 'Financing | None' = None) -> 'BacktestResult'
 qrlab.lab.independent  function(found: 'Sequence[Origin]') -> 'list[bool]'
 qrlab.lab.label  function(day: 'pd.Timestamp', frequency: 'Frequency') -> 'str'
 qrlab.lab.money_weighted  function(result: 'BacktestResult', starts: 'pd.DatetimeIndex', *, index: 'pd.Series | None' = None) -> 'float'

@@ -138,6 +138,12 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Gold in the stress tests | 22.3 Gold | The shocks of `qrlab.lab.shocks` move equities and government bonds; gold gets none. A gold shock, or the block's own worst months, would need a stated scenario. |
 | Own series in `backtest` and `scenario_analysis` | 22.5 Own series | 22.5 gives own series to four labs and the risk report. The kinds `backtest` and `scenario_analysis` still read a returns file; they could build it from price files with `aligned_returns`, as the risk report does. |
 | A rate shock per currency | 22.5 Own series | Since 22.5a `rates_bp` moves every nominal curve by the same amount. A move per curve (euro, US, UK, Swiss) would let a scenario widen spreads or shift one market only. |
+| Cash flows with a margin account | 22.7 Shorts | 22.7 refuses a plan with `financing`: a contribution or a withdrawal would need a rule for the shorts and the cash (pro rata of the signed account, or of the longs only), and depletion a meaning for a levered account. |
+| Option protection with a margin account | 22.7 Shorts | The sleeves of 17.7 are priced as long positions in a fully invested portfolio; a short sleeve, or a sleeve in a levered account, needs its own margin. |
+| Trade limits with a margin account | 22.7 Shorts | `TradeLimits` keeps the weights adding up to 1 by scaling buys to sells; with the cash as the rest, the cash could absorb the difference instead. |
+| Rules and optimisers that choose shorts | 22.7 Shorts | Only the `fixed` rule takes signed weights. A minimum-variance or risk-parity rule with shorts allowed, a 130/30 rule, or a volatility target above 1 (borrowing) are new methods, with their own limits and tests. |
+| Margin checked within the month | 22.7 Shorts | The margin is checked at month ends; with daily blocks a fall within the month that a broker would call could be seen. |
+| Consob's net short positions on Italian shares | 22.7 Shorts | The plan (22, 2026-12-16) says they can be stored as context. A new source, whose terms must be read first; left after 22.8 by the owner's decision of 2026-12-20. |
 | A future-lab example on own files | 22.5 Own series | 22.5 ships one example on synthetic price files, the risk report's. The labs' own-series runs are checked by tests on a block written as a file; an example config for them would need a second synthetic monthly file. |
 
 ## Moved into the roadmap

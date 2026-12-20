@@ -9,6 +9,8 @@ inputs. Gross and net results are always reported side by side.
 from qrlab.backtest.engine import (
     BacktestResult,
     Execution,
+    Financing,
+    FinancingRecord,
     Strategy,
     TradeOnSignal,
     run_backtest,
@@ -20,6 +22,8 @@ __all__ = [
     "BacktestResult",
     "BacktestSummary",
     "Execution",
+    "Financing",
+    "FinancingRecord",
     "LedgerSummary",
     "Strategy",
     "TradeOnSignal",

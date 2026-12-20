@@ -355,6 +355,26 @@ NAMES: Names = {
     "history": ("Window of history", "Finestra di storia"),
     "reverse": ("Which move would cause a loss", "Quale mossa causerebbe una perdita"),
     "reverse.losses": ("Losses to explain", "Perdite da spiegare"),
+    # --- margin account (22.7)
+    "financing": ("Margin account: shorts and leverage", "Conto con margine: scoperto e leva"),
+    "financing.cash": ("The cash earns or pays", "La liquidità riceve o paga"),
+    "credit_spread": (
+        "Less, on positive cash, a year",
+        "In meno, sulla liquidità positiva, all'anno",
+    ),
+    "debit_spread": ("More, on a loan, a year", "In più, su un prestito, all'anno"),
+    "initial_margin": ("Initial margin", "Margine iniziale"),
+    "maintenance_margin": ("Maintenance margin", "Margine di mantenimento"),
+    "borrow_fee": ("Borrowing fee of shorts", "Costo del prestito titoli"),
+    "borrow_fee.rate": ("Fee a year, every short", "Costo all'anno, ogni posizione corta"),
+    "borrow_fee.by_block": (
+        "A different fee for some blocks",
+        "Un costo diverso per alcuni mattoni",
+    ),
+    "borrow_fee.sensitivity": (
+        "Fees also shown multiplied by",
+        "Costi mostrati anche moltiplicati per",
+    ),
     # --- protection
     "protection": ("Protection with options", "Protezione con opzioni"),
     "protection.strategy": ("Kind of protection", "Tipo di protezione"),
@@ -889,6 +909,7 @@ SECTION_TITLES: Names = {
     "method": ("Method and assumptions", "Metodo e ipotesi"),
     "limits": ("Limits", "Limiti"),
     "protection": ("Protection", "Protezione"),
+    "financing": ("Shorts and leverage", "Vendite allo scoperto e leva"),
     "shocks": ("Shocks", "Shock"),
     "risk": ("Risk measures", "Misure di rischio"),
     "checks": ("Checks", "Verifiche"),
@@ -1014,6 +1035,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         plan: plan
         rebalancing: policy
         costs: costs capital_gains_tax
+        financing: financing
         protection: protection
         data: inputs own_series
     """),
@@ -1024,6 +1046,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         period: start end
         rebalancing: policy trading
         costs: costs fees capital_gains_tax losses
+        financing: financing
         limits: limits
         plan: plan
         method: estimation risk_free

@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _financing as fi
 from qrlab.experiments.kinds._limits import LIMIT_FIELDS
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 from qrlab.lab.strategies import COVARIANCES, TREND_SIGNALS
@@ -88,8 +89,18 @@ _OWN_POLICY = _policy(
     required=False,
 )
 
+_SIGNED_MIX = s.mapping(
+    "weights",
+    "Block = weight, adding up to 1. With a financing table a weight may be negative (a short) "
+    "and the sum is free: the rest is the account's cash.",
+    "Blocco = peso, con somma 1. Con una tabella financing un peso può essere negativo (una "
+    "vendita allo scoperto) e la somma è libera: il resto è la liquidità del conto.",
+    FieldKind.TEXT,
+    s.number("weight", "A block's weight.", "Il peso di un blocco.", unit="fraction"),
+)
+
 RULES: dict[str, tuple[Field, ...]] = {
-    "fixed": (_MIX,),
+    "fixed": (_SIGNED_MIX,),
     "volatility_target": (
         _MIX,
         s.number(
@@ -442,6 +453,7 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        fi.FIELD,
         s.table(
             "plan",
             "The same amount every month, paid in (above 0) or taken out (below 0). Absent: none.",

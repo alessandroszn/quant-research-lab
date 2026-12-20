@@ -21,7 +21,13 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from qrlab.backtest.engine import BacktestResult, Policy, TradeOnSignal, run_backtest_targets
+from qrlab.backtest.engine import (
+    BacktestResult,
+    Financing,
+    Policy,
+    TradeOnSignal,
+    run_backtest_targets,
+)
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
@@ -52,8 +58,14 @@ def label(day: pd.Timestamp, frequency: Frequency) -> str:
     return f"{day:{_LABEL[frequency]}}"
 
 
-def check_weights(weights: Mapping[str, float], blocks: Sequence[str]) -> pd.Series:
-    """Return the weights in the order of ``blocks``: long only, adding up to 1."""
+def check_weights(
+    weights: Mapping[str, float], blocks: Sequence[str], *, signed: bool = False
+) -> pd.Series:
+    """Return the weights in the order of ``blocks``: long only, adding up to 1.
+
+    ``signed`` (a margin account, step 22.7): any finite weights, negative ones included, adding
+    up to anything; the rest is the account's cash.
+    """
     unknown = sorted(set(weights) - set(blocks))
     if unknown:
         raise ValidationError(f"weights for blocks not chosen: {unknown}")
@@ -61,6 +73,10 @@ def check_weights(weights: Mapping[str, float], blocks: Sequence[str]) -> pd.Ser
     if missing:
         raise ValidationError(f"no weight for {missing}")
     series = pd.Series({b: float(weights[b]) for b in blocks}, dtype=float)  # empty: no weight
+    if signed:
+        if not np.isfinite(series.to_numpy()).all():
+            raise ValidationError("weights must be finite")
+        return series
     if not np.isfinite(series.to_numpy()).all() or (series < 0).any():
         raise ValidationError("weights must be finite and not negative (long only)")
     if abs(float(series.sum()) - 1.0) > _WEIGHT_TOLERANCE:
@@ -77,10 +93,12 @@ def hold(
     tax: TaxModel | None,
     initial_value: Money,
     flows: pd.Series | None = None,
+    financing: Financing | None = None,
 ) -> BacktestResult:
     """Hold ``weights`` through ``returns``; ``policy`` ``None`` is buy and hold.
 
     ``flows`` (14.2b): contributions (+) and withdrawals (-) at the start of their periods.
+    ``financing`` (22.7): a margin account, for signed weights.
     """
     no_targets = pd.DataFrame(columns=returns.columns, index=pd.DatetimeIndex([]), dtype=float)
     return run_backtest_targets(
@@ -92,8 +110,9 @@ def hold(
         taxes=tax,
         initial_weights=weights,
         initial_value=initial_value,
-        long_only=True,
+        long_only=financing is None,
         flows=flows,
+        financing=financing,
     )
 
 

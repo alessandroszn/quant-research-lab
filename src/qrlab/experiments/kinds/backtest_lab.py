@@ -31,19 +31,26 @@ Outputs:
 seeing the same history. A rule that estimates everything on past months is
 ``out_of_sample``. A table takes the second tag only when every strategy in it deserves it;
 ``choice`` is out of sample by construction.
+
+**A margin account** (22.7, ``docs/design/22.7-short-positions.md``): with
+``[parameters.financing]`` the ``fixed`` rule's weights may be negative (shorts) and add up to
+anything, the rest being the account's cash (:mod:`qrlab.experiments.kinds._financing`); the
+other rules stay long only and fully invested. The summary gains the exposure, fees, interest,
+margin call and debt; ``borrow_sensitivity`` reruns every strategy with a short at other
+borrowing fees. Not with a plan or trade limits.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import numpy as np
 import pandas as pd
 
-from qrlab.backtest import TradeOnSignal
+from qrlab.backtest import BacktestResult, Financing, TradeOnSignal
 from qrlab.backtest.engine import Policy
 from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
@@ -51,6 +58,7 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _financing as fi
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._limits import parse_limits
 from qrlab.experiments.kinds._params import (
@@ -121,7 +129,7 @@ GRID_KEYS = frozenset({"lookback", "skip", "hold", "target", "maximum", "shrinka
 _REQUIRED = ("blocks", "currency", "real", "strategies", "decide_every", "execution_lag",
              "policy", "costs", "capital_gains_tax", "initial_value")  # fmt: skip
 _OPTIONAL = ("start", "end", "own_series", "benchmark", "risk_free", "estimation", "limits",
-             "trading", "fees", "losses", "plan", "validation")  # fmt: skip
+             "trading", "fees", "losses", "plan", "validation", fi.KEY)  # fmt: skip
 _NOTICE = (
     "One historical path per strategy, with the stated lag, costs, fees and taxes. Past results "
     "are not a forecast, and the best of several strategies looks better than it is: read the "
@@ -166,14 +174,22 @@ class _Parameters:
     start: date | None
     end: date | None
     validation: _Validation
+    financing: fi.FinancingSpec | None = None
 
-    def terms(self, currency: str) -> Terms:
+    @property
+    def held(self) -> tuple[str, ...]:
+        """The blocks whose history the run reads: the chosen ones and the account's cash."""
+        if self.financing is None:
+            return self.blocks
+        return (*self.blocks, self.financing.cash)
+
+    def terms(self, currency: str, financing: Financing | None = None) -> Terms:
         """Return what every strategy shares, with the run's currency."""
         return Terms(
             every=self.every, lag=self.lag, estimation=self.estimation, limits=self.limits,
             risk_free=self.risk_free, costs=self.costs, trade_limits=self.trading, tax=self.tax,
             yearly_fees=self.fees, initial=Money.of(str(self.initial_value), currency),
-            plan=self.plan,
+            plan=self.plan, financing=financing,
         )  # fmt: skip
 
 
@@ -200,7 +216,17 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if risk_free is not None:
         _chosen([risk_free], names, "risk_free")
     policy = _policy(parameters["policy"], "policy")
-    strategies = _strategies(parameters["strategies"], names, policy)
+    financing = fi.parse_financing(parameters, currency=currency)
+    if financing is not None:
+        for key, what in (("plan", "a plan"), ("trading", "trade limits")):
+            if key in parameters:
+                raise ValidationError(f"{what} is not modelled with a margin account (financing)")
+        if financing.cash in names:
+            raise ValidationError(
+                f"financing.cash: {financing.cash} is the account's cash; leave it out of blocks"
+            )
+        _chosen(list(financing.by_block), names, "financing.borrow_fee.by_block")
+    strategies = _strategies(parameters["strategies"], names, policy, financing)
     for strategy in strategies:
         _check_strategy(strategy, estimation, limits, risk_free)
     benchmark = None
@@ -237,6 +263,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         start=start,
         end=end,
         validation=_validation(parameters, strategies),
+        financing=financing,
     )
 
 
@@ -273,7 +300,9 @@ def _policy(value: object, where: str) -> Policy | None:
     return TradeOnSignal() if kind == "trade_on_signal" else None
 
 
-def _strategies(value: object, names: list[str], policy: Policy | None) -> tuple[Strategy, ...]:
+def _strategies(
+    value: object, names: list[str], policy: Policy | None, financing: fi.FinancingSpec | None
+) -> tuple[Strategy, ...]:
     if not isinstance(value, dict) or not value:
         raise ValidationError("strategies must hold one table per strategy")
     if len(value) > MAX_STRATEGIES:
@@ -292,7 +321,7 @@ def _strategies(value: object, names: list[str], policy: Policy | None) -> tuple
         require_keys(spec, required={"rule", *keys}, optional={"policy"}, where=where)
         own = _policy(spec["policy"], f"{where}.policy") if "policy" in spec else policy
         try:
-            out.append(Strategy(str(name), _rule(rule, spec, names, where), own))
+            out.append(Strategy(str(name), _rule(rule, spec, names, where, financing), own))
         except ValidationError as exc:
             message = str(exc)
             known = message.startswith((where, f"strategy {name}"))
@@ -300,9 +329,19 @@ def _strategies(value: object, names: list[str], policy: Policy | None) -> tuple
     return tuple(out)
 
 
-def _rule(rule: str, spec: Mapping[str, object], names: list[str], where: str) -> Rule:
+def _rule(
+    rule: str,
+    spec: Mapping[str, object],
+    names: list[str],
+    where: str,
+    financing: fi.FinancingSpec | None = None,
+) -> Rule:
     if "defensive" in spec:
         _chosen([text(spec, "defensive")], names, f"{where}.defensive")
+    if rule == "fixed" and financing is not None:
+        weights = _weights(spec, "weights", names, where)
+        fi.check_signed_weights(weights, replace(financing, by_block={}), where=f"{where}.weights")
+        return FixedWeights(weights, signed=True)
     if rule == "fixed":
         return FixedWeights(_weights(spec, "weights", names, where))
     if rule == "volatility_target":
@@ -484,7 +523,7 @@ def _numbers(spec: Mapping[str, object], key: str) -> tuple[float, ...]:
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(parameters.held, currency=parameters.currency, real=parameters.real)
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
     if parameters.validation.grid_strategy is not None:
@@ -500,11 +539,12 @@ class _Data:
     inflation: pd.Series | None
     currency: str
     notices: tuple[str, ...]
+    cash: pd.Series | None = None  # the margin account's cash block (22.7), not held
 
 
 def _load(context: RunContext, p: _Parameters) -> _Data:
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.blocks, currency=p.currency, real=p.real, own=own)
+    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own)
     needed = sorted({*needed, *b.splice_datasets(p.own, own)})
     if own:
         currencies = sorted({o.currency for o in own})
@@ -514,12 +554,16 @@ def _load(context: RunContext, p: _Parameters) -> _Data:
     first, last = None, p.end
     if p.real:  # the months real values exist for
         months = block_returns(
-            p.blocks, datasets, currency=p.currency, real=True, end=p.end, own=own
+            p.held, datasets, currency=p.currency, real=True, end=p.end, own=own
         ).returns.index
         first, last = months[0].date(), months[-1].date()
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=False, start=first, end=last, own=own
+        p.held, datasets, currency=p.currency, real=False, start=first, end=last, own=own
     )
+    returns, cash = history.returns, None
+    if p.financing is not None:
+        cash = returns[p.financing.cash]
+        returns = returns.drop(columns=[p.financing.cash])
     in_use = {item.currency for item in history.blocks}
     if p.currency == NATIVE and len(in_use) > 1:
         raise ValidationError(
@@ -528,12 +572,13 @@ def _load(context: RunContext, p: _Parameters) -> _Data:
     notices = b.block_notices(history, datasets, {}, own=bool(own), cut_notes=cut_notes,
                               splice_notes=splice_notes)  # fmt: skip
     return _Data(
-        returns=history.returns,
+        returns=returns,
         inflation=request_inflation(history.blocks, datasets, currency=history.currency)
         if p.real
         else None,
         currency=p.currency if p.currency != NATIVE else in_use.pop(),
         notices=tuple(notices),
+        cash=cash,
     )
 
 
@@ -592,7 +637,10 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     data = _load(context, p)
-    terms = p.terms(data.currency)
+    financed = None
+    if p.financing is not None and data.cash is not None:
+        financed = fi.financing(p.financing, data.cash, list(data.returns.columns), 12)
+    terms = p.terms(data.currency, financed)
     cells, varied = _grid(p, terms), _varied(p, terms)
     months = pd.DatetimeIndex(data.returns.index)
     main = [*p.strategies, *([] if p.benchmark is None else [p.benchmark])]
@@ -644,6 +692,10 @@ def _run(context: RunContext) -> ExperimentOutput:
     if cells:
         grid = grid_table(cells, cell_runs, risk_free=risk_free, until=until)
         tables["grid"] = Tagged(grid, "in_sample")
+    if p.financing is not None and data.cash is not None:
+        borrowed = _borrow_sensitivity(p, data, terms, runs, opened, index)
+        if borrowed is not None:
+            tables["borrow_sensitivity"] = Tagged(borrowed, tag)
     luck = _luck(runs, cells, cell_runs, risk_free, list(known.values()), count)
     tables["luck"] = Tagged(luck, "in_sample")
     best = str(luck["name"].iloc[0])
@@ -690,10 +742,47 @@ def _run(context: RunContext) -> ExperimentOutput:
             f"{name}: no block was expected to beat the risk-free one at {times} decisions, so it "
             "held the minimum-variance portfolio."
         )
+    if p.financing is not None:
+        notice.append(fi.NOTICE)
     if p.limits != Limits(None, {}, {}):
         notice.append("The limits bind the weights the rules choose, not the typed ones.")
     notice.append(ADVICE)
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+def _borrow_sensitivity(
+    p: _Parameters,
+    data: _Data,
+    terms: Terms,
+    runs: list[StrategyRun],
+    opened: int,
+    index: pd.Series | None,
+) -> pd.DataFrame | None:
+    """Return each strategy with a short at the fees multiplied, or ``None`` with no short."""
+    assert p.financing is not None
+    assert data.cash is not None
+    frames = []
+    for run in runs:
+        rule = run.strategy.rule
+        if not (isinstance(rule, FixedWeights) and fi.has_short(rule.weights)):
+            continue
+
+        def rerun(multiplier: float, strategy: Strategy = run.strategy) -> BacktestResult:
+            assert p.financing is not None
+            assert data.cash is not None
+            changed = fi.financing(
+                p.financing, data.cash, list(data.returns.columns), 12, multiplier=multiplier
+            )
+            result = _named(strategy, data, replace(terms, financing=changed), opened, index)
+            assert result.result is not None
+            return result.result
+
+        frame = fi.sensitivity_table(rerun, p.financing, 12, lambda d: f"{d:%Y-%m}")
+        frame.insert(0, "strategy", run.strategy.name)
+        frames.append(frame.reset_index())
+    if not frames:
+        return None
+    return pd.concat(frames).set_index("strategy")
 
 
 def _key(strategy: Strategy, terms: Terms) -> str:
