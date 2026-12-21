@@ -26,7 +26,7 @@ from qrlab.experiments.labels import Unit, format_value
 from qrlab_app.display import MISSING, run_time_text
 from qrlab_app.strings import tr, tr_value
 from qrlab_app.viewmodels import AppError, RunChoice
-from qrlab_app.widgets import fill_table
+from qrlab_app.widgets import fill_table, striped
 
 __all__ = ["CompareView"]
 
@@ -81,6 +81,7 @@ class CompareView(QDialog):
         self.changed.setWordWrap(True)
         self.parameters = QTableWidget()
         for table in (self.table, self.parameters):
+            striped(table)
             table.verticalHeader().setVisible(False)
         pick = QHBoxLayout()
         for key, box in (("compare.a", self.a), ("compare.b", self.b)):

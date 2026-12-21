@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A more polished look in the app** (step 22.11, design note
+  `docs/design/22.11-one-folder-one-launcher-polish.md`). Every screen and setting stays as it
+  was; only the look changes.
+  - **Sidebar:** the app's name at the top. The selected screen is a filled, rounded row, and
+    the focus box is gone.
+  - **Home:**
+    - the question cards have heading-size titles, no longer the size of a headline number;
+    - their buttons sit at the bottom right, at their own width, as do the three workspace
+      buttons;
+    - the workspace is shown in a pill;
+    - the list of recent workspaces is as tall as its rows.
+  - **Tables of results:** striped rows and numbers on the right. The row numbers are lighter,
+    and the corner cell is coloured like the headers.
+  - **Empty screens** are centred.
+  - **The status text** has room from the edge, and the primary button darkens under the
+    mouse.
+  - **Contrast:** every text colour meets WCAG AA (4.5 : 1) in both themes, checked by a new
+    test.
+    - The muted grey failed it in the light theme (3.0 to 3.6), so it is darker.
+    - In the dark theme the accent is lighter, and the text on it is dark.
 - **Backtests of expected shortfall, the library** (step 19.1a, design note
   `docs/design/19.1-es-backtests.md`).
   - **`qrlab.risk.es_backtest`:** Acerbi and Székely's (2014) Z1, the size of the losses beyond
