@@ -18,8 +18,7 @@ from enum import Enum
 
 import numpy as np
 import pandas as pd
-import statsmodels.api as sm
-from scipy import stats as sps
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_frame, validate_series
@@ -71,7 +70,7 @@ class OlsResult:
         """Two-sided Student-t confidence interval (lower, upper) for every coefficient."""
         if not 0.0 < confidence < 1.0:
             raise ValidationError(f"confidence must be in (0, 1), got {confidence}")
-        q = float(sps.t.ppf(0.5 + confidence / 2.0, self.df_resid))
+        q = float(scipy.stats.t.ppf(0.5 + confidence / 2.0, self.df_resid))
         return self.params - q * self.std_errors, self.params + q * self.std_errors
 
 
@@ -112,6 +111,8 @@ def ols(
         For misaligned or missing data, too few observations, collinear regressors, a constant
         column together with an intercept, or inconsistent ``hac_lags``.
     """
+    import statsmodels.api as sm  # here, not at the top: slow to load (design note 22.13)
+
     if not isinstance(cov_type, CovType):
         raise ValidationError(f"cov_type must be a CovType, got {cov_type!r}")
     _check_lags(cov_type, hac_lags)

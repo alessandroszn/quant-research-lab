@@ -38,6 +38,7 @@ from qrlab_app.help_widgets import HelpView
 from qrlab_app.lab import LabViewModel
 from qrlab_app.lab_screen import LabScreen
 from qrlab_app.notify import Notifier
+from qrlab_app.pages import LazyPages, workspace_stamp
 from qrlab_app.portfolio import PortfolioViewModel
 from qrlab_app.portfolio_screen import PortfolioScreen
 from qrlab_app.runs import DONE, FAILED, QueueEntry, RunQueue, RunStarter
@@ -53,7 +54,7 @@ from qrlab_app.simple import SimpleViewModel
 from qrlab_app.simple_screen import CompareScreen, TryScreen
 from qrlab_app.simple_widgets import Calculator
 from qrlab_app.strings import tr
-from qrlab_app.theme import apply_preferences, current_palette, icon
+from qrlab_app.theme import ICON, apply_preferences, current_palette, icon
 from qrlab_app.viewmodels import (
     AppError,
     DataViewModel,
@@ -75,9 +76,6 @@ __all__ = [
     "AppShell",
     "MainWindow",
 ]
-
-ICON = Path(__file__).parent / "resources" / "qrlab.png"
-"""The app's icon (design note 12.4), drawn by ``packaging/make_icon.py``."""
 
 QUEUE_TICK_MS = 200
 """How often the window checks the running run and starts the next one."""
@@ -118,7 +116,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.home", ("nav.home",)),
     ("nav.section.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
-    ("nav.section.try", ("nav.try", "nav.compare", "nav.lab_project")),
+    ("nav.section.try", ("nav.try", "nav.compare")),
     ("nav.section.time", ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks")),
     (
         "nav.section.build",
@@ -146,9 +144,8 @@ SECTION_ICONS: dict[str, str] = {
 
 NAV_ICONS: dict[str, str] = {
     "nav.try": "adjustments",
-    "nav.compare": "chart-line",
+    "nav.compare": "flask",
     "nav.home": "home",
-    "nav.lab_project": "flask",
     "nav.portfolios": "briefcase",
     "nav.portfolio": "file-analytics",
     "nav.risk": "alert-triangle",
@@ -171,6 +168,7 @@ NAV_ICONS: dict[str, str] = {
 
 
 ALL_PAGES: tuple[str, ...] = tuple(key for _, keys in NAVIGATION for key in keys)
+_RENAMED = {"nav.lab_project": "nav.compare"}  # a page saved by an earlier version
 MESSAGE_MS = 12_000  # how long a message stays in the status bar
 
 
@@ -252,7 +250,7 @@ class MainWindow(QMainWindow):
             home=HomeViewModel(
                 self.workspace, now=now, examples_source=examples_source, screens=screens
             ),
-            go_to_key=self.go_to_key,
+            go_to_key=self.answer,
             open_run=self.open_run,
             run_examples=self.run_examples,
         )
@@ -262,35 +260,28 @@ class MainWindow(QMainWindow):
             language,
             on_report=self.open_report,
         )
-        self.analysis = [
-            ExperimentScreen(
-                ExperimentViewModel(self.workspace, kinds=kinds, kind_names=names),
-                dialogs,
-                language,
-                self.queue,
-                self.tick,
-            )
-            for key, names in ANALYSIS_SCREENS
-        ]
-        for screen in self.analysis:
-            screen.starting = settings.starting_values
-        self.lab = LabScreen(
-            LabViewModel(self.workspace, examples_source=examples_source, now=now, fetcher=fetcher),
-            dialogs,
-            language,
-            self.queue,
-            self.tick,
+        # Built at their first visit: thirteen of them took half a second (design note 22.13).
+        self.kinds = kinds
+        self.now = now
+        self._drawn_pages: dict[int, tuple[object, ...]] = {}  # index -> the stamp drawn
+        self.analysis = LazyPages(len(ANALYSIS_SCREENS), self._build_analysis)
+        lab = LabViewModel(
+            self.workspace, examples_source=examples_source, now=now, fetcher=fetcher
         )
+        # The quick pages work on the Lab's project (design note 22.9).
+        self.simple = SimpleViewModel(lab)
+        self.calculator = Calculator(self.simple, self.queue, self.tick, language)
+        self.try_page = TryScreen(self.simple, self.calculator, dialogs, language)
+        # One page to compare: in brief, every analysis, the project (design note 22.13, C2).
+        self.compare_page = CompareScreen(self.simple, self.calculator, dialogs, language)
+        self.lab = LabScreen(lab, dialogs, language, self.queue, self.tick, self.compare_page)
+        self.calculator.finished.connect(self._calculated)
         self.data = DataScreen(
             DataViewModel(self.workspace, now=now, fetcher=fetcher), dialogs, language
         )
         self.queue_screen = QueueScreen(self.queue, dialogs, language, self.tick)
         self.history = HistoryScreen(HistoryViewModel(self.workspace), dialogs, language)
-        # The two quick pages work on the Lab's project (design note 22.9).
-        self.simple = SimpleViewModel(self.lab.model)
-        self.calculator = Calculator(self.simple, self.queue, self.tick, language)
-        self.try_page = TryScreen(self.simple, self.calculator, dialogs, language)
-        self.compare_page = CompareScreen(self.simple, self.calculator, language)
+        self.queue_screen.screens = self.history.screens = screens
         self.settings_screen = SettingsScreen(
             settings,
             self.workspace,
@@ -309,16 +300,15 @@ class MainWindow(QMainWindow):
         by_key: dict[str, tuple[QWidget, Callable[[], None]]] = {
             "nav.home": (self.home, self.home.refresh),
             "nav.portfolios": (self.portfolios, self.portfolios.refresh),
-            "nav.lab_project": (self.lab, self.lab.refresh),
             **{
-                key: (screen, screen.refresh)
-                for (key, _), screen in zip(ANALYSIS_SCREENS, self.analysis, strict=True)
+                key: (QWidget(), partial(self._refresh_analysis, position))
+                for position, (key, _) in enumerate(ANALYSIS_SCREENS)
             },
             "nav.data": (self.data, self.data.refresh),
             "nav.activity": (self.activity, self._refresh_activity),
             "nav.settings": (self.settings_screen, self.settings_screen.refresh),
             "nav.try": (self.try_page, self.try_page.refresh),
-            "nav.compare": (self.compare_page, self.compare_page.refresh),
+            "nav.compare": (self.lab, self.lab.shown),
         }
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
@@ -405,10 +395,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(side)
         right = QVBoxLayout()
         right.setSpacing(4)
+        # The tabs name the page: its title shows only where there are none (22.13, C5).
         title_row = QHBoxLayout()
+        title_row.addWidget(self.tabs, 1)
         title_row.addWidget(self.page_title, 1)
         title_row.addWidget(self.help_button)
-        right.addWidget(self.tabs)
         right.addLayout(title_row)
         right.addWidget(self.page_question)
         right.addSpacing(8)
@@ -482,6 +473,7 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(tr(key, self.language))
         self.tabs.blockSignals(blocked)
         self.tabs.setVisible(len(keys) > 1)
+        self.page_title.setVisible(len(keys) <= 1)
 
     def _go_to_number(self, number: int) -> None:
         if number <= len(SECTIONS):
@@ -520,6 +512,24 @@ class MainWindow(QMainWindow):
         """Show the page of a navigation key (``nav.future``, ``nav.data``, …)."""
         self._show_index(self.page_keys.index(key))
 
+    def answer(self, key: str) -> None:
+        """Lead from one of Home's questions to its newest answer (design note 22.13, C1)."""
+        self.go_to_key(key)
+        page = self.stack.currentWidget()
+        if isinstance(page, ExperimentScreen):
+            page.show_newest()
+        elif page is self.try_page:  # the only one of Home's questions it answers
+            found = self.home.model.loss_answer()
+            if found is not None:
+                self.try_page.show_project(*found)
+            self.try_page.ask("loss")
+
+    def show_lab_project(self, name: str) -> None:
+        """Open a lab project where its settings are changed."""
+        self.go_to(self.lab)
+        if self.lab.show_project(name):
+            self.lab.views.setCurrentIndex(self.lab.PROJECT_VIEW)
+
     def open_run(self, run: RunEntry) -> None:
         """Show a run's screen with the config of the same name selected, when there is one."""
         screen = self.screen_for(run.kind)
@@ -545,6 +555,36 @@ class MainWindow(QMainWindow):
         if isinstance(page, ExperimentScreen) and page.run_button.isEnabled():
             page.run_button.click()
 
+    def _build_analysis(self, position: int) -> ExperimentScreen:
+        """Build an analysis screen and put it in its empty place in the stack."""
+        key, names = ANALYSIS_SCREENS[position]
+        screen = ExperimentScreen(
+            ExperimentViewModel(self.workspace, kinds=self.kinds, kind_names=names),
+            self.dialogs,
+            self.language,
+            self.queue,
+            self.tick,
+        )
+        screen.starting = self.settings.starting_values
+        screen.open_project = self.show_lab_project
+        index = self.page_keys.index(key)
+        place = self.stack.widget(index)
+        assert place is not None  # the empty page put there when the window was built
+        self.stack.removeWidget(place)
+        place.deleteLater()
+        self.stack.insertWidget(index, screen)
+        if self.workspace.root is not None:
+            screen.refresh()
+        return screen
+
+    def _calculated(self) -> None:
+        """Draw the comparison again when *Calculate* ends while it is in sight."""
+        if self.stack.currentWidget() is self.lab:
+            self.lab.shown()
+
+    def _refresh_analysis(self, position: int) -> None:
+        self.analysis[position].refresh()
+
     def restore_session(self) -> None:
         """Reopen the last workspace on the screen shown last, if its folder is still there."""
         recent = self.settings.recent()
@@ -555,8 +595,9 @@ class MainWindow(QMainWindow):
         except Exception:  # AppError or OSError: Home stays, with the recent list
             return
         self.workspace_opened()
-        if self.last_screen in ALL_PAGES:
-            self.go_to_key(self.last_screen)
+        last = _RENAMED.get(str(self.last_screen), self.last_screen)
+        if last in ALL_PAGES:
+            self.go_to_key(last)
 
     def start(self, project: Path | None = None) -> None:
         """Restore the last session, then open the project given at start-up, if any (14.6c)."""
@@ -630,9 +671,9 @@ class MainWindow(QMainWindow):
 
     def screen_for(self, kind: str) -> ExperimentScreen:
         """Return the analysis screen that shows ``kind``."""
-        for screen in self.analysis:
-            if kind in screen.model.kind_names:
-                return screen
+        for position, (_, names) in enumerate(ANALYSIS_SCREENS):
+            if kind in names:
+                return self.analysis[position]
         raise KeyError(kind)
 
     def open_report(self, path: Path) -> None:
@@ -647,7 +688,7 @@ class MainWindow(QMainWindow):
         Called by the timer, and by a screen with the entries it added or cancelled.
         """
         changed = [*changed, *self.queue.step()]
-        for screen in self.analysis:
+        for screen in self.analysis.built():
             screen.queue_changed(changed)
         self.lab.queue_changed(changed)
         self.calculator.queue_changed(changed)
@@ -677,7 +718,7 @@ class MainWindow(QMainWindow):
         if (
             not self.portfolios.confirm_discard()
             or not self.lab.confirm_discard()
-            or not all(screen.confirm_discard() for screen in self.analysis)
+            or not all(screen.confirm_discard() for screen in self.analysis.built())
         ):
             return False
         if active:
@@ -687,7 +728,8 @@ class MainWindow(QMainWindow):
 
     def workspace_opened(self) -> None:
         """Reset every screen to the workspace just opened."""
-        for screen in self.analysis:
+        self._drawn_pages.clear()
+        for screen in self.analysis.built():
             screen.reset()
         self.portfolios.reset()
         self.lab.reset()
@@ -695,9 +737,13 @@ class MainWindow(QMainWindow):
         self.calculator.reset()
         self.try_page.answers = None
         self.home.show_workspace()
-        self.data.refresh()
-        self.history.refresh()
         self.settings_screen.refresh()
+        # The page in sight; the others are read when they are shown (design note 22.13).
+        shown = self.stack.currentWidget()
+        if shown is self.data:
+            self.data.refresh()
+        elif shown is self.activity:
+            self._refresh_activity()
         self._title()
 
     def refresh_current(self) -> None:
@@ -738,7 +784,7 @@ class MainWindow(QMainWindow):
             return
         self.timer.stop()
         self.save_geometry()
-        for screen in self.analysis:
+        for screen in self.analysis.built():
             if screen.explorer is not None:
                 screen.explorer.close_session()
         event.accept()
@@ -763,6 +809,9 @@ class MainWindow(QMainWindow):
             blocked = self.tabs.blockSignals(True)
             self.tabs.setCurrentIndex(SECTIONS[section][1].index(self.page_keys[index]))
             self.tabs.blockSignals(blocked)
+        names = [k for k, _ in ANALYSIS_SCREENS]
+        if self.page_keys[index] in names:
+            self.analysis[names.index(self.page_keys[index])]  # built now, if never shown
         for key, button in self.footer.items():
             button.setChecked(self.page_keys[index] == key)
         self.stack.setCurrentIndex(index)
@@ -772,12 +821,40 @@ class MainWindow(QMainWindow):
         self.page_question.setText(tr(f"{key}.question", self.language))
         page = self.stack.currentWidget()
         if self.workspace.root is not None:
-            if isinstance(page, DataScreen | TryScreen | CompareScreen):
-                page.refresh()
-            elif isinstance(page, ExperimentScreen | LabScreen):
+            if isinstance(page, ExperimentScreen):
                 page.shown()  # never an empty page (design note 22.9)
+            elif isinstance(page, HomeScreen | DataScreen | TryScreen | LabScreen):
+                self._show_if_changed(index, page)
         if page is self.activity:
             self._refresh_activity()
+
+    def _show_if_changed(
+        self, index: int, page: HomeScreen | DataScreen | TryScreen | LabScreen
+    ) -> None:
+        """Read a page again only when the workspace changed since it was drawn (22.13).
+
+        The project and the portfolio selected count too: these pages share them. F5 always
+        reads again.
+        """
+        if self._drawn_pages.get(index) == self._page_stamp(page):
+            return
+        if isinstance(page, LabScreen):
+            page.shown()
+        else:
+            page.refresh()
+        self._drawn_pages[index] = self._page_stamp(page)  # after: drawing may write a comparison
+
+    def _page_stamp(self, page: QWidget) -> tuple[object, ...]:
+        lab = self.lab.model
+        today = self.now().date()  # the data's age is in days
+        shared: tuple[object, ...] = ()
+        if isinstance(page, TryScreen | LabScreen):
+            shared = (lab.selected, lab.text)
+        if isinstance(page, TryScreen):
+            shared = (*shared, self.simple.portfolio)
+        elif isinstance(page, LabScreen):
+            shared = (*shared, *self.simple.ticked)
+        return (today, shared, workspace_stamp(self.workspace.require()))
 
     def _notify_ended(self, changed: Sequence[QueueEntry]) -> None:
         """Say that a run ended when the window is behind others; a cancelled run is not news."""

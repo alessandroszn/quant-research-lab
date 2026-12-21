@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import stat
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QTreeWidgetItem
 
+from qrlab.experiments.dataset_names import dataset_group, dataset_name, dataset_order, dataset_role
+from qrlab.experiments.guided import blocks_reading
 from qrlab_app.screens import DataScreen, age_text
 from qrlab_app.viewmodels import DataViewModel, HomeViewModel, WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
@@ -50,13 +54,16 @@ def test_the_datasets_by_name_with_the_details_folded(qapp: QApplication, tmp_pa
     folder = _examples(tmp_path)
     screen = _screen(folder, "it")
     tree = screen.plain
-    assert [tree.headerItem().text(c) for c in range(3)] == [
-        "Fonte e dataset", "Aggiornato", "Termini d'uso",
+    assert [tree.headerItem().text(c) for c in range(4)] == [
+        "Fonte e dataset", "Aggiornato", "Letto da", "Termini d'uso",
     ]  # fmt: skip
     listed: dict[str, list[QTreeWidgetItem]] = {}
     for i in range(tree.topLevelItemCount()):
         source = tree.topLevelItem(i)
         assert source is not None
+        assert not source.isExpanded()  # folded: one line per source (22.13, C7)
+        assert source.text(3).startswith("SYNTHETIC")  # the recorded terms, once per source
+        assert source.toolTip(3) == source.text(3)
         listed[source.text(0)] = source.takeChildren()
     assert list(listed) == sorted(listed)
     ecb = next(children for title, children in listed.items() if title.startswith("BCE ("))
@@ -64,9 +71,19 @@ def test_the_datasets_by_name_with_the_details_folded(qapp: QApplication, tmp_pa
     assert ecb_names == sorted(ecb_names)  # by name, the newest file of each dataset
     item = ecb[ecb_names.index("Inflazione dell'area euro, HICP (BCE)")]
     assert item.text(1) == "oggi"
-    assert item.text(2).startswith("SYNTHETIC")  # the recorded terms, as they are
-    assert item.toolTip(2) == item.text(2)
-    names = [item.text(0) for children in listed.values() for item in children]
+    assert item.text(2).startswith("ogni valore al netto dell'inflazione in euro")
+    assert item.text(3) == ""  # the source's terms, already on its line
+    curve = next(i for i in ecb if "per scadenza" in i.text(0))
+    pieces = [curve.child(n) for n in range(curve.childCount())]
+    assert curve.text(0).endswith(f": {len(pieces)} file")
+    years = [int(re.findall(r"(\d+) ann", p.text(0))[0]) for p in pieces if p is not None]
+    assert years == sorted(years)  # 2 years before 10, not by name
+    names = [
+        leaf
+        for children in listed.values()
+        for item in children
+        for leaf in (range(item.childCount()) if item.childCount() else [0])
+    ]
     assert screen.summary.text().startswith(f"{len(names)} dataset dei mattoni")
     assert screen.needs.text() == "Ogni analisi qui ha i dati che le servono."
     assert screen.table.isHidden()  # bytes and SHA-256 under Details
@@ -104,3 +121,36 @@ def test_an_empty_store_shows_only_what_to_do(qapp: QApplication, tmp_path: Path
     assert not screen.empty.isHidden()
     for part in (screen.summary, screen.plain, screen.needs, screen.details_button, screen.table):
         assert part.isHidden()
+
+
+def test_terms_that_differ_are_on_their_own_line(qapp: QApplication, tmp_path: Path) -> None:
+    folder = _examples(tmp_path)
+    screen = _screen(folder)
+    files = [f for f in screen.model.files if f.latest and f.source == "ecb"]
+    odd = replace(files[0], terms="Another licence")
+    screen._show_sources([odd, *files[1:]])
+    top = screen.plain.topLevelItem(0)
+    assert top is not None
+    assert top.text(3) == files[1].terms
+
+    def lines(item: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+        inner = [item.child(n) for n in range(item.childCount())]
+        return [x for i in inner if i is not None for x in (i, *lines(i))]
+
+    assert "Another licence" in {line.text(3) for line in lines(top)}
+
+
+def test_who_reads_a_dataset() -> None:
+    # The euro cash block is built on EONIA and the euro short-term rate; gold on its own files.
+    assert "euro_cash" in [b.id for b in blocks_reading("estr")]
+    assert blocks_reading("not stored") == ()
+    assert dataset_role("eurofxref-hist", "it") == "ogni conversione tra valute"
+    assert dataset_role("estr", "en") == ""
+    assert dataset_role("EIOPA_RFR_20230131", "it") == "gli swap"
+    assert dataset_name("EIOPA_RFR_20230131", "en") == (
+        "Euro swap curve at the end of 01/2023 (EIOPA)"
+    )
+    assert dataset_group("EIOPA_RFR_20230131", "en") == "Euro swap curves, by month (EIOPA)"
+    assert dataset_group("yc_aaa_spot_10y", "it") == dataset_group("yc_aaa_spot_2y", "it")
+    assert dataset_group("estr", "en") is None
+    assert sorted(["yc_aaa_spot_10y", "yc_aaa_spot_2y"], key=dataset_order)[0].endswith("_2y")

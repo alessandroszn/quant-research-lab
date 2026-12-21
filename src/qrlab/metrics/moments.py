@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.metrics._inputs import returns_array, sample_std
 
@@ -17,7 +17,7 @@ def skewness(returns: pd.Series) -> float:
     """
     values = returns_array(returns, name="skewness", min_n=3)
     sample_std(values, "skewness")
-    return float(stats.skew(values, bias=False))
+    return float(scipy.stats.skew(values, bias=False))
 
 
 def excess_kurtosis(returns: pd.Series) -> float:
@@ -27,4 +27,4 @@ def excess_kurtosis(returns: pd.Series) -> float:
     """
     values = returns_array(returns, name="excess_kurtosis", min_n=4)
     sample_std(values, "excess_kurtosis")
-    return float(stats.kurtosis(values, fisher=True, bias=False))
+    return float(scipy.stats.kurtosis(values, fisher=True, bias=False))

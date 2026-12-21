@@ -45,9 +45,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
+import scipy
 from scipy.special import ndtri
-from scipy.stats import norm, qmc
-from scipy.stats import t as student_t
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives.contracts import (
@@ -112,8 +111,8 @@ class Estimate:
             raise ValidationError(f"the interval's level must be between 0 and 1, got {level}")
         tail = 0.5 + level / 2
         if self.degrees_of_freedom is None:
-            return float(norm.ppf(tail))
-        return float(student_t.ppf(tail, self.degrees_of_freedom))
+            return float(scipy.stats.norm.ppf(tail))
+        return float(scipy.stats.t.ppf(tail, self.degrees_of_freedom))
 
     def interval(self, level: float) -> tuple[float, float]:
         """Return the two-sided ``level`` interval around the estimate."""
@@ -196,7 +195,7 @@ def sobol_normals(rng: np.random.Generator, points: int, dimensions: int) -> np.
     if points < 1 or points & (points - 1):
         raise ValidationError(f"Sobol points must be a power of two, got {points}")
     _cells(points, dimensions)
-    engine = qmc.Sobol(d=dimensions, scramble=True, bits=_SOBOL_BITS, rng=rng)
+    engine = scipy.stats.qmc.Sobol(d=dimensions, scramble=True, bits=_SOBOL_BITS, rng=rng)
     uniform = engine.random_base2(int(math.log2(points))) + 2.0 ** -(_SOBOL_BITS + 1)
     return np.asarray(ndtri(uniform), dtype=float)
 

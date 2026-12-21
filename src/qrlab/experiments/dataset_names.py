@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 from types import MappingProxyType
 
-__all__ = ["DATASET_NAMES", "dataset_name"]
+__all__ = ["DATASET_NAMES", "dataset_group", "dataset_name", "dataset_order", "dataset_role"]
 
 DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
     {
@@ -142,7 +142,50 @@ _CURVES = (
         "German government yield, {years} (Bundesbank)",
         "Rendimento dei titoli di Stato tedeschi, {years} (Bundesbank)",
     ),
+    (
+        re.compile(r"EIOPA_RFR_(\d{4})(\d{2})\d{2}"),
+        "Euro swap curve at the end of {last}/{first} (EIOPA)",
+        "Curva degli swap in euro a fine {last}/{first} (EIOPA)",
+    ),
 )
+
+_GROUPS = (
+    ("Euro AAA government yields, by maturity (ECB)",
+     "Rendimenti dei titoli di Stato AAA in euro, per scadenza (BCE)"),
+    ("US consumer prices, CPI-U, by decade (Bureau of Labor Statistics)",
+     "Prezzi al consumo USA, CPI-U, per decennio (Bureau of Labor Statistics)"),
+    ("German government yields, by maturity (Bundesbank)",
+     "Rendimenti dei titoli di Stato tedeschi, per scadenza (Bundesbank)"),
+    ("Euro swap curves, by month (EIOPA)", "Curve degli swap in euro, per mese (EIOPA)"),
+)  # fmt: skip
+"""One name for each of :data:`_CURVES`, in its order: the many files of one series."""
+
+
+def dataset_group(dataset: str, language: str) -> str | None:
+    """Return the name of the curve or series a dataset is one piece of; ``None`` for others."""
+    for (pattern, _, _), names in zip(_CURVES, _GROUPS, strict=True):
+        if pattern.fullmatch(dataset):
+            return names[language == "it"]
+    return None
+
+
+_ROLES = {
+    "EIOPA_RFR": ("the swaps", "gli swap"),
+    "eurofxref-hist": ("every conversion between currencies", "ogni conversione tra valute"),
+    "hicp_euro_area": ("every value after euro inflation",
+                       "ogni valore al netto dell'inflazione in euro"),
+}  # fmt: skip
+
+
+def dataset_role(dataset: str, language: str) -> str:
+    """Return what a dataset is read for besides the blocks built on it; empty for most."""
+    key = "EIOPA_RFR" if dataset.startswith("EIOPA_RFR_") else dataset
+    return _ROLES[key][language == "it"] if key in _ROLES else ""
+
+
+def dataset_order(dataset: str) -> tuple[int, ...]:
+    """Return the numbers in a piece's code (2 years before 10), to list a curve in order."""
+    return tuple(int(n) for n in re.findall(r"\d+", dataset))
 
 
 def dataset_name(dataset: str, language: str) -> str:
@@ -152,7 +195,7 @@ def dataset_name(dataset: str, language: str) -> str:
         return DATASET_NAMES[dataset][italian]
     for pattern, en, it in _CURVES:
         match = pattern.fullmatch(dataset)
-        if match and match.lastindex == 2:  # a decade of the US CPI
+        if match and match.lastindex == 2:  # a decade of the US CPI, a year and a month
             first, last = match.groups()
             return (it if italian else en).format(first=first, last=last)
         if match:

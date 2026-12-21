@@ -44,6 +44,7 @@ __all__ = [
     "StoredInputs",
     "block_facts",
     "block_names",
+    "blocks_reading",
     "field_at",
     "questions",
     "stored_inputs",
@@ -408,6 +409,11 @@ def block_facts() -> list[BlockFact]:
         BlockFact(k, v.name_en, v.name_it, v.asset_class, v.currency, v.first_month)
         for k, v in CATALOGUE.items()
     ]
+
+
+def blocks_reading(dataset: str) -> tuple[BlockFact, ...]:
+    """Return the catalogue blocks whose history is built from a stored dataset, in order."""
+    return tuple(f for f in block_facts() if dataset in CATALOGUE[f.id].datasets)
 
 
 def block_names(language: str) -> list[tuple[str, str]]:

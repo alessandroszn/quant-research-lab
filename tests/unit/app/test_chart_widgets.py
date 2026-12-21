@@ -13,6 +13,7 @@ import pytest
 from matplotlib import dates as mdates
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_qt import NavigationToolbar2QT
+from matplotlib.legend import Legend
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTabWidget
 
@@ -105,6 +106,11 @@ def _localise(name: str, tmp: Path) -> Path:
     return path
 
 
+def _legend(view: ChartView) -> Legend | None:
+    """Read the legend afresh (mypy keeps no narrowing across calls)."""
+    return view.legend
+
+
 def test_every_example_lists_its_charts() -> None:
     assert sorted(CHARTABLE) == sorted(p.name for p in CONFIGS.glob("example_*.toml"))
 
@@ -178,9 +184,9 @@ def test_tick_boxes_show_and_hide_lines(qapp: QApplication) -> None:
     for row in range(10):
         view.choices.item(row).setCheckState(Qt.CheckState.Unchecked)
     assert view.shown() == []
-    assert view.axes.get_legend() is None  # no lines, no legend
+    assert _legend(view) is None  # no lines, no legend
     view.choices.item(0).setCheckState(Qt.CheckState.Checked)
-    legend = view.axes.get_legend()
+    legend = _legend(view)
     assert legend is not None
     assert [t.get_text() for t in legend.get_texts()] == ["line_00"]
     view.point_at(date(2026, 1, 1))
@@ -248,7 +254,7 @@ def test_bands_references_and_markers_are_drawn(qapp: QApplication) -> None:
     assert len(view.fills["a_p50"]) == 2  # the 25-75 and the 5-95 band
     assert view.fills["b_p50"] == []
     assert [line.get_label() for line in view.extras] == ["Goal", "Ran out", "hits"]
-    legend = view.axes.get_legend()
+    legend = _legend(view)
     assert legend is not None
     assert [t.get_text() for t in legend.get_texts()] == ["a_p50", "b_p50", "Goal", "Ran out",
                                                         "hits"]  # fmt: skip
@@ -264,7 +270,7 @@ def test_bands_references_and_markers_are_drawn(qapp: QApplication) -> None:
 def test_the_toolbar_in_words(qapp: QApplication) -> None:
     view = _planned()
     view.draw()
-    assert [b.text() for b in view.buttons.values()] == [
+    assert [b.toolTip() for b in view.buttons.values()] == [
         "Zoom", "Pan", "Whole chart", "Save image…", "Copy data"
     ]  # fmt: skip
     assert not view.toolbar.isVisibleTo(view)  # Matplotlib's own bar: its actions only
@@ -297,22 +303,22 @@ def test_a_chart_over_a_numeric_axis(qapp: QApplication) -> None:
     view.resize(800, 500)
     view.draw()
     view.canvas.draw()  # type: ignore[no-untyped-call]  # the transforms need a drawn canvas
-    assert np.asarray(view.lines["call · Value"].get_xdata(), dtype=float).tolist() == [
+    assert np.asarray(view.lines["Call · Value"].get_xdata(), dtype=float).tolist() == [
         90.0,
         100.0,
         110.0,
     ]
     assert view.axes.get_xlabel() == "Spot"
-    call, put = view.lines["call · Value"], view.lines["put · Value"]
+    call, put = view.lines["Call · Value"], view.lines["Put · Value"]
     assert (call.get_color(), put.get_color()) == (COLOURS[0], COLOURS[1])
     x, y = view.axes.transData.transform((101.0, 6.0))
     event = MouseEvent("motion_notify_event", view.canvas, x, y)
     view.canvas.callbacks.process("motion_notify_event", event)
-    assert view.readout.text() == "Spot 100.00  ·  call · Value: 6.00  ·  put · Value: 5.00"
+    assert view.readout.text() == "Spot 100.00  ·  Call · Value: 6.00  ·  Put · Value: 5.00"
     assert view.marker is not None
     assert np.asarray(view.marker.get_xdata(), dtype=float).tolist() == [100.0, 100.0]
     view.copy_data()
-    assert QApplication.clipboard().text().startswith("Spot\tcall · Value\tput · Value\n90.0")
+    assert QApplication.clipboard().text().startswith("Spot\tCall · Value\tPut · Value\n90.0")
     view.close()
 
 
@@ -339,8 +345,8 @@ def test_the_option_pricing_main_chart(qapp: QApplication, tmp_path: Path) -> No
     assert chart.chart.numeric
     assert chart.chart.x_name == "Spot"
     assert chart.chart.columns[:2] == (
-        "put_3800 · Model value today",
-        "put_3800 · Payoff at expiry",
+        "Put 3800 · Model value today",
+        "Put 3800 · Payoff at expiry",
     )
     assert len(chart.chart.columns) == 12
     assert len(chart.chart.numbers) == 41
@@ -354,7 +360,7 @@ def test_a_long_chart_without_names_or_units(qapp: QApplication) -> None:
     chart = ChartModel.from_long_frame(frame)
     assert chart is not None
     assert chart.x_name == ""
-    assert chart.readout(0, ["a · delta"], "it") == "1  ·  a · delta: 0,1"
+    assert chart.readout(0, ["A · delta"], "it") == "1  ·  A · delta: 0,1"
     view = ChartView(chart, "it")
     view.resize(600, 400)
     view.draw()

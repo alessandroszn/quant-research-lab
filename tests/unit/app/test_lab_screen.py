@@ -139,16 +139,16 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     user = User(folder)
     window = _window(user)
     lab = window.lab
-    assert window.page_title.text() == "Compare candidates"
+    assert window.page_title.text() == "Compare"
     # The page opens on a project, on its weights while it has no results (design note 22.9).
     assert lab.model.selected is not None
     assert lab.views.currentIndex() == lab.PROJECT_VIEW
     assert lab.tabs.currentIndex() == lab.CANDIDATES_TAB
     lab.example_button.click()
     assert [lab.projects.item(i).text() for i in range(lab.projects.count())] == [
-        "example-my-portfolio-lab",  # the examples' second project (15.2b)
-        "example-portfolio-lab",
-        "example-protection",  # and the third (17.7d)
+        "Example my portfolio lab",  # the examples' second project (15.2b)
+        "Example portfolio lab",
+        "Example protection",  # and the third (17.7d)
     ]
     assert lab.model.selected == "example-portfolio-lab"  # the example copied is selected
     assert lab.blocks.chosen() == ["developed_equity", "euro_gov_10y", "euro_cash"]
@@ -202,19 +202,19 @@ def test_the_example_project_on_the_screen(qapp: QApplication, tmp_path: Path) -
     assert titles[0] == "How would they have done in the past?"
     assert len(titles) == 5
     assert lab.chart is not None
-    assert lab.chart.chart.columns == ("balanced", "growth", "cautious")  # real paths, by name
+    assert lab.chart.chart.columns == ("Balanced", "Growth", "Cautious")  # real paths, by name
     assert lab.details.isHidden()
     lab.details_button.click()
     assert lab.details.rowCount() > 0
     window.close()
-    # Another window opens the page on the comparison: the project has results now.
+    # Another window opens the page on the short answers: the project has results now.
     again = _window(user)
     assert again.lab.show_project("example-protection")
     again.lab._drawn = None  # as before its first drawing
     again.lab.show_project("example-portfolio-lab")
     again.lab._drawn = None
     again.lab.shown()
-    assert again.lab.views.currentIndex() == again.lab.COMPARE_VIEW
+    assert again.lab.views.currentIndex() == again.lab.BRIEF_VIEW
     again.close()
 
 
@@ -279,10 +279,10 @@ def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
     user.texts = [None]
     lab.duplicate_button.click()
     rows = {lab.projects.item(r).text(): r for r in range(lab.projects.count())}
-    lab.projects.itemClicked.emit(lab.projects.item(rows["copy"]))  # already selected: nothing
+    lab.projects.itemClicked.emit(lab.projects.item(rows["Copy"]))  # already selected: nothing
     lab.model.set_text(lab.model.text + "\n")
     user.save_answer = "save"
-    lab.projects.itemClicked.emit(lab.projects.item(rows["mine"]))  # the edit is saved first
+    lab.projects.itemClicked.emit(lab.projects.item(rows["Mine"]))  # the edit is saved first
     assert lab.model.selected == "mine"
     user.texts = ["second"]
     lab.new_button.click()
@@ -373,7 +373,7 @@ def test_adding_your_portfolio_on_the_screen(qapp: QApplication, tmp_path: Path)
     user.choice, user.texts = "my-report", ["mine"]
     lab.add_portfolio_button.click()
     assert lab.weights.columnCount() == 4
-    assert column_headers(lab.weights)[3] == "mine\nyour portfolio on 2026-03-31"
+    assert column_headers(lab.weights)[3] == "Mine\nyour portfolio on 2026-03-31"
     portfolio = _cell(0, 3, window)
     assert not portfolio.flags() & Qt.ItemFlag.ItemIsEditable  # the report's weights
     assert _cell(0, 0, window).flags() & Qt.ItemFlag.ItemIsEditable  # a typed candidate

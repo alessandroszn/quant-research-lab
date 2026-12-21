@@ -536,6 +536,71 @@ def _deflate(returns: pd.Series, index: pd.Series) -> pd.Series:
     )
 
 
+def _currency_code(p: _Parameters, history: BlockHistory) -> str:
+    """Return the portfolio's one currency; without one in the config, the blocks' own."""
+    in_use = {item.currency for item in history.blocks}
+    if p.currency == NATIVE and len(in_use) > 1:
+        raise ValidationError(
+            f"a portfolio has one currency: the blocks are in {sorted(in_use)}; set currency"
+        )
+    return p.currency if p.currency != NATIVE else in_use.pop()
+
+
+def _ledgers(
+    result: BacktestResult, gross_terms: pd.Series, net_terms: pd.Series,
+    net_real_returns: pd.Series | None, index: pd.Series | None, ppy: int, *, flows: bool,
+) -> dict[str, dict[str, float]]:  # fmt: skip
+    """Return the figures of each ledger: gross and net, nominal and (with an index) real.
+
+    With flows the real returns are the time-weighted ones, deflated. Without, after a
+    wipe-out (22.7), the returns are empty: the real rows read the living periods.
+    """
+    gross, net = result.gross_returns.dropna(), result.net_returns.dropna()
+    rows = {
+        "gross_nominal": _ledger_row(result.gross_values, gross, ppy, flows=flows),
+        "net_nominal": _ledger_row(result.net_values, net, ppy, flows=flows),
+    }
+    if index is None or net_real_returns is None:
+        return rows
+    if flows:
+        gross_real = _deflate(result.gross_returns, index).dropna()
+        net_real = net_real_returns.dropna()
+    else:
+        gross_real, net_real = _living(gross_terms), _living(net_terms)
+    rows["gross_real"] = _ledger_row(gross_terms, gross_real, ppy, flows=flows)
+    rows["net_real"] = _ledger_row(net_terms, net_real, ppy, flows=flows)
+    return rows
+
+
+def _plan_scalars(
+    result: BacktestResult, index: pd.Series | None, frequency: Frequency
+) -> dict[str, float | str]:
+    """Return what a plan of flows adds: its money-weighted returns, costs, taxes and end."""
+    starts = period_starts(pd.DatetimeIndex(result.net_returns.index), frequency)
+    found: dict[str, float | str] = {"money_weighted_return": money_weighted(result, starts)}
+    if index is not None:
+        found["money_weighted_real_return"] = money_weighted(result, starts, index=index)
+    found["flow_costs"] = sum(r.cost for r in result.flows)
+    found["flow_taxes"] = sum(r.tax for r in result.flows)
+    found["depleted_on"] = (
+        "never" if result.depleted is None else label(pd.Timestamp(result.depleted), frequency)
+    )
+    return found
+
+
+def _own_notices(p: _Parameters) -> list[str]:
+    """Return the history lab's notices for a run's settings, in their fixed order."""
+    said = (
+        (True, _LAB_NOTICE),
+        (p.policy is None, _BUY_AND_HOLD_NOTICE),
+        (p.plan is not None, _PLAN_NOTICE),
+        (p.cohort_years is not None, _COHORT_NOTICE),
+        (p.financing is not None, fi.NOTICE),
+        (p.hedging is not None, hd.NOTICE),
+    )
+    return [notice for applies, notice in said if applies]
+
+
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
@@ -570,12 +635,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         frame = _with_sleeves(history.returns, sleeves, p.protection)
         if real_frame is not None:
             real_frame = _with_sleeves(real_frame, sleeves, p.protection, history.returns)
-    in_use = {item.currency for item in history.blocks}
-    if p.currency == NATIVE and len(in_use) > 1:
-        raise ValidationError(
-            f"a portfolio has one currency: the blocks are in {sorted(in_use)}; set currency"
-        )
-    code = p.currency if p.currency != NATIVE else in_use.pop()
+    code = _currency_code(p, history)
     cash_returns = None
     if p.financing is not None:  # the account's cash is read, not held
         cash_returns = frame[p.financing.cash]
@@ -615,25 +675,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     alive = result.net_returns.dropna()
     if alive.empty:
         raise ValidationError("the plan empties the portfolio in its first period")
-    if planned:
-        rows = {
-            "gross_nominal": _ledger_row(
-                result.gross_values, result.gross_returns.dropna(), ppy, flows=True
-            ),
-            "net_nominal": _ledger_row(result.net_values, alive, ppy, flows=True),
-        }
-        if index is not None and net_real_returns is not None:
-            gross_real = _deflate(result.gross_returns, index).dropna()
-            rows["gross_real"] = _ledger_row(gross_terms, gross_real, ppy, flows=True)
-            rows["net_real"] = _ledger_row(net_terms, net_real_returns.dropna(), ppy, flows=True)
-    else:  # after a wipe-out (22.7) the returns are empty: the rows read the living periods
-        rows = {
-            "gross_nominal": _ledger_row(result.gross_values, result.gross_returns.dropna(), ppy),
-            "net_nominal": _ledger_row(result.net_values, result.net_returns.dropna(), ppy),
-        }
-        if index is not None:
-            rows["gross_real"] = _ledger_row(gross_terms, _living(gross_terms), ppy)
-            rows["net_real"] = _ledger_row(net_terms, _living(net_terms), ppy)
+    rows = _ledgers(result, gross_terms, net_terms, net_real_returns, index, ppy, flows=planned)
     summary = pd.DataFrame.from_dict(rows, orient="index")
     summary.index.name = "ledger"
     real_alive = None if net_real_returns is None else net_real_returns.dropna()
@@ -707,34 +749,14 @@ def _run(context: RunContext) -> ExperimentOutput:
             for name, value in fi.scalars(result, lambda d: label(d, frequency)).items()
         }
     if planned:
-        starts = period_starts(periods, frequency)
-        scalars["money_weighted_return"] = Tagged(money_weighted(result, starts), tag)
-        if index is not None:
-            scalars["money_weighted_real_return"] = Tagged(
-                money_weighted(result, starts, index=index), tag
-            )
-        scalars["flow_costs"] = Tagged(sum(r.cost for r in result.flows), tag)
-        scalars["flow_taxes"] = Tagged(sum(r.tax for r in result.flows), tag)
-        scalars["depleted_on"] = Tagged(
-            "never" if result.depleted is None else label(pd.Timestamp(result.depleted), frequency),
-            tag,
-        )
+        found = _plan_scalars(result, index, frequency)
+        scalars |= {name: Tagged(value, tag) for name, value in found.items()}
     interpolated = b.interpolated_years(history, datasets)
     notice = b.block_notices(
         history, datasets, interpolated, own=bool(own), cut_notes=cut_notes,
         splice_notes=splice_notes,
     )  # fmt: skip
-    notice.append(_LAB_NOTICE)
-    if p.policy is None:
-        notice.append(_BUY_AND_HOLD_NOTICE)
-    if planned:
-        notice.append(_PLAN_NOTICE)
-    if p.cohort_years is not None:
-        notice.append(_COHORT_NOTICE)
-    if p.financing is not None:
-        notice.append(fi.NOTICE)
-    if p.hedging is not None:
-        notice.append(hd.NOTICE)
+    notice.extend(_own_notices(p))
     if protected is not None and sleeves is not None:
         run = _Run(frame, weights, p, initial, flows, index, frequency, planned, chosen)
         extra, more, without = _protection_tables(run, protected, sleeves)

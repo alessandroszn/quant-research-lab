@@ -79,7 +79,7 @@ def test_a_name_means_what_its_table_says() -> None:
     # An own series is not in the catalogue: its name stays as it is.
     gold = column_label("asset_history", "returns", "gold")
     assert gold is not None
-    assert (gold.en, gold.unit) == ("gold", Unit.PERCENT)
+    assert (gold.en, gold.unit) == ("Gold", Unit.PERCENT)
     # A table overrides the common glossary: percentiles of money or of weights.
     assert column_label("history_lab", "cohort_summary", "p25").unit is Unit.MONEY  # type: ignore[union-attr]
     assert column_label("construction_lab", "stability", "p5").unit is Unit.PERCENT  # type: ignore[union-attr]
@@ -92,7 +92,7 @@ def test_a_name_means_what_its_table_says() -> None:
 @pytest.mark.parametrize(
     ("column", "it", "unit"),
     [
-        ("balanced_p50", "balanced, 50° percentile", Unit.MONEY),
+        ("balanced_p50", "Balanced, 50° percentile", Unit.MONEY),
         ("real_p5", "reale, 5° percentile", Unit.MONEY),
         ("difference_p95", "differenza, 95° percentile", Unit.MONEY),
         ("P25", "25° percentile", Unit.MONEY),
@@ -151,9 +151,9 @@ def test_scalars() -> None:
     assert scalar_label("net_annualised_return").unit is Unit.PERCENT  # type: ignore[union-attr]
     goal = scalar_label("balanced_p_goal")
     assert goal is not None
-    assert goal.it == "balanced: probabilità dell'obiettivo"
+    assert goal.it == "Balanced: probabilità dell'obiettivo"
     assert goal.unit is Unit.PERCENT
-    assert scalar_label("growth_p_depleted").en == "growth: chance of running out"  # type: ignore[union-attr]
+    assert scalar_label("growth_p_depleted").en == "Growth: chance of running out"  # type: ignore[union-attr]
     hypothesis = scalar_label("H2_low_supported")
     assert hypothesis is not None
     assert (hypothesis.it, hypothesis.unit) == ("H2 confermata (low)", Unit.BOOL)

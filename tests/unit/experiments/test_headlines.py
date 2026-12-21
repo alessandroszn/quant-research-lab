@@ -41,10 +41,10 @@ def test_scalars_are_copied_with_their_label_and_tag(tmp_path: Path) -> None:
                                               "paths": 2000.0})  # fmt: skip
     found = headlines(run)
     assert [(h.it, h.value, h.unit, h.tag) for h in found] == [
-        ("balanced: probabilità dell'obiettivo", 0.4995, Unit.PERCENT, "descriptive"),
-        ("growth: probabilità dell'obiettivo", 0.5435, Unit.PERCENT, "descriptive"),
+        ("Balanced: probabilità dell'obiettivo", 0.4995, Unit.PERCENT, "descriptive"),
+        ("Growth: probabilità dell'obiettivo", 0.5435, Unit.PERCENT, "descriptive"),
     ]  # sorted by name; "paths" is not a headline of this kind
-    assert found[0].text("en") == "balanced: chance of the goal"
+    assert found[0].text("en") == "Balanced: chance of the goal"
     assert found[0].text("it") == found[0].it
 
 
@@ -87,7 +87,7 @@ def test_a_row_filter_and_a_template(tmp_path: Path) -> None:
     portfolios = pd.DataFrame({"portfolio": ["mine", "hrp"], "source": ["candidate", "method"],
                                "annual_volatility": [0.09, 0.03]})  # fmt: skip
     found = headlines(_run(tmp_path / "b", "construction_lab", tables={"portfolios": portfolios}))
-    assert [(h.it, h.value) for h in found] == [("mine: volatilità annua", 0.09)]
+    assert [(h.it, h.value) for h in found] == [("Mine: volatilità annua", 0.09)]
 
 
 def test_the_worst_row_is_a_cell_of_the_table(tmp_path: Path) -> None:
@@ -97,13 +97,13 @@ def test_the_worst_row_is_a_cell_of_the_table(tmp_path: Path) -> None:
     })  # fmt: skip
     found = headlines(_run(tmp_path / "a", "shock_lab", tables={"shocks": shocks}))
     assert [(h.it, h.value) for h in found] == [
-        ("a: shock peggiore (s2)", -0.3),
-        ("b: shock peggiore (s1)", -0.2),  # the missing value is skipped
+        ("A: shock peggiore (S2)", -0.3),
+        ("B: shock peggiore (S1)", -0.2),  # the missing value is skipped
     ]
     assert isinstance(found[0].value, float)  # a plain number, not a NumPy scalar
     scenarios = pd.DataFrame({"scenario": ["gfc", "covid"], "portfolio_return": [-0.35, -0.2]})
     found = headlines(_run(tmp_path / "b", "scenario_analysis", tables={"scenarios": scenarios}))
-    assert [(h.en, h.value) for h in found] == [("Worst scenario (gfc)", -0.35)]
+    assert [(h.en, h.value) for h in found] == [("Worst scenario (Gfc)", -0.35)]
 
 
 def test_risk_report_headlines_with_and_without_evt(tmp_path: Path) -> None:

@@ -31,6 +31,7 @@ from qrlab.experiments.lab_projects import LAB_FOLDER, LabProject, lab_statuses
 from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.runner import RECORD
 from qrlab.experiments.simple import STANDARD_SHOCKS
+from qrlab.reporting.formatting import readable_name
 
 __all__ = [
     "QUESTIONS",
@@ -354,7 +355,7 @@ def _crash(run: _Run, candidate: str) -> SimpleAnswer | None:
     numbers = []
     for _, row in rows.iterrows():
         name = str(row["shock"])
-        words = (name.replace("_", " "),) * 2
+        words = (readable_name(name),) * 2
         standard = STANDARD_SHOCKS.get(name)
         if standard is not None and declared.get(name) == standard.table:
             words = (standard.en, standard.it)
@@ -536,7 +537,42 @@ class SimpleComparison:
     frame: pd.DataFrame | None  # each portfolio's own history; None when they cannot share axes
     to_run: tuple[str, ...]  # the portfolios with a number missing or out of date
 
+    @property
+    def goal_tells_apart(self) -> bool:
+        """Whether the chance of the goal differs between the portfolios, as it is shown.
 
+        True as well when fewer than two of them have a chance: there is nothing to tell apart.
+        """
+        chances = self._goal_cells(0)
+        return len(chances) < 2 or len({c.shown("en") for c in chances}) > 1
+
+    @property
+    def goal_that_would(self) -> float | None:
+        """Return a goal that can tell the portfolios apart; ``None`` without a clear one.
+
+        When every simulated future of every portfolio reaches the goal, it is the lowest of
+        their middle outcomes: that portfolio reaches it in half of its futures. When none
+        does, it is the highest. It is rounded to two digits: an amount to try, not an advice.
+        """
+        chances, middle = self._goal_cells(0), self._goal_cells(_MIDDLE)
+        if self.goal_tells_apart or len(middle) != len(chances):
+            return None
+        shown = chances[0].shown("en")
+        amounts = [float(c.value) for c in middle]
+        if not all(a > 0 for a in amounts):  # a missing one (NaN) is not above zero either
+            return None
+        if shown == format_value(1.0, P, "en"):
+            return float(f"{min(amounts):.2g}")
+        if shown == format_value(0.0, P, "en"):
+            return float(f"{max(amounts):.2g}")
+        return None
+
+    def _goal_cells(self, number: int) -> list[SimpleNumber]:
+        rows = [r for r in self.rows if r.question == "goal" and r.number == number]
+        return [cell for row in rows for cell in row.cells if cell is not None]
+
+
+_MIDDLE = 2  # the place of the middle outcome among the goal's numbers
 _PLACES = (
     *(("past", i) for i in range(3)),
     *(("crash", i) for i in range(4)),

@@ -112,7 +112,7 @@ def test_names_runs_and_a_comparison(workspace: Path) -> None:
     found = model.compare(earlier.folder, latest.folder)
     assert found.parameters == (("shocks.all_together.equity", -0.3, -0.4),)
     assert (found.inputs, found.seed, found.code) == ((), None, ())
-    worst = {h.en: h for h in found.headlines}["balanced: worst shock (all_together)"]
+    worst = {h.en: h for h in found.headlines}["Balanced: worst shock (All together)"]
     assert worst.difference is not None
     assert worst.difference < 0  # a deeper equity fall, a deeper loss
     with pytest.raises(AppError) as error:
@@ -146,8 +146,9 @@ def test_the_screen_lists_names_and_runs(qapp: QApplication, workspace: Path) ->
     screen = window.screen_for("shock_lab")
     screen.refresh()
     first = screen.configs.item(0).text().splitlines()
-    assert first[0] == "example-shock-lab"
-    assert first[1].endswith("UTC \N{MIDDLE DOT} success")
+    assert first[0] == "Example shock lab"
+    assert first[1].endswith("\N{MIDDLE DOT} success")
+    assert "UTC" in screen.configs.item(0).toolTip()
     assert screen.configs.item(0).toolTip().endswith("\nexample_shock_lab.toml")  # 22.12, B6
     screen.configs.itemClicked.emit(screen.configs.item(0))
     assert screen.run_picker.count() == 2
@@ -186,7 +187,7 @@ def test_compare_two_runs(qapp: QApplication, workspace: Path) -> None:
     headers = column_headers(view.table)
     assert headers == ["Number", "A", "B", "B \N{MINUS SIGN} A"]
     assert view.table.rowCount() == 2  # each candidate's worst shock
-    assert view.sentences.text().startswith("A: The worst shock is all_together")
+    assert view.sentences.text().startswith("A: The worst shock is All together")
     assert view.parameters.rowCount() == 1
     cells = [view.parameters.item(0, c).text() for c in range(3)]  # type: ignore[union-attr]
     assert cells == ["shocks.all_together.equity", "-0.3", "-0.4"]
@@ -267,10 +268,9 @@ def test_the_runs_are_named_as_on_the_screen(qapp: QApplication) -> None:
     ]
     view = CompareView(lambda a, b: _comparison(), choices, "it")
     assert (
-        view.b.currentText()
-        == "Ultima \N{MIDDLE DOT} 19/11/2026 10:00:05 UTC \N{MIDDLE DOT} riuscita"
+        view.b.currentText() == "Ultima \N{MIDDLE DOT} 19/11/2026 10:00:05 \N{MIDDLE DOT} riuscita"
     )
-    assert view.a.currentText() == "19/11/2026 10:00:01 UTC \N{MIDDLE DOT} riuscita"
+    assert view.a.currentText() == "19/11/2026 10:00:01 \N{MIDDLE DOT} riuscita"
 
 
 def test_old_cards_are_out_of_sight_at_once(qapp: QApplication, workspace: Path) -> None:

@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_series
@@ -124,7 +124,7 @@ def normal_tail_law(returns: pd.Series, *, confidence: float) -> TailLaw:
     es = parametric_es(returns, confidence=confidence)
     values = returns.to_numpy(dtype=np.float64)
     mean, std = float(np.mean(values)), float(np.std(values, ddof=1))
-    return TailLaw(confidence, var, es, lambda u: mean + std * stats.norm.ppf(u))
+    return TailLaw(confidence, var, es, lambda u: mean + std * scipy.stats.norm.ppf(u))
 
 
 def cornish_fisher_tail_law(returns: pd.Series, *, confidence: float) -> TailLaw:
@@ -132,7 +132,7 @@ def cornish_fisher_tail_law(returns: pd.Series, *, confidence: float) -> TailLaw
     fit = cornish_fisher(returns, confidence=confidence)
 
     def quantile(u: np.ndarray) -> np.ndarray:
-        z: np.ndarray = stats.norm.ppf(u)
+        z: np.ndarray = scipy.stats.norm.ppf(u)
         return fit.mean + fit.std * cornish_fisher_quantile(z, fit.skewness, fit.excess_kurtosis)
 
     return TailLaw(confidence, fit.var, fit.es, quantile)
@@ -180,10 +180,10 @@ def garch_tail_law(fit: GarchFit, *, confidence: float) -> TailLaw:
     var, es = garch_var_es(fit, confidence=confidence)
     mean, volatility = fit.params.get("mu", 0.0), fit.next_volatility
     if fit.spec.distribution == "normal":
-        return TailLaw(confidence, var, es, lambda u: mean + volatility * stats.norm.ppf(u))
+        return TailLaw(confidence, var, es, lambda u: mean + volatility * scipy.stats.norm.ppf(u))
     nu = fit.params["nu"]
     scale = volatility * math.sqrt((nu - 2.0) / nu)
-    return TailLaw(confidence, var, es, lambda u: mean + scale * stats.t.ppf(u, nu))
+    return TailLaw(confidence, var, es, lambda u: mean + scale * scipy.stats.t.ppf(u, nu))
 
 
 def garch_filtered_historical_tail_law(fit: GarchFit, *, confidence: float) -> TailLaw:

@@ -55,12 +55,14 @@ from qrlab.experiments.labels import format_value
 from qrlab_app.block_picker import BlockPicker
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.display import readable_name, readable_names
 from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
 from qrlab_app.guided import percent_text
 from qrlab_app.lab import MAX_CANDIDATES, MAX_SLEEVES, SHARED, LabViewModel
 from qrlab_app.runs import ACTIVE, QueueEntry, RunQueue
 from qrlab_app.settings_view import SettingsView
+from qrlab_app.simple_screen import CompareScreen
 from qrlab_app.strings import tr, tr_value
 from qrlab_app.theme import current_palette
 from qrlab_app.viewmodels import AppError
@@ -74,11 +76,15 @@ SleeveAsker = Callable[
 """Ask for a sleeve: the project's blocks, the name and table to edit (``None``: a new one)."""
 
 
+_NAME_ROLE = Qt.ItemDataRole.UserRole  # a project's own name, under the words shown
+
+
 class LabScreen(QWidget):
     """Projects on the left; the project in tabs; the comparison as cards."""
 
-    PROJECT_VIEW = 0
+    BRIEF_VIEW = 0
     COMPARE_VIEW = 1
+    PROJECT_VIEW = 2
     CANDIDATES_TAB = 1
 
     def __init__(
@@ -88,14 +94,19 @@ class LabScreen(QWidget):
         language: str,
         queue: RunQueue,
         on_queue: Callable[[list[QueueEntry]], None],
+        brief: CompareScreen,
     ) -> None:
-        """Build the screen; *Run all* adds to ``queue`` and tells ``on_queue``."""
+        """Build the screen; *Run all* adds to ``queue`` and tells ``on_queue``.
+
+        ``brief`` is the first view: the same few numbers side by side (design note 22.13, C2).
+        """
         super().__init__()
         self.model = model
         self.dialogs = dialogs
         self.language = language
         self.queue = queue
         self.on_queue = on_queue
+        self.brief = brief
         self._loading = False
         self._drawn: str | None = None  # the project the tabs show
         self._redraw_pending = False  # a redraw waits for the next turn of the loop
@@ -260,8 +271,9 @@ class LabScreen(QWidget):
         compare_scroll.setWidgetResizable(True)
         compare_scroll.setWidget(compare)
         self.views = QTabWidget()
-        self.views.addTab(project, tr("lab.project_tab", lang))
+        self.views.addTab(brief, tr("lab.brief_tab", lang))
         self.views.addTab(compare_scroll, tr("lab.compare_tab", lang))
+        self.views.addTab(project, tr("lab.project_tab", lang))
         splitter = QSplitter()
         splitter.addWidget(left)
         splitter.addWidget(self.views)
@@ -280,8 +292,10 @@ class LabScreen(QWidget):
             self.message.setText(exc.text(self.language))
             names = []
         self.projects.clear()
-        for name in names:
-            item = QListWidgetItem(name)
+        for name, words in readable_names(names).items():
+            item = QListWidgetItem(words)
+            item.setData(_NAME_ROLE, name)
+            item.setToolTip(f"{name}.qrlab")
             self.projects.addItem(item)
             if name == self.model.selected:
                 self.projects.setCurrentItem(item)
@@ -299,13 +313,14 @@ class LabScreen(QWidget):
         if self.model.selected is None:
             latest = self.model.latest() if self.model.workspace.root is not None else None
             if latest is None or not self.show_project(latest):
+                self.brief.refresh()  # it says how to start
                 return
         else:
             self._render()
             self._show_comparison()
         if self.model.selected != known:
             there = self.compared and self.model.content() is not None
-            self.views.setCurrentIndex(self.COMPARE_VIEW if there else self.PROJECT_VIEW)
+            self.views.setCurrentIndex(self.BRIEF_VIEW if there else self.PROJECT_VIEW)
 
     def reset(self) -> None:
         """Forget the selection and reload (another workspace was opened)."""
@@ -347,7 +362,7 @@ class LabScreen(QWidget):
         """Highlight the selected project in the list (without rebuilding it)."""
         for row in range(self.projects.count()):
             item = self.projects.item(row)
-            if item.text() == self.model.selected:
+            if item.data(_NAME_ROLE) == self.model.selected:
                 self.projects.setCurrentItem(item)
                 return
         self.projects.setCurrentRow(-1)
@@ -382,8 +397,9 @@ class LabScreen(QWidget):
         return True
 
     def _selected(self, item: QListWidgetItem) -> None:
-        if item.text() != self.model.selected:
-            self.show_project(item.text())
+        name = str(item.data(_NAME_ROLE))
+        if name != self.model.selected:
+            self.show_project(name)
 
     def _new(self) -> None:
         if not self.confirm_discard():
@@ -617,9 +633,10 @@ class LabScreen(QWidget):
         rows = [*blocks, *sleeves]
         self.weights.setRowCount(len(rows) + 1)
         sources = self.model.sources() if content is not None else {}
+        words = readable_names(candidates)
         self.weights.setHorizontalHeaderLabels([
-            name if name not in sources
-            else f"{name}\n{tr('lab.portfolio_on', self.language, date=sources[name])}"
+            words[name] if name not in sources
+            else f"{words[name]}\n{tr('lab.portfolio_on', self.language, date=sources[name])}"
             for name in candidates
         ])  # fmt: skip
         labels = [names.get(b, b) for b in blocks] + [
@@ -749,6 +766,8 @@ class LabScreen(QWidget):
         self.chart = None
         found = None if self.model.selected is None else self.model.comparison()
         self.compared = found is not None and any(c.numbers for q in found[0] for c in q.cards)
+        if self.model.selected is not None:
+            self.brief.refresh()
         if found is None:
             self.compare_note.setText(tr("lab.compare_none", self.language))
             self.details.clear()
@@ -779,7 +798,9 @@ class LabScreen(QWidget):
             real = [c for c in paths.columns if str(c).endswith("_net_real")]
             shown = paths[real] if real else paths
             suffix = "_net_real" if real else "_net"
-            frame = shown.rename(columns=lambda c: str(c).removesuffix(suffix))
+            names = [str(c).removesuffix(suffix) for c in shown.columns]
+            words = readable_names(names)
+            frame = shown.set_axis([words[n] for n in names], axis=1)
             chart = ChartModel.from_frame(frame)
             if chart is not None:
                 self.chart = ChartView(chart, self.language)
@@ -791,10 +812,12 @@ class LabScreen(QWidget):
         frame = QFrame()
         frame.setProperty("role", "card")
         layout = QVBoxLayout(frame)
-        title = QLabel(card.candidate)
+        name = readable_name(card.candidate)
+        title = QLabel(name)
+        title.setToolTip(card.candidate)
         title.setProperty("role", "section")
         layout.addWidget(title)
-        spoken = [card.candidate]
+        spoken = [name]
         for number in card.numbers:
             words = QLabel(number.text(self.language))
             words.setProperty("role", "card_label")

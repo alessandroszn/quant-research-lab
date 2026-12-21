@@ -13,7 +13,7 @@ SIMPLE_EN = {
     "nav.try": "Try a portfolio",
     "nav.compare": "Compare",
     "nav.try.question": "Move the weights, press Calculate, read the four answers.",
-    "nav.compare.question": "Your portfolios side by side, over the same months.",
+    "nav.compare.question": "Which portfolio do I prefer? Side by side, over the same months.",
     "help.nav.try": (
         "Choose how much goes into each building block, then press Calculate. The four buttons "
         "are four questions: how it did, how much you could lose, what a crash would do, and "
@@ -21,9 +21,12 @@ SIMPLE_EN = {
         "pages, on the same data."
     ),
     "help.nav.compare": (
-        "Tick up to four of your portfolios. Every row is one number, the same for all, over "
-        "the months all your building blocks share. The more portfolios you try, the more the "
-        "best one owes to luck."
+        "In brief: tick up to four of your portfolios. Every row is one number, the same for "
+        "all, over the months all your building blocks share. Every analysis: the main numbers "
+        "of each analysis of the project, with its full table. The project: the building "
+        "blocks, up to three protected sleeves (a block held with puts or a collar), up to six "
+        "candidates and the analyses to run on them all. The more portfolios you try, the more "
+        "the best one owes to luck."
     ),
     "settings.open_other": "Open another folder\N{HORIZONTAL ELLIPSIS}",
     "settings.folder": "Working folder",
@@ -137,6 +140,10 @@ SIMPLE_EN = {
     "compare.choose": "Portfolios to compare (up to {count})",
     "compare.none": "Make at least one portfolio in Try a portfolio.",
     "compare.to_run": "Some numbers are missing or out of date: press Calculate.",
+    "compare.goal_flat": "Every portfolio has the same chance of reaching the goal: this goal "
+    "does not tell them apart.",
+    "compare.goal_raise": "Try a higher goal: {amount}",
+    "compare.goal_lower": "Try a lower goal: {amount}",
     "compare.number": "Number",
     "compare.chart": "How the same sum would have grown in each portfolio",
     "compare.no_chart": "The histories do not cover the same months yet: press Calculate.",
@@ -146,7 +153,10 @@ SIMPLE_EN = {
     ),
     # data in words
     "data.source_line": "{source} ({count})",
-    "data.by_source": "Source and dataset|Updated|Terms of use",
+    "data.by_source": "Source and dataset|Updated|Read by|Terms of use",
+    "data.pieces": "{name}: {count} files",
+    "data.blocks": "{count} blocks",
+    "data.unused_one": "1 more file not used by an analysis yet",
     "data.unused": "{count} more files not used by an analysis yet",
     "data.unused_tip": "Stored with their provenance, ready for analyses to come.",
     "unit.points": "{value} points",
@@ -156,7 +166,7 @@ SIMPLE_IT = {
     "nav.try": "Prova un portafoglio",
     "nav.compare": "Confronta",
     "nav.try.question": "Sposta i pesi, premi Calcola, leggi le quattro risposte.",
-    "nav.compare.question": "I tuoi portafogli fianco a fianco, sugli stessi mesi.",
+    "nav.compare.question": "Quale portafoglio preferisco? Fianco a fianco, sugli stessi mesi.",
     "help.nav.try": (
         "Scegli quanto mettere in ogni mattone, poi premi Calcola. I quattro pulsanti sono "
         "quattro domande: come è andato, quanto potresti perdere, cosa farebbe un crollo, e se "
@@ -164,8 +174,11 @@ SIMPLE_IT = {
         "pagine, sugli stessi dati."
     ),
     "help.nav.compare": (
-        "Spunta fino a quattro dei tuoi portafogli. Ogni riga è un numero, lo stesso per tutti, "
-        "sui mesi che tutti i tuoi mattoni hanno in comune. Più portafogli provi, più il "
+        "In breve: spunta fino a quattro dei tuoi portafogli. Ogni riga è un numero, lo stesso "
+        "per tutti, sui mesi che tutti i tuoi mattoni hanno in comune. Tutte le analisi: i "
+        "numeri principali di ogni analisi del progetto, con la tabella completa. Il progetto: "
+        "i mattoni, fino a tre sleeve protette (un mattone detenuto con put o un collar), fino "
+        "a sei candidati e le analisi da eseguire su tutti. Più portafogli provi, più il "
         "migliore deve alla fortuna."
     ),
     "settings.open_other": "Apri un'altra cartella\N{HORIZONTAL ELLIPSIS}",
@@ -276,6 +289,10 @@ SIMPLE_IT = {
     "compare.choose": "Portafogli da confrontare (fino a {count})",
     "compare.none": "Crea almeno un portafoglio in Prova un portafoglio.",
     "compare.to_run": "Alcuni numeri mancano o non sono aggiornati: premi Calcola.",
+    "compare.goal_flat": "Tutti i portafogli hanno la stessa probabilità di arrivare "
+    "all'obiettivo: così l'obiettivo non li distingue.",
+    "compare.goal_raise": "Prova con un obiettivo più alto: {amount}",
+    "compare.goal_lower": "Prova con un obiettivo più basso: {amount}",
     "compare.number": "Numero",
     "compare.chart": "Come sarebbe cresciuta la stessa somma in ogni portafoglio",
     "compare.no_chart": "Le storie non coprono ancora gli stessi mesi: premi Calcola.",
@@ -284,7 +301,10 @@ SIMPLE_IT = {
         "sono un modello."
     ),
     "data.source_line": "{source} ({count})",
-    "data.by_source": "Fonte e dataset|Aggiornato|Termini d'uso",
+    "data.by_source": "Fonte e dataset|Aggiornato|Letto da|Termini d'uso",
+    "data.pieces": "{name}: {count} file",
+    "data.blocks": "{count} mattoni",
+    "data.unused_one": "Un altro file non ancora usato da un'analisi",
     "data.unused": "Altri {count} file non ancora usati da un'analisi",
     "data.unused_tip": "Conservati con la loro provenienza, pronti per le prossime analisi.",
     "unit.points": "{value} punti",

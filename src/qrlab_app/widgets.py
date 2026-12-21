@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numbers
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -14,7 +14,6 @@ from PySide6.QtCore import (
     QAbstractTableModel,
     QModelIndex,
     QPersistentModelIndex,
-    QSettings,
     Qt,
     QUrl,
 )
@@ -48,8 +47,9 @@ from qrlab.experiments.labels import (
 )
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
-from qrlab_app.display import cell_text, date_text
+from qrlab_app.display import cell_text, date_text, readable_name
 from qrlab_app.pdf import export_pdf
+from qrlab_app.settings_store import QtSettingsStore
 from qrlab_app.strings import tr, tr_value
 from qrlab_app.viewmodels import ResultView
 
@@ -62,6 +62,7 @@ __all__ = [
     "fill_table",
 ]
 
+_WIDTH_ROWS = 20  # the rows measured for a table's column widths
 _ModelIndex = QModelIndex | QPersistentModelIndex
 
 
@@ -147,8 +148,12 @@ def fill_table(
     headers: Sequence[str],
     rows: Sequence[Sequence[object]],
     language: str,
+    tips: Sequence[Mapping[int, str]] = (),
 ) -> None:
-    """Replace a table widget's content with cells formatted for ``language``."""
+    """Replace a table widget's content with cells formatted for ``language``.
+
+    ``tips`` gives, for each row, the tooltips of some of its columns.
+    """
     table.clear()
     table.setColumnCount(len(headers))
     table.setHorizontalHeaderLabels(list(headers))
@@ -158,6 +163,8 @@ def fill_table(
             item = QTableWidgetItem(cell_text(value, language))
             if is_number(value):
                 item.setTextAlignment(NUMBER_ALIGNMENT)
+            if tips and c in tips[r]:
+                item.setToolTip(tips[r][c])
             table.setItem(r, c, item)
     table.resizeColumnsToContents()
 
@@ -299,10 +306,12 @@ class ResultsPanel(QWidget):
         name = view.output_dir.name
         if view.output_dir.parent.parent.name == HISTORY:  # an earlier run (design 14.6b, R10)
             name = view.output_dir.parent.name
-        self.title.setText(f"{name}: {tr_value('status', view.status, language)}")
+        self.title.setText(f"{readable_name(name)}: {tr_value('status', view.status, language)}")
         for table in view.tables:
             grid = striped(QTableView())
             grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
+            # The first rows give the widths: every cell of a long table took a second (22.13).
+            grid.horizontalHeader().setResizeContentsPrecision(_WIDTH_ROWS)
             grid.resizeColumnsToContents()
             chart = ChartModel.for_table(view.kind, table.name, table.frame)
             widget: QWidget = grid
@@ -425,43 +434,6 @@ class ResultsPanel(QWidget):
             self.export_message.setText(tr("pdf.failed", language, error=exc))
             return
         self.export_message.setText(tr("pdf.saved", language, path=target))
-
-
-class QtSettingsStore:
-    """Settings in an INI file through ``QSettings`` (never the Windows registry)."""
-
-    def __init__(self, settings: QSettings) -> None:
-        """Wrap ``settings``, which must use the INI format."""
-        if settings.format() != QSettings.Format.IniFormat:
-            raise ValueError("settings must use the INI format")
-        self._settings = settings
-
-    @classmethod
-    def at(cls, path: Path) -> QtSettingsStore:
-        """Use the INI file at ``path`` (tests)."""
-        return cls(QSettings(str(path), QSettings.Format.IniFormat))
-
-    @classmethod
-    def for_user(cls) -> QtSettingsStore:  # pragma: no cover - writes to the user's profile
-        """Use the user's file (on Windows ``%APPDATA%/qrlab/qrlab-app.ini``)."""
-        return cls(
-            QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "qrlab", "qrlab-app")
-        )
-
-    @property
-    def file_name(self) -> str:
-        """Where the settings are written."""
-        return self._settings.fileName()
-
-    def get(self, key: str) -> str | None:
-        """Return the stored value or ``None``."""
-        value = self._settings.value(key)
-        return None if value is None else str(value)
-
-    def set(self, key: str, value: str) -> None:
-        """Store a value and write the file."""
-        self._settings.setValue(key, value)
-        self._settings.sync()
 
 
 @dataclass(frozen=True)

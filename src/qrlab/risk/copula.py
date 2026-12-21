@@ -46,7 +46,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import integrate, optimize, special, stats
+import scipy
+from scipy import integrate, optimize, special
 from statsmodels.tools.numdiff import approx_fprime, approx_hess
 
 from qrlab.core.errors import ValidationError
@@ -112,7 +113,7 @@ def pseudo_observations(data: pd.DataFrame) -> pd.DataFrame:
     values = frame.to_numpy(dtype=np.float64)
     if not np.all(np.isfinite(values)):
         raise ValidationError("the data must be finite to be ranked")
-    ranks = stats.rankdata(values, method="average", axis=0) / (len(frame) + 1)
+    ranks = scipy.stats.rankdata(values, method="average", axis=0) / (len(frame) + 1)
     return pd.DataFrame(ranks, index=frame.index, columns=frame.columns)
 
 
@@ -123,7 +124,7 @@ def kendall_tau(u: pd.DataFrame) -> pd.DataFrame:
     values = frame.to_numpy(dtype=np.float64)
     tau = np.eye(k)
     for i, j in itertools.combinations(range(k), 2):
-        tau[i, j] = tau[j, i] = float(stats.kendalltau(values[:, i], values[:, j]).statistic)
+        tau[i, j] = tau[j, i] = float(scipy.stats.kendalltau(values[:, i], values[:, j]).statistic)
     return pd.DataFrame(tau, index=frame.columns, columns=frame.columns)
 
 

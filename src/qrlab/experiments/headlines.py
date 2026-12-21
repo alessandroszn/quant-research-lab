@@ -320,8 +320,8 @@ def _text(value: object) -> str:
 def _shown(kind: str, table: str, column: str, value: object, language: str) -> str:
     """Return a naming cell in ``language``: a block by its name, anything else as text."""
     label = column_label(kind, table, column)
-    if label is not None and label.unit is Unit.BLOCK:
-        return format_value(value, Unit.BLOCK, language)
+    if label is not None and label.unit in (Unit.BLOCK, Unit.NAME):
+        return format_value(value, label.unit, language)
     return _text(value)
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -247,6 +248,7 @@ class ConfigSummary:
     error: str | None
     finished: str | None  # when its last run finished; None if it never ran
     status: str | None
+    project: str = ""  # the lab project it belongs to: it is changed there, not here (22.13)
 
 
 @dataclass(frozen=True)
@@ -288,14 +290,19 @@ class ExperimentViewModel:
 
     # ---------------------------------------------------------------------- configs
     def refresh(self) -> list[ConfigEntry]:
-        """List the workspace configs of this screen's kinds (and unreadable ones)."""
+        """List the configs of this screen's kinds: the workspace's own, then the projects'.
+
+        A config that cannot be read is listed too, unless a project wrote it.
+        """
         root = self.workspace.require()
-        self.entries = [
-            e
-            for e in list_configs(root, kinds=self.kinds)
-            if e.kind is None or e.kind in self.kind_names
-        ]
+        found = list_configs(root, kinds=self.kinds, only=self.kind_names, projects=True)
+        self.entries = [e for e in found if e.kind is not None or not e.project]
         return self.entries
+
+    @property
+    def project(self) -> str:
+        """Return the lab project the selected config belongs to; empty for the page's own."""
+        return next((e.project for e in self.entries if e.path == self.selected), "")
 
     def summaries(self) -> list[ConfigSummary]:
         """Return the listed configs by their names, with the time and status of the last run."""
@@ -309,7 +316,11 @@ class ExperimentViewModel:
             except Exception:  # an unreadable config, or no finished run yet
                 pass
             name = entry.name or entry.path.name
-            out.append(ConfigSummary(entry.path, name, entry.valid, entry.error, finished, status))
+            out.append(
+                ConfigSummary(
+                    entry.path, name, entry.valid, entry.error, finished, status, entry.project
+                )
+            )
         return out
 
     def runs(self) -> list[RunChoice]:
@@ -469,6 +480,13 @@ class ExperimentViewModel:
     def duplicate(self, file_name: str) -> Path:
         """Copy the selected config to ``configs/<file_name>.toml`` and select the copy."""
         source = self._require_selected()
+        if self.project:  # its paths start from another folder, and its results stay its own
+            config = tomllib.loads(source.read_text(encoding="utf-8"))
+            config["inputs"] = {
+                name: _moved(value, source.parent, self.workspace.require() / "configs")
+                for name, value in config.get("inputs", {}).items()
+            }
+            return self.new_from_config(file_name, config)
         path = self._new_path(file_name)
         path.write_text(source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
         self.select(path)
@@ -537,6 +555,12 @@ class ExperimentViewModel:
             return None
 
 
+def _moved(value: str, old: Path, new: Path) -> str:
+    """Return a path relative to the folder ``old`` as one relative to ``new``."""
+    target = (old / value).resolve()
+    return Path(os.path.relpath(target, Path(new).resolve())).as_posix()
+
+
 class HomeViewModel:
     """What Home shows of a workspace: its latest runs, examples to run, its data (R5)."""
 
@@ -559,6 +583,22 @@ class HomeViewModel:
         """Return the ``count`` runs that finished last."""
         self.runs = list_runs(self.workspace.require())
         return self.runs[:count]
+
+    def loss_answer(self) -> tuple[str, str] | None:
+        """Return the project and portfolio that answer *How much could I lose?* (22.13, C1).
+
+        ``None`` when a risk report ran, or nothing did: the answer is then on the risk page.
+        Otherwise the project's history that ran last has it, on the quick page.
+        """
+        done = [run for run in self.runs if run.status == "success"]
+        if any(self.screens.get(run.kind) == "nav.risk" for run in done):
+            return None
+        projects = self.workspace.require() / "results" / "lab"
+        ran = [r for r in done if r.kind == "history_lab" and r.output_dir.parents[1] == projects]
+        if not ran:
+            return None
+        folder = max(ran, key=lambda r: r.finished).output_dir
+        return folder.parent.name, folder.name.partition("-")[2]
 
     def examples_to_run(self) -> int:
         """Return how many of the workspace's example configs have no results yet."""
@@ -642,8 +682,8 @@ class DataViewModel:
         return self.files
 
     def state(self) -> WorkspaceData:
-        """Return how many building-block datasets the workspace holds, and how old."""
-        return workspace_data(self.workspace.require(), now=self.now())
+        """Return how many building-block datasets the files listed hold, and how old."""
+        return workspace_data(self.workspace.require(), now=self.now(), files=self.files)
 
     def needs(self) -> list[tuple[str, tuple[str, ...]]]:
         """Return each analysis on building blocks that misses data: its name and the datasets.
@@ -673,8 +713,7 @@ class DataViewModel:
 
     def stored_downloads(self) -> tuple[str, ...]:
         """Return the stored datasets qrlab downloads by itself: the ones it can update."""
-        files = list_raw_files(self.workspace.require(), now=self.now())
-        return downloadable(sorted({f.dataset for f in files if f.latest}))[0]
+        return downloadable(sorted({f.dataset for f in self.files if f.latest}))[0]
 
     def download_job(self, datasets: Sequence[str]) -> DownloadJob:
         """Return a job that downloads ``datasets`` into the workspace (not started yet)."""

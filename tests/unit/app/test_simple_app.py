@@ -200,9 +200,9 @@ def test_every_page_is_always_there(qapp: QApplication, ws: Path) -> None:
     assert _keys(window) == everything
     assert _page(window) == "nav.home"
     quick = dict(NAVIGATION)["nav.section.try"]
-    assert quick == ("nav.try", "nav.compare", "nav.lab_project")  # the quick way in
+    assert quick == ("nav.try", "nav.compare")  # the quick way in
     window.page_shortcuts[2].activated.emit()  # Ctrl+3: the section, on its page shown last
-    assert _page(window) == "nav.lab_project"
+    assert _page(window) == "nav.compare"
     window.tabs.setCurrentIndex(0)
     assert _page(window) == "nav.try"
     window.close()
@@ -213,9 +213,9 @@ def test_the_quick_pages_and_the_lab_share_the_project(qapp: QApplication, ran_w
     before = project.read_bytes(), project.stat().st_mtime_ns
     window = _opened(ran_ws)
     for _ in range(2):
-        window.go_to_key("nav.lab_project")
+        window.go_to_key("nav.compare")
         assert window.lab.model.selected == project.stem
-        assert window.lab.views.currentIndex() == window.lab.COMPARE_VIEW  # it has results
+        assert window.lab.views.currentIndex() == window.lab.BRIEF_VIEW  # it has results
         window.go_to_key("nav.try")
         assert window.try_page.stack.currentIndex() == 1
     assert (project.read_bytes(), project.stat().st_mtime_ns) == before
@@ -244,7 +244,7 @@ def test_the_last_session_comes_back(qapp: QApplication, ran_ws: Path) -> None:
     again.start()
     assert _page(again) == "nav.data"
     again.open_project(_project(ran_ws))  # a double click on the file
-    assert _page(again) == "nav.lab_project"
+    assert _page(again) == "nav.compare"
     again.go_to_key("nav.try")
     assert again.simple.portfolio == "Balanced"
     window.close()
@@ -555,7 +555,8 @@ def test_new_copy_rename_delete(qapp: QApplication, ran_ws: Path) -> None:
     assert model.portfolios() == ["Balanced", "Cautious"]
     page.copy_action.trigger()
     assert model.portfolio == "Balanced-2"
-    assert page.picker.currentText() == "Balanced-2"
+    assert page.picker.currentText() == "Balanced 2"
+    assert page.picker.currentData() == "Balanced-2"
     user.texts = [" My Mix! "]
     page.rename_button.click()
     assert model.portfolio == "My-Mix"

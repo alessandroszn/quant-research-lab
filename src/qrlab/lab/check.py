@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.validation import expanding_splits, rolling_splits
@@ -150,11 +150,11 @@ def coverage_test(hits: Sequence[bool], nominal: float) -> float:
     n = len(hits)
     if n < 2:
         raise ValidationError("a coverage test needs at least two independent origins")
-    return float(stats.binomtest(int(sum(hits)), n, nominal).pvalue)
+    return float(scipy.stats.binomtest(int(sum(hits)), n, nominal).pvalue)
 
 
 def pit_test(values: Sequence[float]) -> float:
     """Return the Kolmogorov-Smirnov p-value of the PIT values against the uniform."""
     if len(values) < 2:
         raise ValidationError("a PIT test needs at least two independent origins")
-    return float(stats.kstest(np.asarray(values, dtype=np.float64), "uniform").pvalue)
+    return float(scipy.stats.kstest(np.asarray(values, dtype=np.float64), "uniform").pvalue)

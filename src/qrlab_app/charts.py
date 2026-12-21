@@ -34,7 +34,7 @@ from qrlab.experiments.headlines import (
     ChartPlan,
 )
 from qrlab.experiments.labels import Unit, format_value
-from qrlab_app.display import cell_text, date_text
+from qrlab_app.display import cell_text, date_text, readable_names
 
 __all__ = ["MAX_LINES", "ChartModel"]
 
@@ -105,6 +105,7 @@ class ChartModel:
         order: list[str] = []
         colours: list[int] = []
         dashed: list[str] = []
+        shown = readable_names(groups)
         for number, group in enumerate(groups):
             rows = frame[frame[by].astype(str) == group]
             xs = tuple(float(x) for x in rows.index)
@@ -115,7 +116,7 @@ class ChartModel:
             elif xs != grid:
                 return None
             for position, column in enumerate(columns):
-                name = f"{group}{_JOIN}{names.get(column, column)}"
+                name = f"{shown[group]}{_JOIN}{names.get(column, column)}"
                 series[name] = tuple(float(v) for v in rows[column])
                 order.append(name)
                 colours.append(number)

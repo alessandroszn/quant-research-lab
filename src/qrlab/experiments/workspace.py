@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import os
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -53,6 +53,7 @@ class ConfigEntry:
     kind: str | None
     valid: bool
     error: str | None
+    project: str = ""  # the Portfolio Lab project that wrote it; empty for one of ``configs/``
 
 
 @dataclass(frozen=True)
@@ -118,23 +119,40 @@ def _is_workspace(folder: Path) -> bool:
     return all((folder / name).is_dir() for name in _MARKS)
 
 
-def list_configs(root: Path, *, kinds: Mapping[str, ExperimentKind]) -> list[ConfigEntry]:
-    """Every ``*.toml`` under ``configs/``, sorted by path, with its validation result."""
+def list_configs(
+    root: Path,
+    *,
+    kinds: Mapping[str, ExperimentKind],
+    only: Collection[str] | None = None,
+    projects: bool = False,
+) -> list[ConfigEntry]:
+    """Every ``*.toml`` under ``configs/``, sorted by path, with its validation result.
+
+    With ``only``, configs of other kinds are left out without being validated (one whose kind
+    cannot be read stays). With ``projects``, the configs the Portfolio Lab wrote for its
+    projects (``lab/<project>/configs/``) follow, each with its project's name.
+    """
     folder = Path(root) / "configs"
+    found = [(path, "") for path in sorted(folder.rglob("*.toml"))] if folder.is_dir() else []
+    if projects:
+        written = sorted((Path(root) / "lab").glob("*/configs/*.toml"))
+        found += [(path, path.parents[1].name) for path in written]
     entries = []
-    for path in sorted(folder.rglob("*.toml")) if folder.is_dir() else []:
+    for path, project in found:
         name = kind = None
         try:
             config = load_config(path)
             name, kind = config.name, config.kind
         except _CONFIG_ERRORS:
             pass
+        if only is not None and kind is not None and kind not in only:
+            continue
+        error = None
         try:
             validate_experiment(path, kinds=kinds)
         except _CONFIG_ERRORS as exc:
-            entries.append(ConfigEntry(path, name, kind, False, f"{type(exc).__name__}: {exc}"))
-            continue
-        entries.append(ConfigEntry(path, name, kind, True, None))
+            error = f"{type(exc).__name__}: {exc}"
+        entries.append(ConfigEntry(path, name, kind, error is None, error, project))
     return entries
 
 
@@ -180,10 +198,10 @@ def list_raw_files(root: Path, *, now: datetime) -> list[RawFileEntry]:
     raw = Path(root) / "data" / "raw"
     store = RawStore(Path(root) / "data")
     entries = []
-    sources = sorted(p for p in raw.iterdir() if p.is_dir()) if raw.is_dir() else []
+    sources = _folders(raw) if raw.is_dir() else []
     for source in sources:
-        for dataset in sorted(p for p in source.iterdir() if p.is_dir()):
-            vintages = store.vintages(source.name, dataset.name)
+        for dataset in _folders(raw / source):
+            vintages = store.vintages(source, dataset)
             for position, stored in enumerate(vintages):
                 p = stored.provenance
                 entries.append(
@@ -201,6 +219,12 @@ def list_raw_files(root: Path, *, now: datetime) -> list[RawFileEntry]:
                     )
                 )
     return entries
+
+
+def _folders(path: Path) -> list[str]:
+    """Return the names of the folders in ``path``, sorted."""
+    with os.scandir(path) as entries:
+        return sorted(e.name for e in entries if e.is_dir())
 
 
 def config_template(

@@ -164,6 +164,7 @@ def _period(record: _Record, w: SentenceWriter) -> str:
 
 
 # ------------------------------------------------------------------------------ the kinds
+NM = Unit.NAME
 P, M, K, N, R, T, B = (Unit.PERCENT, Unit.MONEY, Unit.COUNT, Unit.NUMBER, Unit.RATIO, Unit.TEXT,
                        Unit.BLOCK)  # fmt: skip
 PV = Unit.PVALUE
@@ -180,10 +181,10 @@ def _future_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     found.sort(key=lambda item: (-item[1], item[0]))  # the best chance first
     (first, best), rest = found[0], found[1:]
     if w.en:
-        lead = f"{w(first, T)} reaches the goal in {w(best, P)} of the simulated futures"
-        return _series([lead, *(f"{w(c, T)} in {w(p, P)}" for c, p in rest)], "en") + "."
-    lead = f"{w(first, T)} raggiunge l'obiettivo {w.article('in', best, P)} dei futuri simulati"
-    return _series([lead, *(f"{w(c, T)} {w.article('in', p, P)}" for c, p in rest)], "it") + "."
+        lead = f"{w(first, NM)} reaches the goal in {w(best, P)} of the simulated futures"
+        return _series([lead, *(f"{w(c, NM)} in {w(p, P)}" for c, p in rest)], "en") + "."
+    lead = f"{w(first, NM)} raggiunge l'obiettivo {w.article('in', best, P)} dei futuri simulati"
+    return _series([lead, *(f"{w(c, NM)} {w.article('in', p, P)}" for c, p in rest)], "it") + "."
 
 
 def _projection(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
@@ -470,10 +471,10 @@ def _shock_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     shocks = {str(row["shock"]) for row in worst}
     if len(shocks) == 1:
         parts = [
-            f"{w(_plain(r['nominal_return']), P)}{on}{w(_plain(r['candidate']), T)}" for r in worst
+            f"{w(_plain(r['nominal_return']), P)}{on}{w(_plain(r['candidate']), NM)}" for r in worst
         ]
-        return f"{lead}{w(_plain(worst[0]['shock']), T)}: {_series(parts, w.language)}."
-    parts = [f"{w(_plain(r['shock']), T)}{on}{w(_plain(r['candidate']), T)} "
+        return f"{lead}{w(_plain(worst[0]['shock']), NM)}: {_series(parts, w.language)}."
+    parts = [f"{w(_plain(r['shock']), NM)}{on}{w(_plain(r['candidate']), NM)} "
              f"({w(_plain(r['nominal_return']), P)})" for r in worst]  # fmt: skip
     return f"{lead}{_series(parts, w.language)}."
 
@@ -493,15 +494,15 @@ def _construction_lab(record: _Record, folder: Path, w: SentenceWriter) -> str |
     if len(rows) > 1 and float(rows[0][1]) < float(rows[1][1]):  # type: ignore[arg-type]
         (name, value), rest = rows[0], rows[1:]
         if w.en:
-            others = _series([f"{w(v, P)} for {w(p, T)}" for p, v in rest], "en")
-            lead = f"{w(name, T)} is the least volatile candidate: {w(value, P)} a year"
+            others = _series([f"{w(v, P)} for {w(p, NM)}" for p, v in rest], "en")
+            lead = f"{w(name, NM)} is the least volatile candidate: {w(value, P)} a year"
             return f"{lead}, against {others}."
-        others = _series([f"{w.article('', v, P)} di {w(p, T)}" for p, v in rest], "it")
-        return f"{w(name, T)} è il candidato meno volatile: {w(value, P)} l'anno, contro {others}."
+        others = _series([f"{w.article('', v, P)} di {w(p, NM)}" for p, v in rest], "it")
+        return f"{w(name, NM)} è il candidato meno volatile: {w(value, P)} l'anno, contro {others}."
     if w.en:
-        parts = [f"{w(v, P)} for {w(p, T)}" for p, v in rows]
+        parts = [f"{w(v, P)} for {w(p, NM)}" for p, v in rows]
         return f"The annual volatility is {_series(parts, 'en')}."
-    parts = [f"{w.article('di', v, P)} per {w(p, T)}" for p, v in rows]
+    parts = [f"{w.article('di', v, P)} per {w(p, NM)}" for p, v in rows]
     return f"La volatilità annua è {_series(parts, 'it')}."
 
 
@@ -528,7 +529,7 @@ def _backtest_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | Non
     other = _scalar(record, "benchmark_net_return")
     if w.en:
         text = (
-            f"The best for its risk was {w(name, T)}: {w(net, P)} a year after costs "
+            f"The best for its risk was {w(name, NM)}: {w(net, P)} a year after costs "
             f"({w(gross, P)} before)"
         )
         text += "" if other is None else f", against {w(other, P)} for the benchmark"
@@ -536,7 +537,7 @@ def _backtest_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | Non
             return f"{text}."
         return f"{text}. The probability that it beats luck is {w(chance, P)}."
     text = (
-        f"La migliore per il suo rischio è stata {w(name, T)}: {w(net, P)} l'anno dopo i costi "
+        f"La migliore per il suo rischio è stata {w(name, NM)}: {w(net, P)} l'anno dopo i costi "
         f"({w(gross, P)} prima)"
     )
     text += "" if other is None else f", contro {w.article('', other, P)} del benchmark"
@@ -604,9 +605,9 @@ def _scenario_analysis(record: _Record, folder: Path, w: SentenceWriter) -> str 
     name, value = _plain(worst[0]["scenario"]), _plain(worst[0]["portfolio_return"])
     if w.en:
         return (
-            f"The worst scenario is {w(name, T)}: the portfolio's value changes by {w(value, P)}."
+            f"The worst scenario is {w(name, NM)}: the portfolio's value changes by {w(value, P)}."
         )
-    return (f"Lo scenario peggiore è {w(name, T)}: il valore del portafoglio varia "
+    return (f"Lo scenario peggiore è {w(name, NM)}: il valore del portafoglio varia "
             f"{w.article('di', value, P)}.")  # fmt: skip
 
 

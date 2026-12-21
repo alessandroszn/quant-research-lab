@@ -11,8 +11,9 @@ import pytest
 from qrlab.experiments.kinds import KINDS
 from qrlab_app import chart_widgets, display, preferences
 from qrlab_app.display import cell_text
-from qrlab_app.preferences import Preferences, starting_line
+from qrlab_app.preferences import Preferences
 from qrlab_app.runs import Outcome, RunQueue
+from qrlab_app.starting_words import starting_line
 from qrlab_app.theme import LIGHT, stylesheet
 from qrlab_app.viewmodels import (
     AppError,

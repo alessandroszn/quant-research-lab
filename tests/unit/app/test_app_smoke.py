@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 import tomllib
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -26,8 +24,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from qrlab.data.provenance import Provenance
-from qrlab.data.store import RawStore
+from app_helpers import FakeUser, MemoryStore
+from app_helpers import make_settings as _settings
+from app_helpers import make_window as _window
+from app_helpers import make_workspace as _workspace
 from qrlab.experiments import RunResult
 from qrlab.experiments.answers import Answer
 from qrlab.experiments.headlines import Headline, chart_plan
@@ -42,116 +42,18 @@ from qrlab_app.main_window import (
     ICON,
     SECTIONS,
     AppShell,
-    MainWindow,
 )
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
-from qrlab_app.runs import ACTIVE, RUNNING, Outcome, RunStarter
+from qrlab_app.runs import ACTIVE, RUNNING, Outcome
 from qrlab_app.screens import ExperimentScreen
 from qrlab_app.strings import tr
 from qrlab_app.viewmodels import ResultView, SettingsViewModel, TableView, has_comments
-from qrlab_app.widgets import Dialogs, FrameModel, QtSettingsStore, ResultsPanel
+from qrlab_app.widgets import FrameModel, QtSettingsStore, ResultsPanel
 from run_helpers import InlineStarter
 from table_helpers import column_headers
 
 ROOT = Path(__file__).parents[3]
 PROJECTION = ROOT / "configs" / "experiments" / "example_projection.toml"
-
-
-class FakeUser:
-    """Answers every dialog from preset values and records what was opened."""
-
-    def __init__(self, folder: Path | None) -> None:
-        self.folder = folder
-        self.texts: list[str | None] = []
-        self.choice: str | None = None
-        self.confirm_answer = True
-        self.confirmed: list[str] = []
-        self.save_answer: str | None = "save"
-        self.asked_save: list[str] = []
-        self.informed: list[str] = []
-        self.opened: list[Path] = []
-        self.file: Path | None = None
-
-    def dialogs(self) -> Dialogs:
-        def ask_choice(prompt: str, options: Sequence[str]) -> str | None:
-            return self.choice
-
-        def confirm(question: str) -> bool:
-            self.confirmed.append(question)
-            return self.confirm_answer
-
-        def ask_save(question: str) -> str | None:
-            self.asked_save.append(question)
-            return self.save_answer
-
-        return Dialogs(
-            pick_folder=lambda title: self.folder,
-            ask_text=lambda prompt: self.texts.pop(0),
-            ask_choice=ask_choice,
-            confirm=confirm,
-            ask_save=ask_save,
-            inform=self.informed.append,
-            open_path=self.opened.append,
-            pick_file=lambda title: self.file,
-            pick_save_file=lambda title, name: None if self.folder is None else self.folder / name,
-        )
-
-
-class MemoryStore:
-    """Settings kept in a dict."""
-
-    def __init__(self, values: dict[str, str] | None = None) -> None:
-        self.entries = dict(values or {})
-
-    def get(self, key: str) -> str | None:
-        return self.entries.get(key)
-
-    def set(self, key: str, value: str) -> None:
-        self.entries[key] = value
-
-
-def _workspace(tmp: Path) -> Path:
-    root = tmp / "ws"
-    (root / "configs").mkdir(parents=True)
-    (root / "results").mkdir()  # with configs/, the mark of a workspace
-    text = PROJECTION.read_text(encoding="utf-8").replace("paths = 5000", "paths = 50")
-    start = text.index('directory = "')
-    end = text.index('"', start + len('directory = "'))
-    text = text[:start] + 'directory = "../results/projection"' + text[end + 1 :]
-    (root / "configs" / "projection.toml").write_text(text, encoding="utf-8")
-    content = b"raw"
-    RawStore(root / "data").put(
-        content,
-        Provenance(
-            source="ecb",
-            dataset="fx",
-            url="https://example.org/fx.zip",
-            retrieved_at=datetime(2026, 11, 10, tzinfo=UTC),
-            sha256=hashlib.sha256(content).hexdigest(),
-            size_bytes=len(content),
-            terms="t",
-        ),
-    )
-    return root
-
-
-def _settings(store: MemoryStore | None = None, system: str = "en_GB") -> SettingsViewModel:
-    return SettingsViewModel(store if store is not None else MemoryStore(), system_language=system)
-
-
-def _window(
-    user: FakeUser,
-    settings: SettingsViewModel | None = None,
-    starter: RunStarter | None = None,
-) -> MainWindow:
-    """Return a window whose runs are done in this process (``run_helpers.InlineStarter``)."""
-    return MainWindow(
-        kinds=KINDS,
-        dialogs=user.dialogs(),
-        settings=settings if settings is not None else _settings(),
-        now=lambda: datetime(2026, 11, 12, tzinfo=UTC),
-        starter=InlineStarter(KINDS) if starter is None else starter,
-    )
 
 
 def _wait(screen: ExperimentScreen) -> None:
@@ -196,7 +98,7 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
         "Build and research", "Data",
     ]  # fmt: skip
     assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
-    assert len(ALL_PAGES) == 8 + len(ANALYSIS_SCREENS)  # every page is still there
+    assert len(ALL_PAGES) == 7 + len(ANALYSIS_SCREENS)  # every page is still there
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only
@@ -532,14 +434,14 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     assert headers == ["Candidato", "Probabilità dell'obiettivo", "reale, 50° percentile",
                        "mystery"]  # fmt: skip
     cells = [labelled.data(labelled.index(0, c)) for c in range(4)]
-    assert cells == ["balanced", "50,0 %", "199.889", "1,23457"]  # undeclared: as recorded
+    assert cells == ["Balanced", "50,0 %", "199.889", "1,23457"]  # undeclared: as recorded
     tip = Qt.ItemDataRole.ToolTipRole
     assert labelled.headerData(1, Qt.Orientation.Horizontal, tip) is None  # no help for this one
     assert labelled.headerData(0, Qt.Orientation.Vertical, tip) is None
     scalars = panel.tabs.widget(1)
     assert isinstance(scalars, QTableWidget)
     assert [_cell(scalars, 0, c) for c in range(2)] == [
-        "balanced: probabilità dell'obiettivo", "50,0 %"
+        "Balanced: probabilità dell'obiettivo", "50,0 %"
     ]  # fmt: skip
     # The answer first (design note 14.6b, R3): cards, the main chart, the details folded.
     fan = pd.DataFrame(
@@ -547,7 +449,7 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
         index=pd.Index(["2026-12-31", "2027-01-31", "2027-02-28"], name="date"),
     )
     cards = (
-        Headline("balanced: chance of the goal", "balanced: probabilità dell'obiettivo", 0.4995,
+        Headline("balanced: chance of the goal", "Balanced: probabilità dell'obiettivo", 0.4995,
                  Unit.PERCENT, "in_sample"),
         Headline("growth: chance of the goal", "growth: probabilità dell'obiettivo", 0.5435,
                  Unit.PERCENT, "in_sample"),
@@ -568,9 +470,9 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     card = None if first is None else first.widget()
     assert card is not None
     texts = [label.text() for label in card.findChildren(QLabel)]
-    assert texts == ["balanced: probabilità dell'obiettivo", "50,0 %", "in campione"]
+    assert texts == ["Balanced: probabilità dell'obiettivo", "50,0 %", "in campione"]
     assert panel.main_chart is not None
-    assert panel.main_chart.chart.columns == ("balanced, 50° percentile",)  # p50 only, labelled
+    assert panel.main_chart.chart.columns == ("Balanced, 50° percentile",)  # p50 only, labelled
     assert panel.details.isHidden()
     assert not panel.details_button.isHidden()
     panel.details_button.click()
@@ -643,7 +545,7 @@ def test_data_and_history_in_italian(qapp: QApplication, tmp_path: Path) -> None
     window.history.refresh()
     assert _cell(window.history.table, 0, 3) == "riuscita"
     finished = _cell(window.history.table, 0, 0)
-    assert finished.endswith(" UTC")
+    assert finished.count(":") == 1  # local time, without a zone (22.13, C4)
     assert finished[2] == "/"  # dd/mm/yyyy
     window.close()
 
@@ -673,7 +575,7 @@ def test_unsaved_edits_are_never_lost_silently(qapp: QApplication, tmp_path: Pat
     assert screen.model.selected == first_path
     assert screen.editor.toPlainText().endswith("# edited")
     # Listed by its name and its last run (design note 14.6b, R10); the file is in the tooltip.
-    assert screen.configs.currentItem().text() == "example-savings-projection\nnever run"
+    assert screen.configs.currentItem().text() == "Example savings projection\nnever run"
     # Since 22.12 (B6) the tooltip has the name, the full last run and the file.
     assert screen.configs.currentItem().toolTip().endswith("\nprojection.toml")
     screen.new_button.click()  # cancelled at the question about unsaved edits
@@ -1066,6 +968,7 @@ def test_the_data_screen_imports_a_downloaded_file(qapp: QApplication, tmp_path:
     window.home.open_button.click()
     download = tmp_path / "holdings.csv"
     download.write_bytes(b"Ticker,Name\nAAPL,APPLE\n")
+    window.go_to_key("nav.data")  # read when it is shown (design note 22.13)
     screen = window.data
     screen.import_button.click()  # no file picked: nothing happens
     user.file = download

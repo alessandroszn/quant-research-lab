@@ -19,6 +19,7 @@ import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
@@ -81,9 +82,12 @@ class RawStore:
         if not folder.is_dir():
             return []
         files = []
-        for sidecar in folder.glob(f"*{_SIDECAR}"):
-            provenance = Provenance.from_json(sidecar.read_text(encoding="utf-8"))
-            files.append(StoredFile(sidecar.with_name(sidecar.name[: -len(_SIDECAR)]), provenance))
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name.endswith(_SIDECAR):
+                    seen = entry.stat()
+                    provenance = _provenance(entry.path, seen.st_mtime_ns, seen.st_size)
+                    files.append(StoredFile(folder / entry.name[: -len(_SIDECAR)], provenance))
         return sorted(files, key=lambda f: (f.provenance.retrieved_at, f.path.name))
 
     def latest(self, source: str, dataset: str) -> StoredFile:
@@ -101,6 +105,12 @@ class RawStore:
 
     def _folder(self, source: str, dataset: str) -> Path:
         return self._raw / source / dataset
+
+
+@lru_cache(maxsize=65_536)
+def _provenance(sidecar: str, modified_ns: int, size: int) -> Provenance:
+    """Read a sidecar once: the store writes it once, and a changed file has another key."""
+    return Provenance.from_json(Path(sidecar).read_text(encoding="utf-8"))
 
 
 def download(

@@ -2,21 +2,13 @@
 
 They change how the app looks and works, never a result. The values are kept by
 :class:`qrlab_app.viewmodels.SettingsViewModel`; :func:`use` makes them the ones the tables and
-charts read. Starting values for new analyses are the library's
-(:mod:`qrlab.experiments.starting_values`): :func:`starting_line` says which ones a new analysis
-took, so they are never applied in silence.
+charts read. This module is imported before the start window is shown, so it imports nothing slow
+(design note 22.13).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, fields
-from datetime import date
-
-from qrlab.experiments.starting_values import Change, starting_name
-from qrlab_app import display
-from qrlab_app.display import cell_text, date_text
-from qrlab_app.strings import tr
 
 __all__ = [
     "CHART_HEIGHTS",
@@ -24,9 +16,7 @@ __all__ = [
     "COLOUR_SETS",
     "Preferences",
     "current",
-    "starting_line",
     "use",
-    "value_text",
 ]
 
 
@@ -95,6 +85,8 @@ _CURRENT = [Preferences()]
 
 def use(preferences: Preferences) -> None:
     """Make ``preferences`` the ones in use: digits in tables, chart colours and height."""
+    from qrlab_app import display  # here: it imports the library's reporting, which is slow
+
     _CURRENT[0] = preferences
     display.set_significant_digits(preferences.digits)
 
@@ -102,28 +94,3 @@ def use(preferences: Preferences) -> None:
 def current() -> Preferences:
     """Return the preferences in use."""
     return _CURRENT[0]
-
-
-def value_text(name: str, value: object, language: str) -> str:
-    """Return a starting value as the settings page and the new analysis's line show it."""
-    if isinstance(value, date):
-        return date_text(value, language)
-    if name in ("capital_gains_tax", "proportional_cost") and isinstance(value, int | float):
-        return f"{cell_text(float(value) * 100.0, language)} %"
-    if isinstance(value, int | float):
-        return cell_text(float(value), language)
-    return str(value)
-
-
-def starting_line(changes: Sequence[Change], language: str) -> str:
-    """Return the line a new analysis shows for the starting values it took, or ``""``."""
-    if not changes:
-        return ""
-    seen: dict[str, object] = {}
-    for change in changes:
-        seen.setdefault(change.value, change.new)
-    items = " · ".join(
-        f"{starting_name(name, language)} {value_text(name, value, language)}"
-        for name, value in seen.items()
-    )
-    return tr("start.line", language, items=items)

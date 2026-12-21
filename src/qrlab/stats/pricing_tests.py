@@ -36,7 +36,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_frame
@@ -164,9 +164,9 @@ def grs_test(excess_returns: pd.DataFrame, factors: pd.DataFrame) -> GRSResult:
         statistic=statistic,
         df_num=n,
         df_den=t - n - k,
-        pvalue=float(sps.f.sf(statistic, n, t - n - k)),
+        pvalue=float(scipy.stats.f.sf(statistic, n, t - n - k)),
         wald=wald,
-        wald_pvalue=float(sps.chi2.sf(wald, n)),
+        wald_pvalue=float(scipy.stats.chi2.sf(wald, n)),
         alphas=pd.Series(alphas, index=columns, name="alpha"),
         alpha_tvalues=pd.Series(alphas / errors, index=columns, name="alpha_tvalue"),
         sharpe_factors=float(np.sqrt(theta2)),
@@ -220,9 +220,9 @@ def pricing_error_tests(
     return PricingErrorTests(
         pricing_errors=fm.cross_section.pricing_errors,
         chi2=chi2,
-        pvalue=float(sps.chi2.sf(chi2, df)),
+        pvalue=float(scipy.stats.chi2.sf(chi2, df)),
         chi2_shanken=chi2_shanken,
-        pvalue_shanken=float(sps.chi2.sf(chi2_shanken, df)),
+        pvalue_shanken=float(scipy.stats.chi2.sf(chi2_shanken, df)),
         df=df,
         hac_lags=hac_lags,
         shanken_c=c,

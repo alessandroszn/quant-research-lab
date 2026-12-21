@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.returns import ReturnKind
@@ -135,8 +135,8 @@ def normal_es_contributions(
     if not variance > 0.0:
         raise UndefinedMetricError("portfolio volatility is zero: contributions are undefined")
     vol = math.sqrt(variance)
-    z = float(stats.norm.ppf(alpha))
-    tail_factor = float(stats.norm.pdf(z)) / (1.0 - alpha)
+    z = float(scipy.stats.norm.ppf(alpha))
+    tail_factor = float(scipy.stats.norm.pdf(z)) / (1.0 - alpha)
     component = pd.Series(-w * mean + w * cov_w / vol * tail_factor, index=frame.columns)
     total = float(component.sum())
     return RiskContributions("normal_es", total, component, component / total, None, float(w.sum()))

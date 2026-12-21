@@ -24,7 +24,7 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.metrics._inputs import returns_array
@@ -53,15 +53,15 @@ def parametric_var(returns: pd.Series, *, confidence: float) -> float:
     """Return the normal one-period VaR from the sample mean and ``ddof=1`` deviation."""
     alpha = _confidence(confidence)
     mean, std = _moments(returns)
-    return -mean + std * float(stats.norm.ppf(alpha))
+    return -mean + std * float(scipy.stats.norm.ppf(alpha))
 
 
 def parametric_es(returns: pd.Series, *, confidence: float) -> float:
     """Return the normal one-period expected shortfall from sample mean and deviation."""
     alpha = _confidence(confidence)
     mean, std = _moments(returns)
-    z = float(stats.norm.ppf(alpha))
-    return -mean + std * float(stats.norm.pdf(z)) / (1.0 - alpha)
+    z = float(scipy.stats.norm.ppf(alpha))
+    return -mean + std * float(scipy.stats.norm.pdf(z)) / (1.0 - alpha)
 
 
 def _confidence(value: object) -> float:

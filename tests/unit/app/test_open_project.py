@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from qrlab.experiments.kinds import KINDS
@@ -108,7 +109,9 @@ def _selected(window: MainWindow) -> str | None:
 
 
 def _projects(window: MainWindow) -> list[str]:
-    return [window.lab.projects.item(i).text() for i in range(window.lab.projects.count())]
+    """Return the projects listed, by their own names."""
+    listed = [window.lab.projects.item(i) for i in range(window.lab.projects.count())]
+    return [str(item.data(Qt.ItemDataRole.UserRole)) for item in listed]
 
 
 # ---------------------------------------------------------------------- inside a workspace
@@ -124,7 +127,8 @@ def test_a_project_in_a_workspace_opens_it_on_the_lab(qapp: QApplication, tmp_pa
     assert window.lab.model.selected == EXAMPLE
     current = window.lab.projects.currentItem()
     assert current is not None
-    assert current.text() == EXAMPLE
+    assert current.data(Qt.ItemDataRole.UserRole) == EXAMPLE
+    assert current.text() == "Example portfolio lab"  # its name in words (22.13, C3)
     assert "[candidates]" in window.lab.editor.toPlainText()
     assert user.asked == []  # nothing asked
 

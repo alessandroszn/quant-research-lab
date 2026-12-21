@@ -512,7 +512,7 @@ def test_a_shock_with_another_size_is_not_called_by_the_standard_words(copy_of_r
     record["config"]["content"]["parameters"]["shocks"]["equities_down"] = {"equity": -0.5}
     record_path.write_text(json.dumps(record), encoding="utf-8")
     answer = _answers(copy_of_ran)["crash"]
-    assert answer.numbers[0].text("it") == "equities down"
+    assert answer.numbers[0].text("it") == "Equities down"
     assert answer.numbers[1].text("it") == "I tassi salgono di 2 punti"
 
 

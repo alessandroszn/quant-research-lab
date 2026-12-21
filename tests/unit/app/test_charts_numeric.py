@@ -34,16 +34,16 @@ def test_a_long_table_becomes_one_line_per_contract_and_column() -> None:
     assert chart.numbers == (90.0, 100.0, 110.0)
     assert chart.numeric
     assert chart.columns == (
-        "call · Model value today",
-        "call · Payoff at expiry",
-        "put · Model value today",
-        "put · Payoff at expiry",
+        "Call · Model value today",
+        "Call · Payoff at expiry",
+        "Put · Model value today",
+        "Put · Payoff at expiry",
     )
-    assert chart.series["put · Model value today"] == (11.0, 5.0, 1.5)
+    assert chart.series["Put · Model value today"] == (11.0, 5.0, 1.5)
     assert chart.groups == (0, 0, 1, 1)  # one colour per contract
-    assert chart.dashed == ("call · Payoff at expiry", "put · Payoff at expiry")
+    assert chart.dashed == ("Call · Payoff at expiry", "Put · Payoff at expiry")
     assert chart.shown_at_first == chart.columns  # the first two contracts
-    assert chart.series["call · Payoff at expiry"] == (0.0, 0.0, 10.0)
+    assert chart.series["Call · Payoff at expiry"] == (0.0, 0.0, 10.0)
 
 
 def test_the_readout_copy_and_nearest_spot_on_a_numeric_axis() -> None:
@@ -53,12 +53,12 @@ def test_the_readout_copy_and_nearest_spot_on_a_numeric_axis() -> None:
     assert chart.nearest_x(103.0) == 1
     assert chart.nearest_x(105.0) == 1  # the earlier one on a tie
     assert chart.nearest_x(1e6) == 2
-    assert chart.readout(2, ["call · value", "put · value"], "en") == (
-        "Spot 110.00  ·  call · value: 12.50  ·  put · value: 1.50"
+    assert chart.readout(2, ["Call · value", "Put · value"], "en") == (
+        "Spot 110.00  ·  Call · value: 12.50  ·  Put · value: 1.50"
     )
     assert (
-        chart.table_text(["call · value"])
-        == "Spot\tcall · value\n90.0\t2.0\n100.0\t6.0\n110.0\t12.5\n"
+        chart.table_text(["Call · value"])
+        == "Spot\tCall · value\n90.0\t2.0\n100.0\t6.0\n110.0\t12.5\n"
     )
     assert chart.reference_date("2026") is None  # no dates on this axis
 
@@ -81,8 +81,8 @@ def test_what_is_not_a_long_chart(frame: pd.DataFrame, why: str) -> None:
 def test_any_long_table_is_drawn_with_its_numeric_columns() -> None:
     chart = ChartModel.from_long_frame(_long())
     assert chart is not None
-    assert chart.columns == ("call · value", "call · payoff_at_expiry", "put · value",
-                             "put · payoff_at_expiry")  # fmt: skip
+    assert chart.columns == ("Call · value", "Call · payoff_at_expiry", "Put · value",
+                             "Put · payoff_at_expiry")  # fmt: skip
     assert chart.x_name == "spot"
 
 
@@ -107,7 +107,7 @@ def test_a_long_chart_opens_on_its_first_two_groups() -> None:
     )
     chart = ChartModel.from_long_frame(frame)
     assert chart is not None
-    assert chart.shown_at_first == ("a · value", "b · value")
+    assert chart.shown_at_first == ("A · value", "B · value")
 
 
 def test_a_table_is_charted_only_as_its_kind_declares() -> None:
@@ -115,8 +115,8 @@ def test_a_table_is_charted_only_as_its_kind_declares() -> None:
     chart = ChartModel.for_table("option_pricing", "profiles", long)
     assert chart is not None
     assert chart.x_name == "spot"
-    assert chart.columns == ("call · value", "call · payoff_at_expiry", "put · value",
-                             "put · payoff_at_expiry")  # fmt: skip
+    assert chart.columns == ("Call · value", "Call · payoff_at_expiry", "Put · value",
+                             "Put · payoff_at_expiry")  # fmt: skip
     assert ChartModel.for_table("history_lab", "rolling", long) is None  # not declared
     assert ChartModel.for_table("option_pricing", "profiles", long.drop(columns="contract")) is None
     empty = long.assign(value=float("nan"), payoff_at_expiry=float("nan"))
@@ -136,8 +136,8 @@ def test_a_convergence_chart_runs_over_a_log_axis() -> None:
     chart = ChartModel.for_table("option_pricing", "convergence", frame)
     assert chart is not None
     assert chart.log_x
-    assert chart.columns == ("call · value", "call · reference", "call · lower", "call · upper")
-    assert chart.dashed == ("call · reference", "call · lower", "call · upper")
+    assert chart.columns == ("Call · value", "Call · reference", "Call · lower", "Call · upper")
+    assert chart.dashed == ("Call · reference", "Call · lower", "Call · upper")
     trees = frame.drop(columns=["lower", "upper"]).rename_axis("steps")
     tree_chart = ChartModel.for_table("option_pricing", "convergence", trees)
     assert tree_chart is not None

@@ -181,7 +181,7 @@ def test_latest_results_open_their_screen(qapp: QApplication, tmp_path: Path) ->
     window.home.open_button.click()
     home = window.home
     assert home.latest.count() == 1
-    assert home.latest.item(0).text().startswith("example-shock-lab  ·  What if  ·  ")
+    assert home.latest.item(0).text().startswith("Example shock lab  ·  What if  ·  ")
     home.latest.itemClicked.emit(home.latest.item(0))
     screen = window.screen_for("shock_lab")
     assert window.page_title.text() == "What if"

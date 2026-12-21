@@ -35,8 +35,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from scipy import optimize, signal, special, stats
-from statsmodels.stats.diagnostic import acorr_ljungbox, het_arch
+import scipy
+from scipy import optimize, special
 from statsmodels.tools.numdiff import approx_fprime, approx_hess
 
 from qrlab.core.errors import ValidationError
@@ -176,7 +176,7 @@ def garch_variance(
     previous = np.concatenate(([backcast], squared))
     negative = np.concatenate(([0.5 * backcast], squared * (residuals < 0.0)))
     drive = omega + alpha * previous + gamma * negative
-    variance, _ = signal.lfilter([1.0], [1.0, -beta], drive, zi=[beta * backcast])
+    variance, _ = scipy.signal.lfilter([1.0], [1.0, -beta], drive, zi=[beta * backcast])
     return np.asarray(variance, dtype=np.float64)
 
 
@@ -219,13 +219,13 @@ def parametric_var_es(
         raise ValidationError(f"confidence must be a float in (0, 1), got {confidence!r}")
     tail = 1.0 - confidence
     if distribution == "normal":
-        z = float(stats.norm.ppf(confidence))
-        return -mean + volatility * z, -mean + volatility * float(stats.norm.pdf(z)) / tail
+        z = float(scipy.stats.norm.ppf(confidence))
+        return -mean + volatility * z, -mean + volatility * float(scipy.stats.norm.pdf(z)) / tail
     if distribution != "t" or nu is None or not nu > 2.0:
         raise ValidationError("a Student-t needs nu > 2")
     s = math.sqrt((nu - 2.0) / nu)
-    t = float(stats.t.ppf(confidence, nu))
-    es = float(stats.t.pdf(t, nu)) / tail * (nu + t * t) / (nu - 1.0)
+    t = float(scipy.stats.t.ppf(confidence, nu))
+    es = float(scipy.stats.t.pdf(t, nu)) / tail * (nu + t * t) / (nu - 1.0)
     return -mean + volatility * s * t, -mean + volatility * s * es
 
 
@@ -441,6 +441,9 @@ def garch_diagnostics(fit: GarchFit, *, lags: int) -> pd.DataFrame:
     """
     if type(lags) is not int or lags < 1:
         raise ValidationError(f"lags must be a whole number >= 1, got {lags!r}")
+    # Here, not at the top: slow to load, and only this function uses it (design note 22.13).
+    from statsmodels.stats.diagnostic import acorr_ljungbox, het_arch
+
     rows = []
     for series, x in (("returns", fit.residuals.to_numpy()),
                       ("standardised residuals", fit.standardised.to_numpy())):  # fmt: skip
