@@ -109,6 +109,8 @@ _EN = {
     "home.current": "Workspace: {path}",
     "home.recent": "Recent workspaces",
     "home.missing": "{path} (not found)",
+    "screen.of_project": "Part of the project «{name}»: its settings are changed there.",
+    "screen.open_project": "Open the project",
     "screen.configs": "Configs",
     "screen.results_tab": "Results",
     "screen.settings_tab": "Settings",
@@ -175,12 +177,6 @@ _EN = {
     "download.one_failed": "{name}: not downloaded: {error}",
     "download.done": "Downloaded {ok} of {count} datasets.",
     "lab.download_missing": "Download the missing data ({count})",
-    "nav.lab_project": "Compare candidates",
-    "nav.lab_project.question": "Which portfolio do I prefer? Candidates through every analysis at "
-    "once.",
-    "help.nav.lab_project": "A project: the building blocks, up to three protected sleeves (a "
-    "block held with puts or a collar), up to six candidates and the analyses to run on them all; "
-    "then their results side by side.",
     "lab.new": "New project…",
     "lab.example": "Open the example",
     "lab.empty": "No projects yet: make one with New project, or open the example.",
@@ -217,8 +213,9 @@ _EN = {
     "lab.analyses": "Analyses",
     "lab.check": "Check",
     "lab.run_all": "Run all",
-    "lab.project_tab": "Project",
-    "lab.compare_tab": "Comparison",
+    "lab.brief_tab": "In brief",
+    "lab.compare_tab": "Every analysis",
+    "lab.project_tab": "The project",
     "lab.new_name": "Name of the project (letters, digits, - and _):",
     "lab.candidate_name": "Name of the new candidate (letters, digits, - and _):",
     "lab.remove_which": "Remove which candidate?",
@@ -230,6 +227,11 @@ _EN = {
     "lab.name_taken": "lab/ already holds a different {name}.qrlab.",
     "lab.import_rename": "lab/ already holds a different {name}.qrlab. Name of the copy:",
     "lab.imported": "Copied {source} into lab/ as {name}.qrlab.",
+    "start.opening": "Opening…",
+    "start.no_answer": (
+        "Quant Research Lab is already open but does not answer. Wait a moment and try again, "
+        "or close it from the Task Manager."
+    ),
     "start.cannot_open": "Cannot open {path}: {message}",
     "start.outside": (
         "{name} is not in a workspace's lab folder. It opens once copied into a workspace; "
@@ -350,6 +352,16 @@ _EN = {
     "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
     "source.ken_french": "Kenneth R. French",
     "source.osap": "Open Source Asset Pricing",
+    "source.bde": "Bank of Spain",
+    "source.bis": "Bank for International Settlements",
+    "source.bls": "US Bureau of Labor Statistics",
+    "source.cftc": "CFTC, positions in US futures",
+    "source.eiopa": "EIOPA, insurers' risk-free rates",
+    "source.eurostat": "Eurostat",
+    "source.mof_japan": "Ministry of Finance, Japan",
+    "source.nbb": "National Bank of Belgium",
+    "source.new_york_fed": "Federal Reserve Bank of New York",
+    "source.ons": "UK Office for National Statistics",
     "source.user": "imported by hand",
     "chart.accessible": "Chart: {lines}",
     "screen.run_tip": "Run the selected analysis (Ctrl+R)",
@@ -808,6 +820,8 @@ _IT = {
     "home.current": "Workspace: {path}",
     "home.recent": "Workspace recenti",
     "home.missing": "{path} (non trovato)",
+    "screen.of_project": "Fa parte del progetto «{name}»: le impostazioni si cambiano lì.",
+    "screen.open_project": "Apri il progetto",
     "screen.configs": "Configurazioni",
     "screen.results_tab": "Risultati",
     "screen.settings_tab": "Impostazioni",
@@ -877,12 +891,6 @@ _IT = {
     "download.one_failed": "{name}: non scaricato: {error}",
     "download.done": "Scaricati {ok} dataset su {count}.",
     "lab.download_missing": "Scarica i dati mancanti ({count})",
-    "nav.lab_project": "Confronta i candidati",
-    "nav.lab_project.question": "Quale portafoglio preferisco? I candidati in tutte le analisi "
-    "insieme.",
-    "help.nav.lab_project": "Un progetto: i mattoni, fino a tre sleeve protette (un mattone "
-    "detenuto con put o un collar), fino a sei candidati e le analisi da eseguire su tutti; poi i "
-    "risultati affiancati.",
     "lab.new": "Nuovo progetto…",
     "lab.example": "Apri l'esempio",
     "lab.empty": "Ancora nessun progetto: creane uno con Nuovo progetto, o apri l'esempio.",
@@ -920,8 +928,9 @@ _IT = {
     "lab.analyses": "Analisi",
     "lab.check": "Controlla",
     "lab.run_all": "Esegui tutto",
-    "lab.project_tab": "Progetto",
-    "lab.compare_tab": "Confronto",
+    "lab.brief_tab": "In breve",
+    "lab.compare_tab": "Tutte le analisi",
+    "lab.project_tab": "Il progetto",
     "lab.new_name": "Nome del progetto (lettere, cifre, - e _):",
     "lab.candidate_name": "Nome del nuovo candidato (lettere, cifre, - e _):",
     "lab.remove_which": "Quale candidato rimuovere?",
@@ -933,6 +942,11 @@ _IT = {
     "lab.name_taken": "lab/ contiene già un {name}.qrlab diverso.",
     "lab.import_rename": "lab/ contiene già un {name}.qrlab diverso. Nome della copia:",
     "lab.imported": "{source} copiato in lab/ come {name}.qrlab.",
+    "start.opening": "Apertura in corso…",
+    "start.no_answer": (
+        "Quant Research Lab è già aperto ma non risponde. Aspetta un momento e riprova, "
+        "oppure chiudilo da Gestione attività."
+    ),
     "start.cannot_open": "Impossibile aprire {path}: {message}",
     "start.outside": (
         "{name} non è nella cartella lab di un workspace. Si apre dopo averlo copiato in un "
@@ -1057,6 +1071,16 @@ _IT = {
     "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
     "source.ken_french": "Kenneth R. French",
     "source.osap": "Open Source Asset Pricing",
+    "source.bde": "Banca di Spagna",
+    "source.bis": "Banca dei regolamenti internazionali",
+    "source.bls": "Ufficio di statistica del lavoro USA",
+    "source.cftc": "CFTC, posizioni sui future USA",
+    "source.eiopa": "EIOPA, tassi privi di rischio degli assicuratori",
+    "source.eurostat": "Eurostat",
+    "source.mof_japan": "Ministero delle finanze del Giappone",
+    "source.nbb": "Banca nazionale del Belgio",
+    "source.new_york_fed": "Federal Reserve di New York",
+    "source.ons": "Ufficio nazionale di statistica britannico",
     "source.user": "importato a mano",
     "chart.accessible": "Grafico: {lines}",
     "screen.run_tip": "Esegui l'analisi selezionata (Ctrl+R)",

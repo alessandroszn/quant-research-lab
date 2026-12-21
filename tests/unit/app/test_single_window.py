@@ -9,42 +9,72 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from qrlab_app.single import SingleWindow, lock_name
+from qrlab_app.single import SingleWindow, Start, lock_name
 
-_LATER_START = (
-    "import sys\n"
-    "from PySide6.QtCore import QCoreApplication\n"
-    "from qrlab_app.single import SingleWindow\n"
-    "app = QCoreApplication([])\n"
-    "sys.exit(0 if SingleWindow(sys.argv[1]).hand_over(sys.argv[2]) else 1)\n"
-)
-
-
-def _start(name: str, message: str, app: QApplication) -> bool:
-    """Start 'the app again' in another process, as a second click does, while this one runs."""
-    later = subprocess.Popen([sys.executable, "-c", _LATER_START, name, message])
-    deadline = time.monotonic() + 60
-    while later.poll() is None and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
-    assert later.returncode is not None
-    return later.returncode == 0
+_START = """
+import sys, time
+from pathlib import Path
+from PySide6.QtCore import QCoreApplication, QTimer
+from qrlab_app.single import SingleWindow, Start
+app = QCoreApplication([])
+name, folder, message, build, wait = sys.argv[1:6]
+lock = SingleWindow(name, Path(folder))
+start = lock.start(message, answer_ms=int(wait))
+print(start.name, flush=True)
+if start is Start.FIRST:
+    time.sleep(float(build))  # as long as the window takes to build
+    lock.deliver_to(lambda m: (print("got", repr(m), flush=True), app.quit()))
+    QTimer.singleShot(20000, app.quit)
+    app.exec()
+"""
 
 
-def test_a_second_start_reaches_the_first(qapp: QApplication, tmp_path: Path) -> None:
+def _process(name: str, folder: Path, message: str, *, build: float = 0.0, wait: int = 20000,
+             ) -> subprocess.Popen[str]:  # fmt: skip
+    """Start 'the app' in its own process, as a click on the shortcut does."""
+    command = [sys.executable, "-c", _START, name, str(folder), message, str(build), str(wait)]
+    return subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+
+
+def test_two_quick_clicks_open_one_window(tmp_path: Path) -> None:
+    """Regression: both starts used to find nobody, because the first listened only once built."""
     name = lock_name("tester", tmp_path / "settings.ini")
-    first = SingleWindow(name)
+    both = [_process(name, tmp_path, m, build=1.0) for m in ("one.qrlab", "two.qrlab")]
+    lines = [p.communicate(timeout=60)[0].splitlines() for p in both]
+    first, later = sorted(lines, key=len, reverse=True)
+    assert later == ["HANDED_OVER"]
+    other = "one.qrlab" if lines[1] is first else "two.qrlab"
+    assert first == ["FIRST", f"got '{other}'"]  # kept until the window was ready
+
+
+def test_a_later_start_reaches_a_running_window(qapp: QApplication, tmp_path: Path) -> None:
+    name = lock_name("tester", tmp_path / "settings.ini")
+    first = SingleWindow(name, tmp_path)
+    assert first.start("") is Start.FIRST
     received: list[str] = []
-    assert first.listen(received.append)
-    assert _start(name, "C:/somewhere/project.qrlab", qapp)
-    assert received == ["C:/somewhere/project.qrlab"]
-    assert _start(name, "", qapp)  # a start without a project only raises the window
-    assert received == ["C:/somewhere/project.qrlab", ""]
+    first.deliver_to(received.append)
+    for message in ("C:/dove/è il mio.qrlab", ""):
+        later = _process(name, tmp_path, message)
+        deadline = time.monotonic() + 60
+        while later.poll() is None and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert later.communicate()[0].split() == ["HANDED_OVER"]
+    assert received == ["C:/dove/è il mio.qrlab", ""]
     first.close()
-    # Once the first has gone, a start finds nobody and opens its own window.
-    assert not _start(name, "", qapp)
-    assert len(received) == 2
+    again = SingleWindow(name, tmp_path)  # the first has gone: the lock is free
+    assert again.start("") is Start.FIRST
+    again.close()
+
+
+def test_a_window_that_does_not_answer_is_said(qapp: QApplication, tmp_path: Path) -> None:
+    """Regression: the later start used to quit in silence when the first was stuck."""
+    name = lock_name("tester", tmp_path / "settings.ini")
+    stuck = SingleWindow(name, tmp_path)
+    assert stuck.start("") is Start.FIRST  # and its event loop never runs
+    later = _process(name, tmp_path, "", wait=700)
+    assert later.communicate(timeout=60)[0].split() == ["NO_ANSWER"]
+    stuck.close()
 
 
 def test_the_lock_is_per_user_and_settings_file(tmp_path: Path) -> None:

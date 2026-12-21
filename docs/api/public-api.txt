@@ -684,14 +684,15 @@ qrlab.experiments.lab_projects.project_workspace  function(project: 'LabProject'
 qrlab.experiments.lab_projects.read_project  function(path: 'Path') -> 'LabProject'
 qrlab.experiments.lab_projects.write_comparison  function(project: 'LabProject', workspace: 'Path') -> 'list[Path]'
 qrlab.experiments.lab_projects.write_project_configs  function(project: 'LabProject', workspace: 'Path') -> 'list[Path]'
-qrlab.experiments.workspace.ConfigEntry  class(path: 'Path', name: 'str | None', kind: 'str | None', valid: 'bool', error: 'str | None') -> None
+qrlab.experiments.workspace.ConfigEntry  class(path: 'Path', name: 'str | None', kind: 'str | None', valid: 'bool', error: 'str | None', project: 'str' = '') -> None
+qrlab.experiments.workspace.ConfigEntry.project  attribute str = ''
 qrlab.experiments.workspace.RawFileEntry  class(path: 'Path', source: 'str', dataset: 'str', url: 'str', retrieved_at: 'datetime', size_bytes: 'int', sha256: 'str', terms: 'str', latest: 'bool', age_days: 'int') -> None
 qrlab.experiments.workspace.RunEntry  class(output_dir: 'Path', name: 'str', kind: 'str', status: 'str', started: 'str', finished: 'str', config_sha256: 'str', configurations_tried: 'int', error: 'str | None') -> None
 qrlab.experiments.workspace.WORKSPACE_FOLDERS  constant tuple = ['configs', 'data', 'portfolios', 'results']
 qrlab.experiments.workspace.config_template  function(kind: 'ExperimentKind', *, inputs: 'Mapping[str, str] | None' = None, parameters: 'Mapping[str, str] | None' = None) -> 'str'
 qrlab.experiments.workspace.create_workspace  function(root: 'Path') -> 'Path'
 qrlab.experiments.workspace.enclosing_workspace  function(folder: 'Path') -> 'Path | None'
-qrlab.experiments.workspace.list_configs  function(root: 'Path', *, kinds: 'Mapping[str, ExperimentKind]') -> 'list[ConfigEntry]'
+qrlab.experiments.workspace.list_configs  function(root: 'Path', *, kinds: 'Mapping[str, ExperimentKind]', only: 'Collection[str] | None' = None, projects: 'bool' = False) -> 'list[ConfigEntry]'
 qrlab.experiments.workspace.list_raw_files  function(root: 'Path', *, now: 'datetime') -> 'list[RawFileEntry]'
 qrlab.experiments.workspace.list_runs  function(root: 'Path') -> 'list[RunEntry]'
 qrlab.instruments.AssetClass  enum

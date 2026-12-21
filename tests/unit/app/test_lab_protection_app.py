@@ -319,8 +319,8 @@ def test_the_comparison_with_a_sleeve(qapp: QApplication, tmp_path: Path) -> Non
     lab._show_comparison()
     texts = _texts(lab)
     assert (
-        "The candidates' histories cover different periods (balanced from 2014-12-31, "
-        "balanced_protected from 2017-12-31): set start in the history analysis to compare them "
+        "The candidates' histories cover different periods (Balanced from 2014-12-31, "
+        "Balanced protected from 2017-12-31): set start in the history analysis to compare them "
         "over the same months."
     ) in texts
     assert ("Not applicable: holds a protected sleeve, which this analysis does not model."

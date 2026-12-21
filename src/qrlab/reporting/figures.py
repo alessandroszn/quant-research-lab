@@ -13,12 +13,7 @@ from datetime import date
 from enum import Enum
 from typing import Any
 
-import matplotlib as mpl
 import pandas as pd
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.dates import date2num
-from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, validate_series
@@ -81,6 +76,13 @@ def line_figure(
         (name, validate_series(series, nan_policy=NanPolicy.RAISE, name=name))
         for name, series in lines
     ]
+    # Here, not at the top: Matplotlib is slow to load (design note 22.13).
+    import matplotlib as mpl
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.dates import date2num
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import FuncFormatter
+
     with mpl.rc_context(_RC):
         figure = Figure(figsize=(WIDTH_INCHES, HEIGHT_INCHES), dpi=DPI)
         FigureCanvasAgg(figure)

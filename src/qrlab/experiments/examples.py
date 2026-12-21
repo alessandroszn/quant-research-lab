@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +35,7 @@ from qrlab.data.store import RawStore
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.runner import validate_experiment
-from qrlab.experiments.workspace import create_workspace, list_raw_files
+from qrlab.experiments.workspace import RawFileEntry, create_workspace, list_raw_files
 
 __all__ = [
     "BLOCK_FILES",
@@ -165,13 +166,19 @@ class WorkspaceData:
     broken_link: str = ""  # where ``data`` or ``data/raw`` links to, when that is gone
 
 
-def workspace_data(root: Path, *, now: datetime) -> WorkspaceData:
+def workspace_data(
+    root: Path, *, now: datetime, files: Sequence[RawFileEntry] | None = None
+) -> WorkspaceData:
     """Return the state of a workspace's data; ``now`` must be timezone-aware.
+
+    ``files`` is the listing of :func:`~qrlab.experiments.workspace.list_raw_files` when the
+    caller has just read it; it is read here otherwise.
 
     A ``data`` or ``data/raw`` folder that is a link (a junction on Windows) to a folder that is
     gone is named in ``broken_link``: it is not an empty store (design note 22.12, B9).
     """
-    newest = {e.dataset: e.age_days for e in list_raw_files(Path(root), now=now) if e.latest}
+    listed = list_raw_files(Path(root), now=now) if files is None else files
+    newest = {e.dataset: e.age_days for e in listed if e.latest}
     known = set(b.INPUTS.values())
     stored = tuple(sorted((d, age) for d, age in newest.items() if d in known))
     missing = tuple(sorted(known - set(newest)))

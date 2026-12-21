@@ -55,6 +55,7 @@ class SimpleViewModel:
         self.portfolio: str | None = None
         self.ticked: list[str] = []  # the portfolios the Compare page shows
         self.goal = DEFAULT_GOAL  # typed before the project has a future analysis
+        self._ticked_in: str | None = None  # the project they were ticked in
 
     # ------------------------------------------------------------------------ the project
     def open(self) -> bool:
@@ -365,6 +366,8 @@ class SimpleViewModel:
     def compared(self) -> list[str]:
         """Return the portfolios to compare: those ticked, or the first ones."""
         names = self.portfolios()
+        if self._ticked_in != self.lab.selected:  # another project: its own portfolios
+            self._ticked_in, self.ticked = self.lab.selected, []
         self.ticked = [t for t in self.ticked if t in names]
         if not self.ticked:
             self.ticked = names[:MAX_SIDE_BY_SIDE]
@@ -387,4 +390,7 @@ class SimpleViewModel:
         names = self.compared()
         if project is None or not names:
             return None
-        return side_by_side(project, self.lab.workspace.require(), names)
+        try:
+            return side_by_side(project, self.lab.workspace.require(), names)
+        except Exception:  # QrlabError: a data file is missing; *Calculate* offers to download it
+            return None

@@ -39,7 +39,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_frame, validate_series
@@ -148,7 +148,9 @@ def probabilistic_sharpe(
             f"PSR is undefined for these moments (skewness {skew:.3f}, kurtosis {kurtosis:.3f})"
         )
     z = (sharpe - benchmark) * math.sqrt(n - 1) / math.sqrt(denominator)
-    return ProbabilisticSharpe(sharpe, benchmark, z, float(stats.norm.cdf(z)), skew, kurtosis, n)
+    return ProbabilisticSharpe(
+        sharpe, benchmark, z, float(scipy.stats.norm.cdf(z)), skew, kurtosis, n
+    )
 
 
 def probabilistic_sharpe_ratio(returns: pd.Series, *, benchmark: float) -> ProbabilisticSharpe:
@@ -169,8 +171,8 @@ def expected_max_sharpe(*, n_trials: int, variance: float) -> float:
         raise ValidationError("n_trials must be an int >= 2")
     if not (math.isfinite(variance) and variance >= 0):
         raise ValidationError("variance must be finite and >= 0")
-    q1 = float(stats.norm.ppf(1.0 - 1.0 / n_trials))
-    q2 = float(stats.norm.ppf(1.0 - 1.0 / (n_trials * math.e)))
+    q1 = float(scipy.stats.norm.ppf(1.0 - 1.0 / n_trials))
+    q2 = float(scipy.stats.norm.ppf(1.0 - 1.0 / (n_trials * math.e)))
     return math.sqrt(variance) * ((1.0 - EULER_GAMMA) * q1 + EULER_GAMMA * q2)
 
 
@@ -519,4 +521,4 @@ def _pair(first: pd.Series, second: pd.Series) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _two_sided(z: float) -> float:
-    return float(2.0 * stats.norm.sf(abs(z)))
+    return float(2.0 * scipy.stats.norm.sf(abs(z)))

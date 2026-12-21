@@ -10,6 +10,9 @@ from __future__ import annotations
 import html
 import math
 import numbers
+import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -30,6 +33,8 @@ __all__ = [
     "format_number",
     "format_percent",
     "format_significant",
+    "readable_name",
+    "readable_names",
     "style_for",
 ]
 
@@ -156,6 +161,33 @@ def format_money(amount: Money, *, style: NumberStyle) -> str:
 def format_date(day: date, *, language: Language) -> str:
     """Format a date: ``31/03/2026`` in Italian, ISO ``2026-03-31`` in English."""
     return day.strftime("%d/%m/%Y") if language is Language.IT else day.isoformat()
+
+
+def readable_name(name: str) -> str:
+    """Return a name made for files as words: ``classico_60_40`` is *Classico 60/40*.
+
+    Underscores and hyphens become spaces (a hyphen between digits, as in a date, stays), two
+    numbers that add up to 100 get a slash, and the first letter is a capital. The name itself
+    never changes: it is what the files, the runs and the project keep.
+    """
+    words = re.sub(r"_+|(?<!\d)-+|-+(?!\d)", " ", name).strip()
+    if not words:
+        return name
+
+    def split(found: re.Match[str]) -> str:
+        first, second = found.groups()
+        whole = int(first) + int(second) == 100
+        return f"{first}/{second}" if whole else found.group()
+
+    words = re.sub(r"\b(\d{1,2}) (\d{1,2})\b", split, words)
+    return words[0].upper() + words[1:]
+
+
+def readable_names(names: Iterable[str]) -> dict[str, str]:
+    """Return each name in words; names that would look the same stay as they are."""
+    words = {name: readable_name(name) for name in names}
+    seen = Counter(words.values())
+    return {name: text if seen[text] == 1 else name for name, text in words.items()}
 
 
 def escape(text: str) -> str:

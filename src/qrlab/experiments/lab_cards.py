@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from qrlab.experiments.labels import Unit
+from qrlab.reporting.formatting import readable_name
 
 __all__ = ["NOT_APPLICABLE", "CardValue", "LabCard", "LabQuestion", "lab_questions"]
 
@@ -167,7 +168,7 @@ def _shocks(rows: _Rows, real: bool) -> list[CardValue]:
     if nominal.empty:
         return []
     worst = nominal.iloc[int(np.argmin(nominal["value"].to_numpy(dtype=float)))]  # its cell
-    shock = _row_parts(str(worst["row"])).get("shock", "")
+    shock = readable_name(_row_parts(str(worst["row"])).get("shock", ""))
     return [
         CardValue(f"Worst shock: {shock}", f"Shock peggiore: {shock}", float(worst["value"]),
                   Unit.PERCENT, str(worst["tag"]))
@@ -234,7 +235,7 @@ def _periods_notice(periods: pd.DataFrame | None) -> tuple[str, str]:
     firsts, lasts = periods["first"].astype(str), periods["last"].astype(str)
     if _same(firsts) and _same(lasts):
         return "", ""
-    names = periods["candidate"].astype(str).tolist()
+    names = [readable_name(name) for name in periods["candidate"].astype(str)]
     if _same(lasts):
         en = ", ".join(f"{n} from {f}" for n, f in zip(names, firsts, strict=True))
         it = ", ".join(f"{n} dal {f}" for n, f in zip(names, firsts, strict=True))

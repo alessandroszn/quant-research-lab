@@ -1,24 +1,42 @@
 """One app window per user: a second start hands what it was given to the first (22.12, B8).
 
 The app takes a few seconds to appear, so a second click on its shortcut used to open a second
-window on the same workspace. Now the first window listens on a local socket named after the
-user and the settings file; a later start connects, sends the project it was given (or an empty
-line), and quits. The first window comes to the front and opens that project.
+window on the same workspace. Now a start first claims a lock file, before it builds anything:
+only one process can hold it, however close the two clicks are. (A local socket alone is not
+enough: on Windows two servers can listen on one name.) The holder listens on a local socket at
+once and keeps the messages that arrive until its window is ready. A later start sends the
+project it was given (or an empty line), waits for the answer and quits; when no answer comes,
+the first window is stuck, and the later start says so instead of ending in silence.
 
 The self-test (``--self-test``) never takes the lock: it opens its own window on purpose.
 """
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
+import sys
+import time
 from collections.abc import Callable
+from enum import Enum
 from pathlib import Path
 
+from PySide6.QtCore import QLockFile
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-__all__ = ["SingleWindow", "lock_name"]
+__all__ = ["SingleWindow", "Start", "lock_name"]
 
-_TIMEOUT_MS = 1500
+_CONNECT_MS = 300
+_ANSWER_MS = 15_000
+"""How long a later start waits: the first may still be opening a large workspace."""
+
+
+class Start(Enum):
+    """What a start of the app is."""
+
+    FIRST = "first"  # it holds the lock: open the window
+    HANDED_OVER = "handed over"  # a running window took the message: quit
+    NO_ANSWER = "no answer"  # a window holds the lock and does not answer
 
 
 def lock_name(user: str, settings_file: Path) -> str:
@@ -28,53 +46,87 @@ def lock_name(user: str, settings_file: Path) -> str:
 
 
 class SingleWindow:
-    """The lock: :meth:`hand_over` in a later start, :meth:`listen` in the first."""
+    """The lock of one user's app; the lock file is kept in ``folder``."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, folder: Path) -> None:
         self.name = name
+        folder.mkdir(parents=True, exist_ok=True)
+        self._lock = QLockFile(str(folder / f"{name}.lock"))
+        self._lock.setStaleLockTime(0)  # stale only when its process is gone, never by age
         self._server: QLocalServer | None = None
         self._reading: list[_Reader] = []  # kept alive until each has read its line
+        self._waiting: list[str] = []  # what came before the window was ready
+        self._received: Callable[[str], None] | None = None
 
-    def hand_over(self, message: str) -> bool:
-        """Send ``message`` to a running window; return False when there is none."""
-        socket = QLocalSocket()
-        socket.connectToServer(self.name)
-        if not socket.waitForConnected(_TIMEOUT_MS):
-            return False
-        socket.write((message + "\n").encode("utf-8"))
-        socket.flush()
-        socket.waitForBytesWritten(_TIMEOUT_MS)
-        # Wait for the first window's answer: closing at once could lose the line on Windows.
-        socket.waitForReadyRead(_TIMEOUT_MS)
-        socket.disconnectFromServer()
-        return True
+    def start(self, message: str, *, answer_ms: int = _ANSWER_MS) -> Start:
+        """Claim the lock, or hand ``message`` to the window that holds it."""
+        deadline = time.monotonic() + answer_ms / 1000
+        while True:
+            if self._lock.tryLock(0):
+                self._listen()
+                return Start.FIRST
+            left = int((deadline - time.monotonic()) * 1000)
+            if left <= 0:
+                return Start.NO_ANSWER
+            if self._send(message, left):
+                return Start.HANDED_OVER
+            time.sleep(0.05)  # the holder is about to listen, or has just gone: try again
 
-    def listen(self, received: Callable[[str], None]) -> bool:
-        """Listen for later starts; call ``received`` with each one's message."""
-        server = QLocalServer()
-        server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-        if not server.listen(self.name):
-            QLocalServer.removeServer(self.name)  # a name left by a crash (on Unix)
-            if not server.listen(self.name):
-                return False
-        server.newConnection.connect(lambda: self._accept(server, received))
-        self._server = server
-        return True
+    def deliver_to(self, received: Callable[[str], None]) -> None:
+        """Call ``received`` with every later start's message, those already here included."""
+        self._received = received
+        waiting, self._waiting = self._waiting, []
+        for message in waiting:
+            received(message)
 
     def close(self) -> None:
-        """Stop listening."""
+        """Stop listening and give the lock back."""
         if self._server is not None:
             self._server.close()
             self._server = None
+        self._lock.unlock()
 
-    def _accept(self, server: QLocalServer, received: Callable[[str], None]) -> None:
-        while server.hasPendingConnections():
-            socket = server.nextPendingConnection()
-            self._reading.append(_Reader(socket, received, self._reading))
+    def _listen(self) -> None:
+        QLocalServer.removeServer(self.name)  # a name left by a crash (on Unix)
+        server = QLocalServer()
+        server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        server.newConnection.connect(self._accept)
+        server.listen(self.name)
+        self._server = server
+
+    def _send(self, message: str, wait_ms: int) -> bool:
+        """Send ``message`` to the holder; return whether it answered."""
+        socket = QLocalSocket()
+        socket.connectToServer(self.name)
+        if not socket.waitForConnected(min(_CONNECT_MS, wait_ms)):
+            return False
+        _let_others_come_forward()
+        socket.write((message + "\n").encode("utf-8"))
+        socket.flush()
+        answered = socket.waitForReadyRead(wait_ms)
+        socket.disconnectFromServer()
+        return answered
+
+    def _accept(self) -> None:
+        while self._server is not None and self._server.hasPendingConnections():
+            socket = self._server.nextPendingConnection()
+            self._reading.append(_Reader(socket, self._take, self._reading))
+
+    def _take(self, message: str) -> None:
+        if self._received is None:
+            self._waiting.append(message)
+        else:
+            self._received(message)
+
+
+def _let_others_come_forward() -> None:
+    """Let the first window take the foreground, which Windows gives only to the clicked one."""
+    if sys.platform == "win32":
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any process, until the next input
 
 
 class _Reader:
-    """Read one start's line from its connection, then let the connection go."""
+    """Read one start's line from its connection, answer it, and let the connection go."""
 
     def __init__(
         self, socket: QLocalSocket, received: Callable[[str], None], keep: list[_Reader]
@@ -83,32 +135,22 @@ class _Reader:
         self.data = bytearray()
         self.done = False
         socket.readyRead.connect(self.read)
-        socket.disconnected.connect(self.finish)
-        self.read()
+        socket.disconnected.connect(self.drop)
+        if socket.bytesAvailable():
+            self.read()
 
     def read(self) -> None:
+        """Take what has arrived; a whole line is answered and passed on once."""
         self.data.extend(bytes(self.socket.readAll().data()))
-        if self.data.endswith(b"\n"):
-            self.finish()
-
-    def finish(self) -> None:
-        if self.done:
+        if self.done or not self.data.endswith(b"\n"):
             return
-        self.data.extend(bytes(self.socket.readAll().data()))
-        if not self.data.endswith(b"\n"):
-            if self.socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
-                return  # more to come
-            if not self.data:
-                self._drop()
-                return
         self.done = True
-        if self.socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
-            self.socket.write(b"ok\n")  # the later start may quit now
-            self.socket.flush()
+        self.socket.write(b"ok\n")
+        self.socket.flush()
         self.received(self.data.decode("utf-8", errors="replace").rstrip("\n"))
-        self._drop()
 
-    def _drop(self) -> None:
-        self.socket.deleteLater()
+    def drop(self) -> None:
+        """Forget the connection once the later start has closed it."""
         if self in self.keep:
             self.keep.remove(self)
+            self.socket.deleteLater()

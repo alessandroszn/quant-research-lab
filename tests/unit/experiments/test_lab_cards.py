@@ -72,7 +72,7 @@ def test_cards_by_question() -> None:
         ("90% band held, estimated, 1-year horizon", 0.944),  # the 90 % band, observed only
     ]
     assert [(v.text("it"), v.value) for v in shocks.cards[0].numbers] == [
-        ("Shock peggiore: all_together", -0.295),  # the lowest nominal return, its own cell
+        ("Shock peggiore: All together", -0.295),  # the lowest nominal return, its own cell
     ]
     assert [v.value for v in construction.cards[0].numbers] == [0.12, 1.4]
 

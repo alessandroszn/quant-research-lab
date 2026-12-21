@@ -31,7 +31,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from scipy import optimize, signal
+import scipy
+from scipy import optimize
 from statsmodels.tools.numdiff import approx_fprime, approx_hess
 
 from qrlab.core.errors import ValidationError
@@ -69,7 +70,7 @@ def dcc_recursion(z: np.ndarray, *, a: float, b: float, target: np.ndarray) -> n
     q[0] = target
     if n:
         start = (b * target).reshape(1, k, k)
-        q[1:] = signal.lfilter([1.0], [1.0, -b], drive, axis=0, zi=start)[0]
+        q[1:] = scipy.signal.lfilter([1.0], [1.0, -b], drive, axis=0, zi=start)[0]
     return q
 
 

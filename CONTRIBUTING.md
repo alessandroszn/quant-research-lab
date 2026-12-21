@@ -23,6 +23,9 @@ features, so every change follows the same steps.
    uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest
    ```
 
+   `uv run python scripts/run_tests.py` runs the same tests over several processes and fails if
+   a file was missed.
+
    Coverage stays at 100%. Warnings are errors in tests. To run CI's exact steps, on Linux
    too, see `docs/project/linux-checks.md`.
 5. **Public API.** If a public name or signature changes, regenerate the listing with

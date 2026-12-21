@@ -11,24 +11,36 @@ from __future__ import annotations
 
 import math
 import numbers
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 
-from qrlab.reporting.formatting import Language, format_date, format_significant, style_for
+from qrlab.reporting.formatting import (
+    Language,
+    format_date,
+    format_significant,
+    readable_name,
+    readable_names,
+    style_for,
+)
 
 __all__ = [
     "MISSING",
     "SIGNIFICANT_DIGITS",
     "cell_text",
     "date_text",
+    "readable_name",
+    "readable_names",
     "run_time_text",
     "set_significant_digits",
+    "set_time_zone",
     "significant_digits",
     "timestamp_text",
+    "utc_text",
 ]
 
 SIGNIFICANT_DIGITS = 6
 """Significant digits of a table's numbers unless the app's settings say otherwise."""
 _DIGITS = [SIGNIFICANT_DIGITS]
+_ZONE: list[tzinfo | None] = [None]
 MISSING = "—"
 
 
@@ -70,28 +82,48 @@ def date_text(day: date, language: str) -> str:
     return format_date(day, language=_language(language))
 
 
-def timestamp_text(value: str, language: str) -> str:
-    """Return a recorded ISO timestamp as date and ``HH:MM UTC``; other text is unchanged."""
+def set_time_zone(zone: tzinfo | None) -> None:
+    """Show times in ``zone``; ``None``, the default, is the computer's own (design note 22.13)."""
+    _ZONE[0] = zone
+
+
+def _moment(value: str) -> datetime | None:
+    """Return a recorded ISO timestamp; ``None`` for other text or one without a zone."""
     try:
         moment = datetime.fromisoformat(value)
     except ValueError:
+        return None
+    return None if moment.tzinfo is None else moment
+
+
+def timestamp_text(value: str, language: str) -> str:
+    """Return a recorded ISO timestamp as a date and ``HH:MM``, in local time.
+
+    The files keep UTC, and :func:`utc_text` shows it in tooltips. Other text is unchanged.
+    """
+    moment = _moment(value)
+    if moment is None:
         return value
-    if moment.tzinfo is None:
-        return value
-    utc = moment.astimezone(UTC)
-    return f"{date_text(utc.date(), language)} {utc:%H:%M} UTC"
+    local = moment.astimezone(_ZONE[0])
+    return f"{date_text(local.date(), language)} {local:%H:%M}"
 
 
 def run_time_text(value: str, language: str) -> str:
-    """Return when a run finished, to the second (``HH:MM:SS UTC``): two runs may share a minute.
+    """Return when a run finished, to the second, in local time: two runs may share a minute.
 
     Other text is returned unchanged, as by :func:`timestamp_text`.
     """
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
+    moment = _moment(value)
+    if moment is None:
         return value
-    if moment.tzinfo is None:
+    local = moment.astimezone(_ZONE[0])
+    return f"{date_text(local.date(), language)} {local:%H:%M:%S}"
+
+
+def utc_text(value: str, language: str) -> str:
+    """Return a recorded ISO timestamp as the files keep it: ``HH:MM:SS UTC``."""
+    moment = _moment(value)
+    if moment is None:
         return value
     utc = moment.astimezone(UTC)
     return f"{date_text(utc.date(), language)} {utc:%H:%M:%S} UTC"

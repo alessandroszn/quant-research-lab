@@ -120,7 +120,7 @@ def test_charts_use_the_typeface(qapp: QApplication, monkeypatch: pytest.MonkeyP
     assert chart is not None
     view = ChartView(chart, "en")
     view.draw()
-    legend = view.axes.get_legend()
+    legend = view.legend
     assert legend is not None
     assert legend.get_texts()[0].get_fontfamily() == [family]
     assert view.axes.get_yticklabels()[0].get_fontfamily() == [family]

@@ -30,7 +30,7 @@ HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         "nav.home": (),
         "nav.try": ("overfitting", "projections", "survivorship-bias"),
-        "nav.compare": ("overfitting", "projections"),
+        "nav.compare": ("overfitting", "projections", "look-ahead-bias"),
         "nav.portfolios": ("personal-data", "currency-errors"),
         "nav.portfolio": (
             "performance-measures",
@@ -40,7 +40,6 @@ HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
         ),
         "nav.risk": ("annualisation", "look-ahead-bias", "numerical-errors"),
         "nav.projections": ("projections", "annualisation"),
-        "nav.lab_project": ("overfitting", "projections", "look-ahead-bias"),
         "nav.assets": ("survivorship-bias", "currency-errors", "dividends", "annualisation"),
         "nav.lab": (
             "look-ahead-bias",

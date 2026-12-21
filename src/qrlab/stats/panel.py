@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+import scipy
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -215,7 +215,7 @@ def contrast(result: PanelResult, weights: pd.Series) -> LinearContrast:
         raise ValidationError("the contrast has zero variance")
     se = math.sqrt(variance)
     t = estimate / se
-    p = float(2.0 * sps.t.sf(abs(t), result.n_clusters - 1))
+    p = float(2.0 * scipy.stats.t.sf(abs(t), result.n_clusters - 1))
     return LinearContrast(estimate=estimate, std_error=se, tvalue=t, pvalue=p)
 
 
@@ -267,7 +267,7 @@ def wald(
         f=f,
         df_num=q,
         df_den=df_den,
-        pvalue=float(sps.f.sf(f, q, df_den)),
+        pvalue=float(scipy.stats.f.sf(f, q, df_den)),
     )
 
 
@@ -325,7 +325,7 @@ def _clustered(
     se = np.sqrt(np.diag(cov))
     with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has zero errors
         t = beta / se
-    p = 2.0 * sps.t.sf(np.abs(t), g_count - 1)
+    p = 2.0 * scipy.stats.t.sf(np.abs(t), g_count - 1)
     labels = [str(c) for c in names]
     return PanelResult(
         params=pd.Series(beta, index=labels, name="params"),

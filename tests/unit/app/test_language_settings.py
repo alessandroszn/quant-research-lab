@@ -5,13 +5,24 @@ from __future__ import annotations
 import json
 import math
 import string
+from datetime import timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from qrlab.experiments.kinds import KINDS
-from qrlab_app.display import MISSING, cell_text, date_text, run_time_text, timestamp_text
+from qrlab_app.display import (
+    MISSING,
+    cell_text,
+    date_text,
+    readable_name,
+    readable_names,
+    run_time_text,
+    set_time_zone,
+    timestamp_text,
+    utc_text,
+)
 from qrlab_app.runs import RunQueue
 from qrlab_app.strings import LANGUAGES, STRINGS, tr, tr_value
 from qrlab_app.viewmodels import (
@@ -158,15 +169,40 @@ def test_dates_and_timestamps() -> None:
 
     assert date_text(date(2026, 11, 12), "it") == "12/11/2026"
     assert date_text(date(2026, 11, 12), "en") == "2026-11-12"
-    assert timestamp_text("2026-11-12T14:03:59.5+00:00", "it") == "12/11/2026 14:03 UTC"
-    assert timestamp_text("2026-11-12T15:03:00+01:00", "en") == "2026-11-12 14:03 UTC"
+    assert timestamp_text("2026-11-12T14:03:59.5+00:00", "it") == "12/11/2026 14:03"
+    assert timestamp_text("2026-11-12T15:03:00+01:00", "en") == "2026-11-12 14:03"
     assert timestamp_text("2026-11-12T14:03:00", "en") == "2026-11-12T14:03:00"  # no zone
     assert timestamp_text("not a date", "it") == "not a date"
     # A run's time keeps its seconds: two runs may finish in the same minute (R10).
-    assert run_time_text("2026-11-12T14:03:59.5+00:00", "it") == "12/11/2026 14:03:59 UTC"
-    assert run_time_text("2026-11-12T15:03:07+01:00", "en") == "2026-11-12 14:03:07 UTC"
+    assert run_time_text("2026-11-12T14:03:59.5+00:00", "it") == "12/11/2026 14:03:59"
+    assert run_time_text("2026-11-12T15:03:07+01:00", "en") == "2026-11-12 14:03:07"
     assert run_time_text("2026-11-12T14:03:00", "en") == "2026-11-12T14:03:00"
     assert run_time_text("not a date", "it") == "not a date"
+    # The files keep UTC; the screen shows the computer's time (22.13, C4): Rome, summer time.
+    assert utc_text("2026-07-01T12:00:09+00:00", "it") == "01/07/2026 12:00:09 UTC"
+    assert utc_text("not a date", "it") == "not a date"
+    set_time_zone(timezone(timedelta(hours=2)))
+    assert timestamp_text("2026-07-01T22:30:00+00:00", "it") == "02/07/2026 00:30"
+    assert run_time_text("2026-07-01T12:00:09+00:00", "it") == "01/07/2026 14:00:09"
+
+
+@pytest.mark.parametrize(
+    ("name", "words"),
+    [
+        ("classico_60_40", "Classico 60/40"),
+        ("contro-inflazione", "Contro inflazione"),
+        ("azioni_30_60", "Azioni 30 60"),  # not a split: they do not add up to 100
+        ("piano-2026-12-21", "Piano 2026-12-21"),  # a date keeps its hyphens
+        ("__", "__"),
+        ("Permanente", "Permanente"),
+    ],
+)
+def test_names_in_words(name: str, words: str) -> None:
+    assert readable_name(name) == words
+
+
+def test_names_that_would_look_the_same_stay() -> None:
+    assert readable_names(["a_b", "a-b", "c_d"]) == {"a_b": "a_b", "a-b": "a-b", "c_d": "C d"}
 
 
 # ------------------------------------------------------------------------------ settings

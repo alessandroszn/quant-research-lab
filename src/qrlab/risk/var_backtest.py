@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_series
@@ -145,11 +145,11 @@ def var_backtest(returns: pd.Series, forecasts: pd.Series, *, confidence: float)
         expected=n * p,
         hit_rate=x / n,
         kupiec_lr=kupiec,
-        kupiec_pvalue=float(stats.chi2.sf(kupiec, 1)),
+        kupiec_pvalue=float(scipy.stats.chi2.sf(kupiec, 1)),
         independence_lr=independence,
-        independence_pvalue=float(stats.chi2.sf(independence, 1)),
+        independence_pvalue=float(scipy.stats.chi2.sf(independence, 1)),
         conditional_coverage_lr=coverage,
-        conditional_coverage_pvalue=float(stats.chi2.sf(coverage, 2)),
+        conditional_coverage_pvalue=float(scipy.stats.chi2.sf(coverage, 2)),
         transitions=(n00, n01, n10, n11),
         notes=tuple(notes),
     )
@@ -167,7 +167,7 @@ def traffic_light(exceedances: int, n: int, *, confidence: float) -> TrafficLigh
         raise ValidationError(
             f"exceedances must be a whole number from 0 to n >= 1, got {exceedances!r} of {n!r}"
         )
-    cumulative = stats.binom.cdf(np.arange(n + 1), n, 1.0 - confidence)
+    cumulative = scipy.stats.binom.cdf(np.arange(n + 1), n, 1.0 - confidence)
     amber_from, red_from = (int(np.argmax(cumulative >= level)) for level in (AMBER, RED))
     if amber_from == 0:
         raise UndefinedMetricError(

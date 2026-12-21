@@ -4,10 +4,11 @@ Since 17.1c the x axis may also be numbers (an option's value across the spot): 
 toolbar, cursor and readout work on it.
 
 The chart draws each numeric column of a dated table as it is written: nothing is computed.
-A small toolbar in words (design 14.6b, R8) zooms, pans, shows the whole chart again, saves an
-image and copies the data; a vertical line follows the cursor and the readout below gives the
-nearest date's values in their unit and the app's language. Tick boxes show or hide the lines
-(at most eight are shown at first). A main chart also draws its bands, its reference lines and
+A small toolbar (design 14.6b, R8; icons with their words as tooltips since 22.13) zooms, pans,
+shows the whole chart again, saves an image and copies the data; a vertical line follows the
+cursor and the readout below gives the nearest date's values in their unit and the app's
+language. Tick boxes show or hide the lines (at most eight are shown at first). A main chart
+also draws its bands, its reference lines and
 its marked rows. The colours are the Okabe-Ito set, told apart with every common colour
 blindness.
 
@@ -17,15 +18,8 @@ The chart is drawn the first time it is shown, so a result with many tables open
 from __future__ import annotations
 
 from datetime import date
+from typing import TYPE_CHECKING
 
-from matplotlib import dates as mdates
-from matplotlib.backend_bases import MouseEvent
-from matplotlib.backends.backend_qt import NavigationToolbar2QT
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-from matplotlib.collections import PolyCollection
-from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette, QShowEvent
 from PySide6.QtWidgets import (
@@ -34,16 +28,23 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
-    QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from qrlab_app import preferences
 from qrlab_app.charts import ChartModel
+from qrlab_app.controls import small_button
 from qrlab_app.preferences import CHART_HEIGHTS, COLOUR_SETS
 from qrlab_app.strings import tr
 from qrlab_app.theme import Palette, current_font_family, current_palette
+
+if TYPE_CHECKING:  # Matplotlib is imported with the first chart: it is slow (22.13)
+    from matplotlib.backend_bases import MouseEvent
+    from matplotlib.collections import PolyCollection
+    from matplotlib.legend import Legend
+    from matplotlib.lines import Line2D
 
 __all__ = ["CHART_HEIGHTS", "COLOURS", "COLOUR_SETS", "ChartView", "chart_height", "series_colours"]
 
@@ -66,6 +67,7 @@ def chart_height() -> int:
 _PLAIN_TICKS = 10  # points: the numbers on a plain chart's axes and legend
 _BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
 _MARK = "#D55E00"
+_LEGEND_WIDTH = 120  # characters: how much a row of the legend holds
 
 
 class ChartView(QWidget):
@@ -77,6 +79,10 @@ class ChartView(QWidget):
         A ``plain`` chart (the quick pages, design note 22.9) has no toolbar and no list of
         lines: only the drawing, with larger numbers, and the readout under the cursor.
         """
+        from matplotlib.backends.backend_qt import NavigationToolbar2QT
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+        from matplotlib.figure import Figure
+
         super().__init__()
         self.chart = chart
         self.language = language
@@ -86,6 +92,7 @@ class ChartView(QWidget):
         self.fills: dict[str, list[PolyCollection]] = {}
         self.extras: list[Line2D] = []  # reference lines and markers, kept in the legend
         self.marker: Line2D | None = None
+        self.legend: Legend | None = None
         self.figure = Figure(figsize=(8, 4), layout="constrained")
         self.axes = self.figure.add_subplot()
         self._colour(current_palette(QApplication.instance()))  # type: ignore[arg-type]
@@ -95,16 +102,17 @@ class ChartView(QWidget):
         self.canvas.setPalette(QPalette(QColor(self.colours.surface)))
         self.toolbar = NavigationToolbar2QT(self.canvas, self)  # its actions, under our words
         self.toolbar.hide()
-        self.buttons: dict[str, QPushButton] = {}
+        self.buttons: dict[str, QToolButton] = {}
         bar = QHBoxLayout()
-        for key, action, checkable in (
-            ("chart.zoom", self.toolbar.zoom, True),
-            ("chart.pan", self.toolbar.pan, True),
-            ("chart.home", self.toolbar.home, False),
-            ("chart.save", self.toolbar.save_figure, False),
-            ("chart.copy", self.copy_data, False),
+        bar.setSpacing(2)
+        for key, name, action, checkable in (
+            ("chart.zoom", "zoom-in", self.toolbar.zoom, True),
+            ("chart.pan", "arrows-move", self.toolbar.pan, True),
+            ("chart.home", "arrows-maximize", self.toolbar.home, False),
+            ("chart.save", "device-floppy", self.toolbar.save_figure, False),
+            ("chart.copy", "copy", self.copy_data, False),
         ):
-            button = QPushButton(tr(key, language))
+            button = small_button(name, tr(key, language))
             button.setCheckable(checkable)
             button.clicked.connect(lambda _=False, a=action, k=key: self._act(k, a))
             button.setVisible(not plain)
@@ -115,7 +123,8 @@ class ChartView(QWidget):
         self.readout.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.choices = QListWidget()
         self.choices.setMaximumHeight(_LIST_HEIGHT)
-        shown = set(chart.shown_at_first)
+        # A plain chart has no list to tick, so a line left out could never be seen.
+        shown = set(chart.columns if plain else chart.shown_at_first)
         for name in chart.columns:
             item = QListWidgetItem(name)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -160,6 +169,9 @@ class ChartView(QWidget):
         """Draw the lines once; later calls do nothing."""
         if self.drawn:
             return
+        from matplotlib import dates as mdates
+        from matplotlib.ticker import FuncFormatter
+
         chart, axes = self.chart, self.axes
         # Matplotlib's day numbers for a date axis, the values themselves for a numeric one
         days = list(chart.numbers) if chart.numeric else mdates.date2num(chart.dates)
@@ -216,6 +228,8 @@ class ChartView(QWidget):
 
     def _references(self, days: object) -> None:
         """Draw the run's reference lines and the marked rows, as the plan declares them."""
+        from matplotlib import dates as mdates
+
         chart, axes, muted = self.chart, self.axes, self.colours.text_secondary
         for axis, label, value in () if chart.numeric else chart.references:
             if axis == "y" and isinstance(value, int | float) and not isinstance(value, bool):
@@ -254,6 +268,8 @@ class ChartView(QWidget):
 
     def point_at(self, when: date) -> None:
         """Move the cursor line to the date nearest ``when`` and show its values."""
+        from matplotlib import dates as mdates
+
         self.draw()
         assert self.marker is not None  # set by draw
         position = self.chart.nearest(when)
@@ -281,6 +297,8 @@ class ChartView(QWidget):
 
     # ------------------------------------------------------------------------ events
     def _moved(self, event: MouseEvent) -> None:
+        from matplotlib import dates as mdates
+
         if event.inaxes is not self.axes or event.xdata is None:
             return
         if self.chart.numeric:
@@ -297,18 +315,21 @@ class ChartView(QWidget):
 
     def _legend(self) -> None:
         visible = [self.lines[name] for name in self.shown()] + self.extras
-        legend = self.axes.get_legend()
-        if legend is not None:
-            legend.remove()
+        if self.legend is not None:
+            self.legend.remove()
+            self.legend = None
         if self.plain and len(visible) == 1:
             return  # one line needs no legend: the page says whose it is
         if visible:
             prop = {"size": _PLAIN_TICKS if self.plain else 8} | (
                 {} if self.family is None else {"family": self.family}
             )
-            legend = self.axes.legend(handles=visible, loc="best", prop=prop)
-            frame = legend.get_frame()
-            frame.set_facecolor(self.colours.surface)
-            frame.set_edgecolor(self.colours.border)
+            # Over the drawing, never on the lines (design note 22.13, C5): as many names in a
+            # row as their length allows.
+            longest = max(len(str(line.get_label())) for line in visible)
+            columns = max(1, min(len(visible), _LEGEND_WIDTH // (longest + 6)))
+            self.legend = legend = self.figure.legend(
+                handles=visible, loc="outside upper left", ncols=columns, prop=prop, frameon=False
+            )
             for text in legend.get_texts():
                 text.set_color(self.colours.text)

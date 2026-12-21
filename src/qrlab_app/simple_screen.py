@@ -1,14 +1,16 @@
-"""The two quick pages: *Try a portfolio* and *Compare* (design note 22.9).
+"""The quick page *Try a portfolio*, and *Compare* in brief (design notes 22.9 and 22.13).
 
 *Try a portfolio* has the portfolio on the left (sliders, one *Calculate* button) and one
 question at a time on the right, with its numbers, its chart, a sentence and what to keep in
-mind. *Compare* shows the same numbers of up to four portfolios side by side. Both show what
+mind. *Compare* shows the same numbers of up to four portfolios side by side: it is the first
+view of the page whose others are the lab project (:mod:`qrlab_app.lab_screen`). Both show what
 :class:`qrlab_app.simple.SimpleViewModel` gives them; the numbers, the sentences and the
 charts' data are the library's.
 """
 
 from __future__ import annotations
 
+import html
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import partial
@@ -46,6 +48,7 @@ from qrlab.experiments.simple_answers import (
 from qrlab_app.block_picker import BlockDialog
 from qrlab_app.chart_widgets import COLOURS, ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.display import readable_name, readable_names
 from qrlab_app.simple import SimpleViewModel
 from qrlab_app.simple_widgets import (
     Bars,
@@ -329,10 +332,12 @@ class TryScreen(QWidget):
         return box
 
     # ------------------------------------------------------------------------ showing
-    def show_project(self, name: str) -> None:
-        """Show a project of the workspace (a double click on its file)."""
+    def show_project(self, name: str, portfolio: str | None = None) -> None:
+        """Show a project of the workspace, and one of its portfolios if it still has it."""
         try:
             self.model.open_project(name)
+            if portfolio in self.model.portfolios():
+                self.model.portfolio = portfolio
         except AppError as exc:
             self.calculator.message = exc.text(self.language)
         self.answers = None
@@ -371,8 +376,9 @@ class TryScreen(QWidget):
         """Draw the portfolio's name and its sliders."""
         model = self.model
         self.picker.clear()
-        self.picker.addItems(model.portfolios())
-        self.picker.setCurrentText(str(model.portfolio))
+        for name, words in readable_names(model.portfolios()).items():
+            self.picker.addItem(words, name)
+        self.picker.setCurrentIndex(self.picker.findData(model.portfolio))
         read_only = model.read_only
         self.read_only_note.setVisible(read_only)
         clear_layout(self.weights_box)
@@ -495,13 +501,13 @@ class TryScreen(QWidget):
         if answer.frame is None:
             return None
         if answer.plan is None:
-            self.chart = _history_chart(answer.frame, [name], [colour], lang)
+            self.chart = _history_chart(answer.frame, [readable_name(name)], [colour], lang)
             return self.chart
         plan = answer.plan
         chart = ChartModel.from_plan(
             answer.frame,
             plan,
-            dict.fromkeys(plan.lines, name),
+            dict.fromkeys(plan.lines, readable_name(name)),
             unit=Unit.MONEY,
             markers_label="",
             references=[(r.axis, r.text(lang), value) for r, value in plan.references],
@@ -553,7 +559,7 @@ class TryScreen(QWidget):
             self._edit(self.model.delete)
 
     def _picked(self, _index: int) -> None:
-        self.model.portfolio = self.picker.currentText()
+        self.model.portfolio = str(self.picker.currentData())
         self.answers = None
         self.show_portfolio()
         self.show_answers()
@@ -645,11 +651,14 @@ class TryScreen(QWidget):
 class CompareScreen(QWidget):
     """Up to four portfolios side by side: the same numbers, one column each."""
 
-    def __init__(self, model: SimpleViewModel, calculator: Calculator, language: str) -> None:
+    def __init__(
+        self, model: SimpleViewModel, calculator: Calculator, dialogs: Dialogs, language: str
+    ) -> None:
         """Build the page."""
         super().__init__()
         self.model = model
         self.calculator = calculator
+        self.confirm = dialogs.confirm
         self.language = language
         lang = language
         self.ticks: dict[str, QCheckBox] = {}
@@ -673,6 +682,10 @@ class CompareScreen(QWidget):
         self.chart_title = _label(tr("compare.chart", lang), "section")
         self.chart_box = QVBoxLayout()
         self.caution = _label(tr("compare.caution", lang), "subtitle")
+        # A goal every portfolio reaches says nothing about them (design note 22.13, C6).
+        self.goal_note = _label("", "banner")
+        self.goal_button = QPushButton("")
+        self.goal_button.clicked.connect(self._change_goal)
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 8, 0)
@@ -685,6 +698,8 @@ class CompareScreen(QWidget):
         actions.addWidget(self.stop_button)
         actions.addWidget(self.message, 1)
         layout.addLayout(actions)
+        layout.addWidget(self.goal_note)
+        layout.addWidget(self.goal_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.table_frame)
         layout.addWidget(self.chart_title)
         layout.addLayout(self.chart_box)
@@ -719,8 +734,10 @@ class CompareScreen(QWidget):
         chosen = self.model.compared()
         clear_layout(self.ticks_row)
         self.ticks = {}
+        words = readable_names(names)
         for name in names:
-            tick = QCheckBox(name)
+            tick = QCheckBox(words[name])
+            tick.setToolTip(name)
             tick.setChecked(name in chosen)
             tick.toggled.connect(lambda on, n=name: self._ticked(n, on))
             self.ticks[name] = tick
@@ -728,6 +745,7 @@ class CompareScreen(QWidget):
         self.ticks_row.addStretch(1)
         self.choose.setVisible(bool(names))
         self._draw_table()
+        self._draw_goal()
         self._draw_chart()
         key = "compare.to_run" if names else "compare.none"
         needed = not names or self.found is None or bool(self.found.to_run)
@@ -743,9 +761,12 @@ class CompareScreen(QWidget):
         self.table_frame.setVisible(bool(rows))
         if found is None or not rows:
             return
+        words = readable_names(found.names)
         for column, name in enumerate(found.names, start=1):
             colour = COLOURS[self.model.colour(name) % len(COLOURS)]
-            head = QLabel(f'<span style="color:{colour}">\N{BLACK CIRCLE}</span> {name}')
+            head = QLabel(
+                f'<span style="color:{colour}">\N{BLACK CIRCLE}</span> {html.escape(words[name])}'
+            )
             head.setTextFormat(Qt.TextFormat.RichText)
             head.setProperty("role", "column")
             self.table.addWidget(head, 0, column)
@@ -763,11 +784,40 @@ class CompareScreen(QWidget):
                 if cell is not None:
                     value.setToolTip(cell.note(lang))
                     value.setAccessibleName(
-                        f"{found.names[column - 1]}, {cell.text(lang)}: {value.text()}"
+                        f"{words[found.names[column - 1]]}, {cell.text(lang)}: {value.text()}"
                     )
                 self.table.addWidget(value, line, column)
                 self.table.setColumnStretch(column, 1)
             line += 1
+
+    def _draw_goal(self) -> None:
+        """Say when the goal tells nothing apart, and offer one that would."""
+        found, lang = self.found, self.language
+        flat = found is not None and not found.goal_tells_apart
+        self.goal_note.setVisible(flat)
+        self.goal_note.setText(tr("compare.goal_flat", lang) if flat else "")
+        goal = self.model.read_goal() if flat else None
+        amount = None if found is None else found.goal_that_would
+        offered = goal is not None and amount is not None and amount != goal.amount
+        self.goal_button.setVisible(offered)
+        if goal is not None and amount is not None:
+            higher = amount > goal.amount
+            shown = format_value(amount, Unit.MONEY, lang)
+            key = "compare.goal_raise" if higher else "compare.goal_lower"
+            self.goal_button.setText(tr(key, lang, amount=shown))
+
+    def _change_goal(self) -> None:
+        """Put the offered goal in the project; the numbers wait for *Calculate*."""
+        goal = self.model.read_goal()
+        amount = None if self.found is None else self.found.goal_that_would
+        if goal is None or amount is None:
+            return
+        if self.model.loses_notes and not self.confirm(
+            tr("simple.notes", self.language, name=f"{self.model.lab.selected}.qrlab")
+        ):
+            return
+        self.model.change_goal(replace(goal, amount=amount))
+        self.refresh()
 
     def _row_label(self, row: SimpleRow) -> QWidget:
         """Return a row's words, with what the number means when it is the same for all."""
@@ -795,7 +845,10 @@ class CompareScreen(QWidget):
             return
         if found.frame is not None:
             colours = [self.model.colour(n) for n in found.names]
-            self.chart = _history_chart(found.frame, found.names, colours, self.language)
+            words = readable_names(found.names)
+            self.chart = _history_chart(
+                found.frame, [words[n] for n in found.names], colours, self.language
+            )
         if self.chart is None:
             self.chart_box.addWidget(_label(tr("compare.no_chart", self.language), "subtitle"))
         else:

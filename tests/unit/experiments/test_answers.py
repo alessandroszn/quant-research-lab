@@ -131,17 +131,17 @@ def test_future_lab_best_first(tmp_path: Path) -> None:
     folder = _run(tmp_path / "a", "future_lab", scalars, parameters=candidates)
     found = _check(answer(folder), folder)
     assert found.en == (
-        "growth reaches the goal in 54.4% of the simulated futures, balanced in 50.0% and "
-        "cautious in 16.2%."
+        "Growth reaches the goal in 54.4% of the simulated futures, Balanced in 50.0% and "
+        "Cautious in 16.2%."
     )
     assert found.it == (
-        "growth raggiunge l'obiettivo nel 54,4 % dei futuri simulati, balanced nel 50,0 % e "
-        "cautious nel 16,2 %."
+        "Growth raggiunge l'obiettivo nel 54,4 % dei futuri simulati, Balanced nel 50,0 % e "
+        "Cautious nel 16,2 %."
     )
     one = _run(tmp_path / "b", "future_lab", {"solo_p_goal": 0.08}, parameters={"candidates":
                {"solo": {}}})  # fmt: skip
     assert _check(answer(one), one).it == (
-        "solo raggiunge l'obiettivo nell'8,0 % dei futuri simulati."
+        "Solo raggiunge l'obiettivo nell'8,0 % dei futuri simulati."
     )
     assert answer(_run(tmp_path / "c", "future_lab", {"x_p_goal": math.nan})) is None
 
@@ -271,16 +271,16 @@ def test_shock_lab(tmp_path: Path) -> None:
     })  # fmt: skip
     folder = _run(tmp_path / "a", "shock_lab", tables={"shocks": shocks})
     found = _check(answer(folder), folder)
-    assert found.en == "The worst shock is all: -29.5% for balanced and -15.9% for cautious."
-    assert found.it == "Lo shock peggiore è all: -29,5 % per balanced e -15,9 % per cautious."
+    assert found.en == "The worst shock is All: -29.5% for Balanced and -15.9% for Cautious."
+    assert found.it == "Lo shock peggiore è All: -29,5 % per Balanced e -15,9 % per Cautious."
     shocks.loc[2, "nominal_return"] = -0.2  # cautious now suffers most from "equity"
     folder = _run(tmp_path / "b", "shock_lab", tables={"shocks": shocks})
     found = _check(answer(folder), folder)
     assert (
-        found.en == "The worst shock is all for balanced (-29.5%) and equity for cautious (-20.0%)."
+        found.en == "The worst shock is All for Balanced (-29.5%) and Equity for Cautious (-20.0%)."
     )
     assert found.it == (
-        "Lo shock peggiore è all per balanced (-29,5 %) ed equity per cautious (-20,0 %)."
+        "Lo shock peggiore è All per Balanced (-29,5 %) ed Equity per Cautious (-20,0 %)."
     )  # "ed" before a vowel e
 
 
@@ -293,16 +293,16 @@ def test_construction_lab(tmp_path: Path) -> None:
     folder = _run(tmp_path / "a", "construction_lab", tables={"portfolios": portfolios})
     found = _check(answer(folder), folder)
     assert found.en == (
-        "cautious is the least volatile candidate: 5.1% a year, against 9.2% for balanced."
+        "Cautious is the least volatile candidate: 5.1% a year, against 9.2% for Balanced."
     )
     assert found.it == (
-        "cautious è il candidato meno volatile: 5,1 % l'anno, contro il 9,2 % di balanced."
+        "Cautious è il candidato meno volatile: 5,1 % l'anno, contro il 9,2 % di Balanced."
     )
     portfolios.loc[0, "annual_volatility"] = 0.051  # a tie: no "least volatile"
     folder = _run(tmp_path / "b", "construction_lab", tables={"portfolios": portfolios})
     found = _check(answer(folder), folder)
-    assert found.en == "The annual volatility is 5.1% for balanced and 5.1% for cautious."
-    assert found.it == "La volatilità annua è del 5,1 % per balanced e del 5,1 % per cautious."
+    assert found.en == "The annual volatility is 5.1% for Balanced and 5.1% for Cautious."
+    assert found.it == "La volatilità annua è del 5,1 % per Balanced e del 5,1 % per Cautious."
 
 
 def test_backtest(tmp_path: Path) -> None:
@@ -377,11 +377,11 @@ def test_backtest_lab(tmp_path: Path) -> None:
     folder = _run(tmp_path / "a", "backtest_lab", scalars)
     found = _check(answer(folder), folder)
     assert found.en == (
-        "The best for its risk was calm: 4.1% a year after costs (4.6% before), against 5.0% for "
+        "The best for its risk was Calm: 4.1% a year after costs (4.6% before), against 5.0% for "
         "the benchmark. The probability that it beats luck is 62.0%."
     )
     assert found.it == (
-        "La migliore per il suo rischio è stata calm: 4,1 % l'anno dopo i costi (4,6 % prima), "
+        "La migliore per il suo rischio è stata Calm: 4,1 % l'anno dopo i costi (4,6 % prima), "
         "contro il 5,0 % del benchmark. La probabilità che superi la fortuna è del 62,0 %."
     )
     del scalars["benchmark_net_return"]
@@ -454,10 +454,10 @@ def test_scenarios(tmp_path: Path) -> None:
     found = _check(answer(folder), folder)
     assert (
         found.en
-        == "The worst scenario is equity_minus_30: the portfolio's value changes by -22.4%."
+        == "The worst scenario is Equity minus 30: the portfolio's value changes by -22.4%."
     )
     assert found.it == (
-        "Lo scenario peggiore è equity_minus_30: il valore del portafoglio varia del -22,4 %."
+        "Lo scenario peggiore è Equity minus 30: il valore del portafoglio varia del -22,4 %."
     )
 
 

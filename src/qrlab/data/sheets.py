@@ -18,8 +18,6 @@ import zipfile
 from collections.abc import Sequence
 from enum import Enum
 
-import openpyxl
-
 from qrlab.core.errors import ValidationError
 from qrlab.data.errors import ParseError
 
@@ -63,6 +61,8 @@ def read_xlsx_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[o
     Cell values are as openpyxl reads them (text, numbers, dates or ``None``).
     """
     try:
+        import openpyxl  # here, not at the top: it is slow to load (design note 22.13)
+
         book = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (zipfile.BadZipFile, OSError, KeyError, ValueError) as exc:
         raise ParseError("content is not a valid xlsx workbook") from exc

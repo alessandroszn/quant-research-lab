@@ -36,6 +36,7 @@ __all__ = [
     "CONTROL_ICONS",
     "DARK",
     "DENSITIES",
+    "ICON",
     "ICONS",
     "LIGHT",
     "STYLE_ICONS",
@@ -51,12 +52,16 @@ __all__ = [
 ICONS = Path(__file__).parent / "resources" / "icons"
 """The Tabler outline icons shipped with the app."""
 
+ICON = Path(__file__).parent / "resources" / "qrlab.png"
+"""The app's icon (design note 12.4), drawn by ``packaging/make_icon.py``."""
+
 STYLE_ICONS = ("check", "chevron-down", "switch-off", "switch-on")
 """The icons the style sheet draws: a box's tick, a drop-down list's arrow, a switch."""
 
-CONTROL_ICONS = ("arrow-back-up", "bookmark", "calendar", "chevron-down-text", "chevron-right",
-                 "minus", "plus", "search", "x")  # fmt: skip
-"""The icons of the small buttons of the settings page."""
+CONTROL_ICONS = ("arrow-back-up", "arrows-maximize", "arrows-move", "bookmark", "calendar",
+                 "chevron-down-text", "chevron-right", "copy", "device-floppy", "minus", "plus",
+                 "search", "x", "zoom-in")  # fmt: skip
+"""The icons of the small buttons of the settings page and of the charts."""
 
 
 @dataclass(frozen=True)

@@ -507,20 +507,20 @@ def test_the_periods_and_their_notice(ran: Path, tmp_path: Path) -> None:
     comparison = pd.read_csv(results / "comparison.csv", keep_default_na=False, na_values=[""])
     history = lab_questions(comparison, real=True, periods=periods)[0]
     assert history.notice("en") == (
-        "The candidates' histories cover different periods (balanced from 2014-12-31, "
-        "balanced_protected from 2017-12-31): set start in the history analysis to compare them "
+        "The candidates' histories cover different periods (Balanced from 2014-12-31, "
+        "Balanced protected from 2017-12-31): set start in the history analysis to compare them "
         "over the same months."
     )
     assert history.notice("it") == (
-        "Le storie dei candidati coprono periodi diversi (balanced dal 2014-12-31, "
-        "balanced_protected dal 2017-12-31): imposta start nell'analisi storica per confrontarli "
+        "Le storie dei candidati coprono periodi diversi (Balanced dal 2014-12-31, "
+        "Balanced protected dal 2017-12-31): imposta start nell'analisi storica per confrontarli "
         "sugli stessi mesi."
     )
     assert lab_questions(comparison, real=True)[0].notice("en") == ""  # no periods given
     ends = periods.assign(last=["2021-12-31", "2020-12-31"])
     assert lab_questions(comparison, real=True, periods=ends)[0].notice("en") == (
-        "The candidates' histories cover different periods (balanced from 2014-12-31 to "
-        "2021-12-31, balanced_protected from 2017-12-31 to 2020-12-31): set start and end in the "
+        "The candidates' histories cover different periods (Balanced from 2014-12-31 to "
+        "2021-12-31, Balanced protected from 2017-12-31 to 2020-12-31): set start and end in the "
         "history analysis to compare them over the same months."
     )
     assert "imposta start e end" in lab_questions(comparison, real=True, periods=ends)[0].notice(

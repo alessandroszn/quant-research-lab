@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A faster, clearer app** (step 22.13, design note `docs/design/22.13-faster-clearer-app.md`).
+  - **Speed:** the first usable screen comes in 2.9 s instead of 6.3 s (medians, the owner's
+    1,864 data files), and a small start window shows after 0.2 s. Pages are built at their
+    first visit and redrawn only when something changed; provenance files are read once; heavy
+    libraries load where they are used.
+  - **Answers within reach:** Home's questions and latest results open the page that has the
+    answer. The analysis pages list the lab projects' runs too, read-only, with a button to the
+    project.
+  - **One page to compare,** with three views: in brief, every analysis, the project.
+  - **Words instead of codes:** `classico_60_40` reads "Classico 60/40", an analysis has its
+    page's name, times are local (UTC in the tooltip and in the files).
+  - **Charts higher on the page:** no repeated title, buttons as icons, the legend above the
+    drawing.
+  - **A goal that tells nothing apart is said,** with a goal to try instead.
+  - **Data page:** one folded line per source with its terms, a curve's maturities under one
+    line, and a column with the blocks that read each dataset.
+- **`scripts/run_tests.py`** runs every test over several processes (250 s instead of more than
+  half an hour) and fails if a test file was missed.
+
 - **A side bar of six sections, and ten app bugs fixed** (step 22.12, design note
   `docs/design/22.12-app-audit-and-navigation.md`, option A).
   - **Side bar:** six sections (Home; My portfolios; Try and compare; Past, future, crises;
@@ -17,7 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - **Newer data is not a changed project:** a run whose config differs only in its input
     files has the new status `newer data`, said as such, instead of "the project changed".
   - **One window:** a second start of the app brings the first window to the front and hands
-    it its project (`qrlab_app/single.py`, a local socket per user).
+    it its project (`qrlab_app/single.py`: a lock file claimed before the window is built, and a
+    local socket). A window that does not answer is said.
   - **Plan periods say their unit:** settings in periods are written in months or years, from
     the blocks, and the flows show their sums before the run (`qrlab.experiments.plan_summary`).
   - **Smaller fixes:** a growth index axis reads `×2,5`, no longer `2,500`; the config lists no
@@ -354,6 +374,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- `qrlab.experiments.labels` is now a package, and the app's `screens.py` gives the names of one
+  module per page. Every import stays as it was.
+- `list_configs` can also list the lab projects' configs (`projects=True`) and only some kinds
+  (`only=`); `ConfigEntry` has the new field `project`.
 - **The app never opens on an empty page** (step 22.9). An analysis opens on its newest result, the
   lab on its comparison or its weights, and a page never used says what to do first.
 - **Building blocks** are chosen in a grouped list with a search field, their currency and first year.
@@ -362,6 +386,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- "Confronta" no longer fails to open when a project's data file is missing.
+- The short comparison chart draws every portfolio chosen; it drew only the first two.
+- A portfolio ticked in one project is no longer ticked in another.
 - **Two defects found with the first real data** (design note
   `docs/design/data-2026-12-unfinished-month.md`).
   - **The Bundesbank's one-year curve** was refused, because its title says *1.0 year*. The block

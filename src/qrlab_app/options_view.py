@@ -16,13 +16,9 @@ import copy
 import math
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
 import pandas as pd
-from matplotlib.backend_bases import MouseEvent
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter, MaxNLocator
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
@@ -55,6 +51,10 @@ from qrlab_app.controls import Choice, IntegerBox, Segments, TextBox, flowing
 from qrlab_app.guided import parse_percent
 from qrlab_app.strings import tr
 from qrlab_app.theme import current_font_family, current_palette
+
+if TYPE_CHECKING:  # Matplotlib is imported with the first chart: it is slow (22.13)
+    from matplotlib.backend_bases import MouseEvent
+    from matplotlib.lines import Line2D
 
 __all__ = ["DEBOUNCE_MS", "OptionsPanel", "PayoffChart", "break_even_text", "money"]
 
@@ -101,6 +101,9 @@ class PayoffChart(QWidget):
 
     def __init__(self, language: str) -> None:
         """Build an empty chart."""
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+        from matplotlib.figure import Figure
+
         super().__init__()
         self.language = language
         app = QApplication.instance()
@@ -173,6 +176,8 @@ class PayoffChart(QWidget):
         self.canvas.draw_idle()
 
     def _dress(self, shown: list[Line2D]) -> None:
+        from matplotlib.ticker import FuncFormatter, MaxNLocator
+
         axes, p = self.axes, self.colours
         font = {} if self.family is None else {"labelfontfamily": self.family}
         axes.tick_params(colors=p.text_secondary, labelsize=_TICKS, length=0, **font)  # type: ignore[arg-type]

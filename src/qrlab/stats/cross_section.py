@@ -43,7 +43,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.series import NanPolicy, require_same_index, validate_frame
@@ -289,7 +289,7 @@ def characteristic_premia(
             "premium": premia,
             "std_error": errors,
             "tvalue": tvalues,
-            "pvalue": 2.0 * sps.t.sf(np.abs(tvalues), periods - 1),
+            "pvalue": 2.0 * scipy.stats.t.sf(np.abs(tvalues), periods - 1),
         },
         index=index,
     )
@@ -420,7 +420,7 @@ def fama_macbeth(
     table = section.table.copy()
     table["std_error_shanken"] = errors
     table["tvalue_shanken"] = tvalues
-    table["pvalue_shanken"] = 2.0 * sps.t.sf(np.abs(tvalues), n - 1)
+    table["pvalue_shanken"] = 2.0 * scipy.stats.t.sf(np.abs(tvalues), n - 1)
     means = np.concatenate([[math.nan], f.mean(axis=0)]) if intercept else f.mean(axis=0)
     table["factor_mean"] = means
     return FamaMacBethResult(table=table, betas=betas, shanken_c=c, cross_section=section)
@@ -506,7 +506,7 @@ def _second_pass(
             "premium": premia,
             "std_error": errors,
             "tvalue": tvalues,
-            "pvalue": 2.0 * sps.t.sf(np.abs(tvalues), n - 1),
+            "pvalue": 2.0 * scipy.stats.t.sf(np.abs(tvalues), n - 1),
         },
         index=pd.Index(labels, dtype=object),
     )

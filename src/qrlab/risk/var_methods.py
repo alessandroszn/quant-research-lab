@@ -25,7 +25,7 @@ from typing import TypeVar
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+import scipy
 
 from qrlab.core.errors import ValidationError
 from qrlab.metrics._inputs import returns_array
@@ -74,11 +74,11 @@ def cornish_fisher(returns: pd.Series, *, confidence: float) -> CornishFisher:
     alpha = _confidence(confidence)
     values = returns_array(returns, name="returns", min_n=4)
     s, k = skewness(returns), excess_kurtosis(returns)
-    z = float(stats.norm.ppf(1.0 - alpha))
+    z = float(scipy.stats.norm.ppf(1.0 - alpha))
     _require_increasing(z, s, k)
     mean, std = float(np.mean(values)), float(np.std(values, ddof=1))
     z_cf = cornish_fisher_quantile(z, s, k)
-    phi, cdf = float(stats.norm.pdf(z)), 1.0 - alpha
+    phi, cdf = float(scipy.stats.norm.pdf(z)), 1.0 - alpha
     # truncated moments E[Z^n; Z <= z] of the standard normal
     m0, m1, m2, m3 = cdf, -phi, cdf - z * phi, -(z * z + 2.0) * phi
     expected = (

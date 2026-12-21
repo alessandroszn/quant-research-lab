@@ -228,9 +228,9 @@ def test_two_runs_compared(tmp_path: Path) -> None:
     assert found.b_finished == "2026-11-19T10:00:00+00:00"
     rows = [(h.en, h.a, h.b) for h in found.headlines]
     assert rows == [
-        ("balanced: chance of the goal", 0.5, 0.53),
-        ("cautious: chance of the goal", 0.2, 0.2),
-        ("growth: chance of the goal", None, 0.6),  # only in B
+        ("Balanced: chance of the goal", 0.5, 0.53),
+        ("Cautious: chance of the goal", 0.2, 0.2),
+        ("Growth: chance of the goal", None, 0.6),  # only in B
     ]
     balanced, cautious, growth = found.headlines
     assert balanced.difference is not None
@@ -240,7 +240,7 @@ def test_two_runs_compared(tmp_path: Path) -> None:
     assert cautious.difference_text("en") == "0.0 pts"
     assert growth.difference is None
     assert growth.difference_text("it") == ""
-    assert balanced.text("it") == "balanced: probabilità dell'obiettivo"
+    assert balanced.text("it") == "Balanced: probabilità dell'obiettivo"
     assert found.parameters == (
         ("candidates.balanced.equity", 0.6, 0.5),
         ("new", None, True),  # absent in A
@@ -251,7 +251,7 @@ def test_two_runs_compared(tmp_path: Path) -> None:
     assert found.code == ("git_commit",)
     assert found.answers[0] is not None
     assert found.answers[1] is not None
-    assert found.answers[1].en.startswith("growth reaches the goal in 60.0%")
+    assert found.answers[1].en.startswith("Growth reaches the goal in 60.0%")
     assert not found.same_setup
 
 
@@ -311,7 +311,7 @@ def test_text_headlines_say_same_or_changed(tmp_path: Path) -> None:
     (row_a,) = compare_runs(a, a).headlines
     assert row_a.difference_text("en") == "0.0 pts"
     labels = [h.en for h in compare_runs(a, b).headlines]
-    assert labels == ["Worst scenario (equity)", "Worst scenario (rates)"]  # B first, then A only
+    assert labels == ["Worst scenario (Equity)", "Worst scenario (Rates)"]  # B first, then A only
 
 
 def test_what_cannot_be_compared(tmp_path: Path) -> None:
