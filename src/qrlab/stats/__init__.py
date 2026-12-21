@@ -20,7 +20,8 @@ Returns are rarely independent, so inference here is explicit about dependence:
   :func:`wald` test.
 - ``cross_section``: :func:`fama_macbeth`, the two-pass regressions with Fama-MacBeth
   (Newey-West) and Shanken standard errors side by side, and :func:`cross_sectional_premia`,
-  the second pass on given exposures.
+  the second pass on given exposures; :func:`characteristic_premia`, the cross-sections of an
+  unbalanced panel on characteristics lagged by a stated number of periods.
 - ``pricing_tests``: joint tests that every pricing error is zero: :func:`grs_test` on the
   time-series intercepts (Gibbons, Ross and Shanken), and :func:`pricing_error_tests`, the
   Fama-MacBeth χ² with and without Shanken's correction.
@@ -38,8 +39,10 @@ from qrlab.stats.bootstrap import (
     studentized_bootstrap_pvalue,
 )
 from qrlab.stats.cross_section import (
+    CharacteristicPremiaResult,
     CrossSectionResult,
     FamaMacBethResult,
+    characteristic_premia,
     cross_sectional_premia,
     fama_macbeth,
 )
@@ -70,6 +73,7 @@ from qrlab.stats.rolling import RollingResult, rolling_ols
 __all__ = [
     "ALTERNATIVES",
     "BootstrapResult",
+    "CharacteristicPremiaResult",
     "Correction",
     "CorrectionResult",
     "CovType",
@@ -87,6 +91,7 @@ __all__ = [
     "StepdownResult",
     "WaldTest",
     "adjust_pvalues",
+    "characteristic_premia",
     "circular_block_bootstrap_indices",
     "contrast",
     "cross_sectional_premia",

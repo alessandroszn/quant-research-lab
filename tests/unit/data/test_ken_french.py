@@ -280,6 +280,7 @@ def test_catalogue_and_urls() -> None:
         "Europe_Mom_Factor_Daily",
         "10_Industry_Portfolios",
         "10_Industry_Portfolios_daily",
+        "49_Industry_Portfolios",
         "25_Portfolios_5x5",
         "25_Portfolios_5x5_Daily",
         "Japan_3_Factors",
@@ -729,3 +730,42 @@ def test_the_regional_files_by_hand(dataset: str) -> None:
     data = _parse(text, frequency=Frequency.MONTHLY, dataset=dataset)
     assert data["Mkt-RF"].tolist() == pytest.approx([0.0010, -0.1120])
     assert data["RF"].tolist() == pytest.approx([0.0068, 0.0066])
+
+
+INDUSTRIES_49 = KEN_FRENCH_DATASETS["49_Industry_Portfolios"].columns
+
+
+def _industries_49() -> str:
+    header = "," + ",".join(f"{name:5s}" for name in INDUSTRIES_49)
+    early = ", ".join(["-99.99" if i in (2, 10) else "1.00" for i in range(49)])
+    later = ", ".join(["2.00"] * 49)
+    firms_early = ", ".join(["0" if i in (2, 10) else "5" for i in range(49)])
+    size_early = ", ".join(["-99.99" if i in (2, 10) else "10.00" for i in range(49)])
+    sections = [
+        ("Average Value Weighted Returns -- Monthly", [f"192607, {early}", f"192608, {later}"]),
+        ("Average Equal Weighted Returns -- Monthly", [f"192607, {early}", f"192608, {later}"]),
+        ("Number of Firms in Portfolios", [f"192607, {firms_early}", f"192608, {firms_early}"]),
+        ("Average Firm Size", [f"192607, {size_early}", f"192608, {size_early}"]),
+    ]
+    parts = ["  Missing data are indicated by -99.99 or -999."]
+    for title, rows in sections:
+        parts.append("\n".join([f"  {title}", header, *rows]))
+    return "\n\n".join(parts) + "\n\n"
+
+
+def test_the_49_industries_with_their_missing_early_years() -> None:
+    """Design note 19.3: an unbalanced panel, -99.99 where an industry has no firms."""
+    content, prov = _portfolio(_industries_49(), "49_Industry_Portfolios")
+    vw = parse_ken_french(
+        content, prov, frequency=Frequency.MONTHLY, section=VALUE_WEIGHTED_MONTHLY
+    ).data
+    assert len(INDUSTRIES_49) == 49
+    assert list(vw.columns) == list(INDUSTRIES_49)
+    assert vw.columns[2] == "Soda"
+    assert vw.isna().loc["1926-07-31"].sum() == 2
+    assert vw.loc["1926-08-31"].to_numpy() == pytest.approx(np.full(49, 0.02))
+    size = parse_ken_french_table(
+        content, prov, frequency=Frequency.MONTHLY, section=AVERAGE_FIRM_SIZE
+    )
+    assert size.isna().loc["1926-07-31", "Hlth"]
+    assert size.loc["1926-07-31", "Agric"] == 10.0

@@ -1159,6 +1159,7 @@ qrlab.simulation.summarize  function(projection: 'Projection', returns: 'Simulat
 qrlab.stats.ALTERNATIVES  constant tuple = ['two-sided', 'greater', 'less']
 qrlab.stats.BootstrapResult  class(estimate: 'float', low: 'float', high: 'float', confidence: 'float', mean_block_length: 'float', n_resamples: 'int', method: 'str' = 'percentile', distribution: 'np.ndarray' = <factory>) -> None
 qrlab.stats.BootstrapResult.method  attribute str = 'percentile'
+qrlab.stats.CharacteristicPremiaResult  class(table: 'pd.DataFrame', gammas: 'pd.DataFrame', n_assets: 'pd.Series', r_squared: 'pd.Series', skipped: 'pd.DataFrame', pricing_errors: 'pd.Series', periods_per_asset: 'pd.Series', mean_r_squared: 'float', lag: 'int', intercept: 'bool', hac_lags: 'int', min_assets: 'int') -> None
 qrlab.stats.Correction  enum
 qrlab.stats.Correction.HOLM  member = 'holm'
 qrlab.stats.Correction.BENJAMINI_HOCHBERG  member = 'benjamini_hochberg'
@@ -1190,6 +1191,7 @@ qrlab.stats.StepdownResult  class(statistics: 'pd.Series', pvalues: 'pd.Series',
 qrlab.stats.StepdownResult.method  attribute str = 'romano_wolf'
 qrlab.stats.WaldTest  class(statistic: 'float', f: 'float', df_num: 'int', df_den: 'int', pvalue: 'float') -> None
 qrlab.stats.adjust_pvalues  function(pvalues: 'pd.Series', *, method: 'Correction', alpha: 'float') -> 'CorrectionResult'
+qrlab.stats.characteristic_premia  function(returns: 'pd.DataFrame', characteristics: 'Mapping[str, pd.DataFrame]', *, lag: 'int', intercept: 'bool', hac_lags: 'int', min_assets: 'int') -> 'CharacteristicPremiaResult'
 qrlab.stats.circular_block_bootstrap_indices  function(n: 'int', *, block_length: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'np.ndarray'
 qrlab.stats.contrast  function(result: 'PanelResult', weights: 'pd.Series') -> 'LinearContrast'
 qrlab.stats.cross_sectional_premia  function(excess_returns: 'pd.DataFrame', exposures: 'pd.DataFrame', *, intercept: 'bool', hac_lags: 'int') -> 'CrossSectionResult'

@@ -96,7 +96,8 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
     ("nav.options", ("options_lab", "option_pricing", "vol_surface", "hedging_lab")),
-    ("nav.premia", ("fama_macbeth",)),  # factor premia across portfolios (13.2b)
+    # factor premia across portfolios (13.2b), characteristics that enter and leave (19.3b)
+    ("nav.premia", ("fama_macbeth", "fama_macbeth_characteristics")),
     (
         "nav.backtests",
         (

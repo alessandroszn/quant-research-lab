@@ -342,6 +342,7 @@ def test_cli_runs_every_example(tmp_path: Path, capsys: pytest.CaptureFixture[st
         "backtest_lab",
         "construction_lab",
         "fama_macbeth",
+        "fama_macbeth_characteristics",
         "future_lab",
         "history_lab",
         "model_check",

@@ -156,6 +156,46 @@ Fama-MacBeth χ² gives 73.3, 54.4 and 54.7, every p below 1e-4. The factors' be
 ratio rises from 0.11 to 0.34. With the portfolios added it is 0.45 to 0.51, an in-sample
 maximum that the fit flatters. The numbers are from one vintage of the files (design note 19.2).
 
+## Characteristics and unbalanced panels (step 19.3)
+
+{py:func}`qrlab.stats.characteristic_premia` runs one cross-section a period on the assets
+that have a return and every characteristic `lag` periods before, and the kind
+`fama_macbeth_characteristics` applies it to Ken French portfolios with log size.
+
+- **Assets enter and leave.** Each period stands on its own, on the assets present then. An
+  asset's pricing error is its mean residual over its own periods, reported with their number.
+- **The lag is stated, at least 1.** A characteristic dated t is known at the end of t, after
+  the return of t, so a lag of 0 is refused. Ken French's firm size for a month may already be
+  measured at the end of the month before, so a lag of 1 is the least delay, never less.
+- **No Shanken correction.** It corrects for betas estimated from the same returns. A
+  characteristic is observed, so the Fama-MacBeth errors (with the stated Newey-West lags) are
+  the errors. That stops being true if estimates, such as rolling betas, are passed as
+  characteristics.
+- **Periods left out are listed.** A period with fewer than `min_assets` assets, or with
+  characteristics that do not vary, is skipped and listed. With Newey-West lags a skipped period
+  between kept ones is refused, because the lags need consecutive periods.
+
+**What guards it:** `tests/unit/stats/test_characteristic_premia.py` checks the note's hand
+example in exact fractions; every period against statsmodels; the balanced, fixed-exposure case
+against `cross_sectional_premia`; that a characteristic dated after a return never enters; and
+a seeded simulation of a known premium with random entry and exit (unbiased, 95 % coverage
+within [93 %, 97 %] over 400 panels).
+
+**On real data (descriptive):** log size on the 49 industries, value-weighted, lag 1, with an
+intercept. The industries are not sorted on size, so the test has little spread to work with.
+
+| Months | Mean industries | Size premium a month | t |
+|---|---|---|---|
+| 1926-08 to 2026-10 (1,203) | 46.6 | −0.041 % | −0.92 |
+| 1963-07 to 2013-12 (606) | 48.8 | −0.019 % | −0.33 (−0.28 with 6 lags) |
+| 1983-01 to 2026-10 (526) | 49 | +0.035 % | 0.58 |
+| 1926-08 to 2026-10, equal-weighted | 46.6 | −0.001 % | −0.03 |
+
+No estimate is distinguishable from zero. The sign is negative over the whole century and
+positive since 1983, the pattern reported for the size effect in stocks, but here it is much
+weaker. Three months of the full-sample run (1930-01, 1958-06 and 2020-03) were recomputed
+with statsmodels from the stored file, and matched to 2e-14. The numbers are from one vintage of the files (design note 19.3).
+
 ## Limits
 
 - **The bias is reported, not corrected.** Estimators that correct it (for example Shanken's
