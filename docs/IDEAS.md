@@ -155,13 +155,13 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Hedging in currencies without a cash block | 22.8 Hedging | 22.8 hedges in EUR, USD and GBP only. Swiss, Japanese and Canadian cash rates, from their central banks, would give their forwards; each source's terms must be read first. |
 | A per-curve rate shock for the swaps | 22.8 Swaps | A swap moves with the common `rates_bp`. A shock on its own curve, or a twist (short and long rates apart), would need stated scenarios. |
 | A future-lab example on own files | 22.5 Own series | 22.5 ships one example on synthetic price files, the risk report's. The labs' own-series runs are checked by tests on a block written as a file; an example config for them would need a second synthetic monthly file. |
+| Study 1 on Developed ex US | 19.4 Study 1 | Developed contains the United States, so 19.4 counted Europe as its independent sample. The Developed ex US daily factor files would give the developed world without the US. They need three parser specs (only the monthly ex-US files are parsed), a region in the kind, a download with its terms re-checked, and a pre-registration of their own. |
 
 ## Moved into the roadmap
 
 | Idea | Raised in | Phase | Notes |
 |---|---|---|---|
 | Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report still backtests the VaR only. |
-| Study 1 on Developed and Europe, pre-registered | 13.3 Daily factors | 19.4 | Since 13.3b the kind `study_volatility_managed` reads the Developed or Europe files (`region`). A run from 1990 would test H1 and H2 out of sample; its pre-registration (hypotheses, windows, caps, costs, the count of configurations tried) comes first. |
 | Study 5's drawdown test with longer blocks | Study 5 | 19.5 | H4's bootstrap breaks up the 2008-2009 fall (about six quarters) with blocks of four, so the resampled drawdown advantage is centred below the estimate and its percentile interval reaches below zero. A pre-registered rerun with longer blocks, or a test built for extremes, would say how much of H4 rests on the block length. |
 | Stamp duty and IVAFE from 2027 | 11.3 | 20.1 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
 | Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
