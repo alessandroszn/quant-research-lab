@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import sys
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -111,3 +112,30 @@ def test_the_state_of_the_data(made: Path, tmp_path: Path) -> None:
         sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content), terms="mine",
     ))  # fmt: skip
     assert workspace_data(empty, now=later).other == 1  # not a building block's dataset
+
+
+def _link(link: Path, target: Path) -> None:
+    """Make a folder link as Windows does (a junction) or as Linux does (a symbolic link)."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_a_broken_data_link_is_said(tmp_path: Path) -> None:
+    """Regression (22.12, B9): a data link to a moved folder looked like a store with no data."""
+    later = datetime(2026, 11, 21, 12, tzinfo=UTC)
+    root = tmp_path / "ws"
+    (root / "data").mkdir(parents=True)
+    target = tmp_path / "old place" / "raw"
+    target.mkdir(parents=True)
+    _link(root / "data" / "raw", target)
+    assert workspace_data(root, now=later).broken_link == ""  # the link works
+    target.rmdir()
+    state = workspace_data(root, now=later)
+    assert Path(state.broken_link) == target
+    assert state.stored == ()
+    # A missing folder that is no link is just an empty store.
+    assert workspace_data(tmp_path / "empty", now=later).broken_link == ""

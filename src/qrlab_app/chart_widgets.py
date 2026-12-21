@@ -191,7 +191,7 @@ class ChartView(QWidget):
             axes.xaxis.set_major_locator(locator)
             axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
         axes.yaxis.set_major_formatter(
-            FuncFormatter(lambda value, _: chart.value_text(float(value), self.language))
+            FuncFormatter(lambda value, _: chart.axis_text(float(value), self.language))
         )
         if self.plain:  # light rules across, no frame: the line is what to look at
             axes.grid(axis="y", alpha=0.18, color=self.colours.text)

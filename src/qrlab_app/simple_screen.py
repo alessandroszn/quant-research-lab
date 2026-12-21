@@ -463,9 +463,11 @@ class TryScreen(QWidget):
         self.chart = self.bars = self.cards = None
         answer = None if self.answers is None else self.answers[self.question]
         status = "not run" if answer is None else answer.status
-        there = answer is not None and status in ("current", "stale")
+        there = answer is not None and status in ("current", "newer data", "stale")
         self.goal_box.setVisible(self.question == "goal")
-        self.old_note.setVisible(there and (self.old or status == "stale"))
+        changed = self.old or status == "stale"
+        self.old_note.setText(tr("simple.stale" if changed else "simple.newer_data", lang))
+        self.old_note.setVisible(there and (changed or status == "newer data"))
         notes = {"not run": "simple.not_run", "failed": "simple.run_failed",
                  "not applicable": "simple.not_applicable"}  # fmt: skip
         self.note.setText("" if there else tr(notes[status], lang))

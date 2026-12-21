@@ -113,8 +113,17 @@ def test_screens_by_number_and_run_with_ctrl_r(qapp: QApplication, tmp_path: Pat
     window = _window(folder=folder)
     assert len(window.page_shortcuts) == PAGE_SHORTCUTS
     assert window.navigation.item(0).toolTip() == "Ctrl+1"  # Home
-    window.page_shortcuts[2].activated.emit()  # the third screen in the side bar
+    window.page_shortcuts[1].activated.emit()  # the second section: its first page
+    assert window.page_title.text() == "My funds"
+    window.next_tab_shortcut.activated.emit()  # Ctrl+PgDown: the next tab
     assert window.page_title.text() == "Report"
+    window.previous_tab_shortcut.activated.emit()
+    window.previous_tab_shortcut.activated.emit()  # round to the last
+    assert window.page_title.text() == "Projections"
+    window.page_shortcuts[7].activated.emit()  # Ctrl+8: Settings, at the bottom
+    assert window.page_title.text() == "Settings"
+    window.page_shortcuts[1].activated.emit()
+    window.next_tab_shortcut.activated.emit()
     window.run_current()  # Report has no config selected: nothing happens
     assert window.queue.entries == []
     window.home.open_button.click()

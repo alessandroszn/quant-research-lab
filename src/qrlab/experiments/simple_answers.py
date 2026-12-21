@@ -11,7 +11,8 @@ a sentence, a chart and what to keep in mind:
   simulated futures, and the chance with lower returns.
 
 Every value is a cell the run wrote, copied: nothing is computed here. A run whose portfolio
-changed since keeps its numbers and the status ``stale``; one that failed has none.
+changed since keeps its numbers and the status ``stale`` (``newer data`` when only newer
+downloads arrived since); one that failed has none.
 """
 
 from __future__ import annotations
@@ -100,10 +101,10 @@ class SimpleBar:
 class SimpleAnswer:
     """One question answered for one portfolio.
 
-    ``status`` is its run's: ``current``, ``stale`` (the project changed since), ``failed``,
-    ``not run``, or ``not applicable`` when the analysis leaves the portfolio out. Only the
-    first two have numbers. The chart is a dated ``frame`` (with its ``plan`` when it has
-    bands) or ``bars``.
+    ``status`` is its run's: ``current``, ``newer data`` (only newer downloads since),
+    ``stale`` (a setting changed since), ``failed``, ``not run``, or ``not applicable`` when the
+    analysis leaves the portfolio out. Only the first three have numbers. The chart is a dated
+    ``frame`` (with its ``plan`` when it has bands) or ``bars``.
     """
 
     question: str
@@ -499,7 +500,7 @@ def simple_answers(
     out = []
     for question, run in zip(QUESTIONS, (history, history, "shocks", "future"), strict=True):
         status = statuses.get(run, "not run")
-        if status not in ("current", "stale"):
+        if status not in ("current", "newer data", "stale"):
             out.append(SimpleAnswer(question, status, run))
             continue
         record = json.loads((results / run / RECORD).read_text(encoding="utf-8"))

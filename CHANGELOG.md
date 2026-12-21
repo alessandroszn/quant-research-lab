@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A side bar of six sections, and ten app bugs fixed** (step 22.12, design note
+  `docs/design/22.12-app-audit-and-navigation.md`, option A).
+  - **Side bar:** six sections (Home; My portfolios; Try and compare; Past, future, crises;
+    Build and research; Data) instead of 21 lines in five groups, which did not fit a
+    1300×830 window. A section's pages are tabs over the page; Activity and Settings sit at the
+    bottom. Ctrl+1 to Ctrl+8 and Ctrl+PgDown/PgUp move between them.
+  - **Newer data is not a changed project:** a run whose config differs only in its input
+    files has the new status `newer data`, said as such, instead of "the project changed".
+  - **One window:** a second start of the app brings the first window to the front and hands
+    it its project (`qrlab_app/single.py`, a local socket per user).
+  - **Plan periods say their unit:** settings in periods are written in months or years, from
+    the blocks, and the flows show their sums before the run (`qrlab.experiments.plan_summary`).
+  - **Smaller fixes:** a growth index axis reads `×2,5`, no longer `2,500`; the config lists no
+    longer cut their text; the workspace pill shows the folder's name; a broken link to the
+    data is said on Home and Data; "Try a portfolio" no longer fails to open when a data file
+    is missing.
+
 - **A more polished look in the app** (step 22.11, design note
   `docs/design/22.11-one-folder-one-launcher-polish.md`). Every screen and setting stays as it
   was; only the look changes.

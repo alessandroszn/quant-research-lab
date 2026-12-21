@@ -95,12 +95,20 @@ def read_scalar(path: Sequence[str], spec: Field, text: str, language: str) -> s
     return text
 
 
-def unit_text(path: Sequence[str], spec: Field, language: str, currency: str = "") -> str:
-    """Return the unit written after a box: ``%``, the currency, ``months``; empty for none."""
+def unit_text(
+    path: Sequence[str], spec: Field, language: str, currency: str = "", period: str = ""
+) -> str:
+    """Return the unit written after a box: ``%``, the currency, ``months``; empty for none.
+
+    ``period`` is what a period is here (``months`` or ``years``, from the blocks): a setting in
+    periods is then written in it (design note 22.12, B10).
+    """
     if is_percent(path, spec):
         return "%"
     if spec.unit == "currency units":
         return currency
+    if spec.unit == "periods" and period:
+        return tr_value("unit", period, language)
     return tr_value("unit", spec.unit, language) if spec.unit in _UNITS else ""
 
 

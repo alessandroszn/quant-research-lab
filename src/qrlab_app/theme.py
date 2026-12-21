@@ -273,11 +273,15 @@ QListWidget::item:selected {{ background: {p.surface_alt}; color: {p.text};
     border-left: 3px solid {p.accent}; border-top-left-radius: 0;
     border-bottom-left-radius: 0; }}
 QListWidget#navigation {{ background: {p.window}; border: none; outline: 0; }}
-QListWidget#navigation::item {{ padding: {px(6, 10)}; margin: 1px 8px; border-radius: 6px; }}
 QListWidget#navigation::item:selected {{ background: {p.info_bg}; color: {p.info_text};
     border: none; border-radius: 6px; font-weight: 600; }}
-QListWidget#navigation::item:disabled {{ color: {p.text_muted}; font-size:
-    {size["section"]}pt; font-weight: 600; padding-top: 16px; background: transparent; }}
+QListWidget#navigation::item {{ padding: {px(9, 12)}; margin: 2px 8px; border-radius: 6px; }}
+QToolButton#footer_button {{ text-align: left; padding: {px(6, 12)}; margin: 0 8px;
+    border: none; border-radius: 6px; color: {p.text_secondary}; }}
+QToolButton#footer_button:hover {{ color: {p.text}; background: {p.surface_alt}; }}
+QToolButton#footer_button:checked {{ background: {p.info_bg}; color: {p.info_text};
+    font-weight: 600; }}
+QTabBar#section_tabs::tab {{ padding: 8px 16px; }}
 QHeaderView::section {{ background: {p.surface_alt}; color: {p.text_secondary};
     border: none; border-bottom: 1px solid {p.border}; padding: 6px; font-weight: 600; }}
 QHeaderView::section:vertical {{ background: {p.surface}; font-weight: normal;

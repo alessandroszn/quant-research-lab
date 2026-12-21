@@ -533,3 +533,21 @@ def test_the_wrapping_layout(qapp: QApplication) -> None:
     assert flow.heightForWidth(169) == 50  # two lines
     assert flow.heightForWidth(50) == 80
     assert flow.sizeHint().width() == 170
+
+
+def test_a_period_says_its_unit_and_the_flows_their_sums(page: Page) -> None:
+    """Regression (22.12, B10): a period was a month for monthly blocks, and nothing said so."""
+    view = page.view("example_future_lab.toml")
+    path = ("parameters", "flows")
+    # By hand: 500 a month for periods 0..239 is 240 payments, 120,000 EUR.
+    total = view.totals[path].text()
+    for part in ("120.000", "EUR", "240", "mesi"):
+        assert part in total, total
+    heads = [w.text() for w in view.findChildren(QLabel) if w.property("role") == "column_head"]
+    assert any(h.endswith("(mesi)") for h in heads), heads
+    assert not any("(periodi)" in h for h in heads), heads
+    # A withdrawal is said apart; a flow typed half-way says nothing yet.
+    _type(view, "1000", *path, 0, "amount")
+    assert "240.000" in view.totals[path].text()
+    _type(view, "300", *path, 0, "first")  # after its last: not a plan yet
+    assert view.totals[path].text() == ""

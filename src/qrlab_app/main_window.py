@@ -12,6 +12,7 @@ from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QStatusBar,
+    QTabBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -80,8 +82,8 @@ ICON = Path(__file__).parent / "resources" / "qrlab.png"
 QUEUE_TICK_MS = 200
 """How often the window checks the running run and starts the next one."""
 
-PAGE_SHORTCUTS = 9
-"""The first screens in the side bar reached with Ctrl+1 to Ctrl+9."""
+PAGE_SHORTCUTS = 8
+"""Ctrl+1 to Ctrl+6 open the six sections, Ctrl+7 Activity and Ctrl+8 Settings (22.12)."""
 
 ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.portfolio", ("portfolio_report",)),
@@ -113,27 +115,34 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 """Navigation key -> experiment kinds shown on that screen."""
 
-NAVIGATION: tuple[tuple[str | None, tuple[str, ...]], ...] = (
-    (None, ("nav.home",)),
-    ("nav.group.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
+SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("nav.home", ("nav.home",)),
+    ("nav.section.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
+    ("nav.section.try", ("nav.try", "nav.compare", "nav.lab_project")),
+    ("nav.section.time", ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks")),
     (
-        "nav.group.lab",
-        (
-            "nav.try",
-            "nav.compare",
-            "nav.lab_project",
-            "nav.assets",
-            "nav.lab",
-            "nav.future",
-            "nav.check",
-            "nav.shocks",
-            "nav.construction",
-        ),
+        "nav.section.build",
+        ("nav.construction", "nav.optimiser", "nav.options", "nav.premia", "nav.backtests"),
     ),
-    ("nav.group.research", ("nav.optimiser", "nav.options", "nav.premia", "nav.backtests")),
-    ("nav.group.other", ("nav.data", "nav.activity", "nav.settings")),
+    ("nav.data", ("nav.data",)),
 )
-"""The side bar: group heading (none for Home) -> its pages, in order (design note 14.6b)."""
+"""The side bar's six sections -> their pages, shown as tabs (design note 22.12, option A)."""
+
+FOOTER: tuple[str, ...] = ("nav.activity", "nav.settings")
+"""The pages under the sections, at the bottom of the side bar."""
+
+NAVIGATION: tuple[tuple[str, tuple[str, ...]], ...] = (*SECTIONS, ("nav.footer", FOOTER))
+"""Every page, in the side bar's order: the sections, then the footer."""
+
+SECTION_ICONS: dict[str, str] = {
+    "nav.home": "home",
+    "nav.section.mine": "briefcase",
+    "nav.section.try": "adjustments",
+    "nav.section.time": "history",
+    "nav.section.build": "microscope",
+    "nav.data": "database",
+}
+"""Section -> its Tabler icon (``resources/icons``)."""
 
 NAV_ICONS: dict[str, str] = {
     "nav.try": "adjustments",
@@ -323,7 +332,20 @@ class MainWindow(QMainWindow):
             self.page_keys.append(key)
             self._refreshers.append(refresh)
         assert not by_key, f"pages missing from NAVIGATION: {sorted(by_key)}"
-        self.navigation.currentRowChanged.connect(self._show)
+        self.navigation.currentRowChanged.connect(self._section_clicked)
+        # The pages of the section shown, as tabs over the page (design note 22.12, option A).
+        self.tabs = QTabBar()
+        self.tabs.setObjectName("section_tabs")
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.currentChanged.connect(self._tab_clicked)
+        self._last_page: dict[int, int] = {}  # section -> the stack index shown there last
+        self._drawn_section: int | None = None
+        # Activity and Settings at the bottom of the side bar.
+        self.footer: dict[str, QToolButton] = {}
+        footer_group = QButtonGroup(self)
+        footer_group.setExclusive(False)
         side = QWidget()
         side.setFixedWidth(230)
         side_layout = QVBoxLayout(side)
@@ -332,6 +354,21 @@ class MainWindow(QMainWindow):
         self.brand.setProperty("role", "brand")
         side_layout.addWidget(self.brand)
         side_layout.addWidget(self.navigation, 1)
+        colour = current_palette(QApplication.instance()).text_secondary  # type: ignore[arg-type]
+        for number, key in enumerate(FOOTER, start=len(SECTIONS) + 1):
+            button = QToolButton()
+            button.setObjectName("footer_button")
+            button.setText(f"  {tr(key, language)}")  # room between the icon and the name
+            button.setAccessibleName(tr(key, language))
+            button.setIcon(icon(NAV_ICONS[key], colour))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setToolTip(tr("nav.shortcut", language, number=number))
+            button.clicked.connect(partial(self.go_to_key, key))
+            footer_group.addButton(button)
+            side_layout.addWidget(button)
+            self.footer[key] = button
         self.page_title = QLabel()
         self.page_title.setProperty("role", "title")
         # Help on every screen: "?" next to the title, or F1 (design note 14.6b, R11).
@@ -348,12 +385,17 @@ class MainWindow(QMainWindow):
         self.page_question.setWordWrap(True)
         self.refresh_shortcut = QShortcut(QKeySequence.StandardKey.Refresh, self)
         self.refresh_shortcut.activated.connect(self.refresh_current)
-        # Ctrl+1 to Ctrl+9 for the first nine screens, Ctrl+R to run (design note 14.6b, R11).
+        # Ctrl+1 to Ctrl+8 for the sections and the footer, Ctrl+R to run (14.6b, R11; 22.12).
         self.page_shortcuts = []
         for number in range(1, PAGE_SHORTCUTS + 1):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{number}"), self)
             shortcut.activated.connect(partial(self._go_to_number, number))
             self.page_shortcuts.append(shortcut)
+        # Ctrl+PgDown and Ctrl+PgUp move between a section's tabs.
+        self.next_tab_shortcut = QShortcut(QKeySequence("Ctrl+PgDown"), self)
+        self.next_tab_shortcut.activated.connect(partial(self._next_tab, 1))
+        self.previous_tab_shortcut = QShortcut(QKeySequence("Ctrl+PgUp"), self)
+        self.previous_tab_shortcut.activated.connect(partial(self._next_tab, -1))
         self.run_shortcut = QShortcut(QKeySequence("Ctrl+R"), self)
         self.run_shortcut.activated.connect(self.run_current)
         central = QWidget()
@@ -366,6 +408,7 @@ class MainWindow(QMainWindow):
         title_row = QHBoxLayout()
         title_row.addWidget(self.page_title, 1)
         title_row.addWidget(self.help_button)
+        right.addWidget(self.tabs)
         right.addLayout(title_row)
         right.addWidget(self.page_question)
         right.addSpacing(8)
@@ -391,24 +434,61 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------------ the side bar
     def _fill_navigation(self) -> None:
-        """Write the side bar: every page, in its groups."""
+        """Write the side bar: one line per section (design note 22.12, option A)."""
         lang = self.language
         colour = current_palette(QApplication.instance()).text_secondary  # type: ignore[arg-type]
-        for group, keys in NAVIGATION:
-            if group is not None:
-                heading = QListWidgetItem(tr(group, lang))
-                heading.setFlags(Qt.ItemFlag.NoItemFlags)
-                self.navigation.addItem(heading)
-            for key in keys:
-                item = QListWidgetItem(icon(NAV_ICONS[key], colour), tr(key, lang))
-                item.setData(Qt.ItemDataRole.UserRole, self.page_keys.index(key))
-                number = ALL_PAGES.index(key) + 1
-                if number <= PAGE_SHORTCUTS:
-                    item.setToolTip(tr("nav.shortcut", lang, number=number))
-                self.navigation.addItem(item)
+        for number, (section, keys) in enumerate(SECTIONS, start=1):
+            item = QListWidgetItem(icon(SECTION_ICONS[section], colour), tr(section, lang))
+            item.setData(Qt.ItemDataRole.UserRole, number - 1)
+            pages = ", ".join(tr(k, lang) for k in keys)
+            shortcut = tr("nav.shortcut", lang, number=number)
+            item.setToolTip(shortcut if len(keys) == 1 else f"{shortcut}\n{pages}")
+            self.navigation.addItem(item)
+
+    def _section_of(self, index: int) -> int | None:
+        """Return the section of the page at stack ``index``; None for the footer's pages."""
+        key = self.page_keys[index]
+        return next((n for n, (_, keys) in enumerate(SECTIONS) if key in keys), None)
+
+    def _section_clicked(self, row: int) -> None:
+        """Show a section: the page shown there last, or its first."""
+        if row < 0:
+            return
+        first = self.page_keys.index(SECTIONS[row][1][0])
+        index = self._last_page.get(row, first)
+        if self._section_of(self.stack.currentIndex()) != row or self._drawn_section != row:
+            self._show_index(index)
+
+    def _tab_clicked(self, tab: int) -> None:
+        section = self._drawn_section
+        if tab < 0 or section is None:
+            return
+        self._show_index(self.page_keys.index(SECTIONS[section][1][tab]))
+
+    def _next_tab(self, step: int) -> None:
+        if not self.tabs.isHidden() and self.tabs.count() > 1:
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() + step) % self.tabs.count())
+
+    def _draw_tabs(self, section: int | None) -> None:
+        """Put the section's pages in the tab bar; a section of one page shows none."""
+        if section == self._drawn_section:
+            return
+        self._drawn_section = section
+        blocked = self.tabs.blockSignals(True)
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        keys = () if section is None else SECTIONS[section][1]
+        for key in keys:
+            self.tabs.addTab(tr(key, self.language))
+        self.tabs.blockSignals(blocked)
+        self.tabs.setVisible(len(keys) > 1)
 
     def _go_to_number(self, number: int) -> None:
-        self.go_to_key(ALL_PAGES[number - 1])
+        if number <= len(SECTIONS):
+            self.navigation.setCurrentRow(number - 1)
+            self._section_clicked(number - 1)
+        else:
+            self.go_to_key(FOOTER[number - len(SECTIONS) - 1])
 
     def _open_other(self) -> None:
         """Ask for another working folder from Settings; what Home would say is said here."""
@@ -422,22 +502,23 @@ class MainWindow(QMainWindow):
             self.status.showMessage(text, MESSAGE_MS)
 
     def page_row(self, page: QWidget) -> int:
-        """Return the navigation row of a page (group headings take rows too)."""
+        """Return the side bar's row of a page's section; -1 for Activity and Settings."""
         index = self.stack.indexOf(page)
-        for row in range(self.navigation.count()):
-            if self.navigation.item(row).data(Qt.ItemDataRole.UserRole) == index:
-                return row
-        raise KeyError(page)
+        if index < 0:
+            raise KeyError(page)
+        section = self._section_of(index)
+        return -1 if section is None else section
 
     def go_to(self, page: QWidget) -> None:
-        """Show a page, as a click on its entry in the side bar would."""
-        self.navigation.setCurrentRow(self.page_row(page))
+        """Show a page, as a click on its section and its tab would."""
+        index = self.stack.indexOf(page)
+        if index < 0:
+            raise KeyError(page)
+        self._show_index(index)
 
     def go_to_key(self, key: str) -> None:
         """Show the page of a navigation key (``nav.future``, ``nav.data``, …)."""
-        page = self.stack.widget(self.page_keys.index(key))
-        assert page is not None  # every key has its page
-        self.go_to(page)
+        self._show_index(self.page_keys.index(key))
 
     def open_run(self, run: RunEntry) -> None:
         """Show a run's screen with the config of the same name selected, when there is one."""
@@ -670,10 +751,20 @@ class MainWindow(QMainWindow):
             else tr("app.title_workspace", self.language, name=root.name)
         )
 
-    def _show(self, row: int) -> None:
-        index = None if row < 0 else self.navigation.item(row).data(Qt.ItemDataRole.UserRole)
-        if index is None:  # a group heading: nothing to show
-            return
+    def _show_index(self, index: int) -> None:
+        """Show the page at stack ``index``, with its section marked and its tab chosen."""
+        section = self._section_of(index)
+        blocked = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(-1 if section is None else section)
+        self.navigation.blockSignals(blocked)
+        self._draw_tabs(section)
+        if section is not None:
+            self._last_page[section] = index
+            blocked = self.tabs.blockSignals(True)
+            self.tabs.setCurrentIndex(SECTIONS[section][1].index(self.page_keys[index]))
+            self.tabs.blockSignals(blocked)
+        for key, button in self.footer.items():
+            button.setChecked(self.page_keys[index] == key)
         self.stack.setCurrentIndex(index)
         key = self.page_keys[index]
         self.settings.set_last_screen(key)
@@ -771,15 +862,29 @@ class AppShell:
             apply_preferences(app, chosen)
         self.rebuild(self._settings.language)
 
+    def later_start(self, message: str) -> None:
+        """Answer a later start of the app (22.12, B8): come to the front, open its project.
+
+        ``message`` is the project file the later start was given, or empty for none.
+        """
+        window = self.window
+        if window.isMinimized():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if message:
+            window.open_project(Path(message))
+
     def rebuild(self, language: str) -> None:
         """Replace the window by one in ``language`` (already saved in the settings)."""
         old = self.window
-        row = old.navigation.currentRow()
+        page = old.stack.currentIndex()
         old.save_geometry()
         new = self._build()
         if self.workspace.root is not None:
             new.workspace_opened()
-        new.navigation.setCurrentRow(row)
+        new.go_to_key(old.page_keys[page])
         self.window = new
         if old.isVisible():
             new.show()

@@ -6,6 +6,7 @@ click on a project file runs once the installer has associated ``.qrlab`` (desig
 
 from __future__ import annotations
 
+import getpass
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from qrlab_app.main_window import ICON, AppShell
 from qrlab_app.notify import tray_notifier
 from qrlab_app.runs import ProcessStarter
 from qrlab_app.selftest import self_test
+from qrlab_app.single import SingleWindow, lock_name
 from qrlab_app.theme import apply_preferences
 from qrlab_app.viewmodels import SettingsViewModel
 from qrlab_app.widgets import QtSettingsStore, default_dialogs
@@ -47,6 +49,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the event loop
     app = QApplication(sys.argv)
     store = QtSettingsStore.for_user()
+    # One window per user (22.12, B8): a later start hands its project to the first and quits.
+    lock = SingleWindow(lock_name(getpass.getuser(), Path(store.file_name)))
+    if lock.hand_over(str(project) if project is not None else ""):
+        return 0
     settings = SettingsViewModel(store, system_language=QLocale.system().name())
     chosen = settings.preferences()  # the app's own settings (design note 22.10d)
     preferences.use(chosen)
@@ -61,6 +67,7 @@ def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the 
         settings_file=store.file_name,
         notify=tray_notifier(QIcon(str(ICON)), app),
     )
+    lock.listen(shell.later_start)
     shell.window.start(project)  # the last workspace (R11), then the project double-clicked
     shell.window.show()
     return int(app.exec())
