@@ -103,3 +103,36 @@ def test_an_empty_page_is_centred(qapp: QApplication) -> None:
     assert page.text.alignment() & Qt.AlignmentFlag.AlignHCenter
     page.button.click()
     assert calls == [1]
+
+
+def test_every_lab_status_has_its_words() -> None:
+    """Regression (22.12, B1): a status without words would show its key on a card."""
+    from qrlab.experiments.lab_cards import _STATUS_ORDER
+    from qrlab_app.strings import tr
+
+    for status in _STATUS_ORDER:
+        if status in ("current", "not applicable"):
+            continue
+        key = f"lab.status.{status.replace(' ', '_')}"
+        for lang in ("en", "it"):
+            assert tr(key, lang) != key, (status, lang)
+    assert "più recenti" in tr("lab.status.newer_data", "it")
+    assert "cambiato" not in tr("lab.status.newer_data", "it")
+
+
+def test_a_growth_index_axis_reads_as_a_multiple() -> None:
+    """Regression (22.12, B4): an index of 2.5 was written 2,500 and read as two thousand."""
+    from qrlab.experiments.labels import Unit
+    from qrlab_app.charts import ChartModel
+
+    chart = ChartModel(dates=(), columns=(), series={}, unit=Unit.INDEX)
+    times = "\N{MULTIPLICATION SIGN}"
+    assert [chart.axis_text(v, "it") for v in (2.5, 0.75, 1.0, 1.25)] == [
+        times + x for x in ("2,5", "0,75", "1", "1,25")
+    ]
+    assert chart.axis_text(2.5, "en") == times + "2.5"
+    # The readout keeps its digits: only the axis is shortened.
+    assert chart.value_text(2.5, "it") == "2,500"
+    # Money and percentages are unchanged on the axis.
+    money = ChartModel(dates=(), columns=(), series={}, unit=Unit.MONEY)
+    assert money.axis_text(17000.0, "it") == money.value_text(17000.0, "it") == "17.000"

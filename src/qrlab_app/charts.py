@@ -314,6 +314,22 @@ class ChartModel:
             return cell_text(value, language)
         return format_value(value, self.unit, language)
 
+    def axis_text(self, value: float, language: str) -> str:
+        """Return a tick label of the value axis.
+
+        A growth index is written as a multiple with at most two decimals (times 2,5): with the
+        three decimals of a table, 2.5 read as ``2,500`` looks like two thousand five hundred
+        (design note 22.12, B4). Every other unit is written as :meth:`value_text` writes it.
+        """
+        if self.unit is not Unit.INDEX:
+            return self.value_text(value, language)
+        separator = "," if "," in format_value(0.5, Unit.RATIO, language) else "."
+        rounded = round(value, 2)
+        whole, _, decimals = f"{abs(rounded):.2f}".partition(".")
+        decimals = decimals.rstrip("0")
+        sign = "-" if rounded < 0 else ""
+        return f"\N{MULTIPLICATION SIGN}{sign}{whole}{separator + decimals if decimals else ''}"
+
     def reference_date(self, value: object) -> date | None:
         """Return the first date written as ``value`` or starting with it (a year), or None."""
         text = str(value)

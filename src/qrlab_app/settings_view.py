@@ -50,6 +50,7 @@ from qrlab.experiments.guided import (
 from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.option_builder import KIND as OPTIONS
 from qrlab.experiments.option_builder import converted
+from qrlab.experiments.plan_summary import flow_totals, period_unit
 from qrlab.experiments.run_facts import FileFacts, file_facts, run_facts, unused_settings
 from qrlab.experiments.schema import Field, FieldKind
 from qrlab.experiments.setting_names import (
@@ -687,7 +688,7 @@ class SettingsView(QWidget):
             self.editors[path] = picked.widget
             return picked.widget
         text = shown_scalar(keys, spec, value, lang)
-        unit = "" if small else unit_text(keys, spec, lang, self._currency())
+        unit = "" if small else unit_text(keys, spec, lang, self._currency(), self._period())
         box: TextBox
         if spec.kind is FieldKind.DATE:
             box = DateBox(
@@ -723,6 +724,10 @@ class SettingsView(QWidget):
             if isinstance(value, str) and value != "native":
                 return value
         return ""
+
+    def _period(self) -> str:
+        """Return what a period is here, ``months`` or ``years``; empty when it cannot be said."""
+        return period_unit(self._require().value(("parameters", "blocks"))) or ""
 
     def _offered(self, spec: Field, keys: tuple[str, ...]) -> list[tuple[str, str]] | None:
         """Return the values to choose among, or None for a box to type in."""
@@ -780,7 +785,7 @@ class SettingsView(QWidget):
             return ticks
         lang = self.language
         texts = [shown_scalar(keys, item, x, lang) for x in items]
-        chips = Chips(texts, unit_text(keys, item, lang, self._currency()), lang)
+        chips = Chips(texts, unit_text(keys, item, lang, self._currency(), self._period()), lang)
         chips.edited.connect(
             lambda i, t: self._set_text(
                 (*path, i), item, read_scalar(keys, item, t, lang), entry=True
@@ -1042,7 +1047,14 @@ class SettingsView(QWidget):
         records = self._require().value(path)
         count = len(records) if isinstance(records, list) else 0
         entries = [(i, str(i + 1)) for i in range(count)]
-        return self._table(spec, path, keys, spec.fields, entries, row)
+        table = self._table(spec, path, keys, spec.fields, entries, row)
+        if keys != ("flows",):
+            return table
+        # The plan's sums under its flows, before the run (22.12, B10).
+        box, column = _column(spacing=6)
+        column.addWidget(table)
+        column.addWidget(self._total(path))
+        return box
 
     def _table(
         self, spec: Field, path: FieldPath, keys: tuple[str, ...], fields: Sequence[Field],
@@ -1176,7 +1188,7 @@ class SettingsView(QWidget):
 
     def _head(self, spec: Field, path: FieldPath, keys: tuple[str, ...]) -> QLabel:
         """Return the title over a setting of a table: its name and unit."""
-        unit = unit_text(keys, spec, self.language, self._currency())
+        unit = unit_text(keys, spec, self.language, self._currency(), self._period())
         name = self._name(keys)
         head = QLabel(f"{name} ({unit})" if unit else name)
         head.setWordWrap(True)
@@ -1605,6 +1617,9 @@ class SettingsView(QWidget):
         ]  # fmt: skip
 
     def _show_total(self, path: FieldPath, label: QLabel) -> None:
+        if path[1:] == ("flows",):
+            label.setText(self._flow_text(path))
+            return
         total = weight_sum(self._require(), path)
         if total is None:
             label.setText("")
@@ -1616,6 +1631,27 @@ class SettingsView(QWidget):
         else:
             label.setText(tr("guided.sum_off" if off else "guided.sum", self.language, total=shown))
         _mark(label, "state", on="off" if off else "")
+
+    def _flow_text(self, path: FieldPath) -> str:
+        """Return the flows' sums: paid in and taken out, with their payments and unit."""
+        sums = flow_totals(self._require().value(path))
+        if sums is None or not (sums[2] or sums[3]):
+            return ""
+        paid, taken, payments_in, payments_out = sums
+        lang, currency = self.language, self._currency()
+        unit = tr(f"form.flow_unit.{self._period() or 'periods'}", lang)
+
+        def money(value: float) -> str:
+            return f"{format_value(value, Unit.MONEY, lang)} {currency}".strip()
+
+        parts = []
+        if payments_in:
+            parts.append(tr("form.flows_in", lang, total=money(paid), count=payments_in,
+                            unit=unit))  # fmt: skip
+        if payments_out:
+            parts.append(tr("form.flows_out", lang, total=money(taken), count=payments_out,
+                            unit=unit))  # fmt: skip
+        return " \N{MIDDLE DOT} ".join(parts) + " " + tr("form.flows_as_typed", lang)
 
     def _summary(self, section: str) -> str:
         """Sum a section up in one line: its first settings and their values."""

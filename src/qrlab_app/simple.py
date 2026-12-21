@@ -313,14 +313,19 @@ class SimpleViewModel:
     def answers(self) -> dict[str, SimpleAnswer] | None:
         """Return the answers for the portfolio shown, by question.
 
-        ``None`` while the project cannot be read (weights that do not add up yet): the
-        screen keeps what it shows and marks it as old.
+        ``None`` while the project cannot be read (weights that do not add up yet), or while
+        its configs cannot be written (a data file is missing: *Calculate* says which and offers
+        the download): the screen keeps what it shows and marks it as old (22.12, B11).
         """
         project = self._project()
         if project is None or self.portfolio is None:
             return None
         root = self.lab.workspace.require()
-        return {a.question: a for a in simple_answers(project, root, self.portfolio)}
+        try:
+            found = simple_answers(project, root, self.portfolio)
+        except Exception:  # QrlabError
+            return None
+        return {a.question: a for a in found}
 
     def result_folder(self, answer: SimpleAnswer) -> Path:
         """Return the folder of the run behind an answer."""

@@ -22,6 +22,7 @@ datasets, how old each is, and what is missing.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 from dataclasses import dataclass
 from datetime import datetime
@@ -161,12 +162,29 @@ class WorkspaceData:
     stored: tuple[tuple[str, int], ...]  # (dataset, age of its newest file in days), by name
     missing: tuple[str, ...]  # the catalogue's datasets with no stored file, by name
     other: int  # stored datasets that are not the blocks' (e.g. a portfolio's prices)
+    broken_link: str = ""  # where ``data`` or ``data/raw`` links to, when that is gone
 
 
 def workspace_data(root: Path, *, now: datetime) -> WorkspaceData:
-    """Return the state of a workspace's data; ``now`` must be timezone-aware."""
+    """Return the state of a workspace's data; ``now`` must be timezone-aware.
+
+    A ``data`` or ``data/raw`` folder that is a link (a junction on Windows) to a folder that is
+    gone is named in ``broken_link``: it is not an empty store (design note 22.12, B9).
+    """
     newest = {e.dataset: e.age_days for e in list_raw_files(Path(root), now=now) if e.latest}
     known = set(b.INPUTS.values())
     stored = tuple(sorted((d, age) for d, age in newest.items() if d in known))
     missing = tuple(sorted(known - set(newest)))
-    return WorkspaceData(stored, missing, len(set(newest) - known))
+    broken = _broken_link(Path(root) / "data") or _broken_link(Path(root) / "data" / "raw")
+    return WorkspaceData(stored, missing, len(set(newest) - known), broken)
+
+
+def _broken_link(path: Path) -> str:
+    """Return the target of ``path`` when it is a link whose target is gone; else empty."""
+    if path.exists() or not os.path.lexists(path):
+        return ""
+    try:
+        target = os.readlink(path)
+    except OSError:  # not a link: something else is wrong, and the store says so
+        return ""
+    return target.removeprefix("\\\\?\\")  # Windows writes junctions as \\?\C:\...

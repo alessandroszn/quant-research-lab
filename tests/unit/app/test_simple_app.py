@@ -155,10 +155,19 @@ def _project(folder: Path) -> Path:
 
 
 def _keys(window: MainWindow) -> list[str]:
-    """Return the pages of the side bar, read from the list itself."""
-    rows = [window.navigation.item(r) for r in range(window.navigation.count())]
-    places = [row.data(Qt.ItemDataRole.UserRole) for row in rows]
-    return [window.page_keys[p] for p in places if p is not None]
+    """Return the pages of the side bar, read by clicking: each section's tabs, the footer."""
+    keys = []
+    for row in range(window.navigation.count()):
+        window.navigation.setCurrentRow(row)
+        for tab in range(max(window.tabs.count(), 1)):
+            if window.tabs.count():
+                window.tabs.setCurrentIndex(tab)
+            keys.append(window.page_keys[window.stack.currentIndex()])
+    for button in window.footer.values():
+        button.click()
+        keys.append(window.page_keys[window.stack.currentIndex()])
+    window.go_to_key("nav.home")
+    return keys
 
 
 def _unsaved(window: MainWindow) -> bool:
@@ -190,9 +199,11 @@ def test_every_page_is_always_there(qapp: QApplication, ws: Path) -> None:
     assert window.home.open_folder(ws)
     assert _keys(window) == everything
     assert _page(window) == "nav.home"
-    lab = dict(NAVIGATION)["nav.group.lab"]
-    assert lab[:3] == ("nav.try", "nav.compare", "nav.lab_project")  # the quick way in
-    window.page_shortcuts[everything.index("nav.try")].activated.emit()
+    quick = dict(NAVIGATION)["nav.section.try"]
+    assert quick == ("nav.try", "nav.compare", "nav.lab_project")  # the quick way in
+    window.page_shortcuts[2].activated.emit()  # Ctrl+3: the section, on its page shown last
+    assert _page(window) == "nav.lab_project"
+    window.tabs.setCurrentIndex(0)
     assert _page(window) == "nav.try"
     window.close()
 
@@ -524,8 +535,10 @@ def test_missing_data_offer_a_download(qapp: QApplication, ran_ws: Path) -> None
     for stored in hicp.iterdir():  # the store keeps its files read-only
         stored.chmod(stat.S_IWRITE | stat.S_IREAD)
     shutil.rmtree(hicp)
+    # Regression (22.12, B11): the page raised while it opened, which Qt used to swallow.
     window = _opened(ran_ws)
     page = window.try_page
+    assert page.answers is None
     page.calculate_button.click()
     assert page.message.text().startswith("1 data files are missing.")
     assert page.download_button.text() == "Download them (1)"

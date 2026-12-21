@@ -741,9 +741,11 @@ _PICKS = (
 
 
 def lab_statuses(project: LabProject, workspace: Path) -> dict[str, str]:
-    """Return each run's status: ``current``, ``stale``, ``not run`` or ``failed``.
+    """Return each run's status: ``current``, ``newer data``, ``stale``, ``not run``, ``failed``.
 
-    ``current`` means that the run's config is the one the project stands for now.
+    ``current`` means that the run's config is the one the project stands for now. ``newer
+    data`` means that only its input files differ: newer downloads of the same datasets.
+    ``stale`` means that a setting of the project changed.
     """
     workspace = Path(workspace).resolve()
     results = workspace / "results" / LAB_FOLDER / project.id
@@ -758,8 +760,9 @@ def lab_comparison(project: LabProject, workspace: Path) -> tuple[pd.DataFrame, 
 
     The comparison has one row per candidate, analysis and measure, with the value, its
     table's tag, the run, file, row and column it came from, and the run's status: ``current``
-    when its config is the one the project stands for now, ``stale`` when the project changed
-    since, ``not run`` or ``failed``. A candidate an analysis leaves out (it holds a protected
+    when its config is the one the project stands for now, ``newer data`` when only its input
+    files are older downloads, ``stale`` when a setting changed since, ``not run`` or
+    ``failed``. A candidate an analysis leaves out (it holds a protected
     sleeve, which the model check, the shock lab and the construction lab do not model) has
     one row with the status ``not applicable`` and the reason in ``row``. The history paths put
     each candidate's net value index (and its real one, for a real project) in one dated table.
@@ -808,7 +811,8 @@ _PERIODS = ("candidate", "run", "first", "last", "periods")
 def lab_periods(project: LabProject, workspace: Path) -> pd.DataFrame:
     """Return the period each finished history run covers, copied from its ``path.csv``.
 
-    One row per history run that succeeded (``current`` or ``stale``): the candidate, the run,
+    One row per history run that succeeded (``current``, ``newer data`` or ``stale``): the
+    candidate, the run,
     the first and last date of its path as written, and its number of periods (the path's
     rows less the first, which is the value before the first return: months, or years for
     annual blocks). Candidates' histories can differ, since each runs over the months its own
@@ -822,7 +826,7 @@ def lab_periods(project: LabProject, workspace: Path) -> pd.DataFrame:
         if analysis != "history":
             continue
         status, _ = _status(results / run, texts[f"{run}.toml"])
-        if status not in ("current", "stale"):
+        if status not in ("current", "newer data", "stale"):
             continue
         dates = pd.read_csv(results / run / "path.csv", usecols=["date"], dtype=str)["date"]
         rows.append((candidate, run, str(dates.iloc[0]), str(dates.iloc[-1]), len(dates) - 1))
@@ -879,8 +883,20 @@ def _status(folder: Path, text: str) -> tuple[str, dict[str, Any] | None]:
     record = json.loads(record_path.read_text(encoding="utf-8"))
     if record.get("status") != "success":
         return "failed", None
-    current = record["config"]["sha256"] == config_hash(tomllib.loads(text))
-    return ("current" if current else "stale"), record
+    raw = tomllib.loads(text)
+    if record["config"]["sha256"] == config_hash(raw):
+        return "current", record
+    # Only the pinned input files differ: newer downloads, not a changed project (22.12, B1).
+    stored = record["config"].get("content")
+    same_settings = isinstance(stored, dict) and _without_inputs(stored) == _without_inputs(
+        json.loads(json.dumps(raw, default=str))
+    )
+    return ("newer data" if same_settings else "stale"), record
+
+
+def _without_inputs(content: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a config's content without the tables that name files: inputs and output."""
+    return {k: v for k, v in content.items() if k not in ("inputs", "output")}
 
 
 def _empty(

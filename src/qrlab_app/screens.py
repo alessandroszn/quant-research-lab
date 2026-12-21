@@ -302,8 +302,14 @@ class HomeScreen(QWidget):
         self.no_recent.setVisible(not entries)
 
     def show_workspace(self) -> None:
-        """Show the open workspace's path, and everything that depends on it."""
-        self.path_label.setText(tr("home.current", self.language, path=self.workspace.require()))
+        """Show the open workspace's name, and everything that depends on it.
+
+        The pill shows the folder's name; the whole path is in its tooltip (22.12, B7).
+        """
+        root = self.workspace.require()
+        self.path_label.setText(tr("home.current", self.language, path=root.name or str(root)))
+        self.path_label.setToolTip(str(root))
+        self.path_label.setAccessibleDescription(str(root))
         self.refresh()
 
     # ------------------------------------------------------------------------ actions
@@ -422,6 +428,7 @@ class ExperimentScreen(QWidget):
         # Long names are cut with an ellipsis, not scrolled sideways (at 200 %, R11).
         self.configs.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.configs.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.configs.setWordWrap(True)  # a long name wraps instead of being cut (22.12, B6)
         self.new_button = QPushButton(tr("screen.new", language))
         self.duplicate_button = QPushButton(tr("screen.duplicate", language))
         self.refresh_button = QPushButton(tr("screen.refresh", language))
@@ -582,13 +589,15 @@ class ExperimentScreen(QWidget):
         for summary in self.model.summaries():  # by name, with the last run (14.6b, R10)
             mark = "" if summary.valid else "  ⚠"
             if summary.finished is None or summary.status is None:
-                last = tr("screen.never_run", language)
+                last = full = tr("screen.never_run", language)
             else:
                 status = tr_value("status", summary.status, language)
-                last = f"{run_time_text(summary.finished, language)} \N{MIDDLE DOT} {status}"
+                # To the minute in the list, to the second in the tooltip (22.12, B6).
+                last = f"{timestamp_text(summary.finished, language)} \N{MIDDLE DOT} {status}"
+                full = f"{run_time_text(summary.finished, language)} \N{MIDDLE DOT} {status}"
             item = QListWidgetItem(f"{summary.name}{mark}\n{last}")
             item.setData(_PATH_ROLE, str(summary.path))
-            item.setToolTip(summary.error or summary.path.name)
+            item.setToolTip(summary.error or f"{summary.name}\n{full}\n{summary.path.name}")
             self.configs.addItem(item)
             if summary.path == self.model.selected:
                 self.configs.setCurrentItem(item)
@@ -1115,12 +1124,15 @@ class DataScreen(QWidget):
             for f in files
         ]
         fill_table(self.table, tr("data.columns", lang).split("|"), rows, lang)
-        self.empty.setVisible(not rows)
+        state = self.model.state()
+        self.empty.setVisible(not rows and not state.broken_link)
+        if state.broken_link:  # said instead of "no data yet" (22.12, B9)
+            self.message.setText(_data_summary(state, lang))
         self._show_sources([f for f in files if f.latest])
         for part in (self.summary, self.plain, self.needs, self.details_button):
             part.setVisible(bool(rows))
         self.table.setVisible(bool(rows) and self.details_button.isChecked())
-        self.summary.setText(_data_summary(self.model.state(), lang))
+        self.summary.setText(_data_summary(state, lang))
         needs = self.model.needs()
         lines = [
             tr("data.needs_line", lang, name=name,
@@ -1214,7 +1226,12 @@ def age_text(days: int, language: str) -> str:
 
 
 def _data_summary(state: WorkspaceData, language: str) -> str:
-    """Say how many building-block datasets the workspace holds and how old (Home and Data)."""
+    """Say how many building-block datasets the workspace holds and how old (Home and Data).
+
+    A broken link to the data comes first: it is not an empty store (22.12, B9).
+    """
+    if state.broken_link:
+        return tr("home.data_broken", language, target=state.broken_link)
     if not state.stored:
         return tr("home.data_none", language)
     ages = [age for _, age in state.stored]

@@ -23,6 +23,7 @@ from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.lab_projects import (
     ANALYSES,
     lab_comparison,
+    lab_statuses,
     project_configs,
     project_workspace,
     read_project,
@@ -427,6 +428,25 @@ def test_stale_not_run_and_failed(ran: Path, tmp_path: Path) -> None:
     written = write_comparison(read_project(fresh), tmp_path / "fresh")
     assert [p.name for p in written] == ["comparison.csv"]
     assert not (folder / "history_paths.csv").exists()
+
+
+def test_a_newer_download_is_not_a_changed_project(ran: Path, tmp_path: Path) -> None:
+    """Regression (22.12, B1): newer data made every run 'stale', blaming the project."""
+    workspace = tmp_path / "copy"
+    shutil.copytree(project_workspace(read_project(ran)), workspace)
+    later = datetime(2026, 11, 20, 12, tzinfo=UTC)
+    _put(RawStore(workspace / "data"), "hicp_euro_area",
+         (BLOCK_FILES / FILES["hicp_euro_area"]).read_bytes() + b"\n", later)  # fmt: skip
+    project_path = workspace / "lab" / ran.name
+    statuses = lab_statuses(read_project(project_path), workspace)
+    assert "stale" not in statuses.values()
+    assert "newer data" in statuses.values()
+    assert set(statuses.values()) <= {"newer data", "current"}
+    # A changed setting still says the project changed, even with newer data as well.
+    project_path.write_text(_edit(**{"value = 100000": "value = 50000"}), encoding="utf-8")
+    statuses = lab_statuses(read_project(project_path), workspace)
+    assert statuses["shocks"] == "stale"
+    assert "stale" not in {k: v for k, v in statuses.items() if k != "shocks"}.values()
 
 
 def test_the_comparison_says_where_a_portfolio_candidate_came_from(tmp_path: Path) -> None:

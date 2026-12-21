@@ -148,7 +148,7 @@ def test_the_screen_lists_names_and_runs(qapp: QApplication, workspace: Path) ->
     first = screen.configs.item(0).text().splitlines()
     assert first[0] == "example-shock-lab"
     assert first[1].endswith("UTC \N{MIDDLE DOT} success")
-    assert screen.configs.item(0).toolTip() == "example_shock_lab.toml"
+    assert screen.configs.item(0).toolTip().endswith("\nexample_shock_lab.toml")  # 22.12, B6
     screen.configs.itemClicked.emit(screen.configs.item(0))
     assert screen.run_picker.count() == 2
     assert screen.run_picker.itemText(0).startswith("Latest \N{MIDDLE DOT} ")

@@ -36,10 +36,18 @@ from qrlab.experiments.labels import Unit
 from qrlab_app.app import main as app_main
 from qrlab_app.controls import TextBox
 from qrlab_app.form import FormModel
-from qrlab_app.main_window import ANALYSIS_SCREENS, ICON, AppShell, MainWindow
+from qrlab_app.main_window import (
+    ALL_PAGES,
+    ANALYSIS_SCREENS,
+    ICON,
+    SECTIONS,
+    AppShell,
+    MainWindow,
+)
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.runs import ACTIVE, RUNNING, Outcome, RunStarter
 from qrlab_app.screens import ExperimentScreen
+from qrlab_app.strings import tr
 from qrlab_app.viewmodels import ResultView, SettingsViewModel, TableView, has_comments
 from qrlab_app.widgets import Dialogs, FrameModel, QtSettingsStore, ResultsPanel
 from run_helpers import InlineStarter
@@ -181,14 +189,14 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
-    # Home, Portfolios, Lab, Data, Activity, Settings, the analyses, four group headings.
-    assert window.navigation.count() == 8 + len(ANALYSIS_SCREENS) + 4
-    headings = [
-        window.navigation.item(r).text()
-        for r in range(window.navigation.count())
-        if window.navigation.item(r).data(Qt.ItemDataRole.UserRole) is None
-    ]
-    assert headings == ["My portfolios", "Portfolio Lab", "Advanced research", "Other"]
+    # Six sections (design note 22.12, option A); Activity and Settings at the bottom.
+    sections = [window.navigation.item(r).text() for r in range(window.navigation.count())]
+    assert sections == [
+        "Home", "My portfolios", "Try and compare", "Past, future, crises",
+        "Build and research", "Data",
+    ]  # fmt: skip
+    assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
+    assert len(ALL_PAGES) == 8 + len(ANALYSIS_SCREENS)  # every page is still there
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only
@@ -207,18 +215,36 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     assert "Open a workspace first" in window.history.message.text()
 
     window.home.open_button.click()
-    assert str(root) in window.home.path_label.text()
-    for row in range(window.navigation.count()):
-        item = window.navigation.item(row)
-        shown = window.stack.currentIndex()
+    # Regression (22.12, B7): the folder's name on the pill, the whole path in its tooltip.
+    assert window.home.path_label.text() == f"Workspace: {root.name}"
+    assert window.home.path_label.toolTip() == str(root)
+    assert window.home.path_label.accessibleDescription() == str(root)
+    # Every page by a click: its section, then its tab; the tabs are the section's pages.
+    for row, (_, keys) in enumerate(SECTIONS):
         window.navigation.setCurrentRow(row)
-        index = item.data(Qt.ItemDataRole.UserRole)
-        if index is None:  # a heading changes nothing
-            assert window.stack.currentIndex() == shown
-            continue
-        assert window.stack.currentIndex() == index
-        assert window.page_title.text() == item.text()
-        assert window.page_question.text()  # every page says what it is for
+        assert window.tabs.isHidden() == (len(keys) == 1)
+        for tab, key in enumerate(keys):
+            if len(keys) > 1:
+                window.tabs.setCurrentIndex(tab)
+                assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
+                    tr(k, "en") for k in keys
+                ]
+            assert window.page_keys[window.stack.currentIndex()] == key
+            assert window.navigation.currentRow() == row
+            assert window.page_title.text() == tr(key, "en")
+            assert window.page_question.text()  # every page says what it is for
+    # A section opens on the page shown there last.
+    window.go_to_key("nav.check")
+    window.go_to(window.home)
+    window.navigation.setCurrentRow(3)
+    assert window.page_keys[window.stack.currentIndex()] == "nav.check"
+    for key, button in window.footer.items():
+        button.click()
+        assert window.page_keys[window.stack.currentIndex()] == key
+        assert button.isChecked()
+        assert window.navigation.currentRow() == -1
+        assert window.tabs.isHidden()
+    assert window.page_row(window.settings_screen) == -1
     with pytest.raises(KeyError):
         window.page_row(QLineEdit())
     assert window.data.table.rowCount() == 1
@@ -396,14 +422,13 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
     first = shell.window
     assert first.language == "it"  # from the system locale
     assert first.navigation.item(0).text() == "Home"
-    last = first.navigation.count() - 1
-    assert first.navigation.item(last).text() == "Impostazioni"
+    assert first.footer["nav.settings"].accessibleName() == "Impostazioni"
     assert first.windowTitle() == "Quant Research Lab"
     first.home.open_button.click()
     assert first.windowTitle() == "Quant Research Lab — ws"
     assert "qrlab-app.ini" in first.settings_screen.file_label.text()
     assert first.settings_screen.about.text().startswith("Quant Research Lab ")
-    first.navigation.setCurrentRow(last)
+    first.footer["nav.settings"].click()
 
     # With a run in the queue the language cannot change: the user is told, the choice undone.
     first.queue.add(root / "configs" / "projection.toml")
@@ -424,8 +449,9 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
     second = shell.window
     assert second is not first
     assert store.entries["language"] == "en"
-    assert second.navigation.item(last).text() == "Settings"
-    assert second.navigation.currentRow() == last
+    assert second.footer["nav.settings"].accessibleName() == "Settings"
+    assert second.footer["nav.settings"].isChecked()
+    assert second.page_keys[second.stack.currentIndex()] == "nav.settings"
     assert second.workspace.root == root
     assert "ws" in second.home.path_label.text()
     assert second.screen_for("projection").configs.count() == 1
@@ -605,6 +631,15 @@ def test_data_and_history_in_italian(qapp: QApplication, tmp_path: Path) -> None
     screen.run_button.click()
     _wait(screen)
     assert screen.message.text() == "Esecuzione terminata: riuscita."
+    # Regression (22.12, B6): the list's second line was cut ("23:29:30 UTC · ri…").
+    screen.refresh()
+    item = screen.configs.item(0)
+    last = item.text().split("\n")[1]
+    assert last.endswith("riuscita")
+    assert last.count(":") == 1  # HH:MM: the seconds are in the tooltip and the run's list
+    assert screen.configs.wordWrap()
+    assert "UTC" in item.toolTip()
+    assert item.toolTip().count(":") >= 2
     window.history.refresh()
     assert _cell(window.history.table, 0, 3) == "riuscita"
     finished = _cell(window.history.table, 0, 0)
@@ -639,7 +674,8 @@ def test_unsaved_edits_are_never_lost_silently(qapp: QApplication, tmp_path: Pat
     assert screen.editor.toPlainText().endswith("# edited")
     # Listed by its name and its last run (design note 14.6b, R10); the file is in the tooltip.
     assert screen.configs.currentItem().text() == "example-savings-projection\nnever run"
-    assert screen.configs.currentItem().toolTip() == "projection.toml"
+    # Since 22.12 (B6) the tooltip has the name, the full last run and the file.
+    assert screen.configs.currentItem().toolTip().endswith("\nprojection.toml")
     screen.new_button.click()  # cancelled at the question about unsaved edits
     screen.duplicate_button.click()
     assert len(user.asked_save) == 3
@@ -661,8 +697,8 @@ def test_unsaved_edits_are_never_lost_silently(qapp: QApplication, tmp_path: Pat
     screen.editor.setPlainText(original + "\n# shortcut")
     screen.save_shortcut.activated.emit()
     assert first_path.read_text(encoding="utf-8").endswith("# shortcut")
-    for row in range(window.navigation.count()):
-        window.navigation.setCurrentRow(row)
+    for key in ALL_PAGES:
+        window.go_to_key(key)
         window.refresh_shortcut.activated.emit()
 
     # Opening another workspace asks first, then resets every screen.
@@ -1248,3 +1284,48 @@ def test_exporting_a_report_as_pdf(qapp: QApplication, tmp_path: Path) -> None:
     alone.show_result(view)
     assert not alone.pdf_button.isEnabled()  # no save dialog given
     assert alone.pdf_button.text() == "Esporta PDF…"
+
+
+def test_a_later_start_brings_the_window_forward(qapp: QApplication, tmp_path: Path) -> None:
+    """Regression (22.12, B8): a second start opened a second window; now the first answers."""
+    root = _workspace(tmp_path)
+    user, store = FakeUser(root), MemoryStore()
+    shell = _shell(user, store)
+    window = shell.window
+    window.showMinimized()
+    shell.later_start("")
+    assert window.isVisible()
+    assert not window.isMinimized()
+    assert shell.window is window  # no second window
+    # With a project that is no project file, Home says why; nothing else opens.
+    shell.later_start(str(tmp_path / "missing.qrlab"))
+    assert shell.window is window
+    assert window.navigation.currentRow() == 0
+    assert "missing.qrlab" in window.home.message.text()
+    window.close()
+
+
+def test_a_broken_data_link_is_said_on_home_and_data(qapp: QApplication, tmp_path: Path) -> None:
+    """Regression (22.12, B9): after a folder move the data link pointed nowhere, silently."""
+    import shutil
+    import sys
+
+    root = _workspace(tmp_path)
+    target = tmp_path / "moved" / "raw"
+    target.parent.mkdir()
+    shutil.move(str(root / "data" / "raw"), str(target))
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(root / "data" / "raw"))
+    else:
+        (root / "data" / "raw").symlink_to(target, target_is_directory=True)
+    target.parent.rename(tmp_path / "moved again")  # the stored files are read-only: kept
+    window = _window(FakeUser(root), _settings(MemoryStore({"language": "it"})))
+    window.home.open_button.click()
+    assert "collegamento ai dati è rotto" in window.home.data_label.text()
+    assert str(target) in window.home.data_label.text()
+    window.data.refresh()
+    assert "collegamento ai dati è rotto" in window.data.message.text()
+    assert window.data.empty.isHidden()
+    window.close()

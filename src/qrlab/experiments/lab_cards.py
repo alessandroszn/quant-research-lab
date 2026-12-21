@@ -194,7 +194,7 @@ _QUESTIONS: tuple[tuple[str, str, str, _Picker], ...] = (
 """Analysis -> its question (English, Italian) and the rows its cards show."""
 
 _STATUS_ORDER: Mapping[str, int] = {
-    "failed": 0, "not run": 1, "stale": 2, "current": 3, "not applicable": 4,
+    "failed": 0, "not run": 1, "stale": 2, "newer data": 3, "current": 4, "not applicable": 5,
 }  # fmt: skip
 _LEFT_OUT = "not applicable"
 
@@ -204,10 +204,10 @@ def lab_questions(
 ) -> list[LabQuestion]:
     """Return the cards of every analysis in ``comparison``, in the order of the questions.
 
-    A candidate's card carries the least favourable status of its rows (a failed or stale run
-    is never hidden behind a current one) and the values above, copied with their tags; a
-    *not applicable* card carries its reason. ``periods`` (``periods.csv``) adds the notice to
-    the past's question when the history runs' first or last dates differ.
+    A candidate's card carries the least favourable status of its rows (a failed, stale or
+    newer-data run is never hidden behind a current one) and the values above, copied with
+    their tags; a *not applicable* card carries its reason. ``periods`` (``periods.csv``) adds
+    the notice to the past's question when the history runs' first or last dates differ.
     """
     out = []
     for analysis, en, it, picker in _QUESTIONS:
