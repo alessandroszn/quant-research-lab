@@ -314,7 +314,8 @@ _EN = {
     "constraints.",
     "help.nav.premia": "Fama-MacBeth regressions on Ken French portfolios: the premium each "
     "factor earns, with Fama-MacBeth and Shanken errors side by side, and what the factors "
-    "leave unexplained.",
+    "leave unexplained; and the premium of a lagged characteristic, such as size, across "
+    "portfolios that enter and leave.",
     "help.nav.options": "Model values of European options and their Greeks, each checked a "
     "second way in the run, volatility surfaces with their arbitrage checks and local "
     "volatility, delta hedging, and an explorer of strategies across the spot: model values, "
@@ -1006,7 +1007,8 @@ _IT = {
     "con vincoli.",
     "help.nav.premia": "Regressioni di Fama-MacBeth sui portafogli Ken French: il premio che "
     "ogni fattore rende, con gli errori di Fama-MacBeth e di Shanken affiancati, e quello che "
-    "i fattori lasciano inspiegato.",
+    "i fattori lasciano inspiegato; e il premio di una caratteristica ritardata, come la "
+    "dimensione, tra portafogli che entrano ed escono.",
     "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
     "controllato in un secondo modo nel run, superfici di volatilità con i controlli "
     "dell'arbitraggio e la volatilità locale, la copertura delta e un esploratore di "

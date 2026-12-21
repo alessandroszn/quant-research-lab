@@ -563,6 +563,16 @@ NAMES: Names = {
     "test_assets": ("Test portfolios", "Portafogli di prova"),
     "weighting": ("Weights inside the portfolios", "Pesi dentro i portafogli"),
     "intercept": ("With a zero-beta rate", "Con un tasso a beta zero"),
+    "fama_macbeth_characteristics:intercept": ("With an intercept", "Con un'intercetta"),
+    "fama_macbeth_characteristics:characteristics": ("Characteristics", "Caratteristiche"),
+    "fama_macbeth_characteristics:lag": (
+        "Months the characteristic comes first",
+        "Mesi di anticipo della caratteristica",
+    ),
+    "fama_macbeth_characteristics:min_assets": (
+        "Fewest portfolios in a month",
+        "Minimo di portafogli in un mese",
+    ),
     # --- [experiment] and [output]
     "experiment.name": ("Name of the analysis", "Nome dell'analisi"),
     "experiment.hypothesis": ("What you want to find out", "Cosa vuoi scoprire"),
@@ -862,6 +872,8 @@ CHOICES: Names = {
     "ff5_mom": ("5 factors and momentum", "5 fattori e momentum"),
     "size_bm_25": ("25 by size and value", "25 per dimensione e valore"),
     "industries_10": ("10 industries", "10 settori"),
+    "industries_49": ("49 industries", "49 settori"),
+    "log_size": ("Size (log of the average firm)", "Dimensione (log dell'impresa media)"),
     "value": ("by market value", "per capitalizzazione"),
     "equal": ("equal", "uguali"),
     "ew": ("Equal weights (1/N)", "Pesi uguali (1/N)"),
@@ -1155,6 +1167,12 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         method: test_assets model weighting intercept
         period: start end
         checks: hac_lags
+        data: inputs
+    """),
+    "fama_macbeth_characteristics": _layout("""
+        method: test_assets characteristics lag weighting intercept
+        period: start end
+        checks: min_assets hac_lags
         data: inputs
     """),
 }

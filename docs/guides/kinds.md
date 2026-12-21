@@ -1800,6 +1800,37 @@ Seed: not used.
    :no-index:
 ```
 
+### `fama_macbeth_characteristics`
+
+*Fama-MacBeth regressions on lagged characteristics of Ken French portfolios that enter and leave: premia, pricing errors, months left out, in sample.*
+
+**Inputs**
+
+- `portfolios` (required): Ken French test portfolios, monthly (49 or 10 industries, or 25 size and book-to-market), the zip file as downloaded.
+- `factors` (required): Ken French three-factor file, monthly, for its risk-free rate; the zip as downloaded.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `test_assets` | choice | yes | `industries_49`, `industries_10`, `size_bm_25` | The test portfolios: industries_49, industries_10 or size_bm_25. |
+| `weighting` | choice | yes | `value`, `equal` | The portfolios' value-weighted or equal-weighted returns. |
+| `characteristics` | list of choice | yes |  | The characteristics each month's regression uses: log_size, the log of the portfolio's average firm size. |
+| `lag` | integer | yes | months; ≥ 1 | Months between a characteristic and the return it explains, at least 1: 0 would use a value not yet known. |
+| `min_assets` | integer | yes | ≥ 1 | The fewest portfolios a month needs, above the number of coefficients; months with fewer are left out and listed. |
+| `start` | date | yes |  | First month of returns (any day of it). |
+| `end` | date | yes |  | Last month of returns (any day of it), after start's month. |
+| `intercept` | boolean | yes |  | Whether each month's regression has an intercept. |
+| `hac_lags` | integer | yes | months; ≥ 0 | Lags of the Newey-West (HAC) standard errors; 0 means no autocorrelation correction. |
+
+Seed: not used.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.fama_macbeth_characteristics
+   :no-members:
+   :no-index:
+```
+
 ## Studies
 
 The four studies of {doc}`../studies/index`. Their configs are in `configs/studies/`; their

@@ -171,6 +171,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
     positions only these rules give the same numbers as before, to the last digit.
   - Existing configs and their results do not change. No new dependency.
+- **Fama-MacBeth on unbalanced panels and lagged characteristics** (step 19.3, design note
+  `docs/design/19.3-fama-macbeth-unbalanced.md`).
+  - **`qrlab.stats.characteristic_premia`:** one cross-section a period on the assets with a
+    return and every characteristic `lag` periods before. The lag is required and at least 1,
+    against look-ahead. Periods with fewer than `min_assets` assets, or collinear
+    characteristics, are left out and listed. The premia carry Fama-MacBeth errors with
+    Newey-West lags, which refuse a period left out between kept ones. Each asset's pricing
+    error comes with its number of periods. There is no Shanken correction: characteristics
+    are observed, not estimated.
+  - **Checked against** the note's hand example in exact fractions, statsmodels one period at
+    a time, 13.2's `cross_sectional_premia` on a balanced panel, and a seeded simulation of a
+    known premium with assets entering and leaving (unbiased, 95 % coverage in [93 %, 97 %]).
+  - **A new kind, `fama_macbeth_characteristics`,** on the 49 industries (new in
+    `qrlab.data.ken_french`, with their missing early years), the 10 industries or the 25 size
+    and book-to-market portfolios. The characteristic is log size, from the files' average firm
+    size. Tables `premia`, `per_period`, `cumulative`, `assets` and `skipped`, all in sample.
+  - No new dependency. `fama_macbeth` and `cross_sectional_premia` do not change.
 - **Joint tests of the pricing errors** (step 19.2, design note
   `docs/design/19.2-joint-pricing-tests.md`).
   - **`qrlab.stats.grs_test`:** Gibbons, Ross and Shanken's F test that every time-series

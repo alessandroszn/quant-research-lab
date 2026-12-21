@@ -743,6 +743,9 @@ a transient error.**
 ### 19.3 Fama-MacBeth on unbalanced panels (10–14 h)
 - Assets entering and leaving.
 - Characteristics that change, with a stated lag.
+- **Done** in two steps: 19.3a the library (`stats.characteristic_premia`), 19.3b the kind
+  `fama_macbeth_characteristics` on the 49 industries, the 10 industries or the 25 size and
+  book-to-market portfolios, with log size. Book-to-market waits for its timing (IDEAS).
 
 ### 19.4 Study 1 out of sample on Developed and Europe (8–12 h)
 - Pre-registered before any number is computed.

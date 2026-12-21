@@ -649,6 +649,21 @@ def _fama_macbeth(record: _Record, folder: Path, w: SentenceWriter) -> str | Non
             f"assoluto.{tail}")  # fmt: skip
 
 
+def _fama_macbeth_characteristics(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    premium, tvalue = _scalar(record, "log_size_premium"), _scalar(record, "log_size_tvalue")
+    months, portfolios = _scalar(record, "months"), _scalar(record, "mean_portfolios")
+    if premium is None or tvalue is None or months is None or portfolios is None:
+        return None
+    points = 1e4 * float(str(premium))  # a basis point is 0.0001: 0.0% would hide the premium
+    if w.en:
+        return (f"Over {w(months, K)} months and {w(portfolios, N)} portfolios a month on average, "
+                f"one unit more of log size went with {w(points, N)} basis points of return a "
+                f"month, in sample, with a t of {w(tvalue, R)}.")  # fmt: skip
+    return (f"Su {w(months, K)} mesi e in media {w(portfolios, N)} portafogli al mese, un'unità in "
+            f"più di logaritmo della dimensione è andata con {w(points, N)} punti base di "
+            f"rendimento al mese, in campione, con un t di {w(tvalue, R)}.")  # fmt: skip
+
+
 ANSWERS: Mapping[str, _Template] = {
     "future_lab": _future_lab,
     "projection": _projection,
@@ -661,6 +676,7 @@ ANSWERS: Mapping[str, _Template] = {
     "vol_surface": _vol_surface,
     "hedging_lab": _hedging_lab,
     "fama_macbeth": _fama_macbeth,
+    "fama_macbeth_characteristics": _fama_macbeth_characteristics,
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "backtest_lab": _backtest_lab,

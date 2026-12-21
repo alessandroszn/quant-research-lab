@@ -25,7 +25,7 @@ GENERAL = (
     "portfolio_report", "risk_report", "scenario_analysis", "projection", "optimisation",
     "backtest", "asset_history", "history_lab", "future_lab", "model_check", "shock_lab",
     "construction_lab", "backtest_lab", "options_lab", "option_pricing", "vol_surface",
-    "hedging_lab", "fama_macbeth",
+    "hedging_lab", "fama_macbeth", "fama_macbeth_characteristics",
 )  # fmt: skip
 STUDIES = (
     "study_volatility_managed", "study_one_over_n", "study_factor_zoo", "study_rebalancing",

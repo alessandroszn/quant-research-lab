@@ -27,11 +27,18 @@ stated responsibility, as in :func:`~qrlab.stats.factors.factor_exposures`).
 The Shanken correction fixes the variance, not the bias: estimated betas pull the premia
 towards zero by a term of order 1/T. A large t-statistic on a factor whose betas barely differ
 across assets is not evidence (Kan and Zhang, 1999).
+
+:func:`characteristic_premia` (design note 19.3) runs the second pass on an **unbalanced**
+panel of characteristics that change each period, each lagged by a stated number of periods:
+one cross-section per period on the assets with a return and every characteristic. There is
+no first pass, so Shanken's correction does not apply: a characteristic is observed, not
+estimated (unless the caller passes estimates, such as rolling betas, as characteristics).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -43,7 +50,14 @@ from qrlab.core.series import NanPolicy, require_same_index, validate_frame
 from qrlab.stats._long_run import bartlett_covariance
 from qrlab.stats.regression import INTERCEPT
 
-__all__ = ["CrossSectionResult", "FamaMacBethResult", "cross_sectional_premia", "fama_macbeth"]
+__all__ = [
+    "CharacteristicPremiaResult",
+    "CrossSectionResult",
+    "FamaMacBethResult",
+    "characteristic_premia",
+    "cross_sectional_premia",
+    "fama_macbeth",
+]
 
 TABLE_COLUMNS = ("premium", "std_error", "tvalue", "pvalue")
 SHANKEN_COLUMNS = ("std_error_shanken", "tvalue_shanken", "pvalue_shanken", "factor_mean")
@@ -104,6 +118,203 @@ class FamaMacBethResult:
     betas: pd.DataFrame
     shanken_c: float
     cross_section: CrossSectionResult
+
+
+@dataclass(frozen=True)
+class CharacteristicPremiaResult:
+    r"""Fama-MacBeth on an unbalanced panel of lagged characteristics (design note 19.3).
+
+    Attributes
+    ----------
+    table
+        One row per coefficient (``const`` first with an intercept, then the characteristics),
+        with ``premium``, ``std_error``, ``tvalue`` and ``pvalue``: Fama-MacBeth errors with
+        ``hac_lags`` Newey-West lags, Student-t with T' - 1 degrees of freedom over the T'
+        periods kept.
+    gammas
+        The coefficients of every period kept (T' rows), indexed by the return's date.
+    n_assets
+        The assets in each period kept.
+    r_squared
+        Each period's cross-sectional R-squared (NaN when the returns do not vary).
+    skipped
+        The return periods left out, indexed by date, with a ``reason``.
+    pricing_errors, periods_per_asset
+        Each asset's mean residual over the periods it is in, and their number (0 and NaN for
+        an asset in none).
+    mean_r_squared
+        The mean of ``r_squared`` over the periods where it is defined.
+    lag, intercept, hac_lags, min_assets
+        The settings.
+    """
+
+    table: pd.DataFrame
+    gammas: pd.DataFrame
+    n_assets: pd.Series
+    r_squared: pd.Series
+    skipped: pd.DataFrame
+    pricing_errors: pd.Series
+    periods_per_asset: pd.Series
+    mean_r_squared: float
+    lag: int
+    intercept: bool
+    hac_lags: int
+    min_assets: int
+
+
+def characteristic_premia(
+    returns: pd.DataFrame,
+    characteristics: Mapping[str, pd.DataFrame],
+    *,
+    lag: int,
+    intercept: bool,
+    hac_lags: int,
+    min_assets: int,
+) -> CharacteristicPremiaResult:
+    """Fama-MacBeth's cross-sections on characteristics known ``lag`` periods before the return.
+
+    Parameters
+    ----------
+    returns
+        T x N (excess) returns, one row per period with no missing row, NaN where an asset has
+        no return.
+    characteristics
+        Name -> T x N frame on the same index and columns, each value dated by its row, NaN
+        where it is unknown.
+    lag
+        Rows between a characteristic and the return it explains, an int >= 1: the return of
+        row t is regressed on the characteristics of row t - lag. A lag of 0 would be
+        look-ahead (a value dated t is known at the end of t).
+    intercept
+        Whether each cross-section has a constant (``const``).
+    hac_lags
+        Newey-West lags of the Fama-MacBeth errors, an int >= 0. With lags, a skipped period
+        between kept ones is refused: the lags need consecutive periods.
+    min_assets
+        The fewest assets a period needs, above the number of coefficients; a period with
+        fewer, or with collinear characteristics, is skipped and listed.
+
+    Raises
+    ------
+    ValidationError
+        For bad settings, misaligned frames, infinite values, fewer than 3 periods kept, a
+        skipped period inside the kept ones with ``hac_lags`` > 0, or a coefficient that does
+        not vary over the periods kept.
+    """
+    _check_intercept(intercept)
+    if type(lag) is not int or lag < 1:
+        raise ValidationError("lag must be an int >= 1: a characteristic must be known first")
+    if type(hac_lags) is not int or hac_lags < 0:
+        raise ValidationError("hac_lags must be an int >= 0")
+    frame = validate_frame(returns, nan_policy=NanPolicy.KEEP, name="returns")
+    if frame.shape[1] == 0:
+        raise ValidationError("returns must have at least one asset")
+    if not characteristics:
+        raise ValidationError("characteristics must have at least one characteristic")
+    names = [str(name) for name in characteristics]
+    if intercept and INTERCEPT in names:
+        raise ValidationError(f"a characteristic named {INTERCEPT!r} clashes with the intercept")
+    labels = [INTERCEPT, *names] if intercept else names
+    k = len(labels)
+    if type(min_assets) is not int or min_assets <= k:
+        raise ValidationError(f"min_assets must be above the {k} coefficients, got {min_assets!r}")
+    values = []
+    for name, given in characteristics.items():
+        checked = validate_frame(given, nan_policy=NanPolicy.KEEP, name=f"characteristic {name}")
+        if not (checked.index.equals(frame.index) and checked.columns.equals(frame.columns)):
+            raise ValidationError(
+                f"characteristic {name} must have the same index and columns as the returns"
+            )
+        values.append(checked.to_numpy())
+    r = frame.to_numpy()
+    for what, array in (("returns", r), *zip(names, values, strict=True)):
+        if np.isinf(array).any():
+            raise ValidationError(f"{what}: infinite values")
+    z = np.stack(values, axis=2)  # T x N x K
+    dates = frame.index
+    kept: list[int] = []
+    gammas, counts, fits = [], [], []
+    residuals = np.full(r.shape, np.nan)
+    skipped: dict[pd.Timestamp, str] = {}
+    for row in range(lag, len(dates)):
+        x = z[row - lag]
+        alive = np.isfinite(r[row]) & np.isfinite(x).all(axis=1)
+        n = int(alive.sum())
+        if n < min_assets:
+            skipped[dates[row]] = f"{n} assets, fewer than min_assets {min_assets}"
+            continue
+        design = np.column_stack([np.ones(n), x[alive]]) if intercept else x[alive]
+        if int(np.linalg.matrix_rank(design)) < k:
+            skipped[dates[row]] = "the characteristics are collinear in this period"
+            continue
+        y = r[row, alive]
+        gamma = np.linalg.solve(design.T @ design, design.T @ y)
+        error = y - design @ gamma
+        total = float(np.sum((y - y.mean()) ** 2))
+        fits.append(1.0 - float(error @ error) / total if total > 0.0 else math.nan)
+        residuals[row, alive] = error
+        kept.append(row)
+        gammas.append(gamma)
+        counts.append(n)
+    periods = len(kept)
+    if periods == 0:
+        raise ValidationError(f"no period has min_assets {min_assets} assets with every value")
+    if periods < 3:
+        raise ValidationError(
+            f"{periods} periods kept, fewer than 3 periods: too few for the standard errors"
+        )
+    inside = [dates[row] for row in range(kept[0], kept[-1] + 1) if dates[row] in skipped]
+    if hac_lags > 0 and inside:
+        raise ValidationError(
+            f"a skipped period inside the kept ones ({inside[0]:%Y-%m-%d}): Newey-West lags "
+            "need consecutive periods; use hac_lags = 0 or a window without it"
+        )
+    if hac_lags >= periods:
+        raise ValidationError("hac_lags must be smaller than the number of periods kept")
+    g = np.array(gammas)
+    scale = max(float(np.nanmax(np.abs(r))), 1.0)
+    for j, label in enumerate(labels):
+        if float(np.ptp(g[:, j])) <= _FLAT * scale:
+            raise ValidationError(
+                f"the cross-sectional coefficient {label!r} does not vary over time: its "
+                "standard error is zero"
+            )
+    premia = g.mean(axis=0)
+    psi = bartlett_covariance(g - premia, lags=hac_lags)
+    errors = np.sqrt(np.diag(psi) / (periods - 1))
+    tvalues = premia / errors
+    index = pd.Index(labels, dtype=object)
+    table = pd.DataFrame(
+        {
+            "premium": premia,
+            "std_error": errors,
+            "tvalue": tvalues,
+            "pvalue": 2.0 * sps.t.sf(np.abs(tvalues), periods - 1),
+        },
+        index=index,
+    )
+    when = dates[kept]
+    present = np.isfinite(residuals).sum(axis=0)
+    with np.errstate(invalid="ignore"):
+        means = np.where(present > 0, np.nansum(residuals, axis=0) / np.maximum(present, 1), np.nan)
+    fit = pd.Series(fits, index=when, name="r_squared")
+    return CharacteristicPremiaResult(
+        table=table,
+        gammas=pd.DataFrame(g, index=when, columns=index),
+        n_assets=pd.Series(counts, index=when, name="n_assets"),
+        r_squared=fit,
+        skipped=pd.DataFrame(
+            {"reason": list(skipped.values())},
+            index=pd.DatetimeIndex(list(skipped), name="date"),
+        ),
+        pricing_errors=pd.Series(means, index=frame.columns, name="pricing_errors"),
+        periods_per_asset=pd.Series(present, index=frame.columns, name="periods"),
+        mean_r_squared=float(fit.mean()),
+        lag=lag,
+        intercept=intercept,
+        hac_lags=hac_lags,
+        min_assets=min_assets,
+    )
 
 
 def cross_sectional_premia(

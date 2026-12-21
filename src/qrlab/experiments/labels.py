@@ -1444,6 +1444,92 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             for name in ("const", "Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
         },
     ),
+    ("fama_macbeth_characteristics", "premia"): TableLabels(
+        "Characteristic premia, per month",
+        "Premi delle caratteristiche, al mese",
+        {
+            "coefficient": _l("Coefficient", "Coefficiente", T),
+            "premium": _l(
+                "Premium a month",
+                "Premio al mese",
+                N,
+                "In decimals (0.001 is 0.1 % a month): the mean of the monthly cross-sectional "
+                "coefficients. For log_size, the extra monthly return for one unit more of log "
+                "size; const is the intercept.",
+                "In decimali (0,001 è lo 0,1 % al mese): la media dei coefficienti "
+                "cross-section mensili. Per log_size, il rendimento mensile in più per un'unità "
+                "in più di logaritmo della dimensione; const è l'intercetta.",
+            ),
+            "std_error": _l(
+                "Standard error (Fama-MacBeth)",
+                "Errore standard (Fama-MacBeth)",
+                N,
+                "In decimals, from the spread of the monthly coefficients, with the stated "
+                "Newey-West lags; the characteristics are observed, so no Shanken correction "
+                "applies.",
+                "Dalla dispersione dei coefficienti mensili, con i ritardi di Newey-West "
+                "indicati; le caratteristiche sono osservate, quindi la correzione di Shanken "
+                "non si applica.",
+            ),
+            "tvalue": _l("t (Fama-MacBeth)", "t (Fama-MacBeth)", R),
+            "pvalue": _l("p-value (Fama-MacBeth)", "p-value (Fama-MacBeth)", PV),
+        },
+    ),
+    ("fama_macbeth_characteristics", "per_period"): TableLabels(
+        "Cross-sectional coefficients, month by month",
+        "Coefficienti cross-section, mese per mese",
+        {
+            "const": _l("const", "const", N),
+            "log_size": _l("log_size", "log_size", N),
+            "portfolios": _l(
+                "Portfolios that month",
+                "Portafogli quel mese",
+                K,
+                "Those with a return that month and every characteristic the stated lag before.",
+                "Quelli con un rendimento quel mese e ogni caratteristica al ritardo indicato.",
+            ),
+            "r_squared": _l("Cross-sectional R-squared", "R quadro cross-section", R),
+        },
+    ),
+    ("fama_macbeth_characteristics", "cumulative"): TableLabels(
+        "Cross-sectional coefficients, summed over time",
+        "Coefficienti cross-section, sommati nel tempo",
+        {name: _l(name, name, N) for name in ("const", "log_size")},
+    ),
+    ("fama_macbeth_characteristics", "assets"): TableLabels(
+        "Test portfolios over the months they are in",
+        "Portafogli di prova nei mesi in cui ci sono",
+        {
+            "mean_excess_return": _l(
+                "Mean excess return a month",
+                "Rendimento medio in eccesso al mese",
+                P,
+                "Over the months the portfolio is in the regressions.",
+                "Sui mesi in cui il portafoglio entra nelle regressioni.",
+            ),
+            "pricing_error": _l(
+                "Pricing error a month",
+                "Errore di prezzo al mese",
+                P,
+                "The mean residual over the months the portfolio is in.",
+                "Il residuo medio sui mesi in cui il portafoglio è presente.",
+            ),
+            "months": _l("Months in", "Mesi presenti", K),
+            "mean_log_size": _l(
+                "Mean log size",
+                "Log della dimensione, media",
+                N,
+                "The mean of the log of the average firm size (millions of USD) used.",
+                "La media del logaritmo della dimensione media delle imprese (milioni di USD) "
+                "usato.",
+            ),
+        },
+    ),
+    ("fama_macbeth_characteristics", "skipped"): TableLabels(
+        "Months left out",
+        "Mesi esclusi",
+        {"reason": _l("Why", "Perché", T)},
+    ),
     ("option_pricing", "prices"): TableLabels(
         "Values and Greeks",
         "Valori e greche",
@@ -3761,6 +3847,31 @@ SCALARS: Mapping[str, Label] = {
         "errori.",
     ),
     "test_portfolios": _l("Test portfolios", "Portafogli di prova", K),
+    "skipped_months": _l(
+        "Months left out",
+        "Mesi esclusi",
+        K,
+        "Months with too few portfolios or characteristics that do not vary.",
+        "Mesi con troppi pochi portafogli o caratteristiche che non variano.",
+    ),
+    "mean_portfolios": _l("Portfolios a month, on average", "Portafogli al mese, in media", N),
+    "mean_r_squared": _l(
+        "Mean cross-sectional R-squared",
+        "R quadro cross-section medio",
+        R,
+        "The mean of the monthly regressions' R-squared.",
+        "La media degli R quadro delle regressioni mensili.",
+    ),
+    "log_size_premium": _l(
+        "Size premium a month",
+        "Premio della dimensione al mese",
+        N,
+        "In decimals (0.001 is 0.1 % a month): the extra monthly return for one unit more of "
+        "log size; negative if small portfolios earned more.",
+        "In decimali (0,001 è lo 0,1 % al mese): il rendimento mensile in più per un'unità in "
+        "più di logaritmo della dimensione; negativo se i portafogli piccoli hanno reso di più.",
+    ),
+    "log_size_tvalue": _l("t of the size premium", "t del premio della dimensione", R),
     "grs": _l(
         "GRS statistic",
         "Statistica GRS",
@@ -4189,6 +4300,24 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         Note(
             "The stability table shows how much of each weight is the window's noise.",
             "La tabella di stabilità mostra quanto di ogni peso è rumore della finestra.",
+        ),
+    ),
+    "fama_macbeth_characteristics": (
+        Note(
+            "One regression a month on the portfolios present that month, on characteristics "
+            "known the stated lag before: every number is in sample, per month.",
+            "Una regressione al mese sui portafogli presenti quel mese, su caratteristiche note "
+            "al ritardo indicato: ogni numero è in campione, al mese.",
+        ),
+        Note(
+            "The characteristics are observed, not estimated: no Shanken correction applies.",
+            "Le caratteristiche sono osservate, non stimate: la correzione di Shanken non si "
+            "applica.",
+        ),
+        Note(
+            "Firm size moves with past returns, so its premium mixes size with reversal.",
+            "La dimensione si muove con i rendimenti passati, quindi il suo premio mescola "
+            "dimensione e inversione.",
         ),
     ),
     "fama_macbeth": (

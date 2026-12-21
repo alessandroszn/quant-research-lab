@@ -188,6 +188,7 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "vol_surface": MainChart("surface", r"implied_volatility", by="expiry"),
     "hedging_lab": MainChart("distribution", r"density", by="series"),
     "fama_macbeth": MainChart("cumulative", r".+"),  # 13.2b: the slope is the premium
+    "fama_macbeth_characteristics": MainChart("cumulative", r".+"),  # 19.3b: the same reading
 }
 """Kind -> its main chart; kinds without a dated or long table have none."""
 
@@ -354,6 +355,12 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         _scalar("finest_sd_pnl"),
         _scalar("finest_mean_cost"),
         _scalar("checks_failed"),
+    ),
+    "fama_macbeth_characteristics": (
+        _scalar("log_size_tvalue"),
+        _scalar("months"),
+        _scalar("mean_r_squared"),
+        _scalar("mean_portfolios"),
     ),
     "fama_macbeth": (
         _scalar("cross_sectional_r_squared"),
