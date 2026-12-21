@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 from PySide6.QtCore import (
@@ -95,7 +96,10 @@ class FrameModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self._frame.columns)
 
     def data(self, index: _ModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Cell text (``display`` role only)."""
+        """Cell text, and numbers aligned to the right (design note 22.11)."""
+        if role == Qt.ItemDataRole.TextAlignmentRole and index.isValid():
+            value = self._frame.iloc[index.row(), index.column()]
+            return NUMBER_ALIGNMENT if is_number(value) else None
         if role != Qt.ItemDataRole.DisplayRole or not index.isValid():
             return None
         value = self._frame.iloc[index.row(), index.column()]
@@ -119,6 +123,25 @@ class FrameModel(QAbstractTableModel):
         return str(section + 1)
 
 
+NUMBER_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+"""Where a number sits in its cell: on the right, so that digits line up (design note 22.11)."""
+
+
+def is_number(value: object) -> bool:
+    """Return whether a cell holds a number (a bool is not one)."""
+    # numbers.Real covers NumPy's ints and floats; NumPy's bool is not registered with it.
+    return isinstance(value, numbers.Real) and not isinstance(value, bool)
+
+
+_Table = TypeVar("_Table", bound=QTableView)
+
+
+def striped(table: _Table) -> _Table:
+    """Give a table of results alternate row colours, and return it (design note 22.11)."""
+    table.setAlternatingRowColors(True)
+    return table
+
+
 def fill_table(
     table: QTableWidget,
     headers: Sequence[str],
@@ -132,7 +155,10 @@ def fill_table(
     table.setRowCount(len(rows))
     for r, row in enumerate(rows):
         for c, value in enumerate(row):
-            table.setItem(r, c, QTableWidgetItem(cell_text(value, language)))
+            item = QTableWidgetItem(cell_text(value, language))
+            if is_number(value):
+                item.setTextAlignment(NUMBER_ALIGNMENT)
+            table.setItem(r, c, item)
     table.resizeColumnsToContents()
 
 
@@ -275,7 +301,7 @@ class ResultsPanel(QWidget):
             name = view.output_dir.parent.name
         self.title.setText(f"{name}: {tr_value('status', view.status, language)}")
         for table in view.tables:
-            grid = QTableView()
+            grid = striped(QTableView())
             grid.setModel(FrameModel(table.frame, language, view.kind, table.name))
             grid.resizeColumnsToContents()
             chart = ChartModel.for_table(view.kind, table.name, table.frame)
@@ -290,7 +316,7 @@ class ResultsPanel(QWidget):
             title = table_title(view.kind, table.name, language) or table.name
             self.tabs.addTab(widget, f"{title} · {tr_value('tag', table.tag, language)}")
         if view.scalars:
-            scalars = QTableWidget()
+            scalars = striped(QTableWidget())
             rows = [
                 _scalar_row(name, value, tr_value("tag", tag, language), language)
                 for name, value, tag in view.scalars
@@ -523,9 +549,12 @@ class FirstStep(QWidget):
         self.button = QPushButton(button)
         self.button.setProperty("role", "primary")
         self.button.clicked.connect(lambda: action())
-        layout = QVBoxLayout(self)
+        for label in (self.title, self.text):
+            label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        layout = QVBoxLayout(self)  # centred on the page (design note 22.11)
         layout.setSpacing(12)
+        layout.addStretch(1)
         layout.addWidget(self.title)
         layout.addWidget(self.text)
-        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch(1)
+        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(2)

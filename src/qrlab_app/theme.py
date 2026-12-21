@@ -83,14 +83,14 @@ class Palette:
 
 LIGHT = Palette(
     window="#f5f5f2", surface="#ffffff", surface_alt="#ecebe6", text="#1f1e1d",
-    text_secondary="#5f5e5a", text_muted="#888780", border="#d3d1c7", accent="#185fa5",
+    text_secondary="#5f5e5a", text_muted="#686762", border="#d3d1c7", accent="#185fa5",
     on_accent="#ffffff", info_bg="#e6f1fb", info_text="#0c447c", success_bg="#eaf3de",
     success_text="#27500a", warning_bg="#faeeda", warning_text="#633806", danger="#a32d2d",
 )  # fmt: skip
 DARK = Palette(
     window="#1c1c1b", surface="#262624", surface_alt="#30302e", text="#ecebe6",
-    text_secondary="#b4b2a9", text_muted="#888780", border="#444441", accent="#378add",
-    on_accent="#ffffff", info_bg="#0c447c", info_text="#b5d4f4", success_bg="#27500a",
+    text_secondary="#b4b2a9", text_muted="#a3a29a", border="#444441", accent="#559de6",
+    on_accent="#0d1b2a", info_bg="#0c447c", info_text="#b5d4f4", success_bg="#27500a",
     success_text="#c0dd97", warning_bg="#633806", warning_text="#fac775", danger="#f09595",
 )  # fmt: skip
 
@@ -98,7 +98,7 @@ FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
 _SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 2.2,
           "card_label": 1.0, "lead": 1.4, "bar_value": 1.1, "cell": 1.2,
-          "answer": 1.25}  # fmt: skip
+          "answer": 1.25, "card_title": 1.35, "brand": 1.25}  # fmt: skip
 
 
 def is_dark(app: QApplication) -> bool:
@@ -135,6 +135,7 @@ def stylesheet(
         return " ".join(f"{max(1, round(v * room))}px" for v in values)
 
     images = ICONS.as_posix()  # drawn by the style sheet itself: their colours are fixed
+    accent_hover = QColor(p.accent).darker(112).name()  # the primary button under the mouse
     typeface = f' font-family: "{family}";' if family else ""
     return f"""
 * {{ color: {p.text}; font-size: {points}pt;{typeface} }}
@@ -162,6 +163,11 @@ QLabel[role="answer"] {{ font-size: {size["answer"]}pt; background: {p.surface};
     border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 10px 14px; }}
 QFrame[role="card"] {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: 10px; }}
+QLabel[role="card_title"] {{ font-size: {size["card_title"]}pt; font-weight: 600; }}
+QLabel[role="brand"] {{ font-size: {size["brand"]}pt; font-weight: 700;
+    padding: 14px 12px 8px 12px; }}
+QLabel[role="workspace"] {{ background: {p.surface}; color: {p.text_secondary};
+    border: 1px solid {p.border}; border-radius: 12px; padding: 3px 12px; }}
 QLabel[badge] {{ border-radius: 6px; padding: 2px 8px; font-size: {size["caption"]}pt; }}
 QLabel[badge="in_sample"], QLabel[badge="descriptive"] {{ background: {p.info_bg};
     color: {p.info_text}; }}
@@ -216,6 +222,8 @@ QPushButton[role="question"]:checked {{ padding: 11px 13px; border: 2px solid {p
     font-weight: 600; background: {p.info_bg}; color: {p.info_text}; }}
 QPushButton[role="primary"] {{ background: {p.accent}; color: {p.on_accent};
     border: 1px solid {p.accent}; font-weight: 600; }}
+QPushButton[role="primary"]:hover {{ background: {accent_hover};
+    border: 1px solid {accent_hover}; }}
 QPushButton[role="primary"]:disabled {{ background: {p.surface_alt}; color: {p.text_muted};
     border: 1px solid {p.border}; }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit, QTextEdit {{
@@ -264,11 +272,19 @@ QListWidget::item:hover {{ background: {p.surface_alt}; }}
 QListWidget::item:selected {{ background: {p.surface_alt}; color: {p.text};
     border-left: 3px solid {p.accent}; border-top-left-radius: 0;
     border-bottom-left-radius: 0; }}
-QListWidget#navigation {{ background: {p.window}; border: none; }}
+QListWidget#navigation {{ background: {p.window}; border: none; outline: 0; }}
+QListWidget#navigation::item {{ padding: {px(6, 10)}; margin: 1px 8px; border-radius: 6px; }}
+QListWidget#navigation::item:selected {{ background: {p.info_bg}; color: {p.info_text};
+    border: none; border-radius: 6px; font-weight: 600; }}
 QListWidget#navigation::item:disabled {{ color: {p.text_muted}; font-size:
-    {size["section"]}pt; font-weight: 600; padding-top: 14px; background: transparent; }}
+    {size["section"]}pt; font-weight: 600; padding-top: 16px; background: transparent; }}
 QHeaderView::section {{ background: {p.surface_alt}; color: {p.text_secondary};
     border: none; border-bottom: 1px solid {p.border}; padding: 6px; font-weight: 600; }}
+QHeaderView::section:vertical {{ background: {p.surface}; font-weight: normal;
+    color: {p.text_muted}; border-bottom: none; border-right: 1px solid {p.border}; }}
+QTableCornerButton::section {{ background: {p.surface_alt}; border: none;
+    border-bottom: 1px solid {p.border}; }}
+QTableView::item {{ padding: {px(2, 6)}; }}
 QTabWidget::pane {{ border: 1px solid {p.border}; border-radius: 8px; top: -1px;
     background: {p.surface}; }}
 QTabBar::tab {{ background: transparent; color: {p.text_secondary}; padding: 8px 14px;
@@ -286,7 +302,8 @@ QSlider::handle:horizontal {{ width: 16px; height: 16px; margin: -5px 0; border-
 QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{
     background: {p.border}; border-color: {p.border}; }}
 QStatusBar {{ background: {p.surface}; color: {p.text_secondary};
-    border-top: 1px solid {p.border}; }}
+    border-top: 1px solid {p.border}; padding: 3px 12px; }}
+QStatusBar QLabel {{ padding: 0 10px; }}
 QScrollArea {{ border: none; background: {p.window}; }}
 QScrollArea > QWidget > QWidget {{ background: {p.window}; }}
 QToolTip {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border};

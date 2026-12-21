@@ -56,7 +56,7 @@ from qrlab_app.viewmodels import (
     SettingsViewModel,
     WorkspaceViewModel,
 )
-from qrlab_app.widgets import Dialogs, FirstStep, ResultsPanel, fill_table
+from qrlab_app.widgets import Dialogs, FirstStep, ResultsPanel, fill_table, striped
 
 __all__ = [
     "DataScreen",
@@ -139,6 +139,7 @@ class HomeScreen(QWidget):
         self.open_run = open_run
         self.run_examples = run_examples
         self.path_label = QLabel(tr("home.none", language))
+        self.path_label.setProperty("role", "workspace")
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.examples_button = QPushButton(tr("home.examples", language))
@@ -160,7 +161,7 @@ class HomeScreen(QWidget):
             card.setProperty("role", "card")
             inner = QVBoxLayout(card)
             title = QLabel(tr(f"{question}.title", language))
-            title.setProperty("role", "value")
+            title.setProperty("role", "card_title")
             title.setWordWrap(True)
             text = QLabel(tr(f"{question}.text", language))
             text.setWordWrap(True)
@@ -168,8 +169,9 @@ class HomeScreen(QWidget):
             go = QPushButton(tr("home.go", language, screen=tr(key, language)))
             go.clicked.connect(lambda _=False, k=key: self.go_to_key(k))
             self.question_buttons.append(go)
-            for widget in (title, text, go):
-                inner.addWidget(widget)
+            inner.addWidget(title)
+            inner.addWidget(text)
+            inner.addWidget(go, alignment=Qt.AlignmentFlag.AlignRight)  # its own width (22.11)
             questions.addWidget(card, position // 2, position % 2)
         self.need_workspace = QLabel(tr("home.need_workspace", language))
         self.need_workspace.setProperty("role", "caption")
@@ -199,10 +201,11 @@ class HomeScreen(QWidget):
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.addWidget(disclaimer)
-        layout.addWidget(self.path_label)
+        layout.addWidget(self.path_label, alignment=Qt.AlignmentFlag.AlignLeft)
         buttons = QHBoxLayout()
         for button in (self.examples_button, self.open_button, self.create_button):
             buttons.addWidget(button)
+        buttons.addStretch(1)  # buttons at their own width, not stretched (22.11)
         layout.addLayout(buttons)
         layout.addWidget(self.message)
         layout.addWidget(self.need_workspace)
@@ -292,6 +295,9 @@ class HomeScreen(QWidget):
             if not entry.exists:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self.recent.addItem(item)
+        # As tall as its rows, up to the old 120 px: no large empty box (design note 22.11).
+        row = self.recent.sizeHintForRow(0) if entries else 0
+        self.recent.setFixedHeight(min(120, len(entries) * row + 2 * self.recent.frameWidth() + 8))
         self.recent.setVisible(bool(entries))
         self.no_recent.setVisible(not entries)
 
@@ -901,7 +907,7 @@ class QueueScreen(QWidget):
         self.dialogs = dialogs
         self.language = language
         self.on_queue = on_queue
-        self.table = QTableWidget()
+        self.table = striped(QTableWidget())
         self.cancel_button = QPushButton(tr("queue.cancel", language))
         self.open_button = QPushButton(tr("queue.open", language))
         self.clear_button = QPushButton(tr("queue.clear", language))
@@ -963,7 +969,7 @@ class HistoryScreen(QWidget):
         self.model = model
         self.dialogs = dialogs
         self.language = language
-        self.table = QTableWidget()
+        self.table = striped(QTableWidget())
         self.message = QLabel("")
         self.open_button = QPushButton(tr("history.open", language))
         self.open_button.clicked.connect(self._open)
@@ -1026,7 +1032,7 @@ class DataScreen(QWidget):
         self.plain.setUniformRowHeights(True)
         self.needs = QLabel("")
         self.needs.setWordWrap(True)
-        self.table = QTableWidget()  # the technical listing
+        self.table = striped(QTableWidget())  # the technical listing
         self.details_button = QPushButton(tr("data.details", language))
         self.details_button.setCheckable(True)
         self.details_button.toggled.connect(self.table.setVisible)
