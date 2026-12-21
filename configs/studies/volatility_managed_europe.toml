@@ -1,0 +1,34 @@
+# Study 1 out of sample on Europe (step 19.4). Pre-registered in
+# docs/design/19.4-study-1-international.md; report: docs/studies/01-volatility-managed.md, §8.
+# Inputs: the Ken French files of the 202610 Bloomberg vintage in the git-ignored raw store
+# (the note lists the SHA-256 of every file).
+
+[experiment]
+name = "study1-international"
+kind = "study_volatility_managed"
+hypothesis = "Out of sample, 1990-2026. H1 and H2 as in the US study, per region. H3: managed momentum (cap 5x, 10 bp) has a higher net Sharpe ratio than momentum; Europe primary."
+seed = 20261221
+
+[inputs]
+ff3_daily = "../../data/raw/ken_french/Europe_3_Factors_Daily/20261208T122823Z_23542b0392a9.zip"
+ff3_monthly = "../../data/raw/ken_french/Europe_3_Factors/20261201T164312Z_a8615ddb136a.zip"
+ff5_daily = "../../data/raw/ken_french/Europe_5_Factors_Daily/20261208T122824Z_4bde3af1d986.zip"
+ff5_monthly = "../../data/raw/ken_french/Europe_5_Factors/20261216T232558Z_aaa118e117dc.zip"
+mom_daily = "../../data/raw/ken_french/Europe_Mom_Factor_Daily/20261208T122825Z_109c8b5aee7b.zip"
+mom_monthly = "../../data/raw/ken_french/Europe_Mom_Factor/20261216T232558Z_2006c004b5b8.zip"
+
+[parameters]
+factors = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"]
+start = 1990-07-01
+end = 2026-10-31
+demean_daily = false
+hac_lags = 6
+burn_in_months = 120
+leverage_caps = [5.0, 2.0, inf]
+costs_bp = [0, 10, 25]
+significance = 0.05
+bootstrap = { mean_block_length = 6.0, n_resamples = 2000, confidence = 0.95 }
+region = "europe"
+
+[output]
+directory = "../../results/studies/volatility-managed-international/europe"

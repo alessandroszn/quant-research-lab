@@ -750,6 +750,9 @@ a transient error.**
 ### 19.4 Study 1 out of sample on Developed and Europe (8–12 h)
 - Pre-registered before any number is computed.
 - The data is already stored.
+- **Done:** two configs, from 1990, and a new §8 of the Study 1 page. Volatility-managed
+  momentum is replicated in Europe (cap 5×, 10 bp: +0.67 Sharpe a year, p 0.002); the other
+  factors again gain nothing in real time.
 
 ### 19.5 Study 5 again, with longer blocks (4–6 h)
 - H4's drawdown test with blocks that keep 2008-09 whole, pre-registered.

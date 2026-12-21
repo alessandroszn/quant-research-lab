@@ -66,6 +66,7 @@ USD over the US T-bill, from July 1990. The configs above set no region, so they
 files exactly as pre-registered, and every result on this page is US-only and unchanged. A run
 on Developed or Europe data would test H1 and H2 on a new sample. It would need its own
 pre-registration, written before its results are seen, and none has been made.
+*(Added 2026-12-21: that run has now been made, pre-registered in design note 19.4; see §8.)*
 
 ## 3. Specification
 
@@ -225,6 +226,169 @@ unmanaged factor is the HAC test above.
 - **Fixed settings:** the HAC lags (6), the bootstrap block length (6) and the 120-month burn-in
   were fixed in advance and not tuned. Their sensitivity was not explored, to avoid a
   specification search.
+
+## 8. Out of sample: Developed and Europe (step 19.4)
+
+Added on 2026-12-21. Sections 1–7 above are the US study as published, unchanged. This section
+is a new test on new data: the hypotheses, decision rules and settings were pre-registered in
+[`docs/design/19.4-study-1-international.md`](../design/19.4-study-1-international.md), approved
+before any number on these files was computed.
+
+### 8.1 Hypotheses and data
+
+- **H1 and H2:** as in §1, tested in each region separately, with the same tests and the same
+  Holm families.
+- **H3, new:** real-time managed momentum at cap 5× and 10 bp has a higher net Sharpe ratio
+  than momentum. It is the out-of-sample test of the US exception, a single pre-specified test
+  at 5 %, two-sided. **Europe is its primary sample**; Developed is secondary, because its 23
+  markets include the United States.
+- **Data:** Kenneth R. French's Developed and Europe factors (Bloomberg database 202610), in
+  USD, Mkt-RF over the US one-month T-bill, daily rows on every weekday. The twelve files and
+  their SHA-256 are listed in the design note.
+- **Samples:**
+  - managed months 1990-08 to 2026-10 (435), and 1990-12 to 2026-10 for momentum (431);
+  - out of sample, after the 120-month burn-in: 2000-08 to 2026-10 (315), and 2000-12 to
+    2026-10 for momentum (311).
+- **Settings:** those of the US main run in §3, unchanged. The seed is 20261221.
+- **Configurations tried:** two, one per region, under their own experiment name, so the
+  deflated Sharpe ratio uses N = 54 × 2 = 108. Each was run twice; the second pass matched the
+  first byte for byte, apart from Developed's N and DSR in the first pass.
+
+**Power, worked out before the run.** Scaling the US standard error to 311 months, an effect
+of the US size (0.31 a year) would have given an expected z of about 1.5, and so reached
+significance only about one time in three. A non-significant H3 would therefore have been
+*inconclusive*, never a failure to replicate. The observed standard errors were close to that
+estimate: 0.22 a year in Europe and 0.20 in Developed, against 0.205 predicted.
+
+**Reproduce:**
+
+```bash
+uv run qrlab run configs/studies/volatility_managed_developed.toml
+uv run qrlab run configs/studies/volatility_managed_europe.toml
+```
+
+Run both, then both again, so each reads N = 108 in the trial ledger.
+
+### 8.2 In-sample results (full-sample $c$: look-ahead by construction)
+
+| Factor | Developed α p.a. | t (HAC) | p Holm | Europe α p.a. | t (HAC) | p Holm |
+|---|---:|---:|---:|---:|---:|---:|
+| Mkt-RF | 1.58 % | 0.77 | 1.000 | 2.33 % | 1.04 | 1.000 |
+| SMB | 0.26 % | 0.36 | 1.000 | 0.83 % | 1.06 | 1.000 |
+| HML | 1.75 % | 1.15 | 1.000 | 1.57 % | 0.94 | 1.000 |
+| RMW | 1.88 % | 2.61 | **0.047** | 1.24 % | 1.73 | 0.422 |
+| CMA | 0.15 % | 0.15 | 1.000 | −0.50 % | −0.47 | 1.000 |
+| Mom | 9.94 % | 4.55 | **<0.001** | 14.19 % | 6.62 | **<0.001** |
+
+Momentum's appraisal ratio is 0.88 a year in Developed and 1.22 in Europe (0.82 in the US).
+
+### 8.3 Out-of-sample results (real-time $c_t$, after costs)
+
+Cap 5×. Annualised Sharpe ratios; z and the Holm p-value test managed minus unmanaged, within
+each cap and cost pair. The 0 bp column is gross, 10 and 25 bp are net.
+
+**Developed:**
+
+| Factor | SR factor | SR managed, 0 bp | 10 bp | 25 bp | z (0 / 10 / 25 bp) | p Holm (0 / 10 / 25 bp) | Mean weight | Turnover p.a. |
+|---|---:|---:|---:|---:|---|---|---:|---:|
+| Mkt-RF | 0.43 | 0.50 | 0.45 | 0.37 | 0.33 / 0.09 / −0.29 | 1.00 / 1.00 / 1.00 | 0.90 | 6.1 |
+| SMB | −0.08 | 0.08 | −0.01 | −0.15 | 1.35 / 0.56 / −0.64 | 0.89 / 1.00 / 1.00 | 1.19 | 7.2 |
+| HML | 0.44 | 0.55 | 0.48 | 0.37 | 0.52 / 0.18 / −0.35 | 1.00 / 1.00 / 1.00 | 1.02 | 5.6 |
+| RMW | 0.68 | 0.68 | 0.57 | 0.39 | −0.02 / −0.71 / −1.76 | 1.00 / 1.00 / 0.31 | 0.92 | 5.0 |
+| CMA | 0.51 | 0.33 | 0.20 | 0.01 | −0.87 / −1.50 / −2.47 | 1.00 / 0.67 / 0.08 | 1.56 | 7.8 |
+| Mom | 0.40 | 0.95 | 0.88 | 0.79 | 2.74 / 2.41 / 1.90 | **0.037** / 0.097 / 0.287 | 0.97 | 5.8 |
+
+**Europe:**
+
+| Factor | SR factor | SR managed, 0 bp | 10 bp | 25 bp | z (0 / 10 / 25 bp) | p Holm (0 / 10 / 25 bp) | Mean weight | Turnover p.a. |
+|---|---:|---:|---:|---:|---|---|---:|---:|
+| Mkt-RF | 0.32 | 0.33 | 0.29 | 0.24 | 0.05 / −0.16 / −0.47 | 1.00 / 1.00 / 1.00 | 0.93 | 5.9 |
+| SMB | 0.10 | 0.25 | 0.16 | 0.03 | 1.31 / 0.53 / −0.66 | 0.94 / 1.00 / 1.00 | 1.32 | 7.8 |
+| HML | 0.58 | 0.73 | 0.65 | 0.54 | 0.82 / 0.42 / −0.22 | 1.00 / 1.00 / 1.00 | 0.95 | 6.0 |
+| RMW | 0.51 | 0.38 | 0.27 | 0.10 | −0.95 / −1.80 / −3.01 | 1.00 / 0.29 / **0.016** | 0.84 | 5.2 |
+| CMA | 0.46 | 0.21 | 0.08 | −0.10 | −1.25 / −1.89 / −2.89 | 0.94 / 0.29 / **0.019** | 1.12 | 6.7 |
+| Mom | 0.73 | 1.45 | 1.40 | 1.32 | 3.33 / 3.10 / 2.73 | **0.005** / **0.012** / **0.025** | 0.98 | 6.2 |
+
+**H3, the pre-specified test** (momentum, cap 5×, 10 bp; differences a year, with the
+stationary-bootstrap 95 % interval):
+
+| Region | SR managed − SR factor | z | p (single test) | 95 % interval |
+|---|---:|---:|---:|---|
+| Europe (primary) | 1.40 − 0.73 = **0.67** | 3.10 | **0.002** | 0.26 to 1.05 |
+| Developed (secondary) | 0.88 − 0.40 = **0.48** | 2.41 | **0.016** | 0.13 to 0.84 |
+
+**Other caps and costs:**
+
+- **Momentum in Europe** is significantly better in all nine cap and cost pairs (Holm p from
+  0.001 to 0.025), including 25 bp and no cap.
+- **Momentum in Developed** is significantly better only at 0 bp, at every cap (Holm p 0.033
+  to 0.049). At 10 and 25 bp it is not, after Holm.
+- **The other five factors** never have a significantly higher Sharpe ratio, in either region.
+  The managed Sharpe ratio is higher in 26 of the 54 Developed variants and 21 of the 54
+  Europe variants; nine of each are momentum's.
+- **Significantly worse:** in Europe at 25 bp, managed RMW (caps 5× and none) and managed CMA
+  (all three caps). Nothing is significantly worse in Developed.
+
+**Multiple testing beyond the pre-specified families.** Holm across all 54 variants of a region
+leaves nothing in Developed (smallest adjusted p 0.30). In Europe, managed momentum survives at
+cap 2× with 0 and 10 bp (adjusted p 0.009 and 0.024), and at caps 5× and none with 0 bp (0.046).
+
+**Deflated Sharpe ratio** (N = 108; against zero, not against the unmanaged factor): the best
+variant is momentum with no cap at 0 bp in Developed (DSR 0.84), and momentum at cap 2× and
+0 bp in Europe (DSR 0.96).
+
+**Independent check.** For momentum in both regions, a scratch script read the raw zips
+without the library's parser and recomputed, with NumPy and statsmodels:
+
+- the signal, c and the in-sample alpha;
+- the real-time weights at cap 5×, the net Sharpe ratios at 10 bp, the mean weight and the
+  turnover;
+- the HAC z of the Sharpe-ratio difference, with its own delta-method code (Bartlett kernel,
+  6 lags).
+
+All match the kind's output to the digits shown. The in-sample t differs only by the
+small-sample factor n/(n − k) that the library applies.
+
+### 8.4 Verdicts, by the pre-registered rules
+
+- **H1, partly supported, as in the US.** Momentum's managed alpha is positive and significant
+  after Holm in both regions, and RMW's in Developed. The market's, significant in the US, is
+  not significant in either region. The other alphas are small and not significant.
+- **H2, supported for five of the six factors in both regions.** Mkt-RF, SMB, HML, RMW and CMA
+  never have a significantly higher net Sharpe ratio. In Europe at 25 bp, volatility management
+  makes RMW and CMA significantly *worse*, as it made SMB and CMA worse in the US.
+- **H2 rejected for momentum, in both regions.** In Europe at every cap and cost; in Developed
+  at 0 bp only.
+- **H3, replicated in Europe, the primary sample:** a difference of 0.67 a year, z 3.10,
+  p 0.002. Its interval, 0.26 to 1.05, contains the US estimate of 0.31. **Developed agrees**
+  (0.48, p 0.016), but that is not independent evidence, since it contains the US.
+
+So the one US result that survived costs, the volatility-managed momentum, holds on European
+stocks over 2000–2026, with a point estimate larger than the US one (whose value lies
+inside its interval). The other US conclusion also holds:
+volatility management does not help the other five factors in real time, and after costs it
+can hurt them.
+
+### 8.5 Limits of this section
+
+- **A new cross-section, not a new period.** The out-of-sample years, 2000–2026, are inside the
+  US study's sample, and European and US factors are correlated over them. A common shock (for
+  example a momentum crash in a volatile market) would favour volatility-managed momentum in
+  both.
+- **One episode can matter.** About 26 years is a short sample for a strategy whose advantage
+  comes from avoiding rare, volatile months. This section does not decompose the difference by
+  period: that was not pre-registered.
+- **Currency.** Returns are in USD. For a euro investor, the market factor includes the
+  EUR/USD move; the long-short factors are close to currency-neutral. Nothing is converted.
+- **Costs and funding:** as in §7. The cost model does not charge the factor's own rebalancing
+  at weights above 1. Here the mean weight of managed momentum is close to 1 (0.97 and 0.98 at
+  cap 5×), against 1.77 in the US, so that limitation matters less than it did there.
+- **Paper portfolios.** The international factors, like the US ones, have no fees, market impact
+  or short-sale costs.
+- **Data revisions.** The numbers belong to the 202610 vintage, pinned by the hashes in the
+  design note.
+- **Developed ex US**, the clean test of the developed world without the US, was not run: its
+  daily files are not yet in the parser (`docs/IDEAS.md`).
 
 ## References
 

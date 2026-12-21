@@ -171,6 +171,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
     positions only these rules give the same numbers as before, to the last digit.
   - Existing configs and their results do not change. No new dependency.
+- **Study 1 out of sample on Developed and Europe** (step 19.4, pre-registered in design note
+  `docs/design/19.4-study-1-international.md` before any number on these files was computed).
+  - **Two study configs,** `configs/studies/volatility_managed_developed.toml` and
+    `volatility_managed_europe.toml`, on the Ken French files of the 202610 vintage, from 1990,
+    with the US study's settings unchanged and their own trial ledger (N = 108).
+  - **A new §8 in `docs/studies/01-volatility-managed.md`.** The pre-specified test of the US
+    exception is replicated in Europe, the primary sample: real-time volatility-managed
+    momentum at cap 5× and 10 bp has a net Sharpe ratio higher by 0.67 a year (z 3.10,
+    p 0.002). The other five factors again gain nothing in real time.
+  - No code change and no new dependency. Sections 1–7 of the study are unchanged, apart from one
+    dated sentence pointing to §8.
 - **Fama-MacBeth on unbalanced panels and lagged characteristics** (step 19.3, design note
   `docs/design/19.3-fama-macbeth-unbalanced.md`).
   - **`qrlab.stats.characteristic_premia`:** one cross-section a period on the assets with a
