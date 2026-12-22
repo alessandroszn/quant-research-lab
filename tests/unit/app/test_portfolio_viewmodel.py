@@ -7,12 +7,19 @@ built from the saved files runs, and its notice says the cost was declared.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import csv
+import hashlib
+import tomllib
+import zipfile
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from qrlab.data.provenance import Provenance
+from qrlab.data.store import RawStore
 from qrlab.experiments import run_experiment
+from qrlab.experiments.benchmark_files import BenchmarkTyped
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds.portfolio_report import DECLARED_COST
 from qrlab.portfolio import NATIVE_COLUMNS
@@ -123,11 +130,17 @@ def test_save_writes_both_files_and_the_report_runs(tmp_path: Path) -> None:
     with pytest.raises(AppError, match="already exists"):
         model.create_report("mine-report")
 
-    # What the user fills in on the report screen: prices, their mapping, checks, parameters.
+    _fill_in(model, config, "2026-01-02,50\n2026-01-30,55\n")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record.get("error")
+    assert DECLARED_COST in str(result.record["notice"])
+
+
+def _fill_in(model: PortfolioViewModel, config: Path, prices: str) -> None:
+    """Fill in what the user does on the report screen: prices, mapping, checks, parameters."""
+    text = config.read_text(encoding="utf-8")
     data = model.workspace.require() / "data"
-    (data / "prices.csv").write_text(
-        "date,IE0000000012\n2026-01-02,50\n2026-01-30,55\n", encoding="utf-8"
-    )
+    (data / "prices.csv").write_text(f"date,IE0000000012\n{prices}", encoding="utf-8")
     (data / "prices.toml").write_text(
         'file_format = "csv"\nskip_rows = 0\nvalue_affixes = []\nmissing_tokens = []\n'
         'date_column = "date"\ndate_format = "%Y-%m-%d"\ndelimiter = ","\n'
@@ -154,9 +167,6 @@ def test_save_writes_both_files_and_the_report_runs(tmp_path: Path) -> None:
         assert old in text, old
         text = text.replace(old, new)
     config.write_text(text, encoding="utf-8")
-    result = run_experiment(config, kinds=KINDS, overwrite=False)
-    assert result.succeeded, result.record.get("error")
-    assert DECLARED_COST in str(result.record["notice"])
 
 
 def test_saved_rows_come_back_sorted(tmp_path: Path) -> None:
@@ -352,6 +362,99 @@ def test_a_report_without_a_blocks_file_has_no_blocks_input(tmp_path: Path) -> N
     config = model.create_report("report")
     lines = config.read_text(encoding="utf-8").splitlines()
     assert not [line for line in lines if line.startswith("blocks =")]  # only the template's hint
+
+
+# ----------------------------------------------------------------------- benchmark (20.3)
+def _store(model: PortfolioViewModel, *datasets: tuple[str, str]) -> None:
+    store = RawStore(model.workspace.require() / "data")
+    for source, dataset in datasets:
+        content = f"synthetic {dataset}".encode()
+        store.put(content, Provenance(
+            source=source, dataset=dataset, url="https://example.invalid", retrieved_at=NOW,
+            sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content), terms="none",
+        ))  # fmt: skip
+
+
+def test_the_benchmark_is_saved_read_back_and_given_to_the_report(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    model.set_benchmark(name="Mine, 60/40", rebalancing="quarterly")
+    model.set_benchmark_weight("us_equity", " 60 ")
+    model.set_benchmark_weight("us_cash", "30")
+    assert model.benchmark_total() == 90.0
+    problem = model.save()
+    assert problem is not None
+    assert (problem.table, problem.row) == ("benchmark", None)
+    assert "add up to 0.9" in str(problem.values["error"])
+    folder = model.workspace.require() / "portfolios" / "mine"
+    assert not (folder / "benchmark.toml").exists()
+    model.set_benchmark_weight("us_cash", "40")
+    assert model.save() is None
+    assert not _dirty(model)
+    assert model.benchmark == BenchmarkTyped(
+        "Mine, 60/40", "quarterly", {"us_equity": "60", "us_cash": "40"}
+    )
+    with pytest.raises(AppError) as missing:
+        model.create_report("report", "it")
+    assert missing.value.key == "portfolio.benchmark_missing"
+    assert not (model.workspace.require() / "configs" / "report.toml").exists()
+
+    _store(model, ("ken_french", "F-F_Research_Data_Factors"), ("ecb", "eurofxref-hist"))
+    config = tomllib.loads(model.create_report("report", "it").read_text(encoding="utf-8"))
+    assert config["parameters"]["benchmark"] == {
+        "name": "Mine, 60/40", "source": "blocks", "rebalancing": "quarterly",
+        "weights": {"us_equity": 0.6, "us_cash": 0.4},
+    }  # fmt: skip
+    data = config["inputs"]["benchmark_data"]
+    assert sorted(data) == ["ecb_fx", "kf_us"]
+    assert all((model.workspace.require() / "configs" / p).is_file() for p in data.values())
+
+    model.remove_benchmark_block("us_cash")
+    assert _dirty(model)
+    model.revert()
+    assert len(model.benchmark.weights) == 2
+    for block in ("us_cash", "us_equity"):
+        model.remove_benchmark_block(block)
+    assert model.save() is None
+    assert not (folder / "benchmark.toml").exists()
+
+
+def _zip(folder: Path, member: str, text: str) -> bytes:
+    path = folder / "synthetic.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(member, text)
+    return path.read_bytes()
+
+
+def test_the_report_with_the_benchmark_runs(tmp_path: Path) -> None:
+    """The fund is flat in February and up 10 % in March; the bills make 0.5 % a month."""
+    months = "".join(f"{m},    1.00,    0.00,    0.00,    0.50\r\n" for m in range(202601, 202604))
+    days = [date(2026, 4, 2) - timedelta(days=n) for n in range(125)]
+    model = _filled(tmp_path)
+    store = RawStore(model.workspace.require() / "data")
+    for source, dataset, member, text in (
+        ("ken_french", "F-F_Research_Data_Factors", "F-F_Research_Data_Factors.csv",
+         f"Synthetic.\r\n\r\n,Mkt-RF,SMB,HML,RF\r\n{months}"),
+        ("ecb", "eurofxref-hist", "eurofxref-hist.csv",
+         "Date,USD,\n" + "".join(f"{d},1.25,\n" for d in days if d.weekday() < 5)),
+    ):  # fmt: skip
+        content = _zip(tmp_path, member, text)
+        store.put(content, Provenance(
+            source=source, dataset=dataset, url="https://example.invalid", retrieved_at=NOW,
+            sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content), terms="none",
+        ))  # fmt: skip
+    model.set_benchmark(name="Bills", rebalancing="never")
+    model.set_benchmark_weight("us_cash", "100")
+    assert model.save() is None
+    config = model.create_report("mine-report")
+    _fill_in(model, config, "2026-01-02,50\n2026-01-30,55\n2026-02-27,55\n2026-03-31,60.5\n")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record.get("error")
+    text = (result.output_dir / "benchmark.csv").read_text(encoding="utf-8")
+    table = list(csv.DictReader(text.splitlines()))
+    assert [float(r["benchmark"]) for r in table] == pytest.approx([0.005, 0.005], abs=1e-10)
+    # 50 units left at 55 and 3,750 EUR of cash: 6,500 EUR, then 6,775 EUR.
+    own = [float(r["portfolio"]) for r in table]
+    assert own == pytest.approx([0.0, 275 / 6500], abs=1e-10)
 
 
 def test_an_unreadable_blocks_file(tmp_path: Path) -> None:

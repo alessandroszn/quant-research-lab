@@ -397,6 +397,32 @@ def test_benchmark_section_without_measures_says_why() -> None:
     assert "Benchmark: USD rate" in html
 
 
+def test_composite_section_lists_weights_dates_and_months_left_out() -> None:
+    """The weights by date, the months not compared and, with 12 months a side, no warning."""
+    from qrlab.portfolio import Rebalancing
+    from qrlab.reporting import CompositeSummary
+
+    composite = CompositeSummary(
+        "blocks", Rebalancing.YEARLY,
+        ((D1, {"World": 0.6, "Bonds": 0.4}), (D3, {"World": 1.0})),
+        (("2026-01", "part"), ("2026-05", "block"), ("2026-06", "block")),
+    )  # fmt: skip
+    captured = {"up_capture": 1.1, "down_capture": 0.9, "up_periods": 12, "down_periods": 12}
+    html = render_html(
+        toy_report(Language.EN, benchmark=_benchmark(composite=composite, **captured))
+    )
+    assert "at the end of every calendar year" in html
+    assert "2026-01 (the portfolio does not cover the whole month); 2026-05, 2026-06 (a" in html
+    assert "Components of the benchmark" in html
+    assert "110.00%" in html or "110.00 %" in html
+    assert "say little" not in html
+    few = _benchmark(composite=composite, **(captured | {"down_periods": 11}))
+    assert "say little" in render_html(toy_report(Language.EN, benchmark=few))
+    none = _benchmark(up_periods=3, reasons={"down_capture": "the benchmark has no down periods"})
+    html = render_html(toy_report(Language.IT, benchmark=none))
+    assert "Cattura dei ribassi" in html
+
+
 def test_benchmark_section_without_a_period() -> None:
     summary = _benchmark(window_start=None, window_end=None, n_periods=0,
                          portfolio_total=None, benchmark_total=None)  # fmt: skip

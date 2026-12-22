@@ -232,13 +232,19 @@ def config_template(
     *,
     inputs: Mapping[str, str] | None = None,
     parameters: Mapping[str, str] | None = None,
+    groups: Mapping[str, Mapping[str, str]] | None = None,
 ) -> str:
     """Return a skeleton config for ``kind``: every required key, values left to fill in.
 
     ``inputs`` (paths, relative to the config) and ``parameters`` (TOML values, e.g.
     ``'"native"'``) are written filled in instead (phase 8.8); their names must be the kind's.
+    ``groups`` does the same for the input groups: the files by key (design note 20.3).
     """
     given_inputs = dict(inputs or {})
+    given_groups = dict(groups or {})
+    unknown = sorted(set(given_groups) - set(kind.input_groups))
+    if unknown:
+        raise ValidationError(f"unknown input groups {unknown} for {kind.name}")
     given = dict(parameters or {})
     unknown = sorted(set(given_inputs) - set(kind.inputs) - set(kind.optional_inputs))
     if unknown:
@@ -278,6 +284,10 @@ def config_template(
     lines += [input_line(name, False) for name in kind.inputs]
     lines += [input_line(name, True) for name in kind.optional_inputs]
     for group in kind.input_groups:
+        if given_groups.get(group):
+            lines += ["", f"[inputs.{group}]"]
+            lines += [f"{k} = {json.dumps(v)}" for k, v in given_groups[group].items()]
+            continue
         lines += [
             "",
             f"# [inputs.{group}]  # optional group: one file per key",

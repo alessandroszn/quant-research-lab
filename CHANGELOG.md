@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A composite benchmark, and capture ratios, in the portfolio report** (step 20.3, design note
+  `docs/design/20.3-composite-benchmark.md`).
+  - **Several components** with stated weights, a rebalancing rule (`never`, `monthly`,
+    `quarterly`, `yearly`: none is assumed) and new weights from a date. The report lists them, and
+    `benchmark_weights.csv` holds the weights before and after every rebalancing.
+  - **From your files or from building blocks.** Blocks are compared month by month; the months
+    left out are named with their reason. New input groups: `extra_benchmark`,
+    `extra_benchmark_mapping` and `benchmark_data`.
+  - **Up and down capture** for every benchmark on monthly returns, with the number of months behind
+    each and a warning below 12. New scalars: `up_capture`, `down_capture`, `up_months`,
+    `down_months` and `compared_total`. No existing number changes.
+  - **In the app:** a *Benchmark* tab in *My funds*, saved as `benchmark.toml`, which a new report's
+    config takes over with the stored data it needs. The report's sentence compares the two returns.
 - **More data: 82 new building blocks, and results in euros from 1974** (step 22.16, design note
   `docs/design/22.16-more-data.md`).
   - **A euro before 1999,** `euro_before_1999`, in every analysis on blocks and in a project

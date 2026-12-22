@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QLine
 
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.portfolios import INSTRUMENT_FIELDS, NATIVE_COLUMNS
+from qrlab_app.block_picker import BlockDialog
 from qrlab_app.portfolio import PortfolioViewModel, Problem
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_screen import PortfolioScreen
@@ -135,6 +136,68 @@ def test_a_typed_block_redraws_after_its_own_signal(qapp: QApplication, tmp_path
     redrawn = screen.blocks.item(0, 3)
     assert redrawn is not None
     assert redrawn.text() == "developed_equity"
+
+
+def test_the_benchmark_tab(qapp: QApplication, tmp_path: Path) -> None:
+    """Design note 20.3, D: blocks chosen in the picker, weights typed, the total beside them."""
+    workspace = WorkspaceViewModel()
+    workspace.create(tmp_path / "ws")
+    model = PortfolioViewModel(
+        workspace, kinds=KINDS, now=lambda: datetime(2026, 11, 19, tzinfo=UTC)
+    )
+    dialogs = Dialogs(
+        pick_folder=lambda t: None, ask_text=lambda p: "mine", ask_choice=lambda p, o: None,
+        confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
+        open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
+    )  # fmt: skip
+    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda path: None)
+    tab = screen.benchmark_page
+    assert not tab.isEnabled()  # no portfolio yet
+    screen.new_button.click()
+    assert tab.isEnabled()
+    screen.tabs.setCurrentWidget(tab)
+    assert "Nessun benchmark" in tab.total.text()
+
+    def tick(dialog: QDialog) -> bool:
+        assert isinstance(dialog, BlockDialog)
+        dialog.picker.choose(["developed_equity", "euro_cash"])
+        return True
+
+    screen.open_dialog = tick
+    tab.choose_button.click()
+    assert tab.name.text() == model.benchmark.name == "Il mio benchmark"
+    assert tab.weights.rowCount() == 2
+    assert "?" in tab.total.text()
+    for row, text in enumerate(("62,5", "30")):
+        tab.weights.item(row, 1).setText(text)  # type: ignore[union-attr]
+    assert model.benchmark.weights == {"developed_equity": "62.5", "euro_cash": "30"}
+    assert tab.total.text() == "Totale: 92,5 %, non 100 %"
+    tab.weights.item(1, 1).setText("37,5")  # type: ignore[union-attr]
+    assert tab.total.text() == "Totale: 100 %"
+    tab.rebalancing.setCurrentIndex(tab.rebalancing.findData("never"))
+    tab.rebalancing.activated.emit(tab.rebalancing.currentIndex())
+    assert model.benchmark.rebalancing == "never"
+    tab.name.setText("")
+    tab.name.textEdited.emit("Prova")
+    assert model.benchmark.name == "Prova"
+    screen._render()
+    assert tab.weights.item(0, 1).text() == "62,5"  # type: ignore[union-attr]
+
+    refuse = Refuse()
+    screen.open_dialog = refuse
+    tab.choose_button.click()
+    assert refuse.opened == 1
+    assert len(model.benchmark.weights) == 2
+    tab.weights.setCurrentCell(0, 0)
+    screen.remove_button.click()
+    assert list(model.benchmark.weights) == ["euro_cash"]
+    tab.weights.setCurrentCell(-1, -1)
+    screen.remove_button.click()  # nothing chosen: nothing removed
+    assert len(model.benchmark.weights) == 1
+    screen.tabs.setCurrentWidget(screen.instruments)
+    screen._show_problem(Problem("benchmark", None, "portfolio.library", {"error": "0.375"}))
+    assert screen.tabs.currentWidget() is tab
+    assert "0.375" in screen.message.text()
 
 
 def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:

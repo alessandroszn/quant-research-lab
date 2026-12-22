@@ -41,6 +41,19 @@ directory = "../../results/example-risk-report"
   Each file is recorded as `<group>.<key>` (here `extra_prices.usd`), with its SHA-256, like
   any other input. Keys must be non-empty and contain no dot; `qrlab kinds` lists the groups
   each kind accepts.
+- **A composite benchmark** (step 20.3). `portfolio_report` compares the portfolio with one series
+  from a file (`benchmark = { name = "..." }`), or with several components:
+  ```toml
+  [parameters.benchmark]
+  name = "60 % world shares, 40 % euro government bonds"
+  source = "blocks"                     # or "files": the columns of your benchmark files
+  weights = { developed_equity = 0.6, euro_gov_10y = 0.4 }
+  rebalancing = "yearly"                # never, monthly, quarterly or yearly: there is no default
+  changes = [ { from = 2025-01-01, weights = { developed_equity = 0.5, euro_gov_10y = 0.5 } } ]
+  ```
+  With blocks, their source files go in `[inputs.benchmark_data]` (for example `kf_developed`,
+  `yc_9y`, `yc_10y`, `ecb_fx`; validation names a missing one). With files, `benchmark` holds the
+  first one and `[inputs.extra_benchmark]` those in other currencies.
 - **Conventions are explicit.** Periods per year, the date format and decimal separator of
   input files, execution lags and cost models are parameters. Nothing is guessed.
 - **Templates.** `qrlab.experiments.workspace.config_template` writes a commented template for

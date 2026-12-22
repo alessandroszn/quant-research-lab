@@ -442,6 +442,18 @@ def test_portfolio_report(tmp_path: Path) -> None:
     assert answer(none).it.endswith("i controlli non hanno trovato problemi critici.")  # type: ignore[union-attr]
 
 
+def test_portfolio_report_against_a_benchmark(tmp_path: Path) -> None:
+    """The months compared can be fewer than the report's: the sentence says so (20.3)."""
+    folder = _run(tmp_path / "a", "portfolio_report", {"twr_total": 0.032, "end_value": 15480.0,
+                  "critical_findings": 0.0, "compared_total": 0.028,
+                  "benchmark_total": 0.081})  # fmt: skip
+    found = _check(answer(folder), folder)
+    assert found.en.endswith(" Where the two can be compared, it made 2.8% and the benchmark 8.1%.")
+    assert found.it.endswith(
+        " Dove i due si possono confrontare, ha reso il 2,8 % e il benchmark l'8,1 %."
+    )
+
+
 def test_risk_report(tmp_path: Path) -> None:
     folder = _run(tmp_path / "a", "risk_report", {"volatility_annual": 0.082,
                   "backtest_exceedances": 4.0,

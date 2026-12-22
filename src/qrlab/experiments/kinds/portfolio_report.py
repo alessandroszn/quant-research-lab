@@ -135,6 +135,16 @@ with an ``estr`` input, else on returns). The run writes ``benchmark.csv`` and t
 ``beta_se``, ``alpha_annual``, ``alpha_annual_se`` and ``r_squared`` when they exist; the
 checks then get both series on those periods, so ``risk.beta`` applies.
 
+The benchmark may be a **composite** (design note 20.3): ``source`` (``"files"`` or ``"blocks"``),
+``weights`` (component = weight), ``rebalancing`` (``"never"``, ``"monthly"``, ``"quarterly"``,
+``"yearly"``: the last valuation date of the calendar period) and optionally ``changes`` (a list
+of ``{ from, weights }``). With files the components are the columns of ``benchmark`` and of the
+``extra_benchmark`` files, one per currency; with blocks, monthly building blocks, whose source
+files go in the group ``benchmark_data`` under the names the lab's kinds use, and the comparison
+is made month by month. The run then writes ``benchmark_weights.csv`` as well. Every benchmark on
+monthly returns gives the scalars ``up_capture``, ``down_capture``, ``up_months`` and
+``down_months``.
+
 Building blocks (design note 15.2), optional: a ``blocks`` input, the owner's TOML file that
 says each held fund (by ISIN) and the cash in each currency in building blocks of the Portfolio
 Lab (:func:`qrlab.blocks.parse_block_mapping`). It is applied on the last valuation date, to
@@ -151,13 +161,14 @@ descriptive.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
 
+from qrlab.blocks import block, block_returns, needed_datasets
 from qrlab.checks.context import CheckContext
 from qrlab.checks.engine import load_check_config, run_checks
 from qrlab.core.calendar import Frequency, target2_calendar
@@ -170,6 +181,7 @@ from qrlab.data.ecb import TERMS as ECB_TERMS
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceData, PriceType, load_csv_mapping, parse_price_csv
 from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import (
     choice,
@@ -180,10 +192,14 @@ from qrlab.experiments.kinds._params import (
     whole,
 )
 from qrlab.experiments.kinds._portfolio_benchmark import (
+    BLOCKS,
     BenchmarkOutputs,
     BenchmarkSpec,
+    benchmark_columns,
     benchmark_series,
     compare,
+    compare_blocks,
+    compare_files,
     parse_benchmark,
 )
 from qrlab.experiments.kinds._portfolio_blocks import BLOCKS_NOTE, block_outputs
@@ -283,6 +299,9 @@ _GROUPS = (
     "holdings_mapping",
     "tracking",
     "tracking_mapping",
+    "extra_benchmark",
+    "extra_benchmark_mapping",
+    "benchmark_data",
 )
 _OPTIONAL_PARAMETERS = (
     "fx_max_age_days",
@@ -483,9 +502,38 @@ def _check_inputs(parameters: object, names: frozenset[str]) -> None:
     proxies = p.risk is not None and p.risk.proxies is not None
     if ("factors" in names) != ("factors_mapping" in names) or ("factors" in names) != proxies:
         raise ValidationError("factors, factors_mapping and [parameters.risk.proxies] go together")
-    benchmark_parts = {"benchmark" in names, "benchmark_mapping" in names, p.benchmark is not None}
-    if len(benchmark_parts) != 1:
+    _check_benchmark_inputs(p, names, keys)
+
+
+def _check_benchmark_inputs(
+    p: _Parameters, names: frozenset[str], keys: Callable[[str], set[str]]
+) -> None:
+    """Check that the benchmark's files are the ones its components need (11.2, 20.3)."""
+    composite = None if p.benchmark is None else p.benchmark.composite
+    data = keys("benchmark_data")
+    extra, extra_mapping = keys("extra_benchmark"), keys("extra_benchmark_mapping")
+    if composite is not None and composite.source == BLOCKS:
+        if extra or extra_mapping or {"benchmark", "benchmark_mapping"} & names:
+            raise ValidationError(
+                'a benchmark with source = "blocks" takes its files from [inputs.benchmark_data], '
+                "not from benchmark or extra_benchmark"
+            )
+        if unknown := sorted(data - set(b.INPUTS)):
+            raise ValidationError(f"[inputs.benchmark_data] does not know {unknown}")
+        needed = needed_datasets(composite.components, currency=p.base.code, real=False)
+        if missing := sorted({b.INPUT_OF[d] for d in needed} - data):
+            raise ValidationError(f"[inputs.benchmark_data]: the benchmark's blocks need {missing}")
+        return
+    if data:
+        raise ValidationError('benchmark_data is used only by a benchmark with source = "blocks"')
+    if len({"benchmark" in names, "benchmark_mapping" in names, p.benchmark is not None}) != 1:
         raise ValidationError("benchmark, benchmark_mapping and [parameters.benchmark] go together")
+    if extra != extra_mapping:
+        raise ValidationError("extra_benchmark and extra_benchmark_mapping need the same keys")
+    if extra and composite is None:
+        raise ValidationError(
+            "extra_benchmark files need the weights of the components in [parameters.benchmark]"
+        )
 
 
 def _converter(
@@ -648,14 +696,45 @@ def _benchmark(
     risk_free_table: pd.DataFrame | None,
     fx_rates: Dataset | None,
 ) -> tuple[BenchmarkOutputs | None, list[Provenance]]:
-    """Compare the TWR with the optional benchmark (design note 11.2)."""
+    """Compare the TWR with the optional benchmark (design notes 11.2 and 20.3)."""
     if p.benchmark is None:
         return None, []
-    path = context.inputs["benchmark"]
-    mapping = load_csv_mapping(context.inputs["benchmark_mapping"])
-    provenance = local_provenance(path, dataset="benchmark", source=mapping.source)
-    data = parse_price_csv(path.read_bytes(), provenance, mapping)
-    level, currency = benchmark_series(data)
+    composite = p.benchmark.composite
+    if composite is not None and composite.source == BLOCKS:
+        return _block_benchmark(context, p, dates, twr_returns, risk_free_table)
+    mappings = context.group("extra_benchmark_mapping")
+    files = [
+        ("benchmark", context.inputs["benchmark"], context.inputs["benchmark_mapping"]),
+        *(
+            (f"benchmark_{key}", path, mappings[key])
+            for key, path in sorted(context.group("extra_benchmark").items())
+        ),
+    ]
+    read, provenances = [], []
+    for dataset, path, mapping_path in files:
+        mapping = load_csv_mapping(mapping_path)
+        provenances.append(local_provenance(path, dataset=dataset, source=mapping.source))
+        read.append(parse_price_csv(path.read_bytes(), provenances[-1], mapping))
+    if composite is not None:
+        levels: dict[str, tuple[pd.Series, Currency]] = {}
+        for data in read:
+            for name, series in benchmark_columns(data).items():
+                if name in levels:
+                    raise ValidationError(f"{name} is in two benchmark files")
+                levels[name] = series
+        return compare_files(
+            p.benchmark,
+            levels=levels,
+            base=p.base,
+            fx=fx_rates,
+            fx_max_age_days=p.fx_max_age_days,
+            max_price_age_days=p.max_price_age_days,
+            dates=dates,
+            twr_returns=twr_returns,
+            risk_free=None if risk_free_table is None else risk_free_table["risk_free"],
+            monthly=p.monthly,
+        ), provenances
+    level, currency = benchmark_series(read[0])
     outputs = compare(
         p.benchmark,
         level=level,
@@ -669,7 +748,43 @@ def _benchmark(
         risk_free=None if risk_free_table is None else risk_free_table["risk_free"],
         monthly=p.monthly,
     )
-    return outputs, [provenance]
+    return outputs, provenances
+
+
+def _block_benchmark(
+    context: RunContext,
+    p: _Parameters,
+    dates: list[date],
+    twr_returns: pd.Series,
+    risk_free_table: pd.DataFrame | None,
+) -> tuple[BenchmarkOutputs, list[Provenance]]:
+    """Compare the TWR with a composite of building blocks (design note 20.3)."""
+    composite = p.benchmark.composite if p.benchmark is not None else None
+    assert p.benchmark is not None
+    assert composite is not None  # the caller chose this comparison
+    components = composite.components
+    files = context.group("benchmark_data")
+    needed = needed_datasets(components, currency=p.base.code, real=False)
+    data = {d: b.load(files[b.INPUT_OF[d]], d) for d in needed}
+    # One by one: together, they would be cut to the months they share.
+    returns = pd.concat(
+        [
+            block_returns([name], data, currency=p.base.code, real=False).returns
+            for name in components
+        ],
+        axis=1,
+    )
+    italian = p.language is Language.IT
+    outputs = compare_blocks(
+        p.benchmark,
+        returns=returns,
+        names={n: block(n).name_it if italian else block(n).name_en for n in components},
+        base=p.base,
+        dates=dates,
+        twr_returns=twr_returns,
+        risk_free=None if risk_free_table is None else risk_free_table["risk_free"],
+    )
+    return outputs, [data[d].provenance for d in needed]
 
 
 def _figure_tables(values: pd.Series, currency: str, returns: pd.Series) -> dict[str, Tagged]:
@@ -802,6 +917,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     benchmark, benchmark_provenance = _benchmark(
         context, p, dates, twr.returns, risk_free_table, fx_rates
     )
+    composite = None if benchmark is None else benchmark.summary.composite
+    by_month = composite is not None and composite.source == BLOCKS
     check_context = CheckContext(
         as_of=dates[-1],
         history=history,
@@ -810,8 +927,14 @@ def _run(context: RunContext) -> ExperimentOutput:
         instruments=instruments,
         prices=prices,
         # With a benchmark, the checks compare the periods between two valuation dates (11.2).
-        portfolio_returns=twr.returns if benchmark is None else benchmark.portfolio_returns,
+        # One of blocks may stop before the portfolio does: only beta uses its months (20.3).
+        portfolio_returns=twr.returns
+        if benchmark is None or by_month
+        else benchmark.portfolio_returns,
         benchmark_returns=None if benchmark is None else benchmark.benchmark_returns,
+        portfolio_over_benchmark=benchmark.portfolio_returns
+        if benchmark is not None and by_month
+        else None,
         target_weights=p.targets,
         lookthrough=None,
     )
@@ -962,6 +1085,8 @@ def _run(context: RunContext) -> ExperimentOutput:
         }
     if benchmark is not None:
         tables["benchmark"] = Tagged(benchmark.table, "descriptive")
+        if benchmark.rebalancings is not None:
+            tables["benchmark_weights"] = Tagged(benchmark.rebalancings, "descriptive")
         scalars |= {name: Tagged(value, "descriptive") for name, value in benchmark.scalars.items()}
     if risk_free is not None and risk_free_table is not None:
         tables["risk_free"] = Tagged(risk_free_table, "descriptive")

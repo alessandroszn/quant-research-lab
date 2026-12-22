@@ -432,6 +432,51 @@ _EN = {
         "short window says little about skill. A benchmark of another universe or a price "
         "index would make these numbers meaningless."
     ),
+    "benchmark_composite": (
+        "Benchmark: {name}, a composite valued in {base}. Rebalancing: {rule}. The weights and "
+        "their dates are below."
+    ),
+    "rebalancing_never": "never, the weights drift with the markets",
+    "rebalancing_monthly": "at the end of every month",
+    "rebalancing_quarterly": "at the end of every calendar quarter",
+    "rebalancing_yearly": "at the end of every calendar year",
+    "benchmark_blocks": (
+        "The components are building blocks: indices or models, not funds. They run from month end "
+        "to month end, so the comparison is made month by month, with the portfolio's return "
+        "compounded between the last valuation dates of two months."
+    ),
+    "benchmark_window_months": (
+        "The comparison uses {n} months, from the one ending on {start} to the one ending on {end}."
+    ),
+    "benchmark_left_out": (
+        "Months left out: {parts}. The portfolio's return in this section is therefore not the one "
+        "at the top of the report."
+    ),
+    "left_out_part": "{months} (the portfolio does not cover the whole month)",
+    "left_out_block": "{months} (a component has no return)",
+    "left_out_portfolio": "{months} (the portfolio has no return)",
+    "benchmark_components": "Components of the benchmark",
+    "component": "Component",
+    "from_day": "From {day}",
+    "benchmark_chosen_before": (
+        "A benchmark should be chosen before looking at the results: one chosen afterwards can "
+        "make any portfolio look good."
+    ),
+    "benchmark_no_costs": (
+        "The benchmark pays no trading costs and no taxes; the portfolio has paid its own costs."
+    ),
+    "up_capture": "Up capture",
+    "down_capture": "Down capture",
+    "up_capture_months": "Up capture (months in which the benchmark rose: {n})",
+    "down_capture_months": "Down capture (months in which the benchmark fell: {n})",
+    "capture_reading": (
+        "Capture = the portfolio's annualised return over the benchmark's, in the months in which "
+        "the benchmark rose or fell. Above 100 % is good when it rises and bad when it falls."
+    ),
+    "capture_short": (
+        "The capture ratios rest on few months (up: {up}, down: {down}): with fewer than {least} "
+        "on either side they say little."
+    ),
     "benchmark_carried": "Benchmark: {what}",
     "return_sources": "Returns used for risk",
     "return_series": "Series",
@@ -979,6 +1024,53 @@ _IT = {
         "standard classici. Descrittivo: una finestra breve dice poco sull'abilità. Un "
         "benchmark di un altro universo o un indice di prezzo renderebbero questi numeri "
         "privi di senso."
+    ),
+    "benchmark_composite": (
+        "Benchmark: {name}, un indice composto valutato in {base}. Ribilanciamento: {rule}. I pesi "
+        "e le loro date sono qui sotto."
+    ),
+    "rebalancing_never": "mai, i pesi seguono i mercati",
+    "rebalancing_monthly": "alla fine di ogni mese",
+    "rebalancing_quarterly": "alla fine di ogni trimestre solare",
+    "rebalancing_yearly": "alla fine di ogni anno solare",
+    "benchmark_blocks": (
+        "I componenti sono mattoni: indici o modelli, non fondi. Vanno da fine mese a fine mese, "
+        "quindi il confronto si fa mese per mese, con il rendimento del portafoglio composto fra "
+        "le ultime date di valutazione di due mesi."
+    ),
+    "benchmark_window_months": (
+        "Il confronto usa {n} mesi, da quello che finisce il {start} a quello che finisce il {end}."
+    ),
+    "benchmark_left_out": (
+        "Mesi esclusi: {parts}. Il rendimento del portafoglio in questa sezione non è quindi "
+        "quello in cima al report."
+    ),
+    "left_out_part": "{months} (il portafoglio non copre tutto il mese)",
+    "left_out_block": "{months} (un componente non ha il rendimento)",
+    "left_out_portfolio": "{months} (il portafoglio non ha un rendimento)",
+    "benchmark_components": "Componenti del benchmark",
+    "component": "Componente",
+    "from_day": "Dal {day}",
+    "benchmark_chosen_before": (
+        "Un benchmark va scelto prima di guardare i risultati: scelto dopo, può far sembrare "
+        "buono qualsiasi portafoglio."
+    ),
+    "benchmark_no_costs": (
+        "Il benchmark non paga costi di negoziazione né tasse; il portafoglio ha pagato i suoi "
+        "costi."
+    ),
+    "up_capture": "Cattura dei rialzi",
+    "down_capture": "Cattura dei ribassi",
+    "up_capture_months": "Cattura dei rialzi (mesi in cui il benchmark è salito: {n})",
+    "down_capture_months": "Cattura dei ribassi (mesi in cui il benchmark è sceso: {n})",
+    "capture_reading": (
+        "Cattura = rendimento annualizzato del portafoglio diviso quello del benchmark, nei mesi "
+        "in cui il benchmark è salito o sceso. Sopra il 100 % è un bene quando sale e un male "
+        "quando scende."
+    ),
+    "capture_short": (
+        "Le catture si basano su pochi mesi (al rialzo: {up}, al ribasso: {down}): con meno di "
+        "{least} da una delle due parti dicono poco."
     ),
     "benchmark_carried": "Benchmark: {what}",
     "return_sources": "Rendimenti usati per il rischio",
