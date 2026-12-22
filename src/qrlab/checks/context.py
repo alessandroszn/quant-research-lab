@@ -39,7 +39,8 @@ class CheckContext:
     portfolio_returns
         Portfolio return series at a regular frequency (e.g. monthly TWR), or ``None``.
     benchmark_returns
-        Benchmark returns with the same index as ``portfolio_returns``, or ``None``.
+        Benchmark returns with the same index as ``portfolio_returns``, or as
+        ``portfolio_over_benchmark`` when it is given, or ``None``.
     target_weights
         Target weights by ISIN code and ``"cash"``, summing to 1, or ``None``.
     lookthrough
@@ -49,6 +50,10 @@ class CheckContext:
         Levels whose returns include the income paid out (a total-return series, or prices
         adjusted for distributions), by ISIN, for return-based checks (design note 11.1). A
         position without an entry, or ``None``, uses its ``prices``.
+    portfolio_over_benchmark
+        The portfolio's returns over the periods of ``benchmark_returns`` when they are not those
+        of ``portfolio_returns`` (a benchmark compared month by month, design note 20.3), or
+        ``None``. Only ``risk.beta`` reads it.
     """
 
     as_of: date
@@ -62,6 +67,7 @@ class CheckContext:
     target_weights: Mapping[str, float] | None
     lookthrough: LookThroughInputs | None
     return_levels: Mapping[Isin, pd.Series] | None = None
+    portfolio_over_benchmark: pd.Series | None = None
 
     def __post_init__(self) -> None:
         """Validate the date and the target weights."""

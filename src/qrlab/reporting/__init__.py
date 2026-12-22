@@ -33,6 +33,7 @@ from qrlab.reporting.html import Figure, Report, Section, render_html, write_rep
 from qrlab.reporting.labels import LABELS, label
 from qrlab.reporting.portfolio_report import (
     BenchmarkSummary,
+    CompositeSummary,
     ReturnSource,
     RiskFreeSummary,
     build_portfolio_report,
@@ -45,6 +46,7 @@ __all__ = [
     "LABELS",
     "AxisFormat",
     "BenchmarkSummary",
+    "CompositeSummary",
     "Figure",
     "Language",
     "NumberStyle",

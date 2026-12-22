@@ -189,6 +189,17 @@ def test_beta_against_benchmark() -> None:
     assert risk.beta(no_bench, NO_PARAMS) == NotApplicable("no benchmark given")
 
 
+def test_beta_over_the_benchmarks_own_periods() -> None:
+    """A benchmark compared month by month (20.3): only beta uses the portfolio's months."""
+    bench = _monthly([0.01, -0.02, 0.03, 0.00, -0.01])
+    daily = pd.Series([0.01, 0.02], index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
+    ctx = replace(
+        weighted_context({A: "1"}, portfolio_returns=daily, benchmark_returns=bench),
+        portfolio_over_benchmark=1.5 * bench,
+    )
+    assert _one(risk.beta(ctx, NO_PARAMS)).observed == pytest.approx(1.5)
+
+
 def test_beta_works_at_any_frequency() -> None:
     """Regression (7.1): beta passed periods_per_year=1 whatever the dates' frequency."""
     for freq in ("B", "W-FRI", "ME"):

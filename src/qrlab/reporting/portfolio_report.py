@@ -44,6 +44,7 @@ from qrlab.metrics.drawdown import drawdown_series, max_drawdown
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.performance import SharpeEstimate, annualised_volatility
 from qrlab.metrics.relative import CapmEstimate
+from qrlab.portfolio.composite import Rebalancing
 from qrlab.portfolio.ledger import LedgerHistory, ToBase
 from qrlab.portfolio.performance import (
     FlowTiming,
@@ -86,11 +87,42 @@ from qrlab.tax.regime import (
     TaxTable,
 )
 
-__all__ = ["BenchmarkSummary", "ReturnSource", "RiskFreeSummary", "build_portfolio_report"]
+__all__ = [
+    "BenchmarkSummary",
+    "CompositeSummary",
+    "ReturnSource",
+    "RiskFreeSummary",
+    "build_portfolio_report",
+]
 
 ONE_YEAR_DAYS = 365
 BACKTEST_MIN_EXPECTED = 5.0  # fewer expected exceedances: the tests have little power
 TOP_BUCKETS = 10
+CAPTURE_MIN_PERIODS = 12  # fewer months up or down: the capture ratios say little
+
+
+@dataclass(frozen=True)
+class CompositeSummary:
+    """The components of a benchmark (design note 20.3).
+
+    Parameters
+    ----------
+    source
+        ``"files"`` (the owner's series) or ``"blocks"`` (monthly building blocks).
+    rebalancing
+        When the benchmark goes back to its weights.
+    weights
+        From each date, the weight of each component by its name; the first date is the
+        portfolio's first valuation date.
+    left_out
+        Months not compared, as ``YYYY-MM``, with why: ``"part"`` (the portfolio does not cover
+        the whole month), ``"block"`` (a block has no return) or ``"portfolio"`` (no return).
+    """
+
+    source: str
+    rebalancing: Rebalancing
+    weights: tuple[tuple[date, Mapping[str, float]], ...]
+    left_out: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -116,9 +148,16 @@ class BenchmarkSummary:
         Whether ``capm`` regresses excess returns over the risk-free rate (else plain returns).
     reasons
         Why a measure is ``None``, by measure name (``"tracking_error"``,
-        ``"information_ratio"``, ``"capm"``).
+        ``"information_ratio"``, ``"capm"``, ``"up_capture"``, ``"down_capture"``).
     carried
         Benchmark levels and rates carried forward: ``(what, requested date, date used)``.
+    up_capture, down_capture
+        The portfolio's annualised return over the benchmark's in the periods in which the
+        benchmark rose, and fell, or ``None`` (see ``reasons``; design note 20.3).
+    up_periods, down_periods
+        How many periods the benchmark rose, and fell.
+    composite
+        The components, for a benchmark made of several.
     """
 
     name: str
@@ -134,6 +173,11 @@ class BenchmarkSummary:
     on_excess: bool
     reasons: Mapping[str, str]
     carried: tuple[tuple[str, date, date], ...]
+    up_capture: float | None = None
+    down_capture: float | None = None
+    up_periods: int = 0
+    down_periods: int = 0
+    composite: CompositeSummary | None = None
 
 
 class ReturnSource(Enum):
@@ -695,6 +739,8 @@ class _Builder:
         b = self.benchmark
         if b is None:
             return Section(title, (self.t("benchmark_none"),), (), ())
+        c = b.composite
+        blocks = c is not None and c.source == "blocks"
         paragraphs = [
             self.t(
                 "benchmark_intro",
@@ -703,12 +749,25 @@ class _Builder:
                 base=self.history.base.code,
             )
         ]
+        components: tuple[Table, ...] = ()
+        if c is not None:
+            paragraphs = [
+                self.t(
+                    "benchmark_composite",
+                    name=b.name,
+                    base=self.history.base.code,
+                    rule=self.t(f"rebalancing_{c.rebalancing.value}"),
+                ),
+                *((self.t("benchmark_blocks"),) if blocks else ()),
+                *self._left_out(c),
+            ]
+            components = (self._components(c),)
         if b.window_start is None or b.window_end is None:
             paragraphs.append(self.t("benchmark_no_period"))
-            return Section(title, tuple(paragraphs), (), ())
+            return Section(title, tuple(paragraphs), components, ())
         paragraphs.append(
             self.t(
-                "benchmark_window",
+                "benchmark_window_months" if blocks else "benchmark_window",
                 start=self.day(b.window_start),
                 end=self.day(b.window_end),
                 n=str(b.n_periods),
@@ -756,7 +815,31 @@ class _Builder:
                 (self.t("r_squared"), number(fit.r_squared)),
                 (self.t("observations"), str(fit.n)),
             ]
-        for measure in ("tracking_error", "information_ratio", "capm"):
+        for side, capture, n in (
+            ("up_capture", b.up_capture, b.up_periods),
+            ("down_capture", b.down_capture, b.down_periods),
+        ):
+            if capture is not None:
+                rows.append((self.t(f"{side}_months", n=str(n)), self.pct(capture)))
+            elif side in b.reasons:
+                rows.append((self.t(side), self.t("not_available")))
+        captured = b.up_capture is not None or b.down_capture is not None
+        if captured and min(b.up_periods, b.down_periods) < CAPTURE_MIN_PERIODS:
+            paragraphs.append(
+                self.t(
+                    "capture_short",
+                    up=str(b.up_periods),
+                    down=str(b.down_periods),
+                    least=str(CAPTURE_MIN_PERIODS),
+                )
+            )
+        for measure in (
+            "tracking_error",
+            "information_ratio",
+            "capm",
+            "up_capture",
+            "down_capture",
+        ):
             if measure in b.reasons:
                 paragraphs.append(
                     self.t(
@@ -770,9 +853,36 @@ class _Builder:
             ("", self.t("value")),
             tuple(rows),
             ("left", "right"),
-            (self.t("benchmark_conventions"),),
+            (
+                self.t("benchmark_conventions"),
+                *((self.t("capture_reading"),) if captured else ()),
+                *((self.t("benchmark_no_costs"),) if c is not None else ()),
+            ),
         )
-        return Section(title, tuple(paragraphs), (table,), ())
+        return Section(title, tuple(paragraphs), (*components, table), ())
+
+    def _components(self, c: CompositeSummary) -> Table:
+        """Return the benchmark's weights, one column for each date they start from."""
+        names = dict.fromkeys(name for _, weights in c.weights for name in weights)
+        return Table(
+            self.t("benchmark_components"),
+            (self.t("component"), *(self.t("from_day", day=self.day(d)) for d, _ in c.weights)),
+            tuple(
+                (name, *(self.pct(w[name]) if name in w else "" for _, w in c.weights))
+                for name in names
+            ),
+            ("left", *("right" for _ in c.weights)),
+            (self.t("benchmark_chosen_before"),),
+        )
+
+    def _left_out(self, c: CompositeSummary) -> list[str]:
+        """Say which months the comparison leaves out, and why."""
+        reasons = dict.fromkeys(why for _, why in c.left_out)
+        parts = [
+            self.t(f"left_out_{why}", months=", ".join(m for m, w in c.left_out if w == why))
+            for why in reasons
+        ]
+        return [self.t("benchmark_left_out", parts="; ".join(parts))] if parts else []
 
     def _number(self, value: float) -> str:
         return format_number(value, 2, style=self.style)

@@ -170,6 +170,23 @@ _INPUTS: tuple[InputSpec, ...] = (
         "The mapping (TOML) of each tracking file, with the same ISINs.",
         "La mappatura (TOML) di ogni file di tracking, con gli stessi ISIN.",
     ),
+    group(
+        "extra_benchmark",
+        "More benchmark files, one per key (e.g. usd): components in other currencies.",
+        "Altri file del benchmark, uno per chiave (ad esempio usd): componenti in altre valute.",
+    ),
+    group(
+        "extra_benchmark_mapping",
+        "The mapping (TOML) of each extra benchmark file, with the same keys.",
+        "La mappatura (TOML) di ogni file aggiuntivo del benchmark, con le stesse chiavi.",
+    ),
+    group(
+        "benchmark_data",
+        "The source files of a benchmark made of building blocks, named as in the lab (e.g. "
+        "kf_developed).",
+        "I file sorgente di un benchmark fatto di mattoni, con i nomi del laboratorio (ad esempio "
+        "kf_developed).",
+    ),
 )
 
 
@@ -280,11 +297,63 @@ _DISTRIBUTIONS = mapping(
     ),
     required=False,
 )
+_COMPONENT_WEIGHTS = mapping(
+    "weights",
+    "The weight of each component: a column of the benchmark files, or a building block. They "
+    "add up to 1.",
+    "Il peso di ogni componente: una colonna dei file del benchmark, o un mattone. La somma è 1.",
+    FieldKind.TEXT,
+    number(
+        "weight",
+        "Weight of the component (0.6 is 60 %).",
+        "Peso del componente (0.6 è il 60 %).",
+        minimum=0.0,
+        open_minimum=True,
+        unit=_FRACTION,
+    ),
+    required=False,
+)
 _BENCHMARK = table(
     "benchmark",
-    "The benchmark compared with the TWR, with the benchmark inputs. Absent: no benchmark.",
-    "Il benchmark confrontato con il TWR, con i file del benchmark. Assente: nessun benchmark.",
-    (text("name", "Name of the benchmark in the report.", "Nome del benchmark nel report."),),
+    "The benchmark compared with the TWR: one series, or components with their weights. Absent: "
+    "no benchmark.",
+    "Il benchmark confrontato con il TWR: una serie, o più componenti con i loro pesi. Assente: "
+    "nessun benchmark.",
+    (
+        text("name", "Name of the benchmark in the report.", "Nome del benchmark nel report."),
+        choice(
+            "source",
+            "Where the components come from: your files, or the lab's building blocks. Absent: "
+            "one series, from the benchmark file.",
+            "Da dove vengono i componenti: i tuoi file, o i mattoni del laboratorio. Assente: una "
+            "serie sola, dal file del benchmark.",
+            ("files", "blocks"),
+            required=False,
+        ),
+        _COMPONENT_WEIGHTS,
+        choice(
+            "rebalancing",
+            "When the benchmark goes back to its weights, at the end of the calendar period.",
+            "Quando il benchmark torna ai suoi pesi, alla fine del periodo solare.",
+            ("never", "monthly", "quarterly", "yearly"),
+            required=False,
+        ),
+        records(
+            "changes",
+            "New weights from later dates, in order.",
+            "Pesi nuovi da date successive, in ordine.",
+            (
+                day(
+                    "from",
+                    "They apply from the first valuation date on or after it.",
+                    "Valgono dalla prima data di valutazione uguale o successiva.",
+                ),
+                _COMPONENT_WEIGHTS,
+            ),
+            allow_empty=True,
+            required=False,
+        ),
+    ),
     allow_empty=True,  # an empty table then names the missing key
     required=False,
 )

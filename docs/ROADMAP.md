@@ -774,9 +774,10 @@ studies checked out of sample or against their own fragility.**
 - The Agenzia's monthly average rates, with their terms read first.
 - The fixed €34.20 on cash accounts.
 
-### 20.3 A composite benchmark (6–8 h)
-- Stated weights, rebalancing and dates.
+### 20.3 A composite benchmark (6–8 h) — done
+- Stated weights, rebalancing and dates, of the owner's files or of building blocks.
 - Up and down capture in the report.
+- A *Benchmark* tab in *My funds*.
 
 ### 20.4 The ES backtest in the report (3–5 h)
 - 19.1's tests and zones next to the VaR backtest.

@@ -81,12 +81,12 @@ def beta(ctx: CheckContext, params: Mapping[str, object]) -> list[Measurement] |
     # periods_per_year only scales alpha, which this check does not use. Pass the conventional
     # value for the dates' frequency so it never contradicts them (design note 7.1); with
     # dates of no recognisable frequency no check applies and 1 is as good as any value.
-    frequency = infer_frequency(pd.DatetimeIndex(ctx.portfolio_returns.index))
+    own = ctx.portfolio_over_benchmark
+    returns = ctx.portfolio_returns if own is None else own
+    frequency = infer_frequency(pd.DatetimeIndex(returns.index))
     periods = 1 if frequency is None else CONVENTIONAL_PERIODS_PER_YEAR[frequency]
     try:
-        fit = capm_regression(
-            ctx.portfolio_returns, ctx.benchmark_returns, periods_per_year=periods
-        )
+        fit = capm_regression(returns, ctx.benchmark_returns, periods_per_year=periods)
     except UndefinedMetricError as exc:
         return NotApplicable(str(exc))
     return [Measurement("portfolio", fit.beta, {"r_squared": f"{fit.r_squared:.4f}"})]

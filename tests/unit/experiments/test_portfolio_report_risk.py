@@ -771,6 +771,161 @@ def test_the_benchmark_inputs_go_together(tmp_path: Path, parameters: str, files
         validate_experiment(config, kinds=KINDS)
 
 
+# --------------------------------------------------- composite benchmarks (design note 20.3)
+# The same portfolio, (2, -1, 3, 0) %. Files: 60 % of INDEX (1, 0, 2, 0) % and 40 % of BONDS
+# (2, -1, 0, 1) %, rebalanced every month: (1.4, -0.4, 1.2, 0.4) %. Blocks: a synthetic US market
+# of (1, -2, 3, 1.5) % a month and a bill of 0.5 %, a euro that stays at 1.25 dollars, 60/40:
+# (0.8, -1, 2, 1.1) %.
+FILES_MIX = """
+[parameters.benchmark]
+name = "60/40"
+source = "files"
+rebalancing = "monthly"
+weights = { INDEX = 0.6, BONDS = 0.4 }
+"""
+BLOCKS_MIX = """
+[parameters.benchmark]
+name = "60/40 in blocks"
+source = "blocks"
+rebalancing = "monthly"
+weights = { us_equity = 0.6, us_cash = 0.4 }
+"""
+US_MARKET = {"202601": 4.0, "202602": 1.0, "202603": -2.0, "202604": 3.0, "202605": 1.5}
+
+
+def _add(config: Path, inputs: str) -> Path:
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace("\n[parameters]\n", f"\n{inputs}\n[parameters]\n"), "utf-8")
+    return config
+
+
+def _with_files(tmp: Path, *, parameters: str = FILES_MIX, name: str = "BONDS") -> Path:
+    config = _with_benchmark(tmp, parameters=parameters)
+    levels = _backwards((0.02, -0.01, 0.0, 0.01))
+    rows = [(d, [v]) for d, v in zip(MONTH_ENDS, levels, strict=True)]
+    csv, mapping = _write_prices(tmp, "bonds", rows, [name], price_type="total_return")
+    return _add(
+        config,
+        f'[inputs.extra_benchmark]\nbonds = "{csv.as_posix()}"\n\n'
+        f'[inputs.extra_benchmark_mapping]\nbonds = "{mapping.as_posix()}"\n',
+    )
+
+
+def _block_files(tmp: Path) -> dict[str, Path]:
+    factors = "Synthetic.\r\n\r\n,Mkt-RF,SMB,HML,RF\r\n" + "".join(
+        f"{m},{total - 0.5:8.2f},    0.00,    0.00,    0.50\r\n" for m, total in US_MARKET.items()
+    )
+    days = reversed(pd.bdate_range("2025-12-01", "2026-06-02"))
+    rates = "Date,USD,\n" + "".join(f"{d:%Y-%m-%d},1.25,\n" for d in days)
+    out = {}
+    for key, member, text in (
+        ("kf_us", "F-F_Research_Data_Factors.csv", factors),
+        ("ecb_fx", "eurofxref-hist.csv", rates),
+    ):
+        out[key] = tmp / f"{key}.zip"
+        with zipfile.ZipFile(out[key], "w") as archive:
+            archive.writestr(member, text)
+    return out
+
+
+def _with_blocks(tmp: Path, *, parameters: str = BLOCKS_MIX, drop: str = "") -> Path:
+    config = _with_benchmark(tmp, parameters=parameters, files=False)
+    lines = [f'{k} = "{v.as_posix()}"' for k, v in _block_files(tmp).items() if k != drop]
+    return _add(config, "[inputs.benchmark_data]\n" + "\n".join(lines) + "\n")
+
+
+def test_a_composite_of_two_files_by_hand(tmp_path: Path) -> None:
+    record, out = _run(_with_files(tmp_path))
+    assert record["status"] == "success", record["error"]
+    table = pd.read_csv(out / "benchmark.csv", index_col=0)
+    assert table["benchmark"].tolist() == pytest.approx([0.014, -0.004, 0.012, 0.004], abs=1e-10)
+    # Up in three months, 2, 3 and 0 % against 1.4, 1.2 and 0.4 %; down in one, -1 against -0.4 %.
+    up = (1.02 * 1.03) ** 4 - 1
+    assert _scalar(record, "up_capture") == pytest.approx(up / ((1.014 * 1.012 * 1.004) ** 4 - 1))
+    assert _scalar(record, "down_capture") == pytest.approx((0.99**12 - 1) / (0.996**12 - 1))
+    assert (_scalar(record, "up_months"), _scalar(record, "down_months")) == (3.0, 1.0)
+    weights = pd.read_csv(out / "benchmark_weights.csv")
+    assert set(weights["component"]) == {"INDEX", "BONDS"}
+    assert record["outputs"]["benchmark_weights.csv"]["tag"] == "descriptive"  # type: ignore[index]
+    html = (out / "report.html").read_text(encoding="utf-8")
+    assert "a composite valued in EUR. Rebalancing: at the end of every month" in html
+    assert "Up capture (months in which the benchmark rose: 3)" in html
+    assert "The capture ratios rest on few months (up: 3, down: 1)" in html
+    assert "The benchmark pays no trading costs and no taxes" in html
+
+
+def test_a_composite_of_blocks_by_hand(tmp_path: Path) -> None:
+    record, out = _run(_with_blocks(tmp_path))
+    assert record["status"] == "success", record["error"]
+    table = pd.read_csv(out / "benchmark.csv", index_col=0)
+    assert table.index.tolist() == ["2026-02-27", "2026-03-31", "2026-04-30", "2026-05-29"]
+    assert table["portfolio"].tolist() == pytest.approx(list(RETURNS_A), abs=1e-10)
+    assert table["benchmark"].tolist() == pytest.approx([0.008, -0.01, 0.02, 0.011], abs=1e-10)
+    assert _scalar(record, "compared_total") == pytest.approx(1.02 * 0.99 * 1.03 - 1)
+    html = (out / "report.html").read_text(encoding="utf-8")
+    assert "indices or models, not funds" in html
+    assert "The comparison uses 4 months" in html
+    findings = pd.read_csv(out / "check_findings.csv")
+    beta = findings[findings["check"] == "risk.beta"]
+    assert float(beta["observed"].iloc[0]) == pytest.approx(_scalar(record, "beta"), abs=1e-9)
+
+
+def test_with_blocks_the_other_checks_keep_the_whole_portfolio(tmp_path: Path) -> None:
+    """The blocks stop in April: beta uses three months, the volatility check every period."""
+    config = _with_blocks(tmp_path)
+    short = {m: v for m, v in US_MARKET.items() if m != "202605"}
+    factors = "Synthetic.\r\n\r\n,Mkt-RF,SMB,HML,RF\r\n" + "".join(
+        f"{m},{total - 0.5:8.2f},    0.00,    0.00,    0.50\r\n" for m, total in short.items()
+    )
+    with zipfile.ZipFile(tmp_path / "kf_us.zip", "w") as archive:
+        archive.writestr("F-F_Research_Data_Factors.csv", factors)
+    record, out = _run(config)
+    assert record["status"] == "success", record["error"]
+    assert len(pd.read_csv(out / "benchmark.csv")) == 3
+    assert "2026-05 (a component has no return)" in (out / "report.html").read_text("utf-8")
+    plain, plain_out = _run(_with_benchmark(tmp_path / "plain", parameters="", files=False))
+    assert plain["status"] == "success", plain["error"]
+    checks = [pd.read_csv(o / "check_findings.csv", index_col=0) for o in (out, plain_out)]
+    others = [c[c["check"] != "risk.beta"].reset_index(drop=True) for c in checks]
+    pd.testing.assert_frame_equal(others[0], others[1])
+
+
+def test_the_composite_section_in_italian(tmp_path: Path) -> None:
+    config = _with_blocks(tmp_path)
+    text = config.read_text(encoding="utf-8").replace('language = "en"', 'language = "it"')
+    config.write_text(text, encoding="utf-8")
+    record, out = _run(config)
+    assert record["status"] == "success", record["error"]
+    html = (out / "report.html").read_text(encoding="utf-8")
+    assert "Cattura dei rialzi (mesi in cui il benchmark è salito: 3)" in html
+    assert "Azioni USA" in html  # the block's name, not its identifier
+
+
+def test_the_same_component_in_two_files_is_refused(tmp_path: Path) -> None:
+    record, _ = _run(_with_files(tmp_path, name="INDEX"))
+    assert record["status"] == "failure"
+    assert "INDEX is in two benchmark files" in str(record["error"])
+
+
+def test_the_files_must_be_those_the_components_need(tmp_path: Path) -> None:
+    def refused(config: Path, message: str) -> None:
+        with pytest.raises(ValidationError, match=message):
+            validate_experiment(config, kinds=KINDS)
+
+    refused(_with_blocks(tmp_path / "a", drop="ecb_fx"), r"blocks need \['ecb_fx'\]")
+    refused(_with_files(tmp_path / "b", parameters=BLOCKS_MIX), "takes its files from")
+    refused(_with_blocks(tmp_path / "c", parameters=BENCH), "benchmark_data is used only by")
+    refused(_with_files(tmp_path / "d", parameters=BENCH), "need the weights of the components")
+    stray = _with_blocks(tmp_path / "e")
+    text = stray.read_text(encoding="utf-8").replace("kf_us =", "kf_moon =")
+    stray.write_text(text, encoding="utf-8")
+    refused(stray, r"does not know \['kf_moon'\]")
+    odd = _with_files(tmp_path / "f")
+    text = odd.read_text(encoding="utf-8").replace("_mapping]\nbonds", "_mapping]\nbills")
+    odd.write_text(text, encoding="utf-8")
+    refused(odd, "need the same keys")
+
+
 # ------------------------------------------- VaR backtest and factor proxies (design note 11.4)
 # Two funds with the same returns, at 0.5 / 0.5, give portfolio returns
 # (1, -1, 2, 0, -5, 1, 3, -4) %. With a window of 4 and the normal model at 95 %, the forecasts

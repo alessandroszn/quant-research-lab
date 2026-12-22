@@ -199,8 +199,8 @@ The *Settings* page, beside the language:
 ## Describing a portfolio (My funds)
 
 A portfolio is a folder `portfolios/<name>/` with `transactions.csv`, the native qrlab file,
-and `instruments.toml`, and `blocks.toml` once building blocks are typed. No broker export
-is needed. The screen has three tables:
+and `instruments.toml`, `blocks.toml` once building blocks are typed and `benchmark.toml` once a
+benchmark is chosen. No broker export is needed. The screen has four tabs:
 
 - **Instruments:** one row per fund, with ISIN, name, type, asset class, currency, the date of
   the facts and, where known, domicile, replication, distribution, TER, benchmark, hedging,
@@ -215,6 +215,13 @@ is needed. The screen has three tables:
   - beside each fund, a suggestion from its asset class and benchmark, never applied;
   - the report config made from the screen then gets the `blocks` input. Its run writes the
     block weights and what each block leaves out of each fund.
+- **Benchmark** (step 20.3):
+  - what to compare the portfolio with: blocks chosen from the Lab's list, a weight in per cent for
+    each, how often the benchmark goes back to those weights, and a name;
+  - *Create report config* takes it over, with the newest stored file of each source. A source not
+    stored yet is named, with the Data page as the place to get it;
+  - a benchmark from your own files, or with new weights from a date, is set in the report's
+    settings instead.
 - **Starting position:** for what you hold today without its history. It adds a deposit and
   one transfer in per instrument on a start date. You fill in:
   - the units;
@@ -222,11 +229,11 @@ is needed. The screen has three tables:
   - your original cost per unit, which gains and taxes use;
   - the cash.
 
-*Validate and save* reads both tables exactly as the report will
+*Validate and save* reads every table exactly as the report will
 ({py:mod}`qrlab.experiments.portfolios`).
 
 - **A problem** names its table, its row and the library's message, and nothing is written.
-- **When both tables are valid,** both files are written through the library's writers, with
+- **When every table is valid,** the files are written through the library's writers, with
   the rows sorted by date.
 
 *Create report config* writes a `portfolio_report` config with the portfolio's files and

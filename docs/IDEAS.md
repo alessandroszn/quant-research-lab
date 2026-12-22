@@ -170,8 +170,9 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
 | The foreign wealth-tax credit in the IVAFE | 11.3 | 20.2 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |
 | The Agenzia's monthly average rates for the IVAFE | 11.3 | 20.2 | The return converts foreign values at the provvedimento's monthly averages; the report uses the ECB rate of the day. |
-| A composite or per-asset-class benchmark | 11.2 | 20.3 | The report takes one total-return series. A weighted benchmark needs its weights, rebalancing rule and dates stated. |
-| Up and down capture in the report | 11.2 | 20.3 | `qrlab.metrics.up_capture` and `down_capture` exist; they would join the benchmark section. |
+| A benchmark for each asset class, with a Brinson attribution | 11.2, 20.3 | — | The composite benchmark is done (20.3). `qrlab.attribution` has Brinson's model; the report would need each fund's class and the benchmark's return in each. |
+| A yearly cost, bands, short or leveraged components in the benchmark | 20.3 | — | The composite pays no cost and holds positive weights only. |
+| Capture ratios in the lab's comparisons | 20.3 | — | The portfolio report shows them; the lab's candidates have no benchmark of their own. |
 | FIFO and specific-lot cost basis | 2.1 `portfolio` | 20.5 | Gains use average cost (Italian regime amministrato). FIFO lots exist for holding periods (`tax.lots.fifo_sales`: Switzerland, the configurable regime); FIFO and specific-lot cost basis for gains, for the regimes that use them, do not. |
 | Issuer holdings adapters (iShares, Xtrackers, Vanguard, Amundi, SPDR, Invesco) | 1.3 `instruments` | 20.6, terms first | Each needs its own terms-of-use review before any download code. |
 | A two-dimensional grid for Heston | 17.6 Heston | 21.1 | ADI schemes (Craig-Sneyd, Hundsdorfer-Verwer) in the spot and the variance; 17.6 has the characteristic function and paths, and QuantLib's grid serves as a check. |

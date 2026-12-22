@@ -501,6 +501,27 @@ _EN = {
         "suggestion comes from the fund's asset class and benchmark and is never applied; the "
         "report says what each block leaves out."
     ),
+    "portfolio.benchmark": "Benchmark",
+    "benchmark.hint": (
+        "What to compare this portfolio with: building blocks and their weights. Choose it before "
+        "looking at the results. The blocks are indices or models, not funds, and pay no costs. "
+        "A new report takes it over."
+    ),
+    "benchmark.name": "Name",
+    "benchmark.default_name": "My benchmark",
+    "benchmark.rebalancing": "Back to its weights",
+    "benchmark.yearly": "Every year",
+    "benchmark.quarterly": "Every quarter",
+    "benchmark.monthly": "Every month",
+    "benchmark.never": "Never",
+    "benchmark.block": "Building block",
+    "benchmark.weight": "Weight (%)",
+    "benchmark.choose": "Choose blocks…",
+    "benchmark.empty": "No benchmark: the report will not compare the portfolio with anything.",
+    "portfolio.benchmark_missing": (
+        "The benchmark needs data this working folder does not have: {datasets}. Get them on the "
+        "Data page, then create the report."
+    ),
     "portfolio.add_row": "Add transaction…",
     "portfolio.edit_hint": "Double-click a row to change it.",
     "portfolio.new_fund": "New fund",
@@ -1215,6 +1236,27 @@ _IT = {
         "una riga per mattone, e le quote di una posizione sommano a 1. Scrivi nelle celle. Il "
         "suggerimento viene dalla classe di attivo e dal benchmark del fondo e non è mai "
         "applicato; il report dice cosa ogni mattone non vede."
+    ),
+    "portfolio.benchmark": "Benchmark",
+    "benchmark.hint": (
+        "Con che cosa confrontare questo portafoglio: mattoni e i loro pesi. Sceglilo prima di "
+        "guardare i risultati. I mattoni sono indici o modelli, non fondi, e non pagano costi. Un "
+        "nuovo report lo riprende."
+    ),
+    "benchmark.name": "Nome",
+    "benchmark.default_name": "Il mio benchmark",
+    "benchmark.rebalancing": "Torna ai suoi pesi",
+    "benchmark.yearly": "Ogni anno",
+    "benchmark.quarterly": "Ogni trimestre",
+    "benchmark.monthly": "Ogni mese",
+    "benchmark.never": "Mai",
+    "benchmark.block": "Mattone",
+    "benchmark.weight": "Peso (%)",
+    "benchmark.choose": "Scegli i mattoni…",
+    "benchmark.empty": "Nessun benchmark: il report non confronterà il portafoglio con niente.",
+    "portfolio.benchmark_missing": (
+        "Al benchmark servono dati che questa cartella non ha: {datasets}. Scaricali nella pagina "
+        "Dati, poi crea il report."
     ),
     "portfolio.add_row": "Aggiungi movimento…",
     "portfolio.edit_hint": "Fai doppio clic su una riga per modificarla.",

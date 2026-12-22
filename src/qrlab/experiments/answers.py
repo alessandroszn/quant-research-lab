@@ -574,23 +574,35 @@ def _portfolio_report(record: _Record, folder: Path, w: SentenceWriter) -> str |
     critical = _scalar(record, "critical_findings")
     if twr is None or end is None or critical is None:
         return None
+    own, other = _scalar(record, "compared_total"), _scalar(record, "benchmark_total")
+    compared = own is not None and other is not None
     currency = _parameter(record, "base_currency")
     worth = w(end, M) + ("" if currency is None else f" {w(currency, T)}")
     count = float(critical)  # type: ignore[arg-type]
     if w.en:
         found = ("found no critical problems" if count == 0 else
                  f"found {w(critical, K)} critical problem{'' if count == 1 else 's'}")  # fmt: skip
-        return (f"Over the period, the portfolio's time-weighted return was {w(twr, P)} and at "
+        text = (f"Over the period, the portfolio's time-weighted return was {w(twr, P)} and at "
                 f"the end it is worth {worth}; the checks {found}.")  # fmt: skip
+        if compared:
+            text += (f" Where the two can be compared, it made {w(own, P)} and the benchmark "
+                     f"{w(other, P)}.")  # fmt: skip
+        return text
     found = (
         "non hanno trovato problemi critici"
         if count == 0
         else f"hanno trovato {w(critical, K)} problem{'a critico' if count == 1 else 'i critici'}"
     )
-    return (
+    text = (
         f"Nel periodo, il rendimento ponderato per il tempo del portafoglio è stato "
         f"{w.article('di', twr, P)} e alla fine vale {worth}; i controlli {found}."
     )
+    if compared:
+        text += (
+            f" Dove i due si possono confrontare, ha reso {w.article('', own, P)} e il benchmark "
+            f"{w.article('', other, P)}."
+        )
+    return text
 
 
 def _risk_report(record: _Record, folder: Path, w: SentenceWriter) -> str | None:

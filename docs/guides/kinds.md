@@ -42,6 +42,9 @@ implement them are not.
 - `holdings_mapping` (a group of files, one per key): The mapping (TOML) of each holdings file, with the same ISINs.
 - `tracking` (a group of files, one per key): Per fund ISIN, a price file with two columns: the fund and its index.
 - `tracking_mapping` (a group of files, one per key): The mapping (TOML) of each tracking file, with the same ISINs.
+- `extra_benchmark` (a group of files, one per key): More benchmark files, one per key (e.g. usd): components in other currencies.
+- `extra_benchmark_mapping` (a group of files, one per key): The mapping (TOML) of each extra benchmark file, with the same keys.
+- `benchmark_data` (a group of files, one per key): The source files of a benchmark made of building blocks, named as in the lab (e.g. kf_developed).
 
 **Parameters**
 
@@ -139,8 +142,14 @@ implement them are not.
 | `distributions.<key>[].ex_date` | date | yes |  | Ex-dividend date. |
 | `distributions.<key>[].per_unit` | number | yes | currency units; > 0 | Gross amount per unit, in the price file's currency. |
 | `distributions.<key>[].currency` | currency | yes |  | Currency of the amount. |
-| `benchmark` | table | no | may be empty | The benchmark compared with the TWR, with the benchmark inputs. Absent: no benchmark. |
+| `benchmark` | table | no | may be empty | The benchmark compared with the TWR: one series, or components with their weights. Absent: no benchmark. |
 | `benchmark.name` | text | yes |  | Name of the benchmark in the report. |
+| `benchmark.source` | choice | no | `files`, `blocks` | Where the components come from: your files, or the lab's building blocks. Absent: one series, from the benchmark file. |
+| `benchmark.weights` | map of number | no | keys: text | The weight of each component: a column of the benchmark files, or a building block. They add up to 1. |
+| `benchmark.rebalancing` | choice | no | `never`, `monthly`, `quarterly`, `yearly` | When the benchmark goes back to its weights, at the end of the calendar period. |
+| `benchmark.changes` | records | no | may be empty | New weights from later dates, in order. |
+| `benchmark.changes[].from` | date | yes |  | They apply from the first valuation date on or after it. |
+| `benchmark.changes[].weights` | map of number | no | keys: text | The weight of each component: a column of the benchmark files, or a building block. They add up to 1. |
 
 Seed: not used.
 

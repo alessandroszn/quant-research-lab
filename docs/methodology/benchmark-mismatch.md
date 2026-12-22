@@ -69,6 +69,12 @@ index_eur = convert_return_currency(
   - **The periods:** it is compared on the TWR periods between two valuation dates only.
   - **What the report shows:** the benchmark's name, the window and the conventions next to
     the numbers.
+  - **Several components** (step 20.3): the weights add up to 1 and are never rescaled, and the
+    rebalancing rule must be stated, because the answer depends on it. Building blocks run from
+    month end to month end, so with them the TWR is compounded between the last valuation dates of
+    two months, each at most three days before its month's end. Otherwise the run stops, naming
+    the date. The months left out are listed, with the reason.
+  - **Costs:** a composite pays none, and the report says so.
 
 ## What guards it
 
@@ -81,7 +87,9 @@ index_eur = convert_return_currency(
   cross-check against NumPy.
 - `tests/unit/experiments/test_portfolio_report_risk.py`: `test_benchmark_by_hand` (with the
   `risk.beta` check), `test_bad_benchmarks_fail_the_run` (two columns, a price index, a
-  foreign currency without rates), `test_the_benchmark_inputs_go_together`.
+  foreign currency without rates), `test_the_benchmark_inputs_go_together`,
+  `test_a_composite_of_two_files_by_hand`, `test_a_composite_of_blocks_by_hand`.
+- `tests/unit/portfolio/test_composite.py`: the composite by hand, and against the Lab's engine.
 - `tests/unit/core/test_series.py`: `test_different_index_raises`,
   `test_tz_mismatch_raises_even_for_same_instants`, `test_naive_vs_aware_raises`.
 - `tests/unit/core/test_returns.py`: `test_convert_return_currency_hand_example`,
@@ -107,7 +115,7 @@ index_eur = convert_return_currency(
   check.
 - Whether a benchmark is the right one (same universe, same risk) is a research judgement. The
   code does not assess it.
-- The `portfolio_report` experiment kind passes no benchmark returns to the health checks, so
-  the beta check is not applicable in config runs, and the report has no benchmark comparison.
+- A benchmark chosen after looking at the results can make any portfolio look good. The report
+  shows the weights, the rule and every change with its date, and cannot tell when they were chosen.
 
 Related: [risk register](../ARCHITECTURE.md#quantitative-risk-register)
