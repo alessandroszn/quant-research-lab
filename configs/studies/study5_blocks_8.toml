@@ -1,0 +1,47 @@
+# Study 5 again, step 19.5: H4's drawdown test with a mean bootstrap block of 8 quarters.
+# Pre-registered in docs/design/19.5-study-5-longer-blocks.md; report: section 4.6 of
+# docs/studies/05-protection.md. Everything else is the main config of Study 5
+# (study5_protection.toml), with the same files of 2026-12-01, seed and grids; only the
+# experiment name, the block length and the output folder differ. The two configs of this
+# step share their own ledger. The options are hypothetical and priced by the stated rule.
+
+[experiment]
+name = "study5-longer-blocks"
+kind = "study_protection"
+hypothesis = "H1: the 90 % quarterly put lowers the mean quarterly return. H2: it lowers the volatility of monthly returns. H3: it lowers the Sharpe ratio. H4: it makes the maximum drawdown shallower. H5: the zero-cost collar costs less return than the put. One-sided, Holm at 5 %."
+seed = 20261201
+
+[inputs]
+kf_europe = "../../data/raw/ken_french/Europe_3_Factors/20261201T164312Z_a8615ddb136a.zip"
+ecb_fx = "../../data/raw/ecb/eurofxref-hist/20261201T164313Z_a38f07dbc8fe.zip"
+eonia = "../../data/raw/ecb/eonia/20261201T164314Z_e3dab718d57b.bin"
+estr = "../../data/raw/ecb/estr/20261201T164316Z_44341feda59a.bin"
+hicp = "../../data/raw/ecb/hicp_euro_area/20261201T164317Z_31d69203fcf4.bin"
+
+[parameters]
+end = 2026-10-31
+put_strike = 0.90
+roll_every = 3
+window = 36
+ratio = 1.2
+skew = 0.15
+spread_points = 1.0
+n_resamples = 10000
+mean_block_length = 8.0
+alpha = 0.05
+
+[parameters.grid]
+ratios = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
+skews = [0.0, 0.15, 0.30]
+spreads = [0.0, 1.0, 2.0]
+put_strikes = [0.80, 0.85, 0.90, 0.95]
+rolls = [1, 3, 6, 12]
+call_strikes = [1.10]
+
+[parameters.break_even]
+low = 0.2
+high = 3.0
+tolerance = 1e-6
+
+[output]
+directory = "../../results/studies/protection-blocks/blocks-8"

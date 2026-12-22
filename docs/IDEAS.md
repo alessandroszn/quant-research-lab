@@ -162,7 +162,6 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Idea | Raised in | Phase | Notes |
 |---|---|---|---|
 | Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report still backtests the VaR only. |
-| Study 5's drawdown test with longer blocks | Study 5 | 19.5 | H4's bootstrap breaks up the 2008-2009 fall (about six quarters) with blocks of four, so the resampled drawdown advantage is centred below the estimate and its percentile interval reaches below zero. A pre-registered rerun with longer blocks, or a test built for extremes, would say how much of H4 rests on the block length. |
 | Stamp duty and IVAFE from 2027 | 11.3 | 20.1 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
 | Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
 | The foreign wealth-tax credit in the IVAFE | 11.3 | 20.2 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |

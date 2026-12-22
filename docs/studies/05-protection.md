@@ -175,6 +175,9 @@ That check was not pre-registered and does not change the verdict, but H4's supp
 than its p-value suggests. In this history the put's whole drawdown advantage comes from a few
 crisis quarters.
 
+*Added on 2026-12-22: a later pre-registered step repeated H4 with blocks of 8 and 12 quarters;
+see section 4.6.*
+
 ### 4.3 How the answer depends on the pricing rule
 
 **The break-even ratio is 0.966.** Below it the put would have added return on average; above
@@ -261,6 +264,63 @@ which a 90 % put rarely covers. Meanwhile the put lowers median wealth by about 
 The history had a 2008, whose single quarters fell more than 10 %. That is where the put paid,
 and the model has few such quarters. So the projection says how much the protection depends on
 crashes, not that the put deepens falls in general.
+
+### 4.6 H4 with longer blocks (step 19.5)
+
+Run on 2026-12-22, after the rest of this page. The design note was pre-registered and approved
+before any run with blocks other than 4 quarters:
+[`docs/design/19.5-study-5-longer-blocks.md`](../design/19.5-study-5-longer-blocks.md).
+
+**Question.** The caution in section 4.2 blames the short blocks. Does H4 hold when the blocks
+are long enough to keep the 2008–2009 fall whole? Only the mean block changes. Data, window,
+pricing rule, resamples and seed are the main specification's.
+
+**Rule, fixed before the runs.** At each length H4 is *robust* if its Holm p-value (across the
+two lengths) is at most 5 % **and** the 90 % interval stays above zero. It is robust to the
+block length only if it is robust at both.
+
+| Mean block | Estimate | 90 % interval | p-value | Holm (two lengths) | Median θ* | Share of θ* ≤ 0 | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 4 quarters (section 4.2) | +14.2 points | [−0.2, +17.1] | 0.0003 | | +9.9 | 5.4 % | |
+| 8 quarters | +14.2 points | [+1.2, +17.3] | 0.0005 | 0.0005 | +11.4 | 3.4 % | **robust** |
+| 12 quarters | +14.2 points | [+2.6, +16.8] | 0.0001 | 0.0002 | +12.7 | 2.0 % | **robust** |
+
+**H4 is robust to the block length.** As the blocks grow, the resampled histories keep more of
+the crisis: the median advantage moves towards the estimate, and fewer resamples show none.
+H4's published verdict, *supported*, does not change.
+
+How much this says, and how much it does not:
+
+- **The margin is thin.** The interval clears zero by 1.2 points at 8 quarters. The lower end is
+  above zero exactly when fewer than 5 % of the resamples show no advantage: 3.4 % here, against
+  5.4 % at 4 quarters.
+- **It is still one crisis.** Longer blocks keep 2008–2009 whole more often. They cannot add a
+  second one.
+- **Few blocks.** With a mean of 12 quarters, a resample of 99 quarters holds about 8 blocks, so
+  the resamples are alike and the bootstrap's own spread is less reliable.
+- **The price rule still applies.** The options are hypothetical (section 4.3).
+
+**The other hypotheses, descriptive only:** p-values, with Holm over the five in brackets. No
+verdict of section 4.2 would change.
+
+| Mean block | H1 | H2 | H3 | H5 |
+|---|---:|---:|---:|---:|
+| 4 quarters | 0.070 (0.140) | 0.0001 (0.0005) | 0.416 (0.416) | 0.011 (0.033) |
+| 8 quarters | 0.055 (0.110) | 0.0001 (0.0005) | 0.404 (0.404) | 0.012 (0.037) |
+| 12 quarters | 0.041 (0.082) | 0.0001 (0.0005) | 0.387 (0.387) | 0.009 (0.028) |
+
+**Checks.** The value paths, measures, pricing grids, rolls and break-even ratio are
+byte-identical to the main run's, so nothing but the bootstrap moved. A separate script, written
+without the library, gave the same estimate, p-values and intervals from the value paths, at 4,
+8 and 12 quarters. With another seed and another way to draw the blocks, H4's lower end was +1.4
+and +2.8 points at 8 and 12 quarters.
+
+**Trial ledger:** 2 configurations under `study5-longer-blocks`.
+
+```bash
+uv run qrlab run configs/studies/study5_blocks_8.toml
+uv run qrlab run configs/studies/study5_blocks_12.toml
+```
 
 ## 5. Conclusions
 
