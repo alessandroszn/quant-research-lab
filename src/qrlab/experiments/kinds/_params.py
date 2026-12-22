@@ -20,6 +20,7 @@ __all__ = [
     "boolean",
     "choice",
     "day",
+    "estimation_uncertainty",
     "local_provenance",
     "loss_rules",
     "moment",
@@ -138,3 +139,15 @@ def loss_rules(
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise ValidationError(f"{where} losses: fund_assets must be a list of asset names")
     return carry, frozenset(names)
+
+
+def estimation_uncertainty(spec: Mapping[str, object], method: str, where: str) -> bool:
+    """Read a method's optional ``estimation_uncertainty`` (22.14); missing means no."""
+    if "estimation_uncertainty" not in spec:
+        return False
+    if method not in ("estimated", "bootstrap"):
+        raise ValidationError(
+            f"{where}.estimation_uncertainty goes with the methods estimated and bootstrap: "
+            f"{method} has no rule for the error of its estimate"
+        )
+    return boolean(spec, "estimation_uncertainty")

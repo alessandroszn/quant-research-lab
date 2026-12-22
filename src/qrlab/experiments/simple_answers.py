@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,7 @@ from qrlab.experiments.lab_projects import LAB_FOLDER, LabProject, lab_statuses
 from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.runner import RECORD
 from qrlab.experiments.simple import STANDARD_SHOCKS
+from qrlab.experiments.trust import trust
 from qrlab.reporting.formatting import readable_name
 
 __all__ = [
@@ -506,6 +507,13 @@ def simple_answers(
             continue
         record = json.loads((results / run / RECORD).read_text(encoding="utf-8"))
         answer = _MAKERS[question](_Run(results / run, record, status), candidate)
+        if question == "goal" and answer is not None:  # 22.14: how far to trust the bands
+            en, it = trust(project, workspace, [candidate])
+            answer = replace(
+                answer,
+                caution_en=f"{answer.caution_en} {en}",
+                caution_it=f"{answer.caution_it} {it}",
+            )
         out.append(SimpleAnswer(question, "not applicable", run) if answer is None else answer)
     return tuple(out)
 

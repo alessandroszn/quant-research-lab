@@ -1,0 +1,44 @@
+# Example experiment: are the bootstrap's bands better when each path first resamples its window?
+# One exact test over several countries of the annual JST history (design note 22.14).
+# Run with: uv run qrlab run configs/experiments/example_model_check_panel.toml
+# The workbook is synthetic (scripts/make_example_blocks.py): made-up numbers in the layout of the
+# JST Macrohistory Database, release 6. For real data, import JSTdatasetR6.xlsx (design 14.1c).
+
+[experiment]
+name = "example-model-check-panel"
+kind = "model_check_panel"
+hypothesis = "Counting the window's estimation error lowers the 90 % band's interval score"
+seed = 20261222
+
+[inputs]
+jst = "../../examples/data/blocks/JSTdatasetR6.xlsx"
+
+[parameters]
+countries = ["ita", "usa"]
+real = true
+window_years = 10
+horizons_years = [1, 5]
+bands = [50, 90]
+paths = 500
+
+[parameters.weights]
+equity = 0.6
+bonds = 0.4
+
+[parameters.methods.blocks]
+method = "bootstrap"
+mean_block_length = 3
+
+[parameters.methods.blocks_uncertain]
+method = "bootstrap"
+mean_block_length = 3
+estimation_uncertainty = true
+
+[parameters.compare]
+method = "blocks_uncertain"
+against = "blocks"
+horizon_years = 5
+band = 90
+
+[output]
+directory = "../../results/example-model-check-panel"

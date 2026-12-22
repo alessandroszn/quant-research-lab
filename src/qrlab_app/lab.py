@@ -48,6 +48,7 @@ from qrlab.experiments.lab_projects import (
     write_comparison,
     write_project_configs,
 )
+from qrlab.experiments.trust import starting_check, trust, with_estimation_error
 from qrlab_app.downloads import DownloadJob
 from qrlab_app.form import FormModel
 from qrlab_app.guided import parse_percent
@@ -386,12 +387,20 @@ class LabViewModel:
         return candidate_totals(content["candidates"], self.weight_rows())
 
     def set_analysis(self, analysis: str, on: bool) -> None:
-        """Choose an analysis (from the example project's table) or drop it."""
+        """Choose an analysis or drop it.
+
+        A check starts from the projection's own method (22.14), anything else from the example
+        project's table.
+        """
         content = self._content()
         if not on:
             content["analyses"].pop(analysis, None)
         elif analysis not in content["analyses"]:
-            content["analyses"][analysis] = self.example_table(analysis)
+            table = starting_check(content) if analysis == "check" else None
+            table = self.example_table(analysis) if table is None else table
+            if "assumptions" in table:
+                table["assumptions"] = with_estimation_error(table["assumptions"])
+            content["analyses"][analysis] = table
         self._write(content)
 
     def example_table(self, analysis: str) -> dict[str, Any]:
@@ -516,7 +525,9 @@ class LabViewModel:
         paths = pd.read_csv(history[0], index_col="date") if history else pd.DataFrame()
         found = [f for f in files if f.name == "periods.csv"]
         periods = pd.read_csv(found[0], dtype=str) if found else None
-        return lab_questions(table, real=project.real, periods=periods), table, paths
+        said = trust(project, self.workspace.require(), list(project.candidates))
+        questions = lab_questions(table, real=project.real, periods=periods, trust=said)
+        return questions, table, paths
 
     # ------------------------------------------------------------------------ helpers
     def _require(self) -> str:

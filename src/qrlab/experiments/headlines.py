@@ -391,6 +391,16 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
             it="{names} (orizzonte {horizon_years} a.): la banda del 90 % ha contenuto",
         ),
     ),
+    "model_check_panel": (
+        _rows(
+            "test",
+            "observed",
+            ("method",),
+            en="{names} ({horizon_years}-year horizon): the {band}% band held",
+            it="{names} (orizzonte {horizon_years} a.): la banda del {band} % ha contenuto",
+        ),
+        _scalar("p_value"),
+    ),
     "shock_lab": (
         _worst("shocks", "nominal_return", "candidate", "shock", "worst shock", "shock peggiore"),
     ),

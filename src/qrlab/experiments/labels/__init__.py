@@ -35,6 +35,7 @@ from qrlab.experiments.labels._words import (
     K,
     Label,
     M,
+    N,
     P,
     TableLabels,
     Unit,
@@ -88,6 +89,7 @@ def _block_name(block_id: str, language: str) -> str | None:
 _PERCENTILE = re.compile(r"^(?P<name>.+)_p(?P<q>5|25|50|75|95)$")
 _UPPER = re.compile(r"^P(?P<q>5|25|50|75|95)$")
 _INSIDE = re.compile(r"^inside_(?P<band>\d+)$")
+_INTERVAL = re.compile(r"^(?P<mean>mean_)?interval_score_(?P<band>\d+)$")  # 22.14
 _BIN = re.compile(r"^bin_(?P<bin>\d+)$")
 _WEIGHT = re.compile(r"^weight_(?P<block>.+)$")
 _VALUE = re.compile(r"^value_(?P<ccy>[A-Z]{3})$")
@@ -112,6 +114,11 @@ def _rule(column: str) -> Label | None:
     if match := _INSIDE.match(column):
         b = match["band"]
         return _l(f"Inside the {b}% band", f"Dentro la banda del {b} %", B)
+    if match := _INTERVAL.match(column):
+        b = match["band"]
+        if match["mean"]:
+            return _l(f"Mean score of the {b}% band", f"Punteggio medio della banda del {b} %", N)
+        return _l(f"Score of the {b}% band", f"Punteggio della banda del {b} %", N)
     if match := _BIN.match(column):
         n = match["bin"]
         return _l(f"Tenth {n}", f"Decimo {n}", K)

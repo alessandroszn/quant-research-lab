@@ -308,6 +308,12 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("model_check", "coverage"): TableLabels("Coverage of the bands", "Copertura delle bande"),
     ("model_check", "pit"): TableLabels("PIT histogram", "Istogramma PIT"),
     ("model_check", "scores"): TableLabels("Scores", "Punteggi"),
+    ("model_check_panel", "test"): TableLabels("The one test", "L'unico test"),
+    ("model_check_panel", "dates"): TableLabels("Date by date", "Data per data"),
+    ("model_check_panel", "coverage"): TableLabels(
+        "Coverage of the bands", "Copertura delle bande"
+    ),
+    ("model_check_panel", "origins"): TableLabels("Every origin", "Ogni origine"),
     ("shock_lab", "shocks"): TableLabels("Shocks", "Shock"),
     ("shock_lab", "contributions"): TableLabels("Block by block", "Mattone per mattone"),
     ("shock_lab", "coverage"): TableLabels("What each shock touched", "Cosa ha toccato ogni shock"),

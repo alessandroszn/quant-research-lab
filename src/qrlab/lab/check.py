@@ -13,7 +13,8 @@ outcome is its cumulative log return over the horizon, real when inflation is gi
 
 Measures, per origin: the **PIT** (the share of simulated outcomes at or below the realised
 one), whether the realised outcome fell inside each central band, and the **CRPS** of the
-simulated sample, :math:`E|X-y| - \tfrac12 E|X-X'|` (lower is better). Tests use only
+simulated sample, :math:`E|X-y| - \tfrac12 E|X-X'|` (lower is better), and the **interval
+score** of each band (22.14), which charges a band for its width and for every miss. Tests use only
 **non-overlapping** origins: an exact binomial test of each band's coverage and a
 Kolmogorov-Smirnov test of the PIT values against the uniform distribution.
 """
@@ -36,11 +37,17 @@ __all__ = [
     "coverage_test",
     "crps",
     "independent",
+    "interval_score",
     "origins",
     "pit",
     "pit_test",
     "portfolio_log_outcome",
+    "separate_dates",
+    "sign_change_test",
 ]
+
+MAX_SIGNS = 20
+"""The most differences :func:`sign_change_test` enumerates (about a million sums)."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +107,16 @@ def independent(found: Sequence[Origin]) -> list[bool]:
     return flags
 
 
+def separate_dates(periods: int, *, window: int, horizon: int) -> int:
+    """Return how many horizons fit one after the other behind a window and its embargo.
+
+    The number of non-overlapping origins that :func:`origins` finds in ``periods`` periods.
+    """
+    if min(periods, window, horizon) < 1:
+        raise ValidationError("periods, window and horizon must be at least 1")
+    return max(0, (periods - window - 1) // horizon)
+
+
 def portfolio_log_outcome(
     returns: np.ndarray, weights: np.ndarray, inflation: np.ndarray | float | None
 ) -> np.ndarray:
@@ -143,6 +160,37 @@ def crps(simulated: np.ndarray, realised: float) -> float:
     weights = 2.0 * np.arange(1, n + 1) - n - 1
     pairs = 2.0 * float(np.sum(weights * x)) / (n * n)  # E|X - X'| over all ordered pairs
     return first - 0.5 * pairs
+
+
+def interval_score(simulated: np.ndarray, realised: float, band: float) -> float:
+    r"""Return the interval score of a central band in percent (Gneiting and Raftery 2007).
+
+    With the band :math:`[l, u]` at level :math:`1 - \alpha`:
+    :math:`(u - l) + \tfrac{2}{\alpha} (l - y)^+ + \tfrac{2}{\alpha} (y - u)^+`. Lower is better:
+    a wide band pays for its width, a narrow one for what it misses.
+    """
+    if not 0.0 < band < 100.0:
+        raise ValidationError(f"a band is a percentage between 0 and 100, got {band}")
+    low, high = np.quantile(simulated, [0.5 - band / 200.0, 0.5 + band / 200.0])
+    missed = max(low - realised, 0.0) + max(realised - high, 0.0)
+    return float(high - low + 2.0 / (1.0 - band / 100.0) * missed)
+
+
+def sign_change_test(differences: Sequence[float]) -> float:
+    """Return the exact one-sided p-value that the differences are not below zero.
+
+    If each difference is as likely to be positive as negative, all :math:`2^n` ways to set their
+    signs are equally likely; the p-value is the share of them whose sum is at or below the
+    observed sum. The differences must not overlap in time.
+    """
+    d = np.asarray(differences, dtype=np.float64)
+    if d.ndim != 1 or not 2 <= len(d) <= MAX_SIGNS or not np.isfinite(d).all():
+        raise ValidationError(f"the sign test needs 2 to {MAX_SIGNS} finite differences")
+    sums = np.zeros(1)
+    for size in np.abs(d):
+        sums = np.concatenate([sums - size, sums + size])
+    slack = 1e-12 * float(np.abs(d).sum())  # equal sums must count as equal
+    return float(np.mean(sums <= d.sum() + slack))
 
 
 def coverage_test(hits: Sequence[bool], nominal: float) -> float:

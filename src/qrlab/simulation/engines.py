@@ -30,6 +30,7 @@ __all__ = [
     "LogMoments",
     "SimulatedReturns",
     "bootstrap_returns",
+    "draw_moments",
     "log_moments",
     "normal_returns",
     "student_t_returns",
@@ -103,6 +104,57 @@ def log_moments(returns: pd.DataFrame, *, kind: ReturnKind, missing: NanPolicy) 
     )
 
 
+def draw_moments(
+    moments: LogMoments, *, n_paths: int, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    r"""Draw one mean and one covariance per path, given the sample behind ``moments``.
+
+    For normal log returns under the non-informative prior
+    :math:`p(\mu, \Sigma) \propto |\Sigma|^{-(N+1)/2}`, with :math:`T` observations, sample mean
+    :math:`m` and covariance :math:`S`:
+    :math:`\Sigma^* \sim IW(T-1, (T-1) S)` and
+    :math:`\mu^* \mid \Sigma^* \sim N(m, \Sigma^*/T)`. Returns drawn with them follow the
+    predictive distribution: for one asset, a Student t with :math:`T - 1` degrees of freedom.
+
+    Returns
+    -------
+    tuple of ndarray
+        The means, shape (paths, assets), and the factors :math:`L` with
+        :math:`L L' = \Sigma^*`, shape (paths, assets, assets).
+
+    Raises
+    ------
+    ValidationError
+        No more observations than assets: the covariance's distribution does not exist.
+    """
+    n = len(moments.mean)
+    if moments.n_obs <= n:
+        raise ValidationError(
+            f"{moments.n_obs} periods for {n} series: estimation uncertainty needs more periods "
+            "than series"
+        )
+    freedom = moments.n_obs - 1
+    # Bartlett: B lower triangular, B B' a standard Wishart; its inverse is B^-T B^-1.
+    bartlett = np.tril(rng.standard_normal((n_paths, n, n)), -1)
+    diagonal = np.arange(n)
+    bartlett[:, diagonal, diagonal] = np.sqrt(rng.chisquare(freedom - diagonal, (n_paths, n)))
+    inverse = np.linalg.solve(bartlett, np.broadcast_to(np.eye(n), bartlett.shape))
+    factors = math.sqrt(freedom) * (_factor(moments) @ np.swapaxes(inverse, 1, 2))
+    z = rng.standard_normal((n_paths, n, 1))
+    means = moments.mean.to_numpy() + (factors @ z)[:, :, 0] / math.sqrt(moments.n_obs)
+    return means, factors
+
+
+def _centre_and_noise(
+    moments: LogMoments, z: np.ndarray, rng: np.random.Generator, *, uncertain: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the mean and the correlated noise of ``z``; per path when ``uncertain``."""
+    if not uncertain:
+        return moments.mean.to_numpy(), z @ _factor(moments).T
+    means, factors = draw_moments(moments, n_paths=len(z), rng=rng)
+    return means[:, None, :], z @ np.swapaxes(factors, 1, 2)
+
+
 def normal_returns(
     moments: LogMoments,
     *,
@@ -110,11 +162,16 @@ def normal_returns(
     n_periods: int,
     rng: np.random.Generator,
     max_cells: int,
+    estimation_uncertainty: bool = False,
 ) -> SimulatedReturns:
-    """Simulate i.i.d. multivariate normal log returns and return simple returns."""
+    """Simulate i.i.d. multivariate normal log returns and return simple returns.
+
+    With ``estimation_uncertainty`` each path has its own moments (:func:`draw_moments`).
+    """
     n = _check_size(n_paths, n_periods, len(moments.mean), max_cells, rng)
     z = rng.standard_normal((n_paths, n_periods, n))
-    logs = moments.mean.to_numpy() + z @ _factor(moments).T
+    centre, noise = _centre_and_noise(moments, z, rng, uncertain=estimation_uncertainty)
+    logs = centre + noise
     return SimulatedReturns(np.expm1(logs), _labels(moments), "normal")
 
 
@@ -126,15 +183,21 @@ def student_t_returns(
     n_periods: int,
     rng: np.random.Generator,
     max_cells: int,
+    estimation_uncertainty: bool = False,
 ) -> SimulatedReturns:
-    """Simulate i.i.d. multivariate Student-t log returns with covariance ``moments``."""
+    """Simulate i.i.d. multivariate Student-t log returns with covariance ``moments``.
+
+    With ``estimation_uncertainty`` each path has its own moments (:func:`draw_moments`), drawn as
+    if the sample were normal: an approximation for fat-tailed returns.
+    """
     if type(dof) not in (int, float) or not dof > 2.0:
         raise ValidationError(f"dof must be a number above 2 (finite variance), got {dof!r}")
     n = _check_size(n_paths, n_periods, len(moments.mean), max_cells, rng)
     z = rng.standard_normal((n_paths, n_periods, n))
     w = rng.chisquare(dof, size=(n_paths, n_periods, 1)) / dof
     scale = math.sqrt((dof - 2.0) / dof)
-    logs = moments.mean.to_numpy() + scale * (z @ _factor(moments).T) / np.sqrt(w)
+    centre, noise = _centre_and_noise(moments, z, rng, uncertain=estimation_uncertainty)
+    logs = centre + scale * noise / np.sqrt(w)
     return SimulatedReturns(np.expm1(logs), _labels(moments), "student_t", {"dof": float(dof)})
 
 
@@ -148,8 +211,13 @@ def bootstrap_returns(
     n_periods: int,
     rng: np.random.Generator,
     max_cells: int,
+    estimation_uncertainty: bool = False,
 ) -> SimulatedReturns:
-    """Resample whole rows of historical simple returns in stationary-bootstrap blocks."""
+    """Resample whole rows of historical simple returns in stationary-bootstrap blocks.
+
+    With ``estimation_uncertainty`` each path first resamples the history itself, in blocks of the
+    same mean length and with as many rows, then draws its periods from that resampled history.
+    """
     if kind is not ReturnKind.SIMPLE:
         raise ValidationError("the bootstrap resamples simple returns")
     if missing not in (NanPolicy.RAISE, NanPolicy.DROP):
@@ -161,16 +229,29 @@ def bootstrap_returns(
         raise ValidationError("history needs at least two rows of at least one asset")
     _check_size(n_paths, n_periods, frame.shape[1], max_cells, rng)
     rows = len(frame)
-    new_block = rng.random((n_paths, n_periods)) < 1.0 / mean_block_length
-    new_block[:, 0] = True
-    starts = rng.integers(0, rows, size=(n_paths, n_periods))
-    positions = np.arange(n_periods)
-    last_start = np.maximum.accumulate(np.where(new_block, positions, 0), axis=1)
-    start_rows = np.take_along_axis(starts, last_start, axis=1)
-    indices = (start_rows + positions - last_start) % rows
+    if estimation_uncertainty:
+        _check_size(n_paths, n_periods * frame.shape[1] + rows, 1, max_cells, rng)
+    indices = _block_rows(rows, (n_paths, n_periods), mean_block_length, rng)
+    if estimation_uncertainty:
+        histories = _block_rows(rows, (n_paths, rows), mean_block_length, rng)
+        indices = np.take_along_axis(histories, indices, axis=1)
     values = frame.to_numpy()[indices]
     params = {"mean_block_length": float(mean_block_length), "history_rows": float(rows)}
     return SimulatedReturns(values, tuple(map(str, frame.columns)), "block_bootstrap", params)
+
+
+def _block_rows(
+    rows: int, shape: tuple[int, int], mean_block_length: float, rng: np.random.Generator
+) -> np.ndarray:
+    """Return rows drawn in stationary-bootstrap blocks that wrap around, one line per path."""
+    new_block = rng.random(shape) < 1.0 / mean_block_length
+    new_block[:, 0] = True
+    starts = rng.integers(0, rows, size=shape)
+    positions = np.arange(shape[1])
+    last_start = np.maximum.accumulate(np.where(new_block, positions, 0), axis=1)
+    start_rows = np.take_along_axis(starts, last_start, axis=1)
+    out: np.ndarray = (start_rows + positions - last_start) % rows
+    return out
 
 
 def _factor(moments: LogMoments) -> np.ndarray:

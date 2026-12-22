@@ -302,6 +302,9 @@ SCALARS: Mapping[str, Label] = {
     "backtest_expected": _l("Expected number of them", "Numero atteso", N),
     "kupiec_pvalue": _l("Kupiec p-value", "p-value di Kupiec", PV),
     "independence_pvalue": _l("Independence p-value", "p-value di indipendenza", PV),
+    "p_value": _l("p-value", "p-value", PV),
+    "score_difference": _l("Score difference", "Differenza di punteggio", N),
+    "independent_origins": _l("Separate dates", "Date separate", K),
     "conditional_coverage_pvalue": _l(
         "Conditional coverage p-value", "p-value di copertura condizionata", PV
     ),

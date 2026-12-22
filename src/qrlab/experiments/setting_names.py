@@ -280,6 +280,13 @@ NAMES: Names = {
     "study_protection:window": ("Months of past volatility", "Mesi di volatilità passata"),
     "window_years": ("Years each forecast learns from", "Anni da cui impara ogni previsione"),
     "expanding": ("Growing window", "Finestra che cresce"),
+    "estimation_uncertainty": ("Count the estimate's error", "Conta l'errore della stima"),
+    "model_check_panel:countries": ("Countries", "Paesi"),
+    "model_check_panel:compare": ("The one test", "L'unico test"),
+    "model_check_panel:compare.method": ("Method put to the test", "Metodo messo alla prova"),
+    "model_check_panel:compare.against": ("Compared with", "Confrontato con"),
+    "model_check_panel:compare.horizon_years": ("Horizon of the test", "Orizzonte del test"),
+    "model_check_panel:compare.band": ("Band of the test", "Banda del test"),
     "horizons_years": ("Horizons to check", "Orizzonti da verificare"),
     "origin_every": ("A new forecast every", "Una nuova previsione ogni"),
     "bands": ("Bands to check", "Bande da verificare"),
@@ -654,6 +661,12 @@ CHOICES: Names = {
     "band": ("the edge of the band", "al bordo della banda"),
     "start": ("the start", "all'inizio"),
     "end": ("the end", "alla fine"),
+    "countries=deu": ("Germany", "Germania"),
+    "countries=fra": ("France", "Francia"),
+    "countries=gbr": ("United Kingdom", "Regno Unito"),
+    "countries=ita": ("Italy", "Italia"),
+    "countries=jpn": ("Japan", "Giappone"),
+    "countries=usa": ("United States", "Stati Uniti"),
     "flow_timing=start": ("the start of the period", "all'inizio del periodo"),
     "flow_timing=end": ("the end of the period", "alla fine del periodo"),
     "normal": ("Normal", "Normale"),
@@ -1118,6 +1131,12 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         method: methods window_years expanding
         checks: horizons_years origin_every bands paths
         data: inputs own_series
+    """),
+    "model_check_panel": _layout("""
+        portfolio: countries weights real
+        method: methods window_years
+        checks: horizons_years bands paths compare
+        data: inputs
     """),
     "construction_lab": _layout("""
         portfolio: blocks currency real

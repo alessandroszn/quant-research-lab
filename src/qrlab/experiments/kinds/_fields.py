@@ -12,6 +12,7 @@ from qrlab.experiments.schema import Field, FieldKind, Help, InputSpec
 
 __all__ = [
     "COVARIANCE",
+    "ESTIMATION_UNCERTAINTY",
     "PERIODS_PER_YEAR",
     "RETURNS_FORMAT",
     "RETURNS_PRICE_TYPE",
@@ -220,3 +221,14 @@ COVARIANCE = variant(
         ),
     },
 )
+
+
+ESTIMATION_UNCERTAINTY = boolean(
+    "estimation_uncertainty",
+    "Optional: each path draws its own estimate of the window first, so the bands count how "
+    "little the window says; they get wider with the horizon, their centre stays.",
+    "Facoltativo: ogni percorso estrae prima la sua stima della finestra, così le bande contano "
+    "quanto poco dice la finestra; si allargano con l'orizzonte, il centro resta.",
+    required=False,
+)
+"""The setting of the methods ``estimated`` and ``bootstrap`` (design note 22.14)."""

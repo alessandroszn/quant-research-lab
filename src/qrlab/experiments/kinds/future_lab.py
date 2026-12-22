@@ -68,6 +68,7 @@ from qrlab.experiments.kinds._params import (
     boolean,
     choice,
     day,
+    estimation_uncertainty,
     loss_rules,
     number,
     table,
@@ -134,6 +135,10 @@ _ESTIMATION = (
     "The standard error of each block's mean shows how little the window says about expected "
     "returns."
 )
+_UNCERTAIN = (
+    "Each path draws its own estimate of the window first, so the bands count the window's "
+    "estimation error; their centre is still the window's."
+)
 _NOT_A_FORECAST = "A distribution under the stated assumptions, not a forecast."
 
 
@@ -162,6 +167,7 @@ class _Parameters:
     starts: int | None = None
     protection: tuple[pr.SleeveSpec, ...] = ()
     own: tuple[b.Own, ...] = ()
+    uncertain: bool = False
 
 
 _RULES = ("constant", "assumed")
@@ -181,6 +187,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if not isinstance(assumptions, dict):
         raise ValidationError("assumptions must be a table")
     method = choice(assumptions, "method", {"estimated", "bootstrap", "typed", "copula", "regimes"})
+    uncertain = estimation_uncertainty(assumptions, method, "assumptions")
     own = b.parse_own(parameters, spliced=True)
     if own and method == "typed":
         raise ValidationError(
@@ -234,7 +241,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     elif method in ("estimated", "bootstrap"):
         keys = {"method", "window_start", "window_end"}
         keys |= {"engine"} if method == "estimated" else {"mean_block_length"}
-        require_keys(assumptions, required=keys, optional={"dof"}, where="assumptions")
+        require_keys(assumptions, required=keys, optional={"dof", "estimation_uncertainty"},
+                     where="assumptions")  # fmt: skip
         window = (day(assumptions, "window_start"), day(assumptions, "window_end"))
         if window[0] > window[1]:
             raise ValidationError("window_start must not be after window_end")
@@ -329,6 +337,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         starts=starts,
         protection=protection,
         own=own,
+        uncertain=uncertain,
     )
 
 
@@ -413,12 +422,12 @@ def _scenario(
         assert p.engine is not None
         return simulate_estimated(
             window, engine=p.engine, dof=p.dof, paths=p.paths, periods=periods, rng=rng,
-            periods_per_year=ppy, max_cells=MAX_CELLS,
+            periods_per_year=ppy, max_cells=MAX_CELLS, estimation_uncertainty=p.uncertain,
         ), data.notes  # fmt: skip
     assert p.block_length is not None
     return simulate_bootstrap(
         window, mean_block_length=p.block_length, paths=p.paths, periods=periods, rng=rng,
-        periods_per_year=ppy, max_cells=MAX_CELLS,
+        periods_per_year=ppy, max_cells=MAX_CELLS, estimation_uncertainty=p.uncertain,
     ), data.notes  # fmt: skip
 
 
@@ -484,6 +493,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     notice = [_NOTICES[p.method].format(engine=engine, family=p.family, regimes=p.regimes), _COMMON]
     if p.method != "typed":
         notice.append(_ESTIMATION)
+    if p.uncertain:
+        notice.append(_UNCERTAIN)
     notice.extend(own_notes)
     if p.protection:
         notice.append(pr.notice(history=False))
@@ -640,7 +651,7 @@ SCHEMA = KindSchema(
             "Come si costruiscono i percorsi futuri, per metodo; mai mescolati.",
             "method",
             {
-                "estimated": (*_WINDOW, _ENGINE_FIELD, _DOF_FIELD),
+                "estimated": (*_WINDOW, _ENGINE_FIELD, _DOF_FIELD, s.ESTIMATION_UNCERTAINTY),
                 "bootstrap": (
                     *_WINDOW,
                     s.number(
@@ -650,6 +661,7 @@ SCHEMA = KindSchema(
                         minimum=1.0,
                         unit="periods",
                     ),
+                    s.ESTIMATION_UNCERTAINTY,
                 ),
                 "copula": (*_WINDOW, _FAMILY_FIELD),
                 "regimes": (*_WINDOW, *_REGIME_FIELDS),

@@ -27,6 +27,12 @@ With ``estimated``, ``bootstrap``, ``copula`` and ``regimes``, inflation is one 
 of the window, simulated jointly with the blocks: each path then has its own inflation
 (``project(..., inflation_paths=)``).
 
+With **estimation uncertainty** (22.14) ``estimated`` and ``bootstrap`` do not take the window's
+estimate as a fact: each path draws its own moments, or its own resampled window, before its
+returns. The bands widen with the horizon as they should; their centre does not move. Such a
+bootstrap still falls short of its claim on short windows, where a few long blocks cannot show
+how variable a window is.
+
 The assumptions table states, per block, the annual mean log return and volatility and the
 **standard error of the mean**, :math:`\sigma_{annual}/\sqrt{\text{years}}`: how little a
 window says about the expected return.
@@ -37,7 +43,8 @@ multiplies each period's gross return by :math:`e^{-s/P}`; raising volatility by
 stretches each period's log return around its mean, :math:`\mu + 1.25(\ell - \mu)`; raising
 inflation by one point multiplies each gross inflation by :math:`e^{0.01/P}` (or adds one
 point to a constant inflation). For normal and Student-t draws this is exactly what drawing
-again with the changed moments and the same seed gives. For the copula, the stretch keeps
+again with the changed moments and the same seed gives, estimation uncertainty included (a
+path's own mean is stretched with the rest). For the copula, the stretch keeps
 every value's rank, so it is exactly a new draw, with the same seed, from the window stretched
 the same way. The bootstrap has no mean to stretch around: its volatility change is listed as
 not applicable.
@@ -105,6 +112,8 @@ SENSITIVITY = (
 """The one-at-a-time changes of the sensitivity table: key and description."""
 INFLATION = "inflation"
 """The window's column that holds inflation, simulated jointly with the blocks."""
+WITH_ESTIMATION_ERROR = ", with its estimation error"
+"""What the assumptions' source adds when each path has its own estimate (22.14)."""
 
 
 @dataclass(frozen=True)
@@ -185,22 +194,31 @@ def simulate_estimated(
     rng: np.random.Generator,
     periods_per_year: int,
     max_cells: int,
+    estimation_uncertainty: bool = False,
 ) -> Scenario:
-    """Estimate the window's log moments and draw normal or Student-t paths from them."""
+    """Estimate the window's log moments and draw normal or Student-t paths from them.
+
+    With ``estimation_uncertainty`` each path has its own moments, drawn from what the window
+    leaves open (:func:`qrlab.simulation.draw_moments`).
+    """
     frame = _window(window)
     moments = log_moments(frame, kind=ReturnKind.SIMPLE, missing=NanPolicy.RAISE)
     if engine == "normal":
         sim = normal_returns(
-            moments, n_paths=paths, n_periods=periods, rng=rng, max_cells=max_cells
-        )
+            moments, n_paths=paths, n_periods=periods, rng=rng, max_cells=max_cells,
+            estimation_uncertainty=estimation_uncertainty,
+        )  # fmt: skip
     elif engine == "student_t" and dof is not None:
         sim = student_t_returns(
-            moments, dof=dof, n_paths=paths, n_periods=periods, rng=rng, max_cells=max_cells
-        )
+            moments, dof=dof, n_paths=paths, n_periods=periods, rng=rng, max_cells=max_cells,
+            estimation_uncertainty=estimation_uncertainty,
+        )  # fmt: skip
     else:
         raise ValidationError('engine must be "normal", or "student_t" with dof')
     returns, inflation = _split(sim, "estimated", {})
     source = f"estimated from {_label(frame.index[0])} to {_label(frame.index[-1])}"
+    if estimation_uncertainty:
+        source += WITH_ESTIMATION_ERROR
     return Scenario(
         returns, inflation, "estimated", _assumptions(moments, periods_per_year, source),
         _correlation(moments), moments.mean.drop(INFLATION, errors="ignore"),
@@ -216,8 +234,13 @@ def simulate_bootstrap(
     rng: np.random.Generator,
     periods_per_year: int,
     max_cells: int,
+    estimation_uncertainty: bool = False,
 ) -> Scenario:
-    """Resample whole rows of the window in stationary-bootstrap blocks."""
+    """Resample whole rows of the window in stationary-bootstrap blocks.
+
+    With ``estimation_uncertainty`` each path first resamples the window itself
+    (:func:`qrlab.simulation.bootstrap_returns`).
+    """
     frame = _window(window)
     if mean_block_length > len(frame):
         raise ValidationError(
@@ -227,7 +250,7 @@ def simulate_bootstrap(
     sim = bootstrap_returns(
         frame, kind=ReturnKind.SIMPLE, missing=NanPolicy.RAISE,
         mean_block_length=mean_block_length, n_paths=paths, n_periods=periods, rng=rng,
-        max_cells=max_cells,
+        max_cells=max_cells, estimation_uncertainty=estimation_uncertainty,
     )  # fmt: skip
     returns, inflation = _split(sim, "bootstrap", {"mean_block_length": float(mean_block_length)})
     moments = log_moments(frame, kind=ReturnKind.SIMPLE, missing=NanPolicy.RAISE)
@@ -235,6 +258,8 @@ def simulate_bootstrap(
         f"resampled from {_label(frame.index[0])} to {_label(frame.index[-1])} in blocks of "
         f"{mean_block_length:g} periods on average"
     )
+    if estimation_uncertainty:
+        source += WITH_ESTIMATION_ERROR
     return Scenario(
         returns, inflation, "bootstrap", _assumptions(moments, periods_per_year, source),
         _correlation(moments),
