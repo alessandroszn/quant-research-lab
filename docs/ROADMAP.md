@@ -67,7 +67,7 @@ by layer, and no layer starts before the one below it is tested and reviewed.
 | 17 Derivatives pricing | Black-Scholes and Greeks, trees and finite differences, Monte Carlo, exotics, volatility surfaces, Heston, hedging and protection | **M17 Derivatives** (done) | 70–100 |
 | 13 Deeper research | Romano-Wolf and studentized bootstrap, Fama-MacBeth, daily international factors, the factor zoo again | **M13 Research 2** (done) | 38–56 |
 | 18 Release and quality | v1.4.0 prepared, release files that check everywhere, downloads that retry, IDEAS triaged | **M18 Release quality** (done) | 8–12 |
-| 19 Research 3 | expected-shortfall backtests, joint pricing-error tests, unbalanced Fama-MacBeth, Study 1 out of sample, Study 5 with longer blocks | **M19 Research 3** | 38–56 |
+| 19 Research 3 | expected-shortfall backtests, joint pricing-error tests, unbalanced Fama-MacBeth, Study 1 out of sample, Study 5 with longer blocks | **M19 Research 3** (done) | 38–56 |
 | 20 Your portfolio and taxes | stamp duty and IVAFE from 2027, the IVAFE's details and cash, a composite benchmark, the ES backtest in the report, cost-basis methods, issuer holdings | **M20 Portfolio and taxes 2** | 32–52 |
 | 21 Deeper derivatives | a 2-D grid and American options under Heston, Bates jumps, double and partial barriers, hedging with costs, stochastic local volatility | **M21 Derivatives 2** | 54–80 |
 | 22 More data, short positions and swaps | more equity markets, foreign government bonds and cash, gold, Italian and European bonds, your funds across the lab, short positions, swaps and currency hedging | **M22 Data 2** | set step by step |
@@ -739,6 +739,7 @@ a transient error.**
 ### 19.2 Joint tests of the pricing errors (6–10 h)
 - GRS for traded factors.
 - The Fama-MacBeth χ², with and without Shanken's correction.
+- **Done:** `stats.grs_test`, the χ² statistics, and the table `joint_tests` of `fama_macbeth`.
 
 ### 19.3 Fama-MacBeth on unbalanced panels (10–14 h)
 - Assets entering and leaving.
@@ -756,6 +757,8 @@ a transient error.**
 
 ### 19.5 Study 5 again, with longer blocks (4–6 h)
 - H4's drawdown test with blocks that keep 2008-09 whole, pre-registered.
+- **Done:** two configs, blocks of 8 and 12 quarters, and a new §4.6 of the Study 5 page. H4 is
+  robust to the block length, by a thin margin and on one crisis.
 
 **M19 — expected shortfall backtested, Fama-MacBeth with joint tests and unbalanced panels, two
 studies checked out of sample or against their own fragility.**

@@ -228,6 +228,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     turns a long into a short closes it first. Ongoing fees are charged on longs only. With long
     positions only these rules give the same numbers as before, to the last digit.
   - Existing configs and their results do not change. No new dependency.
+- **Study 5's drawdown test with longer blocks** (step 19.5, pre-registered in design note
+  `docs/design/19.5-study-5-longer-blocks.md` before any run with other blocks).
+  - **Two study configs,** `configs/studies/study5_blocks_8.toml` and `study5_blocks_12.toml`:
+    Study 5's main one with mean bootstrap blocks of 8 and 12 quarters instead of 4.
+  - **A new §4.6 in `docs/studies/05-protection.md`.** H4, that the put makes the deepest fall
+    shallower, is robust to the block length: the 90 % interval is [+1.2, +17.3] points at 8
+    quarters and [+2.6, +16.8] at 12, both above zero. The margin is thin and rests on one
+    crisis. Study 5's published verdicts do not change.
+  - No code change and no new dependency.
 - **Study 1 out of sample on Developed and Europe** (step 19.4, pre-registered in design note
   `docs/design/19.4-study-1-international.md` before any number on these files was computed).
   - **Two study configs,** `configs/studies/volatility_managed_developed.toml` and
