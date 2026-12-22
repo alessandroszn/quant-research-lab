@@ -154,6 +154,9 @@ _EN = {
     "data for research; each file is kept with where and when it came from.",
     "data.download_missing": "Download what the analyses miss ({count})",
     "data.download_refresh": "Update the downloaded data ({count})",
+    "data.no_source": "No free source may be downloaded for real estate, commodities, high-yield "
+    "bonds and emerging-market bonds. The price file of a fund that holds them fills the gap: "
+    "save it from the fund's own site, then add it in The past, under My own series.",
     "data.by_hand": "Downloaded by hand and imported on the Data screen: {datasets}.",
     "download.started": "Downloading {count} datasets\N{HORIZONTAL ELLIPSIS}",
     "download.one_ok": "{name}: downloaded.",
@@ -335,6 +338,9 @@ _EN = {
     "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
     "source.ken_french": "Kenneth R. French",
     "source.osap": "Open Source Asset Pricing",
+    "source.bank_of_canada": "Bank of Canada",
+    "source.boj": "Bank of Japan",
+    "source.us_treasury": "US Treasury",
     "source.bde": "Bank of Spain",
     "source.bis": "Bank for International Settlements",
     "source.bls": "US Bureau of Labor Statistics",
@@ -853,6 +859,10 @@ _IT = {
     "i loro dati per la ricerca; ogni file è conservato con la sua provenienza e la data.",
     "data.download_missing": "Scarica ciò che manca alle analisi ({count})",
     "data.download_refresh": "Aggiorna i dati scaricati ({count})",
+    "data.no_source": "Per immobili, materie prime, obbligazioni ad alto rendimento e dei Paesi "
+    "emergenti non c'è una fonte gratuita da scaricare. Il file dei prezzi di un fondo che li "
+    "contiene colma il vuoto: salvalo dal sito del fondo e aggiungilo in Il passato, sotto Le "
+    "mie serie.",
     "data.by_hand": "Da scaricare a mano e importare sulla schermata Dati: {datasets}.",
     "download.started": "Scarico {count} dataset\N{HORIZONTAL ELLIPSIS}",
     "download.one_ok": "{name}: scaricato.",
@@ -1039,6 +1049,9 @@ _IT = {
     "source.jst": "Jord\N{LATIN SMALL LETTER A WITH GRAVE}-Schularick-Taylor",
     "source.ken_french": "Kenneth R. French",
     "source.osap": "Open Source Asset Pricing",
+    "source.bank_of_canada": "Banca del Canada",
+    "source.boj": "Banca del Giappone",
+    "source.us_treasury": "Tesoro degli Stati Uniti",
     "source.bde": "Banca di Spagna",
     "source.bis": "Banca dei regolamenti internazionali",
     "source.bls": "Ufficio di statistica del lavoro USA",

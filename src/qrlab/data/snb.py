@@ -1,4 +1,4 @@
-"""Swiss National Bank: Confederation bond rates (22.2) and the gold reserves (22.3).
+"""Swiss National Bank: Confederation bond rates (22.2), gold reserves (22.3), SARON (22.16).
 
 Terms (read 2026-12-16): information and data on the SNB's website may be saved, translated,
 transmitted or used in other ways for non-commercial purposes, with reference to the source; data
@@ -22,6 +22,11 @@ starts that month, so a 20-year block is not possible.
 monthly from June 1999, the ounces from March 2000. The CSV carries only these codes; their names
 were read in the cube's list of dimensions on 2026-12-18. Until 2010 the SNB valued its gold at
 market prices only at quarter ends, so the gold block uses this file from December 2010.
+
+**SARON (design note 22.16).** Cube ``zirepo``, item ``H0``, the overnight rate of the Swiss franc
+repo market, percent a year, daily from 21 June 1999. SIX, which owns the rate, states that values
+at least one business day old need no licence (read 2026-12-22): the file holds only closed days.
+Days before the first rate and closing days are empty.
 """
 
 from __future__ import annotations
@@ -46,14 +51,18 @@ from qrlab.data.store import RawStore, StoredFile, download
 __all__ = [
     "GOLD_DATASET",
     "GOLD_URL",
+    "SARON_DATASET",
+    "SARON_URL",
     "SOURCE",
     "SWISS_CURVE_DATASET",
     "SWISS_CURVE_MATURITIES",
     "SWISS_CURVE_URL",
     "TERMS",
     "download_gold_reserves",
+    "download_saron",
     "download_swiss_curve",
     "parse_gold_reserves",
+    "parse_saron",
     "parse_swiss_curve",
 ]
 
@@ -85,6 +94,12 @@ _GOLD_ITEMS = frozenset({("T7", "T0"), ("T7", "T1"), ("GF", "T0"), ("GF", "T1")}
 """Gold in francs and in dollars (millions); its weight in thousand fine ounces, in both."""
 
 
+SARON_DATASET = "saron"
+_SARON_CUBE = "zirepo"
+SARON_URL = f"https://data.snb.ch/api/cube/{_SARON_CUBE}/data/csv/en?fromDate=1999-01&dimSel=D0(H0)"
+_SARON_HEADER = ["Date", "D0", "Value"]
+
+
 def download_swiss_curve(
     fetcher: Fetcher, store: RawStore, *, now: Callable[[], datetime]
 ) -> StoredFile:
@@ -106,6 +121,65 @@ def download_gold_reserves(
     """Download the gold reserves (value and fine ounces) into the raw store."""
     return download(
         fetcher, store, url=GOLD_URL, source=SOURCE, dataset=GOLD_DATASET, terms=TERMS, now=now
+    )
+
+
+def download_saron(fetcher: Fetcher, store: RawStore, *, now: Callable[[], datetime]) -> StoredFile:
+    """Download SARON, every day since 1999, into the raw store."""
+    return download(
+        fetcher, store, url=SARON_URL, source=SOURCE, dataset=SARON_DATASET, terms=TERMS, now=now
+    )
+
+
+def parse_saron(content: bytes, provenance: Provenance) -> Dataset:
+    """Parse the daily SARON: one column ``SARON`` in decimals, on the days with a rate."""
+    if (provenance.source, provenance.dataset) != (SOURCE, SARON_DATASET):
+        raise ParseError(
+            f"expected provenance {SOURCE}/{SARON_DATASET}, "
+            f"got {provenance.source}/{provenance.dataset}"
+        )
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ParseError("content is not UTF-8 text") from exc
+    rows = list(csv.reader(io.StringIO(text), delimiter=";"))
+    if not rows or rows[0] != ["CubeId", _SARON_CUBE]:
+        raise ParseError(f"not the cube {_SARON_CUBE}: first line {rows[:1]}")
+    if _SARON_HEADER not in rows:
+        raise ParseError(f"the columns are not {_SARON_HEADER}")
+    start = rows.index(_SARON_HEADER)
+    days: list[pd.Timestamp] = []
+    rates: list[float] = []
+    for number, row in enumerate(rows[start + 1 :], start=start + 2):
+        if not row:
+            continue
+        if len(row) != len(_SARON_HEADER) or row[1] != "H0":
+            raise ParseError(f"line {number}: not a SARON value: {row}")
+        try:
+            days.append(pd.Timestamp(datetime.strptime(row[0], "%Y-%m-%d")))
+            rates.append(math.nan if row[2] == "" else float(row[2]) / 100.0)
+            if math.isinf(rates[-1]):
+                raise ValueError
+        except ValueError:
+            raise ParseError(f"line {number}: expected a day and a rate: {row}") from None
+    series = pd.Series(rates, index=pd.DatetimeIndex(days), dtype=float)
+    if not series.index.is_monotonic_increasing or series.index.has_duplicates:
+        raise ParseError("days must be strictly increasing")
+    series = series.dropna()
+    if series.empty:
+        raise ParseError("the file has no rate")
+    return Dataset(
+        data=pd.DataFrame({"SARON": series}),
+        provenance=provenance,
+        frequency=Frequency.DAILY,
+        unit=Unit.RATE_PER_YEAR,
+        return_kind=None,
+        currency=Currency("CHF"),
+        availability="The day's fixing at the close of trading, about 18:00 Zurich time.",
+        notes=(
+            "Converted from percent per year to decimal (divided by 100); empty days left out.",
+            "Simple annual rate, ACT/360. Source: Swiss National Bank.",
+        ),
     )
 
 

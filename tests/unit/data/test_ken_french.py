@@ -37,9 +37,11 @@ from qrlab.data.ken_french import (
     SIZE_VALUE_WEIGHTED_MONTHLY,
     VALUE_WEIGHTED_DAILY,
     VALUE_WEIGHTED_MONTHLY,
+    VARIANCE_VALUE_WEIGHTED_MONTHLY,
     download_ken_french,
     ken_french_url,
     parse_ken_french,
+    parse_ken_french_small,
     parse_ken_french_table,
 )
 from qrlab.data.provenance import Provenance, Unit
@@ -289,6 +291,15 @@ def test_catalogue_and_urls() -> None:
         "Developed_ex_US_3_Factors",
         "6_Portfolios_2x3",
         "Portfolios_Formed_on_ME",
+        "6_Portfolios_ME_OP_2x3",
+        "6_Portfolios_ME_Prior_12_2",
+        "Portfolios_Formed_on_VAR",
+        "Portfolios_Formed_on_D-P",
+        *(
+            f"{region}_6_Portfolios_{sort}"
+            for region in ("Developed", "Europe", "Emerging_Markets")
+            for sort in ("ME_BE-ME", "ME_OP", "ME_Prior_12_2")
+        ),
     }
     assert ken_french_url("F-F_Momentum_Factor") == (
         "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Momentum_Factor_CSV.zip"
@@ -769,3 +780,62 @@ def test_the_49_industries_with_their_missing_early_years() -> None:
     )
     assert size.isna().loc["1926-07-31", "Hlth"]
     assert size.loc["1926-07-31", "Agric"] == 10.0
+
+
+# --------------------------------------------------------------------------- note 22.16
+def test_small_companies_together_by_hand() -> None:
+    """100 firms of 50 at 1 %, 200 of 40 at 2 % and 150 of 20 at 3 %.
+
+    (5,000 * 1 + 8,000 * 2 + 3,000 * 3) / 16,000 = 1.875 %. A portfolio without firms counts
+    nothing, (5,000 * 1 + 8,000 * 2) / 13,000 = 1.61538 %; one with firms and no return leaves
+    the month missing.
+    """
+    columns = ",SMALL LoBM,ME1 BM2,SMALL HiBM,BIG LoBM,ME2 BM2,BIG HiBM"
+    tables = {
+        "Average Value Weighted Returns -- Monthly": (
+            "1.00,2.00,3.00,9,9,9", "1.00,2.00,-99.99,9,9,9", "1.00,-99.99,3.00,9,9,9",
+        ),
+        "Average Equal Weighted Returns -- Monthly": ("7,7,7,7,7,7",) * 3,
+        "Number of Firms in Portfolios": (
+            "100,200,150,9,9,9", "100,200,0,9,9,9", "100,200,150,9,9,9",
+        ),
+        "Average Firm Size": ("50,40,20,900,900,900",) * 3,
+    }  # fmt: skip
+    text = "\n\n\n".join(
+        "\n".join(
+            [f"  {title}", columns]
+            + [f"{month},{row}" for month, row in zip((199007, 199008, 199009), rows, strict=True)]
+        )
+        for title, rows in tables.items()
+    )
+    content, prov = _portfolio(
+        "Bloomberg database.\n\n\n" + text + "\n", "Europe_6_Portfolios_ME_BE-ME"
+    )
+    dataset = parse_ken_french_small(content, prov)
+    small = dataset.data["SMALL"]
+    assert small.iloc[0] == pytest.approx(0.01875)
+    assert small.iloc[1] == pytest.approx(0.0161538462)
+    assert pd.isna(small.iloc[2])
+    assert dataset.data["BIG HiBM"].tolist() == pytest.approx([0.09] * 3)  # the rest as published
+    assert any("SMALL is computed here" in note for note in dataset.notes)
+
+
+def test_a_blank_line_under_the_header_of_the_variance_file() -> None:
+    """The real file has one under its first header, and only there."""
+    columns = "," + ",".join(KEN_FRENCH_DATASETS["Portfolios_Formed_on_VAR"].columns)
+    row = "196307,   k.10" + ", 0.50" * 14
+    text = _titled(
+        [
+            "Value Weighted Returns -- Monthly",
+            "Equal Weighted Returns -- Monthly",
+            "Number of Firms in Portfolios",
+            "Average Firm Size",
+        ],
+        columns,
+        [row],
+    ).replace(f"{columns}\n", f"{columns}\n\n", 1)
+    content, prov = _portfolio(text, "Portfolios_Formed_on_VAR")
+    data = parse_ken_french(
+        content, prov, frequency=Frequency.MONTHLY, section=VARIANCE_VALUE_WEIGHTED_MONTHLY
+    ).data
+    assert data["Lo 20"].tolist() == pytest.approx([0.0110])

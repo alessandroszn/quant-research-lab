@@ -58,6 +58,19 @@ COUNTRY_FILES: Mapping[str, str] = MappingProxyType(
         "uk": "UK.Dat",
         "canada": "Canada.Dat",
         "australia": "Austrlia.Dat",
+        # design note 22.16
+        "netherlands": "Nethrlnd.Dat",
+        "sweden": "Sweden.Dat",
+        "belgium": "Belgium.Dat",
+        "denmark": "Denmark.Dat",
+        "norway": "Norway.Dat",
+        "finland": "Finland.Dat",
+        "austria": "Austria.Dat",
+        "ireland": "Ireland.Dat",
+        "hong_kong": "HongKong.Dat",
+        "singapore": "Singapor.Dat",
+        "new_zealand": "NewZland.Dat",
+        "japan": "Japan.Dat",
     }
 )
 """The countries read, and their files in the zip (spelled as published)."""

@@ -5,7 +5,8 @@ and not a forecast. Its rules, together or alone:
 
 - ``equity``: a simple return for every block of class *equity*;
 - ``rates_bp``: one parallel move of every nominal curve at once, applied to the **bond
-  models** (euro, German, US, UK, Swiss, Belgian and Japanese) through their maturity :math:`T`,
+  models** (euro, German, US, UK, Swiss, Belgian and Japanese, and US corporate with its spread
+  held) through their maturity :math:`T`,
   exactly for a zero-coupon bond with continuous compounding: :math:`e^{-\Delta z\,T} - 1`. A bond
   block whose maturity is not known (a JST bond) is not touched and is listed as unshocked, and so
   is an inflation-linked block (a nominal move is not a real-rate move);
@@ -41,7 +42,7 @@ __all__ = [
     "shocked_returns",
 ]
 
-_BOND_MODEL = re.compile(r"^(euro|german|us|uk|swiss|belgium|japan)_gov_(\d+)y$")
+_BOND_MODEL = re.compile(r"^(?:euro|german|us|uk|swiss|belgium|japan)_gov_(\d+)y$|^us_corp_(\d+)y$")
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,8 @@ class BlockFacts:
 def block_facts(item: BuildingBlock) -> BlockFacts:
     """Return a block's facts; only the bond models have a known maturity."""
     match = _BOND_MODEL.match(item.id)
-    maturity = float(match.group(2)) if match and item.construction == "model" else None
+    known = match is not None and item.construction == "model"
+    maturity = float(match.group(1) or match.group(2)) if match and known else None
     return BlockFacts(item.id, item.asset_class, item.currency, maturity)
 
 
@@ -123,12 +125,14 @@ def _one(
     value, rules, note = 0.0, [], ""
     if shock.equity is not None and item.asset_class == "equity":
         value, rules = shock.equity, ["equity"]
-    elif shock.rates_bp is not None and item.asset_class == "government_bond":
+    elif shock.rates_bp is not None and item.asset_class in ("government_bond", "credit"):
         if item.maturity is None:
             note = "rates not applied: the block's maturity is not known"
         else:
             value = math.expm1(-shock.rates_bp / 10_000 * item.maturity)
             rules = ["rates"]
+            if item.asset_class == "credit":
+                note = "rates applied; the yield above government bonds is held as it is"
     elif shock.rates_bp is not None and item.asset_class == "inflation_linked":
         note = "rates not applied: a nominal rate move is not a real-rate move"
     fx = shock.currencies.get(item.currency) if item.currency != currency else None

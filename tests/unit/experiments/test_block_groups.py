@@ -41,6 +41,15 @@ def test_every_group_has_a_title_in_both_languages_and_blocks() -> None:
         ("euro_bonds", "euro_gov_10y"),
         ("other_bonds", "us_gov_10y"),
         ("linked", "us_tips_10y"),
+        ("linked", "uk_linker_10y"),
+        ("styles", "us_momentum"),
+        ("regional_styles", "europe_quality"),
+        ("industries", "us_sector_banks"),
+        ("countries", "netherlands_equity"),
+        ("credit", "us_corp_10y"),
+        ("cash", "swiss_cash"),
+        ("other", "italy_inflation"),
+        ("long", "jst_equity_swe"),
         ("cash", "euro_cash"),
     ],
 )
@@ -50,7 +59,8 @@ def test_where_a_block_is(group: str, block: str) -> None:
 
 def test_kinds_of_asset_do_not_mix() -> None:
     expected = {"world": "equity", "countries": "equity", "styles": "equity",
-                "industries": "equity", "euro_bonds": "government_bond",
+                "regional_styles": "equity", "credit": "credit", "industries": "equity",
+                "euro_bonds": "government_bond",
                 "other_bonds": "government_bond", "linked": "inflation_linked",
                 "cash": "cash"}  # fmt: skip
     for key, asset_class in expected.items():
@@ -65,11 +75,22 @@ def test_a_monthly_portfolio_is_not_offered_annual_series_or_inflation() -> None
     assert not {b for b in monthly if b.startswith("jst_")}
     by_id = {f.id: f for f in block_facts()}
     assert {by_id[b].asset_class for b in monthly} == {
-        "equity", "government_bond", "inflation_linked", "gold", "cash"
+        "equity", "government_bond", "credit", "inflation_linked", "gold", "cash"
     }  # fmt: skip
     assert not {b for b in monthly if b.endswith("_inflation")}  # an index nobody holds
     annual = {f.id for f in block_facts() if f.id.startswith("jst_")}
     assert annual == {f.id for f in _group("long").blocks}
+
+
+def test_the_easy_version_keeps_its_short_list() -> None:
+    """The 64 monthly blocks it had before design note 22.16, in the same groups."""
+    easy = {f.id for g in block_groups(monthly=True, easy=True) for f in g.blocks}
+    everything = {f.id for g in block_groups(monthly=True) for f in g.blocks}
+    assert easy < everything
+    assert len(easy) == 85 - 18 - 3  # without the annual series and three price indices
+    assert {"us_equity", "japan_equity", "canada_equity", "us_small_value", "euro_cash"} <= easy
+    assert not easy & {"japan_equity_1975", "sweden_equity", "us_momentum", "swiss_cash"}
+    assert "regional_styles" not in {g.id for g in block_groups(monthly=True, easy=True)}
 
 
 def test_the_search_works_in_both_languages_whatever_accents_and_capitals() -> None:

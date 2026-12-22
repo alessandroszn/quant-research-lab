@@ -516,7 +516,13 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
         return StoredInputs(problem="currency must be given")
     hedged = _hedged(parameters.get("hedging"), blocks) if kind != "shock_lab" else {}
     try:
-        datasets = needed_datasets(blocks, currency=currency, real=real is True, hedged=hedged)
+        datasets = needed_datasets(
+            blocks,
+            currency=currency,
+            real=real is True,
+            hedged=hedged,
+            euro_before_1999=str(parameters.get("euro_before_1999", "none")),
+        )
     except ValidationError as exc:
         return StoredInputs(problem=str(exc))
     if kind == "history_lab" and _cash_rate(parameters.get("protection")):

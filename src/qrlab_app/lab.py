@@ -35,6 +35,8 @@ from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.lab_cards import LabQuestion, lab_questions
 from qrlab.experiments.lab_projects import (
     ANALYSES,
+    EURO_HISTORY_CHOICES,
+    EURO_HISTORY_FORMAT,
     LAB_FOLDER,
     MAX_SLEEVES,
     PROTECTION_FORMAT,
@@ -66,7 +68,9 @@ __all__ = [
 MAX_CANDIDATES = 6
 """The labs' limit (``parse_candidates``); the screen offers no seventh."""
 
-SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights", "protection"})
+SHARED = frozenset(
+    {"blocks", "currency", "real", "candidates", "weights", "protection", "euro_before_1999"}
+)
 """Keys the project sets for every analysis: its short forms never ask them."""
 _SLEEVE_KINDS = frozenset({"history", "future"})  # the analyses that model sleeves
 
@@ -305,6 +309,22 @@ class LabViewModel:
         content["portfolio"]["currency"] = currency.strip()
         self._write(content)
 
+    def set_euro_history(self, euro: str) -> None:
+        """Set what stands for the euro before 1999; ``"none"`` leaves the key out of the file.
+
+        The project's format becomes at least 4 when it asks for a history before 1999.
+        """
+        content = self._content()
+        portfolio = content["portfolio"]
+        if euro == EURO_HISTORY_CHOICES[0]:
+            portfolio.pop("euro_before_1999", None)
+        else:
+            portfolio["euro_before_1999"] = euro
+            version = content["project"].get("format", 1)
+            if isinstance(version, int):
+                content["project"]["format"] = max(version, EURO_HISTORY_FORMAT)
+        self._write(content)
+
     def set_real(self, real: bool) -> None:
         """Set real or nominal terms."""
         content = self._content()
@@ -430,6 +450,8 @@ class LabViewModel:
         parameters: dict[str, Any] = {"blocks": blocks, "currency": portfolio["currency"]}
         if "real" in set(kind.parameters) | set(kind.optional_parameters):
             parameters["real"] = portfolio["real"]
+        if "euro_before_1999" in portfolio:
+            parameters["euro_before_1999"] = portfolio["euro_before_1999"]
         sleeves = self.sleeves()
         models = analysis in _SLEEVE_KINDS
         candidates = {  # an analysis without sleeves leaves out the candidates holding one

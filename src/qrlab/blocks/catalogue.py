@@ -28,17 +28,22 @@ Design note 22.4 adds Belgian and Japanese government bonds from published par c
 to zero-coupon rates (:mod:`qrlab.blocks.par_yields`): the National Bank of Belgium's OLO curve and
 the Ministry of Finance's JGB curve. Japan at 20 years and the single-yield method (Spain, Italy)
 missed the error bound measured on the Bundesbank's curve and are not blocks.
+
+Design note 22.16 adds the styles, sectors, corporate bonds, UK inflation-linked bonds, inflation
+and cash of :mod:`qrlab.blocks.more_blocks`, eleven more countries and Japan from 1975 here, and
+ten more JST countries.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import pandas as pd
 
+from qrlab.blocks.building_block import ZERO_DURATION, Build, BuildingBlock, market, published
+from qrlab.blocks.more_blocks import more_blocks
 from qrlab.blocks.par_yields import curve_bond_returns
 from qrlab.blocks.series import (
     GOLD_SWITCH,
@@ -49,9 +54,7 @@ from qrlab.blocks.series import (
     gold_returns,
     implied_gold_price,
     inflation_returns,
-    market_returns,
     monthly_curve_bond_returns,
-    published_returns,
     sonia_returns,
     tips_returns,
 )
@@ -119,47 +122,6 @@ TIPS_MATURITIES = (5, 10, 20)
 """Maturities (years) of the US inflation-linked blocks; the real curve starts at two years."""
 
 
-@dataclass(frozen=True)
-class BuildingBlock:
-    """One asset class with its sources and how its returns are built.
-
-    ``first_month`` is the first period the source can give (``YYYY-MM``, or ``YYYY`` for an
-    annual block), for the catalogue and the coverage table; a run uses the periods its files
-    actually hold. ``deflator``, when given, builds the block's own inflation for real terms
-    (JST's CPI of the same country); otherwise real terms use the euro-area HICP.
-    """
-
-    id: str
-    name_en: str
-    name_it: str
-    asset_class: str  # equity, government_bond, cash or inflation; see OWN_ASSET_CLASSES
-    currency: str  # as published
-    datasets: tuple[str, ...]
-    construction: str  # "published", "model" or OWN
-    method: str
-    first_month: str
-    build: Callable[[Mapping[str, Dataset]], pd.Series] = field(repr=False, compare=False)
-    frequency: Frequency = Frequency.MONTHLY
-    deflator: Callable[[Mapping[str, Dataset]], pd.Series] | None = field(
-        default=None, repr=False, compare=False
-    )
-
-    def returns(self, datasets: Mapping[str, Dataset]) -> pd.Series:
-        """Return the block's returns in its own currency (named after the block)."""
-        missing = [name for name in self.datasets if name not in datasets]
-        if missing:
-            raise ValidationError(f"{self.id}: missing source data {missing}")
-        return self.build(datasets).rename(self.id)
-
-
-def _market(dataset: str) -> Callable[[Mapping[str, Dataset]], pd.Series]:
-    return lambda data: market_returns(data[dataset].data)
-
-
-def _published(dataset: str, column: str) -> Callable[[Mapping[str, Dataset]], pd.Series]:
-    return lambda data: published_returns(data[dataset].data, column)
-
-
 def _bond(years: int) -> Callable[[Mapping[str, Dataset]], pd.Series]:
     def build(data: Mapping[str, Dataset]) -> pd.Series:
         short = data[f"yc_aaa_spot_{years - 1}y"].data[f"SR_{years - 1}Y"]
@@ -217,6 +179,27 @@ JST_COUNTRIES: Mapping[str, tuple[str, str, str, dict[str, int]]] = MappingProxy
         "USA": ("United States", "Stati Uniti", "USD",
                 {"eq_tr": 1872, "bond_tr": 1871, "bill_rate": 1870}),
         "JPN": ("Japan", "Giappone", "JPY", {"eq_tr": 1886, "bond_tr": 1881, "bill_rate": 1876}),
+        # design note 22.16, read 2026-12-22; some have holes in the two world wars.
+        "AUS": ("Australia", "Australia", "AUD",
+                {"eq_tr": 1870, "bond_tr": 1900, "bill_rate": 1870}),
+        "BEL": ("Belgium", "Belgio", "EUR",
+                {"eq_tr": 1870, "bond_tr": 1870, "bill_rate": 1870}),
+        "CHE": ("Switzerland", "Svizzera", "CHF",
+                {"eq_tr": 1900, "bond_tr": 1900, "bill_rate": 1870}),
+        "DNK": ("Denmark", "Danimarca", "DKK",
+                {"eq_tr": 1873, "bond_tr": 1870, "bill_rate": 1875}),
+        "ESP": ("Spain", "Spagna", "EUR",
+                {"eq_tr": 1900, "bond_tr": 1900, "bill_rate": 1870}),
+        "FIN": ("Finland", "Finlandia", "EUR",
+                {"eq_tr": 1896, "bond_tr": 1870, "bill_rate": 1870}),
+        "NLD": ("Netherlands", "Paesi Bassi", "EUR",
+                {"eq_tr": 1900, "bond_tr": 1870, "bill_rate": 1870}),
+        "NOR": ("Norway", "Norvegia", "NOK",
+                {"eq_tr": 1881, "bond_tr": 1870, "bill_rate": 1870}),
+        "PRT": ("Portugal", "Portogallo", "EUR",
+                {"eq_tr": 1871, "bond_tr": 1871, "bill_rate": 1880}),
+        "SWE": ("Sweden", "Svezia", "SEK",
+                {"eq_tr": 1871, "bond_tr": 1871, "bill_rate": 1870}),
     }
 )  # fmt: skip
 """The countries with JST blocks."""
@@ -274,9 +257,6 @@ def _cash(data: Mapping[str, Dataset]) -> pd.Series:
 
 def _inflation(data: Mapping[str, Dataset]) -> pd.Series:
     return inflation_returns(data["hicp_euro_area"].data["HICP"])
-
-
-_ZERO = "a zero has a longer duration than a coupon-bond index of the same maturity"
 
 
 def us_inflation(data: Mapping[str, Dataset]) -> pd.Series:
@@ -345,7 +325,7 @@ def _inflation_22_2() -> list[BuildingBlock]:
             f"Model: a {y}-year real zero-coupon bond on the Federal Reserve Board's daily TIPS "
             "curve (staff research; it carries the liquidity of TIPS), its principal indexed to "
             "the Treasury's reference CPI (the CPI-U of three months before, by day), rolled at "
-            "each month's last observation; without the floor at maturity; " + _ZERO,
+            "each month's last observation; without the floor at maturity; " + ZERO_DURATION,
             "1999-02",
             _tips(y),
         )
@@ -387,7 +367,7 @@ def _bonds_22_2() -> list[BuildingBlock]:
         (f"us_gov_{y}y", f"US Treasury bonds, {y} years", f"Titoli di Stato USA, {y} anni", "USD",
          US_CURVE_DATASET, f"Model: a {y}-year zero-coupon bond on the Federal Reserve Board's "
          "daily Treasury curve (staff research, without bills and the newest issues), rolled at "
-         f"each month's last observation; {_ZERO}", _TREASURY_FIRST[y], _treasury(y))
+         f"each month's last observation; {ZERO_DURATION}", _TREASURY_FIRST[y], _treasury(y))
         for y in BOND_MATURITIES
     ]  # fmt: skip
     rows += [
@@ -395,7 +375,7 @@ def _bonds_22_2() -> list[BuildingBlock]:
          f"Titoli di Stato britannici, {y} anni", "GBP", UK_CURVE_DATASET,
          f"Model: a {y}-year zero-coupon bond on the Bank of England's nominal gilt curve, rolled "
          "each month from month end to month end; another supplier of bond prices from 18 December "
-         f"2026; {_ZERO}", _GILT_FIRST[y], _gilt(y))
+         f"2026; {ZERO_DURATION}", _GILT_FIRST[y], _gilt(y))
         for y in BOND_MATURITIES
     ]  # fmt: skip
     rows += [
@@ -403,7 +383,7 @@ def _bonds_22_2() -> list[BuildingBlock]:
          f"Titoli di Stato svizzeri, {y} anni", "CHF", SWISS_CURVE_DATASET,
          f"Model: a {y}-year zero-coupon bond on the Swiss National Bank's curve (prices of 11 am; "
          "a new method from August 2025), its annual rates made continuous, rolled each month "
-         f"from month end to month end; {_ZERO}", "1988-02", _swiss(y))
+         f"from month end to month end; {ZERO_DURATION}", "1988-02", _swiss(y))
         for y in _SWISS_MATURITIES
     ]  # fmt: skip
     return [
@@ -426,9 +406,6 @@ def _bonds_22_2() -> list[BuildingBlock]:
             lambda data: sonia_returns(data[SONIA_DATASET].data["SONIA"]),
         ),
     ]
-
-
-_Build = Callable[[Mapping[str, Dataset]], pd.Series]
 
 
 def _par_curve(frame: pd.DataFrame) -> pd.DataFrame:
@@ -463,12 +440,12 @@ _PAR = (
 
 def _bonds_22_4() -> list[BuildingBlock]:
     """Return the Belgian and Japanese government bond blocks of design note 22.4."""
-    rows: list[tuple[str, str, str, str, tuple[str, ...], str, str, _Build]] = [
+    rows: list[tuple[str, str, str, str, tuple[str, ...], str, str, Build]] = [
         (f"belgium_gov_{y}y", f"Belgian government bonds, {y} years",
          f"Titoli di Stato belgi, {y} anni", "EUR", (OLO_CURVE_DATASET,),
          f"Model: a {y}-year zero-coupon bond on the National Bank of Belgium's daily OLO curve "
          f"at fixed residual terms, {_PAR}, annual coupons, rolled at each month's last "
-         f"observation; {_ZERO}", "1994-01", _belgian(y))
+         f"observation; {ZERO_DURATION}", "1994-01", _belgian(y))
         for y in BELGIAN_MATURITIES
     ]  # fmt: skip
     rows += [
@@ -476,11 +453,24 @@ def _bonds_22_4() -> list[BuildingBlock]:
          f"Titoli di Stato giapponesi, {y} anni", "JPY", (JGB_HISTORY_DATASET, JGB_CURRENT_DATASET),
          f"Model: a {y}-year zero-coupon bond on the Ministry of Finance's daily curve of coupon "
          f"JGBs, {_PAR}, semi-annual coupons, rolled at each month's last observation; a month "
-         f"counts once the files hold a day of the next; {_ZERO}", _JGB_FIRST[y], _japanese(y))
+         f"counts once the files hold a day of the next; {ZERO_DURATION}",
+         _JGB_FIRST[y], _japanese(y))
         for y in JAPANESE_MATURITIES
     ]  # fmt: skip
     return [
-        BuildingBlock(key, en, it, "government_bond", currency, data, "model", method, first, build)
+        BuildingBlock(
+            key,
+            en,
+            it,
+            "government_bond",
+            currency,
+            data,
+            "model",
+            method,
+            first,
+            build,
+            legacy_currency="BEF" if currency == "EUR" else None,
+        )
         for key, en, it, currency, data, method, first, build in rows
     ]
 
@@ -506,6 +496,18 @@ _COUNTRIES = (  # column of the country file, names, first month
     ("uk", "UK equities", "Azioni del Regno Unito", "1975-01"),
     ("canada", "Canadian equities", "Azioni canadesi", "1977-01"),
     ("australia", "Australian equities", "Azioni australiane", "1975-01"),
+    # design note 22.16
+    ("netherlands", "Dutch equities", "Azioni olandesi", "1975-01"),
+    ("sweden", "Swedish equities", "Azioni svedesi", "1975-01"),
+    ("belgium", "Belgian equities", "Azioni belghe", "1975-01"),
+    ("denmark", "Danish equities", "Azioni danesi", "1989-01"),
+    ("norway", "Norwegian equities", "Azioni norvegesi", "1975-01"),
+    ("finland", "Finnish equities", "Azioni finlandesi", "1988-01"),
+    ("austria", "Austrian equities", "Azioni austriache", "1987-01"),
+    ("ireland", "Irish equities", "Azioni irlandesi", "1991-01"),
+    ("hong_kong", "Hong Kong equities", "Azioni di Hong Kong", "1975-01"),
+    ("singapore", "Singapore equities", "Azioni di Singapore", "1975-01"),
+    ("new_zealand", "New Zealand equities", "Azioni neozelandesi", "1988-01"),
 )
 _COUNTRY_METHOD = (
     "Value-weighted market of the country's firms with book-to-market data, Ken French Data "
@@ -555,30 +557,35 @@ _INDUSTRY_METHOD = (
 def _equities_22_1() -> list[BuildingBlock]:
     """Return the region, country, size, value and industry blocks of design note 22.1."""
     rows = [
-        (key, en, it, dataset, f"{_MARKET}; {holds}", "1990-07", _market(dataset))
+        (key, en, it, dataset, f"{_MARKET}; {holds}", "1990-07", market(dataset))
         for key, en, it, dataset, holds in _REGIONS
     ]
     rows += [
         (f"{column}_equity", en, it, COUNTRIES_DATASET, _COUNTRY_METHOD, first,
-         _published(COUNTRIES_DATASET, column))
+         published(COUNTRIES_DATASET, column))
         for column, en, it, first in _COUNTRIES
     ]  # fmt: skip
+    rows.append(
+        ("japan_equity_1975", "Japanese equities, from 1975", "Azioni giapponesi, dal 1975",
+         COUNTRIES_DATASET, _COUNTRY_METHOD + "; another set of firms than the block japan_equity",
+         "1975-01", published(COUNTRIES_DATASET, "japan"))
+    )  # fmt: skip
     size = "Portfolios_Formed_on_ME"
     rows.append(
         ("us_small_equity", "US small-cap equities", "Azioni USA piccole", size, _SMALL_METHOD,
-         "1926-07", _published(size, "Lo 30"))
+         "1926-07", published(size, "Lo 30"))
     )  # fmt: skip
     corners = "6_Portfolios_2x3"
     rows += [
         (key, en, it, corners, _CORNER_METHOD.format(column=column), "1926-07",
-         _published(corners, column))
+         published(corners, column))
         for key, en, it, column in _CORNERS
     ]  # fmt: skip
     industries = "10_Industry_Portfolios"
     rows += [
         (f"us_industry_{key}", f"US industry: {en}", f"Settore USA: {it}", industries,
          _INDUSTRY_METHOD.format(column=column, holds=holds), "1926-07",
-         _published(industries, column))
+         published(industries, column))
         for key, en, it, column, holds in _INDUSTRIES
     ]  # fmt: skip
     return [
@@ -598,7 +605,7 @@ _ENTRIES = [
         "published",
         _MARKET,
         "1926-07",
-        _market("F-F_Research_Data_Factors"),
+        market("F-F_Research_Data_Factors"),
     ),
     BuildingBlock(
         "developed_equity",
@@ -610,7 +617,7 @@ _ENTRIES = [
         "published",
         _MARKET,
         "1990-07",
-        _market("Developed_3_Factors"),
+        market("Developed_3_Factors"),
     ),
     BuildingBlock(
         "europe_equity",
@@ -622,7 +629,7 @@ _ENTRIES = [
         "published",
         _MARKET,
         "1990-07",
-        _market("Europe_3_Factors"),
+        market("Europe_3_Factors"),
     ),
     BuildingBlock(
         "emerging_equity",
@@ -634,7 +641,7 @@ _ENTRIES = [
         "published",
         _MARKET,
         "1989-07",
-        _market("Emerging_5_Factors"),
+        market("Emerging_5_Factors"),
     ),
     *_equities_22_1(),
     *(
@@ -667,6 +674,7 @@ _ENTRIES = [
             "1999; a zero has a longer duration than a coupon-bond index of the same maturity",
             _BUND_FIRST[years],
             _bund(years),
+            legacy_currency="DEM",
         )
         for years in BOND_MATURITIES
     ),
@@ -693,7 +701,7 @@ _ENTRIES = [
         "RF of the Ken French Data Library: the return of one-month US Treasury bills, from "
         "Ibbotson to May 2024 and from an ICE BofA index after it; published to 0.01 % a month",
         "1926-07",
-        _published("F-F_Research_Data_Factors", "RF"),
+        published("F-F_Research_Data_Factors", "RF"),
     ),
     BuildingBlock(
         "euro_inflation",
@@ -712,6 +720,7 @@ _ENTRIES.extend(_bonds_22_2())
 _ENTRIES.extend(_bonds_22_4())
 _ENTRIES.extend(_inflation_22_2())
 _ENTRIES.append(_GOLD)
+_ENTRIES.extend(more_blocks())
 _ENTRIES.extend(_jst_blocks())
 CATALOGUE: Mapping[str, BuildingBlock] = MappingProxyType({b.id: b for b in _ENTRIES})
 """Every building block, by identifier."""

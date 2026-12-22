@@ -54,7 +54,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import NATIVE, NO_EURO_HISTORY, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
@@ -168,6 +168,7 @@ class _Parameters:
     protection: tuple[pr.SleeveSpec, ...] = ()
     own: tuple[b.Own, ...] = ()
     uncertain: bool = False
+    euro_before_1999: str = NO_EURO_HISTORY
 
 
 _RULES = ("constant", "assumed")
@@ -179,7 +180,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "candidates", "assumptions", "plan", "paths", "start",
                   "goal_real", "percentiles", "early_periods", "flows"},
-        optional={"sensitivity", "protection", "own_series"},
+        optional={"sensitivity", "protection", "own_series", "euro_before_1999"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -338,6 +339,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         protection=protection,
         own=own,
         uncertain=uncertain,
+        euro_before_1999=b.parse_euro_history(parameters),
     )
 
 
@@ -376,7 +378,12 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     if parameters.method == "typed":
         return
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=True)
+    needed = needed_datasets(
+        parameters.blocks,
+        currency=parameters.currency,
+        real=True,
+        euro_before_1999=parameters.euro_before_1999,
+    )
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
 
@@ -395,15 +402,26 @@ def _scenario(
             periods_per_year=ppy, max_cells=MAX_CELLS,
         ), ()  # fmt: skip
     assert p.window is not None
-    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=True, kind=_NAME)
+    data = b.run_data(
+        context,
+        p.blocks,
+        p.own,
+        currency=p.currency,
+        real=True,
+        kind=_NAME,
+        euro_before_1999=p.euro_before_1999,
+    )
     datasets = data.datasets
     history = block_returns(
         p.blocks, datasets, currency=p.currency, real=False, start=p.window[0], end=p.window[1],
-        own=data.own,
+        own=data.own, euro_before_1999=p.euro_before_1999,
     )  # fmt: skip
     window = history.returns.copy()
     window[INFLATION] = request_inflation(
-        history.blocks, datasets, currency=history.currency
+        history.blocks,
+        datasets,
+        currency=history.currency,
+        euro_before_1999=p.euro_before_1999,
     ).reindex(window.index)
     if p.method == "regimes":
         assert p.regimes is not None
@@ -643,6 +661,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         b.CANDIDATES_FIELD,
         b.OWN_SERIES_SPLICED_FIELD,
         s.variant(
@@ -837,7 +856,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("sensitivity", "protection", "own_series"),
+    optional_parameters=("sensitivity", "protection", "own_series", "euro_before_1999"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

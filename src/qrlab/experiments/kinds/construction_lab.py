@@ -41,7 +41,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from qrlab.blocks import NATIVE, block, block_returns, needed_datasets
+from qrlab.blocks import NATIVE, NO_EURO_HISTORY, block, block_returns, needed_datasets
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import require_keys
@@ -139,6 +139,7 @@ class _Parameters:
     resamples: int
     mean_block_length: float
     own: tuple[b.Own, ...] = ()
+    euro_before_1999: str = NO_EURO_HISTORY
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -147,7 +148,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         required={"blocks", "currency", "real", "window_start", "window_end", "covariance",
                   "methods", "es_confidence", "stability"},
         optional={"candidates", "constraints", "expected", "risk_free", "frontier_points",
-                  "risk_budgets", "turnover", "own_series"},
+                  "risk_budgets", "turnover", "own_series", "euro_before_1999"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -225,6 +226,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         resamples=whole(stability, "resamples", minimum=_MIN_RESAMPLES),
         mean_block_length=length,
         own=own,
+        euro_before_1999=b.parse_euro_history(parameters),
     )
 
 
@@ -349,7 +351,12 @@ def _constraints(
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(
+        parameters.blocks,
+        currency=parameters.currency,
+        real=parameters.real,
+        euro_before_1999=parameters.euro_before_1999,
+    )
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
 
@@ -357,11 +364,19 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
-    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=p.real, kind=_NAME)
+    data = b.run_data(
+        context,
+        p.blocks,
+        p.own,
+        currency=p.currency,
+        real=p.real,
+        kind=_NAME,
+        euro_before_1999=p.euro_before_1999,
+    )
     datasets = data.datasets
     history = block_returns(
         p.blocks, datasets, currency=p.currency, real=p.real, start=p.window[0], end=p.window[1],
-        own=data.own,
+        own=data.own, euro_before_1999=p.euro_before_1999,
     )  # fmt: skip
     window = history.returns
     ppy = PERIODS_PER_YEAR[history.frequency]
@@ -490,7 +505,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
     interpolated = b.interpolated_years(history, datasets)
     notice.extend(b.block_notices(history, datasets, interpolated, own=False, cut_notes=[]))
-    notice.extend(data.notes)
+    notice.extend(note for note in data.notes if note not in notice)
     notice.append(ADVICE)
     scalars = {"window_periods": Tagged(float(len(window)), tag)}
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
@@ -531,6 +546,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         b.OWN_SERIES_SPLICED_FIELD,
         s.boolean(
             "real",
@@ -728,7 +744,8 @@ KIND = ExperimentKind(
     run=_run,
     optional_inputs=tuple(b.INPUTS),
     optional_parameters=("candidates", "constraints", "expected", "risk_free",
-                         "frontier_points", "risk_budgets", "turnover", "own_series"),
+                         "frontier_points", "risk_budgets", "turnover", "own_series",
+                         "euro_before_1999"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

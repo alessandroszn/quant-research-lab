@@ -118,6 +118,98 @@ DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
             "Euro-area inflation, HICP (ECB)",
             "Inflazione dell'area euro, HICP (BCE)",
         ),
+        "Developed_6_Portfolios_ME_BE-ME": (
+            "Developed-market stocks by size and value (Kenneth R. French)",
+            "Azioni dei mercati sviluppati per dimensione e valore (Kenneth R. French)",
+        ),
+        "Developed_6_Portfolios_ME_OP": (
+            "Developed-market stocks by size and profitability (Kenneth R. French)",
+            "Azioni dei mercati sviluppati per dimensione e redditività (Kenneth R. French)",
+        ),
+        "Developed_6_Portfolios_ME_Prior_12_2": (
+            "Developed-market stocks by size and past returns (Kenneth R. French)",
+            "Azioni dei mercati sviluppati per dimensione e andamento passato (Kenneth R. French)",
+        ),
+        "Europe_6_Portfolios_ME_BE-ME": (
+            "European stocks by size and value (Kenneth R. French)",
+            "Azioni europee per dimensione e valore (Kenneth R. French)",
+        ),
+        "Europe_6_Portfolios_ME_OP": (
+            "European stocks by size and profitability (Kenneth R. French)",
+            "Azioni europee per dimensione e redditività (Kenneth R. French)",
+        ),
+        "Europe_6_Portfolios_ME_Prior_12_2": (
+            "European stocks by size and past returns (Kenneth R. French)",
+            "Azioni europee per dimensione e andamento passato (Kenneth R. French)",
+        ),
+        "Emerging_Markets_6_Portfolios_ME_BE-ME": (
+            "Emerging-market stocks by size and value (Kenneth R. French)",
+            "Azioni dei mercati emergenti per dimensione e valore (Kenneth R. French)",
+        ),
+        "Emerging_Markets_6_Portfolios_ME_OP": (
+            "Emerging-market stocks by size and profitability (Kenneth R. French)",
+            "Azioni dei mercati emergenti per dimensione e redditività (Kenneth R. French)",
+        ),
+        "Emerging_Markets_6_Portfolios_ME_Prior_12_2": (
+            "Emerging-market stocks by size and past returns (Kenneth R. French)",
+            "Azioni dei mercati emergenti per dimensione e andamento passato (Kenneth R. French)",
+        ),
+        "6_Portfolios_ME_OP_2x3": (
+            "US stocks by size and profitability (Kenneth R. French)",
+            "Azioni USA per dimensione e redditività (Kenneth R. French)",
+        ),
+        "6_Portfolios_ME_Prior_12_2": (
+            "US stocks by size and past returns (Kenneth R. French)",
+            "Azioni USA per dimensione e andamento passato (Kenneth R. French)",
+        ),
+        "Portfolios_Formed_on_VAR": (
+            "US stocks by volatility (Kenneth R. French)",
+            "Azioni USA per volatilità (Kenneth R. French)",
+        ),
+        "Portfolios_Formed_on_D-P": (
+            "US stocks by dividend yield (Kenneth R. French)",
+            "Azioni USA per dividendo (Kenneth R. French)",
+        ),
+        "49_Industry_Portfolios": (
+            "US stocks by industry, 49 groups (Kenneth R. French)",
+            "Azioni USA per settore, 49 gruppi (Kenneth R. French)",
+        ),
+        "WS_XRU": (
+            "Exchange rates of the world since the 1950s (BIS)",
+            "Tassi di cambio del mondo dagli anni Cinquanta (BRI)",
+        ),
+        "WS_CBPOL": (
+            "Central banks' policy rates (BIS)",
+            "Tassi ufficiali delle banche centrali (BRI)",
+        ),
+        "WS_LONG_CPI": (
+            "Consumer prices of the world, long series (BIS)",
+            "Prezzi al consumo del mondo, serie lunghe (BRI)",
+        ),
+        "prc_hicp_minr": (
+            "Consumer prices by country, HICP (Eurostat)",
+            "Prezzi al consumo per Paese, HICP (Eurostat)",
+        ),
+        "CHAW": (
+            "UK retail prices, RPI (Office for National Statistics)",
+            "Prezzi al dettaglio britannici, RPI (Office for National Statistics)",
+        ),
+        "glcrealmonthedata": (
+            "UK inflation-linked yield curve (Bank of England)",
+            "Curva dei titoli britannici indicizzati all'inflazione (Bank of England)",
+        ),
+        "saron": (
+            "SARON overnight rate (Swiss National Bank)",
+            "Tasso overnight SARON (Banca nazionale svizzera)",
+        ),
+        "boj_call_rate": (
+            "Overnight call rate (Bank of Japan)",
+            "Tasso overnight in yen (Banca del Giappone)",
+        ),
+        "corra": (
+            "CORRA overnight rate (Bank of Canada)",
+            "Tasso overnight CORRA (Banca del Canada)",
+        ),
         "JSTdatasetR6": (
             "Jordà-Schularick-Taylor macro-history database",
             "Banca dati macrostorica Jordà-Schularick-Taylor",
@@ -143,6 +235,11 @@ _CURVES = (
         "Rendimento dei titoli di Stato tedeschi, {years} (Bundesbank)",
     ),
     (
+        re.compile(r"hqm_end_of_month_(\d{4})_(\d{4})"),
+        "US company bond yield curve, {first} to {last} (US Treasury)",
+        "Curva delle obbligazioni aziendali USA, dal {first} al {last} (Tesoro USA)",
+    ),
+    (
         re.compile(r"EIOPA_RFR_(\d{4})(\d{2})\d{2}"),
         "Euro swap curve at the end of {last}/{first} (EIOPA)",
         "Curva degli swap in euro a fine {last}/{first} (EIOPA)",
@@ -156,6 +253,8 @@ _GROUPS = (
      "Prezzi al consumo USA, CPI-U, per decennio (Bureau of Labor Statistics)"),
     ("German government yields, by maturity (Bundesbank)",
      "Rendimenti dei titoli di Stato tedeschi, per scadenza (Bundesbank)"),
+    ("US company bond yield curve, by five years (US Treasury)",
+     "Curva delle obbligazioni aziendali USA, a quinquenni (Tesoro USA)"),
     ("Euro swap curves, by month (EIOPA)", "Curve degli swap in euro, per mese (EIOPA)"),
 )  # fmt: skip
 """One name for each of :data:`_CURVES`, in its order: the many files of one series."""
@@ -174,6 +273,10 @@ _ROLES = {
     "eurofxref-hist": ("every conversion between currencies", "ogni conversione tra valute"),
     "hicp_euro_area": ("every value after euro inflation",
                        "ogni valore al netto dell'inflazione in euro"),
+    "WS_XRU": ("results in euros before 1999, when you ask for them",
+               "i risultati in euro prima del 1999, quando li chiedi"),
+    "WS_LONG_CPI": ("inflation in euros before 1996, when you ask for it",
+                    "l'inflazione in euro prima del 1996, quando la chiedi"),
 }  # fmt: skip
 
 

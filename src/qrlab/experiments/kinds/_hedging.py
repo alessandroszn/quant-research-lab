@@ -64,7 +64,7 @@ def parse_hedging(
 
     Every hedged block must be among ``blocks`` and published in another currency than the
     portfolio's; with a cost (forwards priced month by month), both currencies must have a cash
-    block (EUR, USD, GBP). A shock's hedge (``with_cost=False``) needs no price.
+    block (EUR, USD, GBP, CHF, JPY). A shock's hedge (``with_cost=False``) needs no price.
     """
     if KEY not in parameters:
         return None
@@ -132,9 +132,9 @@ def _fields(with_cost: bool) -> tuple[Field, ...]:
         s.listing(
             "blocks",
             "The chosen blocks published in another currency to hedge into the portfolio's "
-            "(EUR, USD and GBP, which have a cash block).",
+            "(EUR, USD, GBP, CHF and JPY, which have a cash block at market rates).",
             "I blocchi scelti pubblicati in un'altra valuta da coprire in quella del "
-            "portafoglio (EUR, USD e GBP, che hanno un blocco di liquidità).",
+            "portafoglio (EUR, USD, GBP, CHF e JPY, che hanno una liquidità a tassi di mercato).",
             s.text("block", "A chosen block.", "Un blocco scelto."),
         ),
         s.number(

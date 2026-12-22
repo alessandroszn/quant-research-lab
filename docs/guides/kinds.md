@@ -430,6 +430,20 @@ Seed: not used.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -473,6 +487,24 @@ Seed: not used.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -483,6 +515,7 @@ Seed: not used.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `real` | boolean | yes |  | Deflate with the currency's price index: euro-area HICP, US CPI-U or UK CPI. |
 | `start` | date | no |  | Optional first month; absent: the first month all blocks share. |
 | `end` | date | no |  | Optional last month; absent: the last month all blocks share. |
@@ -523,6 +556,20 @@ Seed: not used.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -566,6 +613,24 @@ Seed: not used.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -577,6 +642,7 @@ Seed: not used.
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `weights` | map of number | yes | keys: text | The weight of each block (and own series), adding up to 1; long only, unless a financing table makes the portfolio a margin account. |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `real` | boolean | yes |  | Also in real terms: the currency's price index (euro, dollar or pound), or a JST country's own CPI. |
 | `policy` | variant | yes |  | When the portfolio trades back to its weights, chosen by type. |
 | `policy.type` | choice | yes | `buy_and_hold`, `calendar`, `threshold` | Selects the fields below. |
@@ -653,7 +719,7 @@ Seed: not used.
 | `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
 | `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
 | `hedging` | table | no |  | Optional: hedge blocks in another currency into the portfolio's with one-month forwards. |
-| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD, GBP, CHF and JPY, which have a cash block at market rates). |
 | `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
 | `hedging.cost` | number | yes | fraction; ≥ 0 and < 1 | A year, on the hedged value: the forwards' spread, an assumption. |
 | `plan` | table | no |  | Optional: the same flow at the start of every period, and cohorts. |
@@ -687,6 +753,20 @@ Seed: not used.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -730,6 +810,24 @@ Seed: not used.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -740,6 +838,7 @@ Seed: not used.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
 | `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
 | `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
@@ -861,6 +960,20 @@ Seed: required.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -904,6 +1017,24 @@ Seed: required.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -914,6 +1045,7 @@ Seed: required.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
 | `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
 | `own_series.<key>.name_en` | text | yes |  | Name in English. |
@@ -973,6 +1105,20 @@ Seed: required.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1016,6 +1162,24 @@ Seed: required.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -1079,6 +1243,20 @@ Seed: required.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1122,6 +1300,24 @@ Seed: required.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -1177,6 +1373,7 @@ Seed: required.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `candidates` | map of map | yes | keys: text | Up to six candidates by name, each a table block = weight adding up to 1. |
 | `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks it holds, through which it is shocked. |
 | `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
@@ -1200,7 +1397,7 @@ Seed: required.
 | `reverse.losses` | list of number | yes |  | The losses, each strictly between 0 and 1, e.g. 0.10 and 0.25. |
 | `reverse.horizon_periods` | integer | yes | periods; ≥ 1 | Over how many periods of the blocks (months, or years for JST). |
 | `hedging` | table | no |  | Optional: blocks hedged against currency moves, at a ratio. |
-| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD, GBP, CHF and JPY, which have a cash block at market rates). |
 | `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
 | `swaps` | records | no |  | Optional: interest-rate swaps added to the candidates, moved by rates_bp. |
 | `swaps[].name` | text | yes |  | The swap's name in the tables. |
@@ -1239,6 +1436,20 @@ Seed: not used.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1282,6 +1493,24 @@ Seed: not used.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -1292,6 +1521,7 @@ Seed: not used.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `own_series` | map of table | no | keys: text | Per own series key: its column, names, asset class, kind of returns and, optionally, the blocks that continue it before the fund. |
 | `own_series.<key>.column` | text | yes |  | The instrument column of the mapping to use. |
 | `own_series.<key>.name_en` | text | yes |  | Name in English. |
@@ -1359,6 +1589,20 @@ Seed: required.
 - `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
 - `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_quality` (optional): Source file of 6_Portfolios_ME_OP_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_momentum` (optional): Source file of 6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_variance` (optional): Source file of Portfolios_Formed_on_VAR, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_us_dividend` (optional): Source file of Portfolios_Formed_on_D-P, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_sectors` (optional): Source file of 49_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_value` (optional): Source file of Developed_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_quality` (optional): Source file of Developed_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed_momentum` (optional): Source file of Developed_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_value` (optional): Source file of Europe_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_quality` (optional): Source file of Europe_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe_momentum` (optional): Source file of Europe_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_value` (optional): Source file of Emerging_Markets_6_Portfolios_ME_BE-ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_quality` (optional): Source file of Emerging_Markets_6_Portfolios_ME_OP, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging_momentum` (optional): Source file of Emerging_Markets_6_Portfolios_ME_Prior_12_2, from the raw store (qrlab fetch) or downloaded by hand.
 - `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
 - `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
 - `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
@@ -1402,6 +1646,24 @@ Seed: required.
 - `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
 - `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
 - `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_fx` (optional): Source file of WS_XRU, from the raw store (qrlab fetch) or downloaded by hand.
+- `bis_cpi` (optional): Source file of WS_LONG_CPI, from the raw store (qrlab fetch) or downloaded by hand.
+- `policy_rates` (optional): Source file of WS_CBPOL, from the raw store (qrlab fetch) or downloaded by hand.
+- `saron` (optional): Source file of saron, from the raw store (qrlab fetch) or downloaded by hand.
+- `japan_call_rate` (optional): Source file of boj_call_rate, from the raw store (qrlab fetch) or downloaded by hand.
+- `corra` (optional): Source file of corra, from the raw store (qrlab fetch) or downloaded by hand.
+- `country_hicp` (optional): Source file of prc_hicp_minr, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_real_curve` (optional): Source file of glcrealmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_rpi` (optional): Source file of CHAW, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1984` (optional): Source file of hqm_end_of_month_1984_1988, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1989` (optional): Source file of hqm_end_of_month_1989_1993, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1994` (optional): Source file of hqm_end_of_month_1994_1998, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_1999` (optional): Source file of hqm_end_of_month_1999_2003, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2004` (optional): Source file of hqm_end_of_month_2004_2008, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2009` (optional): Source file of hqm_end_of_month_2009_2013, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2014` (optional): Source file of hqm_end_of_month_2014_2018, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2019` (optional): Source file of hqm_end_of_month_2019_2023, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_corporate_2024` (optional): Source file of hqm_end_of_month_2024_2028, from the raw store (qrlab fetch) or downloaded by hand.
 - `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
 - `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
 - `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
@@ -1412,6 +1674,7 @@ Seed: required.
 |---|---|---|---|---|
 | `blocks` | list of choice | yes | may be empty | The building blocks, in the order of the output columns (may be empty with own series). |
 | `currency` | currency | yes |  | The currency of the returns (with ECB reference rates), or "native" to keep each block in its own. |
+| `euro_before_1999` | choice | no | `none`, `ecu`, `mark`, `lira` | What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that became the euro), "mark" or "lira"; absent or "none": conversions start in 1999. |
 | `real` | boolean | yes |  | Report real values too, deflated by the inflation of the currency (euro, dollar or pound). |
 | `strategies` | map of variant | yes | keys: text | One to six strategies by name, each with its rule. |
 | `strategies.<key>.rule` | choice | yes | `fixed`, `volatility_target`, `trend`, `momentum`, `inverse_volatility`, `risk_budget`, `minimum_variance`, `maximum_diversification`, `hrp`, `maximum_sharpe`, `dual_momentum` | Selects the fields below. |
@@ -1572,7 +1835,7 @@ Seed: required.
 | `financing.borrow_fee.by_block` | map of number | no | keys: text | Optional: a fee of its own for some blocks. |
 | `financing.borrow_fee.sensitivity` | list of number | no |  | Optional: the multipliers of the fees shown in borrow_sensitivity; absent: 0, 1, 2 and 4. |
 | `hedging` | table | no |  | Optional: hedge blocks in another currency into the portfolio's with one-month forwards. |
-| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD and GBP, which have a cash block). |
+| `hedging.blocks` | list of text | yes |  | The chosen blocks published in another currency to hedge into the portfolio's (EUR, USD, GBP, CHF and JPY, which have a cash block at market rates). |
 | `hedging.ratio` | number | yes | fraction; ≥ 0 and ≤ 1 | The share of each block's value hedged, from 0 to 1. |
 | `hedging.cost` | number | yes | fraction; ≥ 0 and < 1 | A year, on the hedged value: the forwards' spread, an assumption. |
 | `plan` | table | no |  | The same amount every month, paid in (above 0) or taken out (below 0). Absent: none. |

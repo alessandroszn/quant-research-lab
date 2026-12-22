@@ -231,6 +231,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         s.boolean(
             "real",
             "Report real values too, deflated by the inflation of the currency (euro, dollar or "

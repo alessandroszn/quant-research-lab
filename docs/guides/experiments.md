@@ -75,9 +75,11 @@ A project is one file, `<name>.qrlab`, in a workspace's `lab/` folder (design no
 holds what the lab's analyses share and, for each analysis chosen, the rest of that kind's
 parameters, unchanged:
 
-- **`[project]`:** `format` (1; 2 with `[sources]`; 3 with `[protection]`), a `name` and the
+- **`[project]`:** `format` (1; 2 with `[sources]`; 3 with `[protection]`; 4 with `euro_before_1999`), a `name` and the
   `seed` of every seeded analysis.
-- **`[portfolio]`:** `blocks`, `currency` and `real`, written once.
+- **`[portfolio]`:** `blocks`, `currency` and `real`, written once; optionally `euro_before_1999`
+  (`"ecu"`, `"mark"` or `"lira"`), to look back before the euro: see "A euro before 1999" in
+  [Data sources and their terms](data-sources.md).
 - **`[protection]`:** up to three protected sleeves (see below).
 - **`[candidates]`:** up to six, each `name = { block = weight }`, adding up to 1; a candidate
   may hold a sleeve by its name, like a block.

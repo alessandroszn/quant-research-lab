@@ -57,7 +57,14 @@ import pandas as pd
 
 from qrlab.backtest import BacktestResult, Financing, TradeOnSignal
 from qrlab.backtest.engine import Policy
-from qrlab.blocks import NATIVE, Hedge, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import (
+    NATIVE,
+    NO_EURO_HISTORY,
+    Hedge,
+    block_returns,
+    needed_datasets,
+    request_inflation,
+)
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
@@ -135,7 +142,8 @@ GRID_KEYS = frozenset({"lookback", "skip", "hold", "target", "maximum", "shrinka
 _REQUIRED = ("blocks", "currency", "real", "strategies", "decide_every", "execution_lag",
              "policy", "costs", "capital_gains_tax", "initial_value")  # fmt: skip
 _OPTIONAL = ("start", "end", "own_series", "benchmark", "risk_free", "estimation", "limits",
-             "trading", "fees", "losses", "plan", "validation", fi.KEY, hd.KEY)  # fmt: skip
+             "trading", "fees", "losses", "plan", "validation", "euro_before_1999", fi.KEY,
+             hd.KEY)  # fmt: skip
 _NOTICE = (
     "One historical path per strategy, with the stated lag, costs, fees and taxes. Past results "
     "are not a forecast, and the best of several strategies looks better than it is: read the "
@@ -182,6 +190,7 @@ class _Parameters:
     validation: _Validation
     financing: fi.FinancingSpec | None = None
     hedging: hd.HedgingSpec | None = None
+    euro_before_1999: str = NO_EURO_HISTORY
 
     @property
     def hedges(self) -> dict[str, Hedge]:
@@ -280,6 +289,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         validation=_validation(parameters, strategies),
         financing=financing,
         hedging=hedging,
+        euro_before_1999=b.parse_euro_history(parameters),
     )
 
 
@@ -541,7 +551,7 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(
         parameters.held, currency=parameters.currency, real=parameters.real,
-        hedged=parameters.hedges,
+        hedged=parameters.hedges, euro_before_1999=parameters.euro_before_1999,
     )  # fmt: skip
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     b.check_inputs(needed, given, parameters.own, _NAME)
@@ -564,23 +574,32 @@ class _Data:
 
 def _load(context: RunContext, p: _Parameters) -> _Data:
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own, hedged=p.hedges)
-    needed = sorted({*needed, *b.splice_datasets(p.own, own)})
+    needed = needed_datasets(
+        p.held,
+        currency=p.currency,
+        real=p.real,
+        own=own,
+        hedged=p.hedges,
+        euro_before_1999=p.euro_before_1999,
+    )
+    needed = sorted({*needed, *b.splice_datasets(p.own, own, euro_before_1999=p.euro_before_1999)})
     if own:
         currencies = sorted({o.currency for o in own})
         b.missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", _NAME)
     datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
-    own, _, splice_notes = b.splice_own(p.own, own, datasets, p.currency)
+    own, _, splice_notes = b.splice_own(
+        p.own, own, datasets, p.currency, euro_before_1999=p.euro_before_1999
+    )
     first, last = None, p.end
     if p.real:  # the months real values exist for
         months = block_returns(
             p.held, datasets, currency=p.currency, real=True, end=p.end, own=own,
-            hedged=p.hedges,
+            hedged=p.hedges, euro_before_1999=p.euro_before_1999,
         ).returns.index  # fmt: skip
         first, last = months[0].date(), months[-1].date()
     history = block_returns(
         p.held, datasets, currency=p.currency, real=False, start=first, end=last, own=own,
-        hedged=p.hedges,
+        hedged=p.hedges, euro_before_1999=p.euro_before_1999,
     )  # fmt: skip
     returns, cash = history.returns, None
     if p.financing is not None:
@@ -595,7 +614,9 @@ def _load(context: RunContext, p: _Parameters) -> _Data:
                               splice_notes=splice_notes)  # fmt: skip
     return _Data(
         returns=returns,
-        inflation=request_inflation(history.blocks, datasets, currency=history.currency)
+        inflation=request_inflation(
+            history.blocks, datasets, currency=history.currency, euro_before_1999=p.euro_before_1999
+        )
         if p.real
         else None,
         currency=p.currency if p.currency != NATIVE else in_use.pop(),

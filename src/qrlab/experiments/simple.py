@@ -32,7 +32,7 @@ from typing import Any
 
 import pandas as pd
 
-from qrlab.blocks import block, block_returns, needed_datasets
+from qrlab.blocks import NO_EURO_HISTORY, block, block_returns, needed_datasets
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.data.store import RawStore
@@ -186,9 +186,16 @@ class SharedWindow:
 
 
 def shared_window(
-    blocks: Sequence[str], workspace: Path, *, currency: str, real: bool
+    blocks: Sequence[str],
+    workspace: Path,
+    *,
+    currency: str,
+    real: bool,
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> SharedWindow:
     """Return the months ``blocks`` share in the workspace's stored data.
+
+    ``euro_before_1999`` says what stands for the euro before 1999, as in a run.
 
     Raises
     ------
@@ -196,9 +203,10 @@ def shared_window(
         When a dataset is missing or the blocks share no month.
     """
     store = RawStore(Path(workspace).resolve() / "data")
-    needed = needed_datasets(list(blocks), currency=currency, real=real)
+    euro = euro_before_1999
+    needed = needed_datasets(list(blocks), currency=currency, real=real, euro_before_1999=euro)
     data = {d: b.load(store.latest(b.source_of(d), d).path, d) for d in needed}
-    history = block_returns(list(blocks), data, currency=currency, real=real)
+    history = block_returns(list(blocks), data, currency=currency, real=real, euro_before_1999=euro)
     index = pd.DatetimeIndex(history.returns.index)
     return SharedWindow(index[0].date(), index[-1].date(), len(index))
 
@@ -207,7 +215,7 @@ def limiting_blocks(blocks: Sequence[str], start: date) -> tuple[str, ...]:
     """Return the blocks that make a shared history begin as late as ``start``.
 
     They are the ones the catalogue says begin last, when the others begin earlier. Nothing
-    when the start has another cause (the exchange rates begin in 1999), or when every block
+    when the start has another cause (the euro's exchange rates begin in 1999), or when every block
     begins together.
     """
     first = {f.id: pd.Period(f.first_month, "M") for f in block_facts() if f.id in set(blocks)}
@@ -228,6 +236,7 @@ def missing_data(content: Mapping[str, Any], workspace: Path) -> tuple[str, ...]
         "currency": portfolio["currency"],
         "real": True,
         "protection": content.get("protection", {}),
+        "euro_before_1999": portfolio.get("euro_before_1999", NO_EURO_HISTORY),
     }
     return workspace_inputs("history_lab", parameters, Path(workspace)).missing
 
@@ -349,7 +358,11 @@ def prepare_project(
     if annual:
         raise ValidationError(f"annual series need the Portfolio Lab page: {', '.join(annual)}")
     window = shared_window(
-        portfolio["blocks"], workspace, currency=portfolio["currency"], real=portfolio["real"]
+        portfolio["blocks"],
+        workspace,
+        currency=portfolio["currency"],
+        real=portfolio["real"],
+        euro_before_1999=portfolio.get("euro_before_1999", NO_EURO_HISTORY),
     )
     analyses = out["analyses"]
     history = analyses.setdefault("history", copy.deepcopy(dict(_HISTORY)))

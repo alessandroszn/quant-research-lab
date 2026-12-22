@@ -86,6 +86,9 @@ class DataScreen(QWidget):
         self.refresh_data_button.clicked.connect(self._download_stored)
         self.by_hand = QLabel("")
         self.by_hand.setWordWrap(True)
+        self.no_source = QLabel(tr("data.no_source", language))
+        self.no_source.setWordWrap(True)
+        self.no_source.setProperty("role", "caption")
         self.progress = QLabel("")
         self.progress.setWordWrap(True)
         self.runner = DownloadRunner(self._downloaded, self._downloads_done)
@@ -109,6 +112,7 @@ class DataScreen(QWidget):
         downloads.addStretch(1)
         layout.addLayout(downloads)
         layout.addWidget(self.by_hand)
+        layout.addWidget(self.no_source)
         layout.addWidget(self.progress)
         layout.addWidget(self.message)
 

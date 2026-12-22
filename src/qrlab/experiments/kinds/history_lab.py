@@ -81,6 +81,7 @@ from qrlab.backtest import BacktestSummary, LedgerSummary, summarize_backtest
 from qrlab.backtest.engine import BacktestResult, Financing, Policy
 from qrlab.blocks import (
     NATIVE,
+    NO_EURO_HISTORY,
     BlockHistory,
     BuildingBlock,
     Hedge,
@@ -172,6 +173,7 @@ class _Parameters:
     protection: tuple[pr.SleeveSpec, ...] = ()
     financing: fi.FinancingSpec | None = None
     hedging: hd.HedgingSpec | None = None
+    euro_before_1999: str = NO_EURO_HISTORY
 
     @property
     def hedges(self) -> dict[str, Hedge]:
@@ -195,7 +197,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         required={"blocks", "weights", "currency", "real", "policy", "costs",
                   "capital_gains_tax", "initial_value"},
         optional={"start", "end", "horizons", "episodes", "own_series", "plan", "protection",
-                  fi.KEY, hd.KEY},
+                  "euro_before_1999", fi.KEY, hd.KEY},
         where="[parameters]",
     )  # fmt: skip
     own = b.parse_own(parameters, spliced=True)
@@ -280,6 +282,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         protection=protection,
         financing=financing,
         hedging=hedging,
+        euro_before_1999=b.parse_euro_history(parameters),
     )
 
 
@@ -339,7 +342,7 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
     needed = needed_datasets(
         parameters.held, currency=parameters.currency, real=parameters.real,
-        hedged=parameters.hedges,
+        hedged=parameters.hedges, euro_before_1999=parameters.euro_before_1999,
     )  # fmt: skip
     needed = sorted({*needed, *b.against_datasets(parameters.own), *_cash_datasets(parameters)})
     b.check_inputs(needed, given, parameters.own, _NAME)
@@ -381,7 +384,8 @@ def _protect(
     if p.start is not None:  # the blocks' history before the start, to the same end
         last = pd.Timestamp(full.index[-1]).date()
         before = block_returns(p.blocks, datasets, currency=p.currency, real=False, end=last,
-                               own=own, hedged=p.hedges).returns  # fmt: skip
+                               own=own, hedged=p.hedges,
+                               euro_before_1999=p.euro_before_1999).returns  # fmt: skip
     offset = before.index.get_loc(full.index[0])
     assert isinstance(offset, int)
     cash = None
@@ -605,25 +609,40 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.held, currency=p.currency, real=p.real, own=own, hedged=p.hedges)
-    needed = sorted({*needed, *b.splice_datasets(p.own, own), *_cash_datasets(p)})
+    needed = needed_datasets(
+        p.held,
+        currency=p.currency,
+        real=p.real,
+        own=own,
+        hedged=p.hedges,
+        euro_before_1999=p.euro_before_1999,
+    )
+    needed = sorted(
+        {
+            *needed,
+            *b.splice_datasets(p.own, own, euro_before_1999=p.euro_before_1999),
+            *_cash_datasets(p),
+        }
+    )
     if own:
         currencies = sorted({o.currency for o in own})
         b.missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", _NAME)
     datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
-    own, splices, splice_notes = b.splice_own(p.own, own, datasets, p.currency)
+    own, splices, splice_notes = b.splice_own(
+        p.own, own, datasets, p.currency, euro_before_1999=p.euro_before_1999
+    )
     start, end = p.start, p.end
     real_history = None
     if p.real:
         real_history = block_returns(
             p.held, datasets, currency=p.currency, real=True, start=start, end=end, own=own,
-            hedged=p.hedges,
+            hedged=p.hedges, euro_before_1999=p.euro_before_1999,
         )  # fmt: skip
         start = real_history.returns.index[0].date()
         end = real_history.returns.index[-1].date()
     history = block_returns(
         p.held, datasets, currency=p.currency, real=False, start=start, end=end, own=own,
-        hedged=p.hedges,
+        hedged=p.hedges, euro_before_1999=p.euro_before_1999,
     )  # fmt: skip
     protected = None
     if p.protection:
@@ -655,7 +674,11 @@ def _run(context: RunContext) -> ExperimentOutput:
 
     periods = pd.DatetimeIndex(frame.index)
     inflation = (
-        request_inflation(history.blocks, datasets, currency=history.currency) if p.real else None
+        request_inflation(
+            history.blocks, datasets, currency=history.currency, euro_before_1999=p.euro_before_1999
+        )
+        if p.real
+        else None
     )
     index = None if inflation is None else price_index(inflation, periods)
     initial = Money.of(str(p.initial_value), code)
@@ -917,6 +940,7 @@ SCHEMA = KindSchema(
             s.number("weight", "Weight of the block.", "Peso del blocco.", unit="fraction"),
         ),
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         s.boolean(
             "real",
             "Also in real terms: the currency's price index (euro, dollar or pound), or a JST "
@@ -1075,6 +1099,7 @@ KIND = ExperimentKind(
         "own_series",
         "plan",
         "protection",
+        "euro_before_1999",
         fi.KEY,
         hd.KEY,
     ),

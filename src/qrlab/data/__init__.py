@@ -20,17 +20,24 @@ Modules:
   by a mapping's ``source`` (design note 15.3).
 - ``bundesbank``: the term structure of German Federal securities, monthly since 1972.
 - ``federal_reserve``, ``bank_of_england``, ``snb``: the government bond curves of the United
-  States (daily, nominal and real), the United Kingdom and Switzerland (monthly), and SONIA;
+  States (daily, nominal and real), the United Kingdom (monthly, nominal and real) and
+  Switzerland (monthly), and SONIA;
   ``snb`` also the Swiss National Bank's gold reserves.
 - ``nbb``, ``mof_japan``, ``bde``: published government bond yields of Belgium, Japan and Spain
   (design note 22.4), from which the library builds bond blocks.
 - ``eiopa``: EIOPA's monthly risk-free curve of the euro, built from swaps, one ZIP a month
   downloaded by hand (design note 22.8).
-- ``bls``, ``ons``: the US CPI-U (by POST, one file per decade) and the UK CPI.
+- ``bls``, ``ons``: the US CPI-U (by POST, one file per decade), the UK CPI and the UK RPI.
+- ``bis``: exchange rates before the euro, policy rates and long consumer price series of the
+  Bank for International Settlements (design note 22.16).
+- ``us_treasury``: the US Treasury's month-end curve of corporate bonds (HQM), from old ``.xls``
+  files; ``boj``, ``bank_of_canada``: the overnight rates of the yen and the Canadian dollar
+  (``snb`` has the franc's); ``eurostat``: consumer prices by country (22.16).
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
 - ``automated``: the datasets ``qrlab fetch`` downloads by itself, all from the Ken French
-  library, the central banks, Japan's Ministry of Finance and the statistics offices above.
+  library, the central banks, the BIS, the US Treasury, Japan's Ministry of Finance and the
+  statistics offices above.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """

@@ -49,8 +49,9 @@ from PySide6.QtWidgets import (
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.guided import block_facts
 from qrlab.experiments.lab_cards import LabCard, LabQuestion
-from qrlab.experiments.lab_projects import ANALYSES
+from qrlab.experiments.lab_projects import ANALYSES, EURO_HISTORY_CHOICES
 from qrlab.experiments.labels import format_value
+from qrlab.experiments.setting_names import choice_help, choice_name, setting_name
 from qrlab_app.block_picker import BlockPicker
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
@@ -76,6 +77,7 @@ SleeveAsker = Callable[
 """Ask for a sleeve: the project's blocks, the name and table to edit (``None``: a new one)."""
 
 
+_EURO_KEY = ("euro_before_1999",)
 _NAME_ROLE = Qt.ItemDataRole.UserRole  # a project's own name, under the words shown
 
 
@@ -143,9 +145,24 @@ class LabScreen(QWidget):
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("lab.currency", lang)))
         row.addWidget(self.currency)
+        self.euro_history = QComboBox()
+        for value in EURO_HISTORY_CHOICES:
+            self.euro_history.addItem(choice_name(_EURO_KEY, value, lang), value)
+            place = self.euro_history.count() - 1
+            tip = choice_help(_EURO_KEY, value, lang)
+            self.euro_history.setItemData(place, tip, Qt.ItemDataRole.ToolTipRole)
+        self.euro_history.activated.connect(self._euro_history_changed)
+        euro_label = QLabel(setting_name("history_lab", _EURO_KEY, lang) + ":")
+        euro_label.setBuddy(self.euro_history)
+        row.addWidget(euro_label)
+        row.addWidget(self.euro_history)
         row.addWidget(self.real)
         row.addStretch(1)
         portfolio_layout.addLayout(row)
+        self.euro_help = QLabel("")
+        self.euro_help.setWordWrap(True)
+        self.euro_help.setProperty("role", "caption")
+        portfolio_layout.addWidget(self.euro_help)
         self.ask_sleeve: SleeveAsker = self._ask_sleeve
         self.sleeves = QTableWidget()
         self.sleeves.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -468,6 +485,10 @@ class LabScreen(QWidget):
     def _currency_changed(self, text: str) -> None:
         self._edit(lambda: self.model.set_currency(text))
 
+    def _euro_history_changed(self, _index: int) -> None:
+        euro = str(self.euro_history.currentData())
+        self._edit(lambda: self.model.set_euro_history(euro))
+
     def _real_changed(self, on: bool) -> None:
         self._edit(lambda: self.model.set_real(on))
 
@@ -608,6 +629,9 @@ class LabScreen(QWidget):
         self.blocks.choose(chosen)
         self.currency.setCurrentText(str(portfolio.get("currency", "")))
         self.real.setChecked(bool(portfolio.get("real", False)))
+        euro = str(portfolio.get("euro_before_1999", EURO_HISTORY_CHOICES[0]))
+        self.euro_history.setCurrentIndex(self.euro_history.findData(euro))
+        self.euro_help.setText(choice_help(_EURO_KEY, euro, self.language))
         sleeves = self.model.sleeves() if content is not None else {}
         self._render_sleeves(sleeves)
         self._render_weights(content, chosen, sleeves)

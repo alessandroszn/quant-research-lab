@@ -6,6 +6,7 @@ and follow the same rules for currency and real terms; this module holds them on
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,8 +16,10 @@ import pandas as pd
 from qrlab.blocks import (
     BOND_MATURITIES,
     CATALOGUE,
+    EURO_BEFORE_1999,
     MAX_TER,
     NATIVE,
+    NO_EURO_HISTORY,
     OWN_ASSET_CLASSES,
     PRICE_INDICES,
     BlockHistory,
@@ -24,6 +27,7 @@ from qrlab.blocks import (
     Splice,
     block,
     block_returns,
+    check_euro_history,
     check_own_key,
     check_shares,
     mix_returns,
@@ -36,18 +40,37 @@ from qrlab.blocks import (
 )
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.bank_of_canada import CORRA_DATASET, parse_corra
+from qrlab.data.bank_of_canada import SOURCE as BANK_OF_CANADA_SOURCE
+from qrlab.data.bank_of_canada import TERMS as BANK_OF_CANADA_TERMS
 from qrlab.data.bank_of_england import (
     BANK_OF_ENGLAND_DATASETS,
     SONIA_DATASET,
     SONIA_TERMS,
     UK_CURVE_DATASET,
+    UK_REAL_CURVE_DATASET,
     parse_sonia,
     parse_uk_curve,
+    parse_uk_real_curve,
 )
 from qrlab.data.bank_of_england import SOURCE as BANK_OF_ENGLAND_SOURCE
+from qrlab.data.bis import (
+    BIS_CPI_DATASET,
+    BIS_DATASETS,
+    BIS_FX_DATASET,
+    POLICY_RATES_DATASET,
+    parse_bis_cpi,
+    parse_bis_fx,
+    parse_policy_rates,
+)
+from qrlab.data.bis import SOURCE as BIS_SOURCE
+from qrlab.data.bis import TERMS as BIS_TERMS
 from qrlab.data.bls import CPI_DATASETS, DISCLAIMER, parse_cpi
 from qrlab.data.bls import SOURCE as BLS_SOURCE
 from qrlab.data.bls import TERMS as BLS_TERMS
+from qrlab.data.boj import CALL_RATE_DATASET, parse_call_rate
+from qrlab.data.boj import SOURCE as BOJ_SOURCE
+from qrlab.data.boj import TERMS as BOJ_TERMS
 from qrlab.data.bundesbank import SOURCE as BUNDESBANK_SOURCE
 from qrlab.data.bundesbank import TERMS as BUNDESBANK_TERMS
 from qrlab.data.bundesbank import parse_bundesbank_curve
@@ -62,6 +85,9 @@ from qrlab.data.ecb import (
 )
 from qrlab.data.ecb import SOURCE as ECB_SOURCE
 from qrlab.data.ecb import TERMS as ECB_TERMS
+from qrlab.data.eurostat import COUNTRY_HICP_DATASET, parse_country_hicp
+from qrlab.data.eurostat import SOURCE as EUROSTAT_SOURCE
+from qrlab.data.eurostat import TERMS as EUROSTAT_TERMS
 from qrlab.data.federal_reserve import SOURCE as FEDERAL_RESERVE_SOURCE
 from qrlab.data.federal_reserve import TERMS as FEDERAL_RESERVE_TERMS
 from qrlab.data.federal_reserve import (
@@ -75,10 +101,14 @@ from qrlab.data.jst import SOURCE as JST_SOURCE
 from qrlab.data.jst import TERMS as JST_TERMS
 from qrlab.data.jst import parse_jst
 from qrlab.data.ken_french import (
+    DIVIDEND_VALUE_WEIGHTED_MONTHLY,
     KEN_FRENCH_DATASETS,
     SIZE_VALUE_WEIGHTED_MONTHLY,
+    STYLE_REGIONS,
     VALUE_WEIGHTED_MONTHLY,
+    VARIANCE_VALUE_WEIGHTED_MONTHLY,
     parse_ken_french,
+    parse_ken_french_small,
 )
 from qrlab.data.ken_french import SOURCE as KEN_FRENCH_SOURCE
 from qrlab.data.ken_french_countries import COUNTRIES_DATASET, parse_ken_french_countries
@@ -90,16 +120,21 @@ from qrlab.data.nbb import SOURCE as NBB_SOURCE
 from qrlab.data.nbb import TERMS as NBB_TERMS
 from qrlab.data.ons import SOURCE as ONS_SOURCE
 from qrlab.data.ons import TERMS as ONS_TERMS
-from qrlab.data.ons import UK_CPI_DATASET, parse_uk_cpi
+from qrlab.data.ons import UK_CPI_DATASET, UK_RPI_DATASET, parse_uk_cpi, parse_uk_rpi
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.snb import (
     GOLD_DATASET,
+    SARON_DATASET,
     SWISS_CURVE_DATASET,
     parse_gold_reserves,
+    parse_saron,
     parse_swiss_curve,
 )
 from qrlab.data.snb import SOURCE as SNB_SOURCE
 from qrlab.data.snb import TERMS as SNB_TERMS
+from qrlab.data.us_treasury import HQM_DATASETS, parse_hqm
+from qrlab.data.us_treasury import SOURCE as HQM_SOURCE
+from qrlab.data.us_treasury import TERMS as HQM_TERMS
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
@@ -152,6 +187,20 @@ INPUTS: Mapping[str, str] = {
     "kf_industries": "10_Industry_Portfolios",
     "kf_size_value": "6_Portfolios_2x3",
     "kf_size": "Portfolios_Formed_on_ME",
+    "kf_us_quality": "6_Portfolios_ME_OP_2x3",
+    "kf_us_momentum": "6_Portfolios_ME_Prior_12_2",
+    "kf_us_variance": "Portfolios_Formed_on_VAR",
+    "kf_us_dividend": "Portfolios_Formed_on_D-P",
+    "kf_sectors": "49_Industry_Portfolios",
+    **{
+        f"kf_{key}_{style}": f"{region}_6_Portfolios_{sort}"
+        for key, region in zip(("developed", "europe", "emerging"), STYLE_REGIONS, strict=True)
+        for style, sort in (
+            ("value", "ME_BE-ME"),
+            ("quality", "ME_OP"),
+            ("momentum", "ME_Prior_12_2"),
+        )
+    },
     "ecb_fx": FX_DATASET,
     "eonia": "eonia",
     "estr": "estr",
@@ -171,6 +220,16 @@ INPUTS: Mapping[str, str] = {
     "eurosystem_gold_value": "eurosystem_gold_value",
     "eurosystem_gold_ounces": "eurosystem_gold_ounces",
     "sonia": SONIA_DATASET,
+    "bis_fx": BIS_FX_DATASET,
+    "bis_cpi": BIS_CPI_DATASET,
+    "policy_rates": POLICY_RATES_DATASET,
+    "saron": SARON_DATASET,
+    "japan_call_rate": CALL_RATE_DATASET,
+    "corra": CORRA_DATASET,
+    "country_hicp": COUNTRY_HICP_DATASET,
+    "uk_real_curve": UK_REAL_CURVE_DATASET,
+    "uk_rpi": UK_RPI_DATASET,
+    **{f"us_corporate_{name.split('_')[-2]}": name for name in HQM_DATASETS},
     "jst": JST_DATASET,
 }
 """Input name -> source dataset."""
@@ -178,8 +237,20 @@ _SECTIONS = {
     "10_Industry_Portfolios": VALUE_WEIGHTED_MONTHLY,
     "6_Portfolios_2x3": VALUE_WEIGHTED_MONTHLY,
     "Portfolios_Formed_on_ME": SIZE_VALUE_WEIGHTED_MONTHLY,
+    "49_Industry_Portfolios": VALUE_WEIGHTED_MONTHLY,
+    "6_Portfolios_ME_OP_2x3": VALUE_WEIGHTED_MONTHLY,
+    "6_Portfolios_ME_Prior_12_2": VALUE_WEIGHTED_MONTHLY,
+    "Portfolios_Formed_on_VAR": VARIANCE_VALUE_WEIGHTED_MONTHLY,
+    "Portfolios_Formed_on_D-P": DIVIDEND_VALUE_WEIGHTED_MONTHLY,
+    **{
+        f"{region}_6_Portfolios_{sort}": VALUE_WEIGHTED_MONTHLY
+        for region in STYLE_REGIONS
+        for sort in ("ME_OP", "ME_Prior_12_2")
+    },
 }
 """The section the blocks read of the Ken French files that hold several."""
+_WITH_SMALL = frozenset(f"{region}_6_Portfolios_ME_BE-ME" for region in STYLE_REGIONS)
+"""The files whose small companies are put together too (design note 22.16)."""
 _CENTRAL_BANKS = {
     US_CURVE_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),
     US_REAL_CURVE_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),
@@ -189,6 +260,13 @@ _CENTRAL_BANKS = {
     JGB_HISTORY_DATASET: (MOF_SOURCE, MOF_TERMS),
     JGB_CURRENT_DATASET: (MOF_SOURCE, MOF_TERMS),
     UK_CPI_DATASET: (ONS_SOURCE, ONS_TERMS),
+    UK_RPI_DATASET: (ONS_SOURCE, ONS_TERMS),
+    SARON_DATASET: (SNB_SOURCE, SNB_TERMS),
+    CALL_RATE_DATASET: (BOJ_SOURCE, BOJ_TERMS),
+    CORRA_DATASET: (BANK_OF_CANADA_SOURCE, BANK_OF_CANADA_TERMS),
+    COUNTRY_HICP_DATASET: (EUROSTAT_SOURCE, EUROSTAT_TERMS),
+    **dict.fromkeys(BIS_DATASETS, (BIS_SOURCE, BIS_TERMS)),
+    **dict.fromkeys(HQM_DATASETS, (HQM_SOURCE, HQM_TERMS)),
     **dict.fromkeys(CPI_DATASETS, (BLS_SOURCE, BLS_TERMS)),
     **{
         dataset: (BANK_OF_ENGLAND_SOURCE, terms)
@@ -196,7 +274,8 @@ _CENTRAL_BANKS = {
     },
 }
 """Source and terms of each dataset of design note 22.2 (the price indices of 22.2b too) and of
-the Swiss National Bank's gold reserves (22.3) and of the Belgian and Japanese curves (22.4)."""
+the Swiss National Bank's gold reserves (22.3), of the Belgian and Japanese curves (22.4) and
+of the sources of 22.16."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 GROUPS = ("own_series", "own_series_mapping")
 MAX_CANDIDATES = 6
@@ -240,6 +319,32 @@ _TIPS_NOTICE = (
     "(the CPI-U of three months before, by day), rolled monthly; without the floor that protects "
     "the principal at maturity. The real curve carries the liquidity of TIPS, large in late 2008."
 )
+_LINKER_NOTICE = (
+    "UK inflation-linked blocks are a model: a constant-maturity real zero-coupon bond on the Bank "
+    "of England's implied real curve, its principal indexed to the retail prices (RPI) of three "
+    "months before, rolled monthly; gilts issued before September 2005 lag by eight months."
+)
+_CORPORATE_NOTICE = (
+    "US corporate bond blocks are a model: a constant-maturity zero-coupon bond on the US "
+    "Treasury's HQM curve of companies rated AAA, AA and A, rolled monthly. Defaults and "
+    "downgrades are left out, so they earn a little more than a real fund; a zero is more "
+    "sensitive to rates than a coupon-bond index of the same maturity."
+)
+_STYLE_NOTICE = (
+    "Style and sector blocks are paper portfolios without costs, chosen here because they are "
+    "well known, and they are well known because they did well: that is selection. Momentum is "
+    "chosen again every month, which costs a real fund a lot. They hold stocks that the regions "
+    "and countries hold too."
+)
+_POLICY_CASH_NOTICE = (
+    "Cash in Canadian (before July 2020) and Australian dollars, Swedish kronor and Norwegian "
+    "kroner is approximate: the central bank's policy rate, not a market rate."
+)
+_STYLES = re.compile(
+    r"us_(sector_.+|quality|momentum|low_volatility|high_dividend)$"
+    r"|(developed|europe|emerging)_(large_value|quality|momentum|small_equity)$"
+)
+"""The style and sector blocks of design note 22.16 (those of 22.1 keep their notices)."""
 _OCTOBER_2025_NOTICE = (
     "The US CPI-U of October 2025 was not published (the 2025 lapse in appropriations): it is "
     "325.604, the value the US Treasury used to index its bonds. US inflation of October and "
@@ -274,6 +379,17 @@ _CENTRAL_BANK_NOTICES = {
     "the blocks were created by editing it.",
 }
 """What each curve or rate of design note 22.2 requires to be said."""
+_CENTRAL_BANK_NOTICES |= {
+    UK_REAL_CURVE_DATASET: "Source: Bank of England (UK real curve); for personal or internal "
+    "non-commercial use.",
+    UK_RPI_DATASET: f"UK RPI: {ONS_TERMS}.",
+    SARON_DATASET: "Source: Swiss National Bank (SARON); for non-commercial use.",
+    CALL_RATE_DATASET: "Source: Bank of Japan (call rate); for non-commercial use.",
+    CORRA_DATASET: "Source: Bank of Canada (CORRA).",
+    COUNTRY_HICP_DATASET: "Source: Eurostat (HICP by country), CC BY 4.0.",
+    POLICY_RATES_DATASET: "Source: Bank for International Settlements (policy rates).",
+    HQM_DATASETS[0]: "Source: US Department of the Treasury (HQM corporate bond yield curve).",
+}
 OWN_NOTICE = (
     "Own series are the owner's files, downloaded by hand: qrlab neither checks nor "
     "redistributes them."
@@ -535,11 +651,23 @@ def check_inputs(needed: list[str], given: frozenset[str], own: tuple[Own, ...],
 
 
 def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
+    if dataset in _WITH_SMALL:
+        return parse_ken_french_small
     if dataset in KEN_FRENCH_DATASETS:
         return lambda content, p: parse_ken_french(
             content, p, frequency=Frequency.MONTHLY, section=_SECTIONS.get(dataset)
         )
     parsers: dict[str, Callable[[bytes, Provenance], Dataset]] = {
+        BIS_FX_DATASET: parse_bis_fx,
+        BIS_CPI_DATASET: parse_bis_cpi,
+        POLICY_RATES_DATASET: parse_policy_rates,
+        SARON_DATASET: parse_saron,
+        CALL_RATE_DATASET: parse_call_rate,
+        CORRA_DATASET: parse_corra,
+        COUNTRY_HICP_DATASET: parse_country_hicp,
+        UK_REAL_CURVE_DATASET: parse_uk_real_curve,
+        UK_RPI_DATASET: parse_uk_rpi,
+        **dict.fromkeys(HQM_DATASETS, parse_hqm),
         COUNTRIES_DATASET: parse_ken_french_countries,
         FX_DATASET: parse_ecb_fx,
         "eonia": parse_eonia,
@@ -676,13 +804,20 @@ def against_datasets(own: tuple[Own, ...]) -> list[str]:
     return sorted(names)
 
 
-def splice_datasets(own: tuple[Own, ...], blocks: list[BuildingBlock]) -> list[str]:
+def splice_datasets(
+    own: tuple[Own, ...], blocks: list[BuildingBlock], *, euro_before_1999: str = NO_EURO_HISTORY
+) -> list[str]:
     """Return what the blocks continuing an own series need, in the series' own currency."""
     names: set[str] = set()
     for spec, fund in zip(own, blocks, strict=True):
         if spec.before:
             names |= set(
-                needed_datasets(list(spec.against or {}), currency=fund.currency, real=False)
+                needed_datasets(
+                    list(spec.against or {}),
+                    currency=fund.currency,
+                    real=False,
+                    euro_before_1999=euro_before_1999,
+                )
             )
     return sorted(names)
 
@@ -692,6 +827,8 @@ def splice_own(
     blocks: list[BuildingBlock],
     datasets: Mapping[str, Dataset],
     currency: str,
+    *,
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> tuple[list[BuildingBlock], dict[str, Splice], list[str]]:
     """Continue each own series with ``before`` by its blocks (design note 15.4, step 15.4b).
 
@@ -706,7 +843,13 @@ def splice_own(
             continue
         assert spec.against is not None  # parse_own requires it
         check_native(spec, fund, currency)
-        history = block_returns([*spec.against], datasets, currency=fund.currency, real=False)
+        history = block_returns(
+            [*spec.against],
+            datasets,
+            currency=fund.currency,
+            real=False,
+            euro_before_1999=euro_before_1999,
+        )
         mix = mix_returns(history.returns, spec.against)
         result = splice(fund.returns(datasets), mix)
         splices[spec.key] = result
@@ -751,25 +894,64 @@ def run_data(
     real: bool,
     kind: str,
     extra: tuple[str, ...] = (),
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> RunData:
     """Read the own series, load what the blocks and they need, and continue them by blocks.
 
     The steps of ``history_lab``, shared by the labs of design note 22.5: each own series from
     its file (its unfinished last month left out), the source files of the blocks, of the FX
     rates its currency needs and of the blocks that continue it, then :func:`splice_own`.
-    ``notes`` are the own-series notices (empty without own series); ``extra`` names datasets
-    the caller needs as well.
+    ``notes`` are the own-series notices (empty without own series), then what stands for the
+    euro before 1999 if the run chose it; ``extra`` names datasets the caller needs as well.
     """
     funds, cut_notes = own_blocks(context, own)
-    needed = needed_datasets(blocks, currency=currency, real=real, own=funds)
-    needed = sorted({*needed, *splice_datasets(own, funds), *extra})
+    euro = euro_before_1999
+    needed = needed_datasets(blocks, currency=currency, real=real, own=funds, euro_before_1999=euro)
+    needed = sorted({*needed, *splice_datasets(own, funds, euro_before_1999=euro), *extra})
     if funds:
         currencies = sorted({o.currency for o in funds})
         missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", kind)
     datasets = {d: load(context.inputs[INPUT_OF[d]], d) for d in needed}
-    funds, _, splice_notes = splice_own(own, funds, datasets, currency)
+    funds, _, splice_notes = splice_own(own, funds, datasets, currency, euro_before_1999=euro)
     notes = (OWN_NOTICE, _OWN_LAB_NOTICE, *cut_notes, *splice_notes) if own else ()
-    return RunData(tuple(funds), datasets, notes)
+    return RunData(tuple(funds), datasets, (*notes, *euro_history_notices(euro, datasets)))
+
+
+def parse_euro_history(parameters: Mapping[str, object]) -> str:
+    """Return what stands for the euro before 1999, ``"none"`` when the config does not say."""
+    if "euro_before_1999" not in parameters:
+        return NO_EURO_HISTORY
+    return check_euro_history(text(parameters, "euro_before_1999"))
+
+
+def euro_history_notices(euro: str, datasets: Mapping[str, Dataset]) -> list[str]:
+    """Return what the choice for the euro before 1999 did, in the files the run loaded."""
+    if euro == NO_EURO_HISTORY:
+        return []
+    if BIS_FX_DATASET not in datasets and BIS_CPI_DATASET not in datasets:
+        return []
+    name, prices = _EURO_BEFORE_1999[euro]
+    out = [_EURO_NOTICE.format(name=name)]
+    if BIS_CPI_DATASET in datasets:
+        out.append(f"Euro consumer prices before January 1996 are {prices} (BIS).")
+    if euro == "lira" and BIS_FX_DATASET in datasets:
+        out.append(_LIRA_NOTICE)
+    return out
+
+
+_EURO_BEFORE_1999: Mapping[str, tuple[str, str]] = {
+    "ecu": ("the ECU, which became the euro one to one", "the euro area's, from 1990"),
+    "mark": ("the Deutsche Mark at 1.95583 a euro", "Germany's"),
+    "lira": ("the Italian lira at 1,936.27 a euro", "Italy's"),
+}
+_EURO_NOTICE = (
+    "Nobody held a euro before 1999: until December 1998 it is {name}, a choice of this run, "
+    "with month-end exchange rates of the BIS. Another choice changes those years."
+)
+_LIRA_NOTICE = (
+    "The lira lost value against most currencies before 1999, so foreign assets look better in "
+    "it than in the ECU or in marks."
+)
 
 
 def interpolated_years(
@@ -816,6 +998,14 @@ def block_notices(
         notice.append(_PAR_BOND_NOTICE)
     if any(b.id.startswith("us_tips_") for b in history.blocks):
         notice.append(_TIPS_NOTICE)
+    if any(b.id.startswith("uk_linker_") for b in history.blocks):
+        notice.append(_LINKER_NOTICE)
+    if any(b.id.startswith("us_corp_") for b in history.blocks):
+        notice.append(_CORPORATE_NOTICE)
+    if any(_STYLES.match(b.id) for b in history.blocks):
+        notice.append(_STYLE_NOTICE)
+    if any(POLICY_RATES_DATASET in b.datasets for b in history.blocks):
+        notice.append(_POLICY_CASH_NOTICE)
     if any(b.id == "gold_implied" for b in history.blocks):
         notice.append(_GOLD_NOTICE)
     used = {d for b in history.blocks for d in b.datasets} | set(datasets)
@@ -827,6 +1017,7 @@ def block_notices(
         if index is not PRICE_INDICES["EUR"]:  # euro runs keep their notice unchanged
             notice.append(f"Real terms are deflated by {index.name}, month by month.")
     notice.extend(_unfinished_notice(history, datasets))
+    notice.extend(euro_history_notices(history.euro_before_1999, datasets))
     if JST_DATASET in datasets:
         notice.append(_JST_NOTICE)
         notice.extend(
@@ -922,6 +1113,15 @@ CURRENCY_FIELD = Field(
         "blocco nella sua.",
     ),
     also=(NATIVE,),
+)
+EURO_BEFORE_1999_FIELD = s.choice(
+    "euro_before_1999",
+    'What stands for the euro before 1999, to look back to June 1974: "ecu" (the basket that '
+    'became the euro), "mark" or "lira"; absent or "none": conversions start in 1999.',
+    'Che cosa fa da euro prima del 1999, per risalire a giugno 1974: "ecu" (il paniere che '
+    'diventò l\'euro), "mark" (marco) o "lira"; se assente o "none", i cambi partono dal 1999.',
+    (NO_EURO_HISTORY, *EURO_BEFORE_1999),
+    required=False,
 )
 START_FIELD = s.day(
     "start",

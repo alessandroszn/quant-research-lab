@@ -13,12 +13,14 @@ from qrlab.core.calendar import Frequency
 from qrlab.data.errors import ParseError
 from qrlab.data.provenance import Provenance, Unit
 from qrlab.data.snb import (
+    SARON_DATASET,
     SOURCE,
     SWISS_CURVE_DATASET,
     SWISS_CURVE_MATURITIES,
     SWISS_CURVE_URL,
     TERMS,
     download_swiss_curve,
+    parse_saron,
     parse_swiss_curve,
 )
 from qrlab.data.store import RawStore
@@ -46,10 +48,12 @@ def _csv(rows: list[str] = ROWS, head: list[str] = HEAD) -> bytes:
     return ("\N{BYTE ORDER MARK}" + "\r\n".join([*head, *rows, ""])).encode()
 
 
-def _provenance(content: bytes, source: str = SOURCE) -> Provenance:
+def _provenance(
+    content: bytes, source: str = SOURCE, dataset: str = SWISS_CURVE_DATASET
+) -> Provenance:
     return Provenance(
         source=source,
-        dataset=SWISS_CURVE_DATASET,
+        dataset=dataset,
         url="https://example.org/x.csv",
         retrieved_at=datetime(2026, 12, 16, tzinfo=UTC),
         sha256=hashlib.sha256(content).hexdigest(),
@@ -136,3 +140,39 @@ def test_the_download_is_recorded_with_its_terms(tmp_path: Path) -> None:
     )
     assert stored.path.parent == tmp_path / "raw" / SOURCE / SWISS_CURVE_DATASET
     assert stored.provenance.terms == TERMS
+
+
+SARON_HEAD = ['"CubeId";"zirepo"', '"PublishingDate";"2026-12-21 09:00"', "", '"Date";"D0";"Value"']
+SARON_ROWS = ['"1999-06-30";"H0";"0.9"', '"1999-07-01";"H0";', '"1999-07-05";"H0";"-0.75"']
+
+
+def _saron(rows: list[str] = SARON_ROWS, head: list[str] = SARON_HEAD) -> bytes:
+    return "\r\n".join([*head, *rows, ""]).encode()
+
+
+def test_saron_on_the_days_with_a_rate() -> None:
+    """Design note 22.16: closing days come without a value and are left out."""
+    content = _saron()
+    dataset = parse_saron(content, _provenance(content, dataset=SARON_DATASET))
+    assert dataset.frequency is Frequency.DAILY
+    assert dataset.currency is not None
+    assert dataset.currency.code == "CHF"
+    assert [f"{d:%Y-%m-%d}" for d in dataset.data.index] == ["1999-06-30", "1999-07-05"]
+    assert dataset.data["SARON"].tolist() == pytest.approx([0.009, -0.0075])
+
+
+def test_a_changed_saron_file_is_refused() -> None:
+    for content, message in (
+        (_saron(head=['"CubeId";"zimoma"', *SARON_HEAD[1:]]), "not the cube zirepo"),
+        (_saron(head=SARON_HEAD[:3]), "the columns are not"),
+        (_saron(['"1999-07-01";"H1";"0.9"']), "not a SARON value"),
+        (_saron(['"1999-07-41";"H0";"0.9"']), "expected a day and a rate"),
+        (_saron(['"1999-07-01";"H0";"inf"']), "expected a day and a rate"),
+        (_saron([SARON_ROWS[2], SARON_ROWS[0]]), "strictly increasing"),
+        (_saron(SARON_ROWS[1:2]), "the file has no rate"),
+        (b"\xff\xfe", "not UTF-8"),
+    ):
+        with pytest.raises(ParseError, match=message):
+            parse_saron(content, _provenance(content, dataset=SARON_DATASET))
+    with pytest.raises(ParseError, match="expected provenance snb/saron"):
+        parse_saron(_saron(), _provenance(_saron()))

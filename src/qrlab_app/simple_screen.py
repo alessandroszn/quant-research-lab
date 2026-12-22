@@ -110,6 +110,7 @@ class TryScreen(QWidget):
         self.bars: Bars | None = None
         self.cards: Cards | None = None
         self.details: QWidget | None = None
+        self.everything = True  # False in the easy version: fewer blocks to pick from
         self.ask_blocks: Callable[[Sequence[str]], list[str] | None] = self._ask_blocks
         self._filling = False
         self._later = QTimer(self)
@@ -563,7 +564,7 @@ class TryScreen(QWidget):
         self.show_answers()
 
     def _ask_blocks(self, present: Sequence[str]) -> list[str] | None:  # pragma: no cover - a user
-        dialog = BlockDialog(self.language, present, self)
+        dialog = BlockDialog(self.language, present, self, easy=not self.everything)
         return dialog.added() if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def _add_blocks(self) -> None:

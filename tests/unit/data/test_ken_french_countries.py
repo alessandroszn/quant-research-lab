@@ -117,6 +117,8 @@ def test_the_dollar_market_by_hand() -> None:
     data = _parse(_texts())
     assert list(data.columns) == [
         "italy", "germany", "france", "spain", "switzerland", "uk", "canada", "australia",
+        "netherlands", "sweden", "belgium", "denmark", "norway", "finland", "austria", "ireland",
+        "hong_kong", "singapore", "new_zealand", "japan",
     ]  # fmt: skip
     assert (
         data.index.tolist() == pd.to_datetime(["1975-01-31", "1975-02-28", "1975-03-31"]).tolist()

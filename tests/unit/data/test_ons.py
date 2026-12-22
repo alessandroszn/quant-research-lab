@@ -14,7 +14,16 @@ import pytest
 
 from qrlab.core.calendar import Frequency
 from qrlab.data.errors import ParseError
-from qrlab.data.ons import SOURCE, TERMS, UK_CPI_DATASET, UK_CPI_URL, download_uk_cpi, parse_uk_cpi
+from qrlab.data.ons import (
+    SOURCE,
+    TERMS,
+    UK_CPI_DATASET,
+    UK_CPI_URL,
+    UK_RPI_DATASET,
+    download_uk_cpi,
+    parse_uk_cpi,
+    parse_uk_rpi,
+)
 from qrlab.data.provenance import Provenance, Unit
 from qrlab.data.store import RawStore
 
@@ -108,3 +117,21 @@ def test_the_download_is_recorded_with_its_terms(tmp_path: Path) -> None:
     )
     assert stored.path.parent == tmp_path / "raw" / SOURCE / UK_CPI_DATASET
     assert stored.provenance.terms == TERMS
+
+
+def test_the_retail_prices_have_their_own_title() -> None:
+    """Design note 22.16: the index the UK inflation-linked bonds follow."""
+    head = [
+        '"Title","RPI All Items Index: Jan 1987=100"',
+        '"CDID","CHAW"',
+        '"Unit","Index, base year = 100"',
+    ]
+    content = _csv(head, ['"1987","101.9"'], ['"1987 JAN","100"', '"1987 FEB","100.4"'])
+    dataset = parse_uk_rpi(content, _provenance(content, UK_RPI_DATASET))
+    assert dataset.data["RPI"].tolist() == [100.0, 100.4]
+    assert f"{dataset.data.index[0]:%Y-%m-%d}" == "1987-01-31"
+    consumer = _csv()
+    with pytest.raises(ParseError, match="Title is 'CPI INDEX"):
+        parse_uk_rpi(consumer, _provenance(consumer, UK_RPI_DATASET))
+    with pytest.raises(ParseError, match="expected provenance ons/CHAW"):
+        parse_uk_rpi(content, _provenance(content))
