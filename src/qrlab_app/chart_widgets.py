@@ -17,6 +17,8 @@ The chart is drawn the first time it is shown, so a result with many tables open
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -35,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from qrlab_app import preferences
 from qrlab_app.charts import ChartModel
-from qrlab_app.controls import small_button
+from qrlab_app.controls import show_when, small_button
 from qrlab_app.preferences import CHART_HEIGHTS, COLOUR_SETS
 from qrlab_app.strings import tr
 from qrlab_app.theme import Palette, current_font_family, current_palette
@@ -45,8 +47,17 @@ if TYPE_CHECKING:  # Matplotlib is imported with the first chart: it is slow (22
     from matplotlib.collections import PolyCollection
     from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
+    from matplotlib.text import Annotation
 
-__all__ = ["CHART_HEIGHTS", "COLOURS", "COLOUR_SETS", "ChartView", "chart_height", "series_colours"]
+__all__ = [
+    "CHART_HEIGHTS",
+    "COLOURS",
+    "COLOUR_SETS",
+    "ChartView",
+    "chart_height",
+    "series_colours",
+    "spread",
+]
 
 _LIST_HEIGHT = 90  # pixels: the tick boxes stay a short strip under the chart
 COLOURS = COLOUR_SETS["safe"]
@@ -64,6 +75,7 @@ def chart_height() -> int:
 
 
 """The Okabe-Ito colours (without black, which a dark theme hides), in drawing order."""
+_NAME_LENGTH = 22  # letters of a line's name next to the line; the readout has it whole
 _PLAIN_TICKS = 10  # points: the numbers on a plain chart's axes and legend
 _BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
 _MARK = "#D55E00"
@@ -90,6 +102,7 @@ class ChartView(QWidget):
         self.setAccessibleName(tr("chart.accessible", language, lines=", ".join(chart.columns)))
         self.lines: dict[str, Line2D] = {}
         self.fills: dict[str, list[PolyCollection]] = {}
+        self.names: list[Annotation] = []  # of a plain chart's lines, next to them
         self.extras: list[Line2D] = []  # reference lines and markers, kept in the legend
         self.marker: Line2D | None = None
         self.legend: Legend | None = None
@@ -97,7 +110,8 @@ class ChartView(QWidget):
         self.axes = self.figure.add_subplot()
         self._colour(current_palette(QApplication.instance()))  # type: ignore[arg-type]
         self.canvas = FigureCanvasQTAgg(self.figure)
-        self.canvas.setMinimumHeight(chart_height())
+        # A plain chart, among other things of a page, may be a little lower.
+        self.canvas.setMinimumHeight(chart_height() * 9 // 10 if plain else chart_height())
         # Matplotlib's own background is white: at a fractional scale it shows at the edges.
         self.canvas.setPalette(QPalette(QColor(self.colours.surface)))
         self.toolbar = NavigationToolbar2QT(self.canvas, self)  # its actions, under our words
@@ -115,7 +129,7 @@ class ChartView(QWidget):
             button = small_button(name, tr(key, language))
             button.setCheckable(checkable)
             button.clicked.connect(lambda _=False, a=action, k=key: self._act(k, a))
-            button.setVisible(not plain)
+            show_when(button, not plain)
             bar.addWidget(button)
             self.buttons[key] = button
         bar.addStretch()
@@ -132,7 +146,7 @@ class ChartView(QWidget):
             self.choices.addItem(item)
         self.choices.itemChanged.connect(self._toggled)
         self.plain = plain
-        self.choices.setVisible(len(chart.columns) > 1 and not plain)
+        show_when(self.choices, len(chart.columns) > 1 and not plain)
         layout = QVBoxLayout(self)
         if plain:
             layout.setContentsMargins(0, 0, 0, 0)
@@ -141,7 +155,7 @@ class ChartView(QWidget):
         layout.addWidget(self.canvas, stretch=1)
         layout.addWidget(self.readout)
         self.choices_label = QLabel(tr("results.lines", language))
-        self.choices_label.setVisible(len(chart.columns) > 1 and not plain)
+        show_when(self.choices_label, len(chart.columns) > 1 and not plain)
         layout.addWidget(self.choices_label)
         layout.addWidget(self.choices)
 
@@ -212,11 +226,14 @@ class ChartView(QWidget):
                 axes.spines[side].set_visible(False)
             axes.margins(x=0.01)
         else:
-            axes.grid(alpha=0.3, color=self.colours.text)
+            axes.grid(alpha=0.13, color=self.colours.text)
+            for side in ("top", "right"):
+                axes.spines[side].set_visible(False)
         first = chart.numbers[0] if chart.numeric else float(mdates.date2num(chart.dates[0]))
         self.marker = axes.axvline(first, color="0.4", linewidth=0.8, visible=False)
         self._legend()
         self.canvas.mpl_connect("motion_notify_event", self._moved)
+        self.canvas.mpl_connect("resize_event", lambda _event: self._name_lines())
         self.canvas.draw_idle()
         self.drawn = True
 
@@ -313,6 +330,55 @@ class ChartView(QWidget):
         self._legend()
         self.canvas.draw_idle()
 
+    @property
+    def _named(self) -> bool:
+        """Whether the lines carry their names: a plain chart of lines alone (22.15, G)."""
+        bands = any(self.fills.values())
+        return self.plain and len(self.chart.columns) > 1 and not self.extras and not bands
+
+    def _name_lines(self) -> None:
+        """Write each line's name at its right end, moved up or down so that none overlap.
+
+        A dot in the line's colour ties the two when the name had to move.
+        """
+        for old in self.names:
+            old.remove()
+        self.names = []
+        if not self._named:
+            return
+        low, high = self.axes.get_ylim()
+        ends = []
+        for name in self.shown():
+            values = [v for v in self.chart.series[name] if math.isfinite(v)]
+            if values:
+                ends.append(((float(values[-1]) - low) / (high - low), name))
+        ends.sort()
+        # One name's height, as a share of the drawing's: about four fifths of the figure.
+        line = 1.5 * _PLAIN_TICKS * self.figure.dpi / 72.0
+        gap = min(line / (0.8 * float(self.figure.bbox.height)), 1.0 / max(len(ends), 1))
+        places = spread([y for y, _ in ends], gap)
+        for place, (_, name) in zip(places, ends, strict=True):
+            cut = f"{name[: _NAME_LENGTH - 1]}\N{HORIZONTAL ELLIPSIS}"
+            short = name if len(name) <= _NAME_LENGTH else cut
+            for text, colour, offset in (
+                ("\N{BLACK CIRCLE}", self.lines[name].get_color(), 6),
+                (short, self.colours.text, 19),
+            ):
+                self.names.append(
+                    self.axes.annotate(
+                        text,
+                        (1.0, place),
+                        xycoords="axes fraction",
+                        xytext=(offset, 0),
+                        textcoords="offset points",
+                        va="center",
+                        fontsize=_PLAIN_TICKS,
+                        color=colour,
+                        family=self.family,
+                        annotation_clip=False,
+                    )
+                )
+
     def _legend(self) -> None:
         visible = [self.lines[name] for name in self.shown()] + self.extras
         if self.legend is not None:
@@ -320,6 +386,9 @@ class ChartView(QWidget):
             self.legend = None
         if self.plain and len(visible) == 1:
             return  # one line needs no legend: the page says whose it is
+        if self._named:
+            self._name_lines()
+            return
         if visible:
             prop = {"size": _PLAIN_TICKS if self.plain else 8} | (
                 {} if self.family is None else {"family": self.family}
@@ -333,3 +402,25 @@ class ChartView(QWidget):
             )
             for text in legend.get_texts():
                 text.set_color(self.colours.text)
+
+
+def spread(places: Sequence[float], gap: float) -> list[float]:
+    """Return heights at least ``gap`` apart, as near as may be to ``places`` (in rising order).
+
+    Names too close are put one above the other around their own middle, as one group; the whole
+    stays between 0 and 1 when there is room for it.
+    """
+    groups: list[tuple[float, int]] = []  # the middle of a group, how many it holds
+    for place in places:
+        groups.append((place, 1))
+        while len(groups) > 1:
+            (below, n), (above, m) = groups[-2:]
+            if above - below >= gap * (n + m) / 2 - 1e-12:
+                break
+            groups[-2:] = [((below * n + above * m) / (n + m), n + m)]
+    found = [middle + gap * (i - (count - 1) / 2) for middle, count in groups for i in range(count)]
+    for i in range(len(found)):  # up from the bottom, then down from the top
+        found[i] = max(found[i], 0.0 if i == 0 else found[i - 1] + gap)
+    for i in reversed(range(len(found))):
+        found[i] = min(found[i], 1.0 if i == len(found) - 1 else found[i + 1] - gap)
+    return found

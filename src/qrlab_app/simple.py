@@ -369,9 +369,10 @@ class SimpleViewModel:
         if self._ticked_in != self.lab.selected:  # another project: its own portfolios
             self._ticked_in, self.ticked = self.lab.selected, []
         self.ticked = [t for t in self.ticked if t in names]
-        if not self.ticked:
-            self.ticked = names[:MAX_SIDE_BY_SIDE]
-        return [n for n in names if n in self.ticked]
+        # Nothing ticked by the user: the first ones as the project is now, so that a portfolio
+        # added after Home was drawn is compared too (design note 22.15).
+        chosen = self.ticked or names[:MAX_SIDE_BY_SIDE]
+        return [n for n in names if n in chosen]
 
     def tick(self, name: str, on: bool) -> bool:
         """Compare a portfolio or stop comparing it; ``False`` when four are ticked already."""

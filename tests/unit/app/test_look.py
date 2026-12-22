@@ -59,7 +59,8 @@ def test_the_new_rules_are_in_the_style_sheet() -> None:
         for selector in (
             'QLabel[role="card_title"]',
             'QLabel[role="brand"]',
-            'QLabel[role="workspace"]',
+            "QToolButton#folder_button",
+            'QPushButton[role="tile"]',
             'QPushButton[role="primary"]:hover',
             "QListWidget#navigation::item:selected",
             "QHeaderView::section:vertical",

@@ -47,6 +47,7 @@ from qrlab.experiments.labels import (
 )
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.controls import PageArea
 from qrlab_app.display import cell_text, date_text, readable_name
 from qrlab_app.pdf import export_pdf
 from qrlab_app.settings_store import QtSettingsStore
@@ -274,9 +275,7 @@ class ResultsPanel(QWidget):
         column.addWidget(self.details_button)
         column.addWidget(self.details)
         column.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(content)
+        scroll = PageArea(content)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(scroll)
@@ -507,6 +506,9 @@ def default_dialogs(parent: QWidget | None) -> Dialogs:  # pragma: no cover - ne
     )
 
 
+_READING_WIDTH = 520  # pixels: the text of an empty page
+
+
 class FirstStep(QWidget):
     """What an empty page shows: a sentence, what to do, and the one button that does it."""
 
@@ -523,10 +525,22 @@ class FirstStep(QWidget):
         self.button.clicked.connect(lambda: action())
         for label in (self.title, self.text):
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        # A column of its own width, for short lines; the row around it lets a long text take as
+        # many lines as it needs at that width.
+        column = QWidget()
+        column.setFixedWidth(_READING_WIDTH)
+        words = QVBoxLayout(column)
+        words.setContentsMargins(0, 0, 0, 0)
+        words.setSpacing(12)
+        words.addWidget(self.title)
+        words.addWidget(self.text)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(column)
+        row.addStretch(1)
         layout = QVBoxLayout(self)  # centred on the page (design note 22.11)
         layout.setSpacing(12)
         layout.addStretch(1)
-        layout.addWidget(self.title)
-        layout.addWidget(self.text)
+        layout.addLayout(row)
         layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch(2)

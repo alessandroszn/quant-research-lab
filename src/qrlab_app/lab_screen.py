@@ -39,7 +39,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
-    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -55,6 +54,7 @@ from qrlab.experiments.labels import format_value
 from qrlab_app.block_picker import BlockPicker
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.controls import ListPicker, ViewSwitch, show_when
 from qrlab_app.display import readable_name, readable_names
 from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
@@ -80,7 +80,7 @@ _NAME_ROLE = Qt.ItemDataRole.UserRole  # a project's own name, under the words s
 
 
 class LabScreen(QWidget):
-    """Projects on the left; the project in tabs; the comparison as cards."""
+    """A project at a time: in brief, every analysis, or its settings in tabs."""
 
     BRIEF_VIEW = 0
     COMPARE_VIEW = 1
@@ -112,8 +112,10 @@ class LabScreen(QWidget):
         self._redraw_pending = False  # a redraw waits for the next turn of the loop
         self.configs: set[Path] = set()  # this screen's runs in the queue
         lang = language
-        # ---- left: the projects
+        self.everything = True  # the full version: see show_all
+        # ---- at the top: the projects, in a drop-down (design note 22.15, E)
         self.projects = QListWidget()
+        self.picker = ListPicker(self.projects, tr("lab.projects", lang))
         self.projects.itemClicked.connect(self._selected)
         self.new_button = QPushButton(tr("lab.new", lang))
         self.duplicate_button = QPushButton(tr("screen.duplicate", lang))
@@ -124,13 +126,6 @@ class LabScreen(QWidget):
         self.empty = QLabel(tr("lab.empty", lang))
         self.empty.setWordWrap(True)
         self.empty.setProperty("role", "caption")
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel(tr("lab.projects", lang)))
-        left_layout.addWidget(self.projects)
-        left_layout.addWidget(self.empty)
-        for button in (self.new_button, self.duplicate_button, self.example_button):
-            left_layout.addWidget(button)
         # ---- the project: portfolio
         self.blocks = BlockPicker(lang)
         self.blocks.setMinimumHeight(260)
@@ -245,11 +240,12 @@ class LabScreen(QWidget):
         project_layout = QVBoxLayout(project)
         project_layout.addWidget(self.tabs, 1)
         actions = QHBoxLayout()
-        for button in (self.save_button, self.check_button, self.run_button):
+        for button in (self.save_button, self.check_button, self.duplicate_button,
+                       self.example_button):  # fmt: skip
             actions.addWidget(button)
+        actions.addStretch(1)
+        actions.addWidget(self.run_button)
         project_layout.addLayout(actions)
-        project_layout.addWidget(self.message)
-        project_layout.addWidget(self.download_button)
         # ---- the comparison
         self.compare_note = QLabel("")
         self.compare_note.setWordWrap(True)
@@ -274,14 +270,34 @@ class LabScreen(QWidget):
         self.views.addTab(brief, tr("lab.brief_tab", lang))
         self.views.addTab(compare_scroll, tr("lab.compare_tab", lang))
         self.views.addTab(project, tr("lab.project_tab", lang))
-        splitter = QSplitter()
-        splitter.addWidget(left)
-        splitter.addWidget(self.views)
-        splitter.setSizes([240, 1040])
+        self.switch = ViewSwitch(
+            self.views, [self.views.tabText(i) for i in range(self.views.count())]
+        )
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(self.picker, 1)
+        top.addWidget(self.new_button)
+        top.addStretch(1)
+        top.addWidget(self.switch)
         layout = QVBoxLayout(self)
-        layout.addWidget(splitter)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        layout.addLayout(top)
+        layout.addWidget(self.empty)
+        layout.addWidget(self.views, 1)
+        layout.addWidget(self.message)
+        layout.addWidget(self.download_button)
         self._render()
         self._show_comparison()
+
+    def show_all(self, everything: bool) -> None:
+        """Offer the project's analyses and settings, or the comparison in brief alone (22.15)."""
+        self.everything = self.switch.on = everything
+        if not everything:
+            self.views.setCurrentIndex(self.BRIEF_VIEW)
+        self.switch.show_state()
+        show_when(self.new_button, everything)
+        show_when(self.empty, everything and not self.model.names)
 
     # ------------------------------------------------------------------------ projects
     def refresh(self) -> None:
@@ -299,7 +315,9 @@ class LabScreen(QWidget):
             self.projects.addItem(item)
             if name == self.model.selected:
                 self.projects.setCurrentItem(item)
-        self.empty.setVisible(not names)
+        self.picker.show_current()
+        show_when(self.picker, bool(names))
+        show_when(self.empty, self.everything and not names)
         self._enable()
 
     def shown(self) -> None:
@@ -320,7 +338,8 @@ class LabScreen(QWidget):
             self._show_comparison()
         if self.model.selected != known:
             there = self.compared and self.model.content() is not None
-            self.views.setCurrentIndex(self.BRIEF_VIEW if there else self.PROJECT_VIEW)
+            brief = there or not self.everything
+            self.views.setCurrentIndex(self.BRIEF_VIEW if brief else self.PROJECT_VIEW)
 
     def reset(self) -> None:
         """Forget the selection and reload (another workspace was opened)."""
@@ -364,8 +383,10 @@ class LabScreen(QWidget):
             item = self.projects.item(row)
             if item.data(_NAME_ROLE) == self.model.selected:
                 self.projects.setCurrentItem(item)
-                return
-        self.projects.setCurrentRow(-1)
+                break
+        else:
+            self.projects.setCurrentRow(-1)
+        self.picker.show_current()
 
     def import_project(self, source: Path) -> bool:
         """Copy a project file from outside the workspace into ``lab/`` and select it (14.6c).

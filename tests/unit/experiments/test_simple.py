@@ -139,11 +139,13 @@ def _answers(root: Path, name: str = "balanced") -> dict[str, SimpleAnswer]:
 
 # ------------------------------------------------------------------------- starting mixes
 def test_the_starting_mixes_add_up_and_have_names_a_project_accepts() -> None:
-    assert len(STARTING_MIXES) == 3
+    assert [m.en for m in STARTING_MIXES] == [
+        "Cash", "Cautious", "Balanced", "Growth", "All shares", "All seasons"
+    ]  # fmt: skip
     for mix in STARTING_MIXES:
         assert math.isclose(sum(mix.weights.values()), 1.0, abs_tol=1e-12)
-        assert safe_name(mix.en) == mix.en
-        assert safe_name(mix.it) == mix.it
+        for name in (mix.en, mix.it):  # nothing but its spaces changes in the project
+            assert safe_name(name) == name.replace(" ", "-")
 
 
 @pytest.mark.parametrize(
@@ -230,7 +232,7 @@ def test_the_missing_data(tmp_path: Path) -> None:
 
 def test_a_new_project_is_one_the_library_reads(tmp_path: Path) -> None:
     root = _workspace(tmp_path / "ws")
-    content = starting_project("I miei", "Prudente", STARTING_MIXES[0].weights)
+    content = starting_project("I miei", "Prudente", STARTING_MIXES[1].weights)
     content, _ = prepare_project(content, project_goal(content), root)
     project = _save(root, content)
     assert list(project.candidates) == ["Prudente"]
@@ -575,6 +577,27 @@ def test_side_by_side_copies_the_answers(ran: Path) -> None:
     assert list(found.frame.columns) == ["growth", "balanced"]
     path = _csv(ran, "history-growth", "path")["net_real"]
     assert list(found.frame["growth"]) == list(path)
+
+
+def test_histories_of_different_lengths_share_their_months(copy_of_ran: Path) -> None:
+    root = copy_of_ran
+    project = read_project(root / "lab" / "mine.qrlab")
+    before = side_by_side(project, root, ["growth", "balanced"])
+    assert before.same_dates
+    assert before.frame is not None
+    assert before.chart_title("en") == _answers(root)["past"].chart_title("en")
+    # Growth loses its last month: the chart stops there, the numbers stay each history's own.
+    path = root / "results" / "lab" / "mine" / "history-growth" / "path.csv"
+    rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(rows[:-1]), encoding="utf-8")
+    after = side_by_side(project, root, ["growth", "balanced"])
+    assert not after.same_dates
+    assert after.rows == before.rows
+    assert after.frame is not None
+    pd.testing.assert_frame_equal(after.frame, before.frame.iloc[:-1], check_freq=False)
+    # One that starts later grew from another month's sum: no common chart.
+    path.write_text("".join([rows[0], *rows[2:]]), encoding="utf-8")
+    assert side_by_side(project, root, ["growth", "balanced"]).frame is None
 
 
 def test_side_by_side_with_one_not_run_yet(copy_of_ran: Path) -> None:

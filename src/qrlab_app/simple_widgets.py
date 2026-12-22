@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.simple_answers import SimpleBar, SimpleNumber
+from qrlab_app.controls import show_when
 from qrlab_app.download_widgets import DownloadRunner
 from qrlab_app.downloads import DownloadResult
 from qrlab_app.runs import ACTIVE, CANCELLED, QueueEntry, RunQueue
@@ -118,7 +119,7 @@ class WeightRow(QWidget):
         for part in (self.slider, self.percent):
             part.setEnabled(not read_only)
             part.installEventFilter(self._wheel)
-        self.remove.setVisible(not read_only)
+        show_when(self.remove, not read_only)
         self.slider.valueChanged.connect(self._slid)
         self.percent.valueChanged.connect(self._typed)
         self.remove.clicked.connect(lambda: self.removed.emit(self.row))
@@ -193,7 +194,15 @@ class Cards(QWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         """Choose the number of columns for the new width."""
         super().resizeEvent(event)
-        self._arrange(event.size().width() // _CARD_WIDTH)
+        self._arrange(event.size().width() // self._least())
+
+    def _least(self) -> int:
+        """Return the width a card needs: with a large text, that of its longest word or line."""
+        return max(_CARD_WIDTH, *(c.minimumSizeHint().width() for c in self.cards))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        """Ask for the width of one card: the others go below it when the room is small."""
+        return QSize(self._least(), super().minimumSizeHint().height())
 
     def _arrange(self, room: int) -> None:
         count = len(self.cards)

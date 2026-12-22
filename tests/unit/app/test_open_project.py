@@ -14,6 +14,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from app_helpers import nerd
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.lab import LabViewModel
 from qrlab_app.main_window import MainWindow
@@ -82,7 +83,7 @@ class User:
 
 
 def _window(user: User) -> MainWindow:
-    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
     return MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                       now=lambda: NOW, starter=Held())  # fmt: skip
 
@@ -90,7 +91,9 @@ def _window(user: User) -> MainWindow:
 def _examples(parent: Path, name: str = "ws") -> Path:
     parent.mkdir(parents=True, exist_ok=True)
     return HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(),
+        now=lambda: NOW,
+        examples_source=lambda: ROOT,
     ).make_examples(parent, name)
 
 

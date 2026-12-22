@@ -9,9 +9,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.examples import WorkspaceData
 from qrlab.experiments.kinds import KINDS
@@ -74,7 +74,7 @@ class Held:
 
 
 def _window(user: User) -> MainWindow:
-    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
     return MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                       now=lambda: NOW, starter=Held())  # fmt: skip
 
@@ -101,8 +101,7 @@ def test_the_spec_ships_the_examples() -> None:
 
 # ------------------------------------------------------------------------------ the model
 def _model(workspace: WorkspaceViewModel, source: Path | None = ROOT) -> HomeViewModel:
-    return HomeViewModel(workspace, now=lambda: NOW, examples_source=lambda: source,
-                         screens={"future_lab": "nav.future"})  # fmt: skip
+    return HomeViewModel(workspace, now=lambda: NOW, examples_source=lambda: source)  # fmt: skip
 
 
 def test_the_home_model(tmp_path: Path) -> None:
@@ -124,11 +123,7 @@ def test_the_home_model(tmp_path: Path) -> None:
     assert model.examples_to_run() == examples - 1  # its results are there now
     (folder / "configs" / "example_zz_broken.toml").write_text("not toml", encoding="utf-8")
     assert model.examples_to_run() == examples - 1  # an unreadable config is not counted
-    latest = model.latest(5)
-    assert [r.name for r in latest] == ["example-risk-report"]
     assert model.data().stored  # the synthetic block files
-    assert model.screen_name("future_lab", "it") == "Il futuro"
-    assert model.screen_name("nope", "en") == "nope"
 
 
 # ------------------------------------------------------------------------------ the screen
@@ -136,11 +131,10 @@ def test_home_before_and_after_the_examples(qapp: QApplication, tmp_path: Path) 
     user = User(tmp_path)
     window = _window(user)
     home = window.home
-    assert window.page_question.text() == "What do you want to understand today?"
-    assert not any(b.isEnabled() for b in home.question_buttons)  # no workspace yet
-    assert home.need_workspace.isVisibleTo(home)
-    assert home.no_recent.isVisibleTo(home)
-    assert not home.opened_part.isVisibleTo(home)  # nothing to show of a workspace yet
+    assert window.page_question.text() == "Your portfolios at a glance, and what to do next."
+    assert home.stack.currentIndex() == home.WELCOME  # no folder yet: how to begin
+    for button in (home.create_button, home.open_button, home.examples_button):
+        assert button.isVisibleTo(home)
     # Open the examples: made in the chosen folder, then opened.
     home.examples_button.click()
     folder = tmp_path / "Quant Research Lab - examples"
@@ -148,23 +142,29 @@ def test_home_before_and_after_the_examples(qapp: QApplication, tmp_path: Path) 
     assert home.message.text() == (
         f"The examples are in {folder}. Every number in them is synthetic."
     )
-    assert all(b.isEnabled() for b in home.question_buttons)
-    assert not home.need_workspace.isVisibleTo(home)
-    assert home.recent.isVisibleTo(home)
-    assert home.opened_part.isVisibleTo(home)
-    assert home.no_runs.text() == "No analysis has been run here yet."
+    assert home.stack.currentIndex() == home.OPENED
+    made = {p.stem for p in (window.workspace.require() / "lab").glob("*.qrlab")}
+    listed = [home.projects.itemData(i) for i in range(home.projects.count())]
+    assert set(listed) == made  # every project the examples bring
+    assert home.projects.currentData() == window.simple.lab.selected
+    assert home.title.text() == home.projects.currentText()
+    assert home.numbers.isHidden()  # never calculated: no chart, no table
+    assert home.note.text().startswith("Some numbers are missing")
+    assert home.calculate_button.isVisibleTo(home)
     assert home.run_examples_button.isVisibleTo(home)
-    assert home.data_label.text().startswith("11 building-block datasets, updated 0 to 0 days")
-    assert "Not in this workspace yet:" in home.data_label.text()
-    # A question goes to its screen; Data goes to Data.
-    home.question_buttons[0].click()
-    assert window.page_title.text() == "The future"
-    home.data_button.click()
-    assert window.page_title.text() == "Data"
+    assert home.data_label.text() == (
+        "Market data updated today. Analytics, not investment advice."
+    )
+    # Each action leads to its page.
+    for name, page in (("try", "nav.try"), ("funds", "nav.portfolios"), ("crash", "nav.try")):
+        home.tiles[name].click()
+        assert window.page_keys[window.stack.currentIndex()] == page
+    assert window.try_page.question == "crash"
     # Running the examples puts them in line.
     count = len(list((folder / "configs").glob("example_*.toml")))
     home.run_examples_button.click()
-    assert home.message.text() == f"{count} examples in line: their results will appear here."
+    expected = f"{count} examples in line: their results will appear in Activity."
+    assert home.message.text() == expected
     assert len(window.queue.active()) == count
     assert window.run_examples() == 0  # already in line: nothing added twice
     window.queue.cancel_all()
@@ -172,25 +172,29 @@ def test_home_before_and_after_the_examples(qapp: QApplication, tmp_path: Path) 
     window.close()
 
 
-def test_latest_results_open_their_screen(qapp: QApplication, tmp_path: Path) -> None:
+def test_a_run_leads_to_its_page_from_activity(qapp: QApplication, tmp_path: Path) -> None:
     folder = HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(),
+        now=lambda: NOW,
+        examples_source=lambda: ROOT,
     ).make_examples(tmp_path, "ws")
     run_experiment(folder / "configs" / "example_shock_lab.toml", kinds=KINDS, overwrite=False)
     window = _window(User(folder))
     window.home.open_button.click()
-    home = window.home
-    assert home.latest.count() == 1
-    assert home.latest.item(0).text().startswith("Example shock lab  ·  What if  ·  ")
-    home.latest.itemClicked.emit(home.latest.item(0))
+    window.go_to(window.activity)
+    history = window.history
+    assert history.table.rowCount() == 1
+    history.show_button.click()  # no line chosen: nothing happens
+    assert window.stack.currentWidget() is window.activity
+    history.table.setCurrentCell(0, 0)
+    history.show_button.click()
     screen = window.screen_for("shock_lab")
     assert window.page_title.text() == "What if"
     assert screen.model.selected == folder / "configs" / "example_shock_lab.toml"
     # A run whose config is gone still opens its screen.
     shutil.move(folder / "configs" / "example_shock_lab.toml", tmp_path / "moved.toml")
-    window.go_to(home)
-    home.refresh()
-    window.home.latest.itemClicked.emit(home.latest.item(0))
+    window.go_to(window.activity)
+    history.table.cellDoubleClicked.emit(0, 0)
     assert window.page_title.text() == "What if"
     window.close()
 
@@ -238,17 +242,11 @@ def test_home_edges(qapp: QApplication, tmp_path: Path, monkeypatch: pytest.Monk
     home.can_leave = lambda: True
     home.examples_button.click()
     assert _root(window) is not None
-    # Every dataset there, and another file: no "missing" line, an "other" one.
+    # The newest file's age; without any data, what to do about it.
     monkeypatch.setattr(home.model, "data", lambda: WorkspaceData((("eonia", 2),), (), 1))
     home.refresh()
-    assert home.data_label.text().splitlines() == [
-        "1 building-block datasets, updated 2 to 2 days ago.",
-        "Other data files: 1.",
-    ]
-    # A result that is no longer among the runs opens nothing.
-    home.latest.addItem("gone")
-    home.latest.item(home.latest.count() - 1).setData(Qt.ItemDataRole.UserRole, str(tmp_path))
-    page = window.page_title.text()
-    home.latest.itemClicked.emit(home.latest.item(home.latest.count() - 1))
-    assert window.page_title.text() == page
+    assert home.data_label.text().startswith("Market data updated 2 days ago.")
+    monkeypatch.setattr(home.model, "data", lambda: WorkspaceData((), ("eonia",), 0))
+    home.refresh()
+    assert home.data_label.text().startswith("No data for the building blocks here yet")
     window.close()

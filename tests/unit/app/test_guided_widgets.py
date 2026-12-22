@@ -162,7 +162,7 @@ def test_ticking_blocks_sets_their_data(qapp: QApplication, tmp_path: Path) -> N
     model = _model("example_future_lab.toml")
     config = tmp_path / "configs" / "future.toml"
     view.show_model(model, config)
-    assert view.data.text() == "Data: 7 files from this workspace, the newest of each."
+    assert view.data.text() == "Data: 7 files from this working folder, the newest of each."
     names = view.editors[("parameters", "blocks")]
     assert isinstance(names, BlockPicker)
     assert "Chosen (3): Developed-market equities; Euro government bonds, 10 years; Euro cash" in (
@@ -192,11 +192,11 @@ def test_ticking_blocks_sets_their_data(qapp: QApplication, tmp_path: Path) -> N
     assert "need blocks in one currency; got ['EUR', 'USD']" in view.data.text()
     # Dollars need the US CPI-U, which this workspace lacks; euros need no US data.
     _type(view, ("parameters", "currency"), "USD")
-    assert "Missing in this workspace: CUUR0000SA0_1921_1930" in view.data.text()
+    assert "Missing in this working folder: CUUR0000SA0_1921_1930" in view.data.text()
     _type(view, ("parameters", "currency"), "EUR")
     # The button sets the files again on request.
     model.remove(("inputs", "hicp"))
-    _button(view, "Use this workspace's data").click()
+    _button(view, "Use this working folder's data").click()
     inputs = model.value(("inputs",))
     assert isinstance(inputs, dict)
     assert "hicp" in inputs
@@ -207,7 +207,7 @@ def test_missing_data_and_problems_are_said(qapp: QApplication, tmp_path: Path) 
     view = Recorder(tmp_path).view()
     model = _model("example_future_lab.toml")
     view.show_model(model, tmp_path / "configs" / "f.toml")
-    assert "Missing in this workspace: hicp_euro_area." in view.data.text()
+    assert "Missing in this working folder: hicp_euro_area." in view.data.text()
     model.set_text(("parameters", "currency"), _currency(model), "")
     view.rebuild()
     assert view.data.text().startswith("The data cannot be told yet: currency must be given")

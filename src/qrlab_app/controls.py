@@ -8,6 +8,9 @@
 - :class:`Chips` edits a short list, one small box per item.
 - :class:`Fold` is a section that opens and closes, with a line that sums it up when closed.
 - :class:`Switch` turns an optional group on and off.
+- :class:`ListPicker` folds a list into a drop-down, :class:`ViewSwitch` turns the tabs of a page
+  into buttons for the views not in sight, and :class:`ActionTile` is a large button that says
+  what it does (design note 22.15).
 """
 
 from __future__ import annotations
@@ -15,7 +18,18 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from PySide6.QtCore import QDate, QLocale, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QDate,
+    QEvent,
+    QLocale,
+    QObject,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QFontMetrics, QIcon, QMouseEvent, QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -28,9 +42,13 @@ from PySide6.QtWidgets import (
     QLayout,
     QLayoutItem,
     QLineEdit,
+    QListWidget,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
+    QStyleOptionComboBox,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -41,6 +59,7 @@ from qrlab_app.strings import tr
 from qrlab_app.theme import current_palette, icon
 
 __all__ = [
+    "ActionTile",
     "Chips",
     "Choice",
     "DateBox",
@@ -48,11 +67,16 @@ __all__ = [
     "Flow",
     "Fold",
     "IntegerBox",
+    "ListPicker",
+    "PageArea",
     "Segments",
     "Switch",
     "TextBox",
     "Ticks",
+    "ViewSwitch",
     "flowing",
+    "settle_layout",
+    "show_when",
     "small_button",
     "small_icon",
 ]
@@ -69,6 +93,16 @@ def _quiet_colour() -> str:
 def small_icon(name: str) -> QIcon:
     """Return an icon in the colour of secondary text."""
     return icon(name, _quiet_colour())
+
+
+def show_when(widget: QWidget, shown: bool) -> None:
+    """Show or hide a part of a page, also before the page has taken it.
+
+    A widget made visible while it has no parent is a window of its own: it flashed on the
+    desktop at every click (step 22.15). One left alone is shown together with its page.
+    """
+    if not shown or widget.parent() is not None:
+        widget.setVisible(shown)
 
 
 def small_button(name: str, tip: str) -> QToolButton:
@@ -519,3 +553,169 @@ class Fold(QFrame):
         """Show how many of its settings were changed; nothing for none."""
         self.count.setVisible(count > 0)
         self.count.setText(text)
+
+
+# ------------------------------------------------------------------------------ flat pages
+def settle_layout() -> None:
+    """Lay out now what was just drawn again.
+
+    Qt lays it out on the next turn of the event loop, and may paint it before: for one frame the
+    rows were on top of each other (design note 22.15).
+    """
+    windows = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+    areas = [a for w in windows for a in w.findChildren(PageArea) if a.isVisible()]
+    for area in areas:
+        area.show_new_parts()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+    for area in areas:
+        QCoreApplication.sendEvent(area, QEvent(QEvent.Type.LayoutRequest))
+
+
+class PageArea(QScrollArea):
+    """A page that scrolls and never squeezes what it holds.
+
+    Qt counts the height a page needs when the page changes size, not when its words wrap or its
+    cards go on two rows: a chart was then pressed into what was left (design note 22.15).
+    """
+
+    def __init__(self, content: QWidget) -> None:
+        """Hold ``content``, as wide as the page."""
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setWidget(content)
+
+    def show_new_parts(self) -> None:
+        """Show what was just added; Qt does it later, when the height is counted already."""
+        window = self.window()
+        for part in self.findChildren(QWidget):
+            decided = part.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide)
+            # The list of a drop-down is a window of its own, opened only by a click.
+            if part.isHidden() and not decided and part.window() is window:
+                part.show()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        """Count the height again after the content was laid out anew."""
+        done = super().eventFilter(watched, event)
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            QCoreApplication.postEvent(self, QEvent(QEvent.Type.LayoutRequest))
+        return done
+
+
+_PICKER_LEAST = 140  # pixels
+
+
+class ListPicker(QComboBox):
+    """A list folded into a drop-down: the list stays the owner of its lines.
+
+    A line may have a second row (when it ran last), shown only in the open list. Choosing a line
+    emits the list's own ``itemClicked``, so a page handles a choice in one place.
+    """
+
+    def __init__(self, items: QListWidget, name: str) -> None:
+        """Fold ``items``; ``name`` is what a screen reader says, and the text without a choice."""
+        super().__init__()
+        self.items = items
+        self.setAccessibleName(name)
+        self.setPlaceholderText(name)
+        self.setModel(items.model())
+        self.setView(items)
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(24)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.activated.connect(self._chosen)
+
+    def _chosen(self, row: int) -> None:
+        item = self.items.item(row)
+        if item is not None:
+            self.items.itemClicked.emit(item)
+
+    def show_current(self) -> None:
+        """Show the list's current line."""
+        self.setCurrentIndex(self.items.currentRow())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        """Give way before the buttons beside it do, on a small window or with a large text."""
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), _PICKER_LEAST), hint.height())
+
+    def initStyleOption(self, option: QStyleOptionComboBox) -> None:  # noqa: N802
+        """Write only the first row of the chosen line."""
+        super().initStyleOption(option)
+        option.currentText = option.currentText.partition("\n")[0]
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        """Leave the wheel to the page."""
+        event.ignore()
+
+
+class ViewSwitch(QWidget):
+    """One button for each view of ``views`` that is not in sight, in place of its tabs."""
+
+    def __init__(self, views: QTabWidget, words: Sequence[str]) -> None:
+        """Hide the tabs; ``words`` are the buttons' texts, one a view."""
+        super().__init__()
+        self.views = views
+        self.on = True  # off: only the first view, no buttons
+        tabs = views.tabBar()
+        tabs.hide()
+        views.setDocumentMode(True)
+        self.buttons: list[QPushButton] = []
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        for index, text in enumerate(words):
+            button = QPushButton(text)
+            button.clicked.connect(lambda _=False, i=index: views.setCurrentIndex(i))
+            self.buttons.append(button)
+            layout.addWidget(button)
+        views.currentChanged.connect(lambda _: self.show_state())
+        self.show_state()
+
+    def show_state(self) -> None:
+        """Offer the views that are not in sight."""
+        for index, button in enumerate(self.buttons):
+            show_when(button, self.on and index != self.views.currentIndex())
+
+
+class ActionTile(QPushButton):
+    """A large button: an icon, what it does, and a line about it."""
+
+    def __init__(self, name: str, title: str, text: str) -> None:
+        """Build the tile with the icon ``name``."""
+        super().__init__()
+        self.setProperty("role", "tile")
+        self.setAccessibleName(f"{title}. {text}")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        picture = QLabel()
+        palette = current_palette(QApplication.instance())  # type: ignore[arg-type]
+        picture.setPixmap(icon(name, palette.accent, 24).pixmap(24, 24))
+        self.heading = QLabel(title)
+        self.heading.setProperty("role", "tile_title")
+        self.words = QLabel(text)
+        self.words.setProperty("role", "subtitle")
+        for words in (self.heading, self.words):
+            words.setWordWrap(True)
+        column = QVBoxLayout()
+        column.setSpacing(3)
+        column.addWidget(self.heading)
+        column.addWidget(self.words)
+        column.addStretch(1)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(16, 14, 16, 14)
+        row.setSpacing(12)
+        row.addWidget(picture, alignment=Qt.AlignmentFlag.AlignTop)
+        row.addLayout(column, 1)
+        for part in (picture, self.heading, self.words):
+            part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        """Return the room its words need: a button alone counts only its own text."""
+        inside = self.layout()
+        assert inside is not None  # built above
+        return inside.sizeHint().expandedTo(QSize(220, 84))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        """Return the least room for the words, on two lines."""
+        return QSize(200, 84)

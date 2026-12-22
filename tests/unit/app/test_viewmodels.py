@@ -45,12 +45,12 @@ def _screen(ws: WorkspaceViewModel) -> ExperimentViewModel:
 
 def test_workspace_open_create_and_require(tmp_path: Path) -> None:
     ws = WorkspaceViewModel()
-    with pytest.raises(AppError, match="Open a workspace first"):
+    with pytest.raises(AppError, match="Open a working folder first"):
         ws.require()
     with pytest.raises(AppError, match="not a folder"):
         ws.open(tmp_path / "missing")
     (tmp_path / "plain").mkdir()
-    with pytest.raises(AppError, match="plain is not a workspace"):
+    with pytest.raises(AppError, match="plain is not a working folder"):
         ws.open(tmp_path / "plain")
     assert list((tmp_path / "plain").iterdir()) == []  # left as it was
     assert ws.root is None
@@ -204,7 +204,7 @@ def test_history_and_data(tmp_path: Path) -> None:
 
 def test_strings() -> None:
     assert tuple(STRINGS) == LANGUAGES
-    assert tr("home.current", "en", path="C:/x") == "Workspace: C:/x"
+    assert tr("folder.button", "en", name="x") == "Working folder: x"
     with pytest.raises(KeyError, match="unsupported language"):
         tr("app.title", "fr")
 

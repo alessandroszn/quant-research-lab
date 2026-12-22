@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.workspace import RunEntry
 from qrlab_app.display import (
     readable_name,
     timestamp_text,
@@ -113,13 +114,22 @@ class HistoryScreen(QWidget):
         self.screens: Mapping[str, str] = {}  # kind -> its page; set by the window
         self.table = striped(QTableWidget())
         self.message = QLabel("")
+        # Leads to the run's page; set by the window (design note 22.15, C).
+        self.show_run: Callable[[RunEntry], None] = lambda run: None
+        self.show_button = QPushButton(tr("history.show", language))
+        self.show_button.clicked.connect(lambda: self._show(self.table.currentRow()))
+        self.table.cellDoubleClicked.connect(lambda row, _column: self._show(row))
         self.open_button = QPushButton(tr("history.open", language))
         self.open_button.clicked.connect(self._open)
         self.empty = empty_note(tr("history.empty", language))
         layout = QVBoxLayout(self)
         layout.addWidget(self.empty)
         layout.addWidget(self.table)
-        layout.addWidget(self.open_button)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.show_button)
+        buttons.addWidget(self.open_button)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
         layout.addWidget(self.message)
 
     def refresh(self) -> None:
@@ -146,6 +156,10 @@ class HistoryScreen(QWidget):
         tips = [{0: utc_text(r.finished, lang), 1: r.name, 2: r.kind} for r in runs]
         fill_table(self.table, tr("history.columns", lang).split("|"), rows, lang, tips)
         self.empty.setVisible(not rows)
+
+    def _show(self, row: int) -> None:
+        if 0 <= row < len(self.model.runs):
+            self.show_run(self.model.runs[row])
 
     def _open(self) -> None:
         row = self.table.currentRow()

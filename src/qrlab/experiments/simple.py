@@ -3,7 +3,7 @@
 The app's quick pages edit the same ``.qrlab`` project as the Lab screen and runs it with the
 same runner. This module holds what it needs from the library:
 
-- **Starting portfolios** (:data:`STARTING_MIXES`): three invented examples, not advice.
+- **Starting portfolios** (:data:`STARTING_MIXES`): six invented examples, not advice.
 - **The analyses behind the questions** (:func:`prepare_project`): the project's own tables
   where it has them, the standard ones below where it does not. The history and the simulated
   futures always use every month the project's blocks share (:func:`shared_window`), so that
@@ -87,13 +87,25 @@ class StartingMix:
 
 
 STARTING_MIXES = (
+    StartingMix("Cash", "Monetario", {"euro_cash": 1.0}),
     StartingMix(
         "Cautious", "Prudente", {"developed_equity": 0.3, "euro_gov_10y": 0.4, "euro_cash": 0.3}
     ),
     StartingMix("Balanced", "Bilanciato", {"developed_equity": 0.6, "euro_gov_10y": 0.4}),
-    StartingMix("Growth", "Azionario", {"developed_equity": 0.8, "euro_gov_10y": 0.2}),
+    StartingMix("Growth", "Crescita", {"developed_equity": 0.8, "euro_gov_10y": 0.2}),
+    StartingMix("All shares", "Tutto azioni", {"developed_equity": 0.85, "emerging_equity": 0.15}),
+    StartingMix(
+        "All seasons",
+        "Tutte le stagioni",
+        {
+            "developed_equity": 0.3,
+            "euro_gov_20y": 0.4,
+            "euro_gov_5y": 0.15,
+            "gold_implied": 0.15,
+        },
+    ),
 )
-"""Three invented examples (the example project's candidates): change them freely."""
+"""Six invented examples, weights only (three are the example project's): change them freely."""
 
 
 def safe_name(text: str) -> str:

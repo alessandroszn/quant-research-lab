@@ -837,6 +837,8 @@ terms are read in full when its step starts.
 - **22.8 Interest-rate swaps and currency hedging.**
 - **22.14 Bands that count the estimate's error:** done. A setting, a pre-registered study on six
   countries, and what the check says next to each projection.
+- **22.15 A clear app:** done. A simple and a nerd version, a new Home, a page that explains the
+  parts, flat pages, no flashing windows.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

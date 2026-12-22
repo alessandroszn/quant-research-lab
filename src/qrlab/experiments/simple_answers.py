@@ -542,8 +542,15 @@ class SimpleComparison:
 
     names: tuple[str, ...]
     rows: tuple[SimpleRow, ...]
-    frame: pd.DataFrame | None  # each portfolio's own history; None when they cannot share axes
+    frame: pd.DataFrame | None  # the histories over their shared dates; None without a chart
     to_run: tuple[str, ...]  # the portfolios with a number missing or out of date
+    same_dates: bool = True  # False when a history has dates another one does not
+    chart_en: str = ""  # what the chart shows, when every history says the same
+    chart_it: str = ""
+
+    def chart_title(self, language: str) -> str:
+        """Return the chart's title in ``language``; empty when the histories do not share one."""
+        return self.chart_it if language == "it" else self.chart_en
 
     @property
     def goal_tells_apart(self) -> bool:
@@ -592,7 +599,9 @@ def side_by_side(project: LabProject, workspace: Path, names: Sequence[str]) -> 
     """Return the same few numbers of several portfolios, one column each, in ``names``' order.
 
     The rows are the answers' own numbers: nothing new is computed, and no portfolio is called
-    the best. The histories share a chart only when every one covers the same dates.
+    the best. The histories share a chart when they start on the same date, from the same sum:
+    it is drawn over the dates they all have, and ``same_dates`` says when one goes further (cash
+    often has a month more). The numbers in the rows are each history's own, to its last date.
     """
     answers = [{a.question: a for a in simple_answers(project, workspace, name)} for name in names]
     rows = []
@@ -611,6 +620,9 @@ def side_by_side(project: LabProject, workspace: Path, names: Sequence[str]) -> 
     frames = [a["past"].frame for a in answers]
     together = None
     drawn = [f for f in frames if f is not None]
-    if drawn and len(drawn) == len(frames) and all(f.index.equals(drawn[0].index) for f in drawn):
-        together = pd.concat([f.iloc[:, 0] for f in drawn], axis=1, keys=list(names))
-    return SimpleComparison(tuple(names), tuple(rows), together, to_run)
+    same = all(f.index.equals(drawn[0].index) for f in drawn)
+    if drawn and len(drawn) == len(frames) and len({str(f.index[0]) for f in drawn}) == 1:
+        together = pd.concat([f.iloc[:, 0] for f in drawn], axis=1, keys=list(names), join="inner")
+    titles = {(a["past"].chart_en, a["past"].chart_it) for a in answers}
+    en, it = titles.pop() if len(titles) == 1 else ("", "")
+    return SimpleComparison(tuple(names), tuple(rows), together, to_run, same, en, it)
