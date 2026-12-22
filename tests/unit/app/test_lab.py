@@ -122,7 +122,9 @@ def test_analyses_and_their_short_forms(tmp_path: Path) -> None:
         model.analysis_form("future")  # not chosen yet
     model.set_analysis("future", True)
     example = tomllib.loads((ROOT / EXAMPLE_PROJECT).read_text(encoding="utf-8"))
-    assert tomllib.loads(model.text)["analyses"]["future"] == example["analyses"]["future"]
+    expected = example["analyses"]["future"]
+    expected["assumptions"]["estimation_uncertainty"] = True  # new projects count it (22.14)
+    assert tomllib.loads(model.text)["analyses"]["future"] == expected
     form = model.analysis_form("future")
     assert form.kind.name == "future_lab"
     assert form.value(("parameters", "candidates")) == {
@@ -136,6 +138,14 @@ def test_analyses_and_their_short_forms(tmp_path: Path) -> None:
     assert not {"blocks", "currency", "candidates", "real"} & set(future)  # never repeated
     model.set_analysis("future", True)  # ticked again: its edits stay
     assert tomllib.loads(model.text)["analyses"]["future"]["paths"] == 500
+    model.set_analysis("check", True)  # it starts from the projection's own method
+    check = tomllib.loads(model.text)["analyses"]["check"]
+    assert check["methods"] == {
+        "projection": {"method": "estimated", "engine": "student_t", "dof": 5,
+                       "estimation_uncertainty": True}
+    }  # fmt: skip
+    assert check["window_years"] == 4  # seven years hold no ten separate dates: two instead
+    assert model.analysis_form("check").kind.name == "model_check"
     model.set_analysis("history", True)
     history = model.analysis_form("history")
     assert history.value(("parameters", "weights")) == {

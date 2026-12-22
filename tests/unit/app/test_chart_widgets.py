@@ -47,6 +47,7 @@ CHARTABLE = {
     "example_future_lab_protection.toml": ["fan_real"],
     "example_model_check.toml": [],
     "example_model_check_jst.toml": [],
+    "example_model_check_panel.toml": [],
     "example_model_check_regimes.toml": [],
     "example_shock_lab.toml": [],
     "example_shock_lab_stress.toml": [],

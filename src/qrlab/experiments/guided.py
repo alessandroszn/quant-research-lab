@@ -222,6 +222,18 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("horizons_years", F, "Horizons checked (years)", "Orizzonti controllati (anni)"),
         _q("paths", F, "Simulated futures per forecast", "Futuri simulati per previsione"),
     ),
+    "model_check_panel": (
+        _q("countries", F, "Countries whose history is used", "Paesi di cui si usa la storia"),
+        _WEIGHTS,
+        _REAL,
+        _q(
+            "window_years",
+            F,
+            "Years of history each forecast learns from",
+            "Anni di storia da cui impara ogni previsione",
+        ),
+        _q("compare", F, "The two methods to compare", "I due metodi da confrontare"),
+    ),
     "construction_lab": (
         _BLOCKS,
         _CURRENCY,
@@ -455,6 +467,7 @@ BLOCK_KINDS = frozenset(
         "future_lab",
         "history_lab",
         "model_check",
+        "model_check_panel",
         "shock_lab",
     }
 )

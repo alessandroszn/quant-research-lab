@@ -263,6 +263,30 @@ def test_model_check(tmp_path: Path) -> None:
     assert answer(no_ninety) is None
 
 
+def test_model_check_panel(tmp_path: Path) -> None:
+    test = pd.DataFrame({
+        "method": ["wide"], "against": ["narrow"], "horizon_years": [10], "band": [90.0],
+        "independent_origins": [12], "p_value": [0.012], "observed": [0.862],
+        "observed_against": [0.71],
+    })  # fmt: skip
+    folder = _run(tmp_path / "a", "model_check_panel", tables={"test": test})
+    found = _check(answer(folder), folder)
+    assert found.en == (
+        "At 10 years the 90% bands of wide are better than those of narrow (p 0.012, 12 separate "
+        "dates): they held 86.2% of the outcomes, against 71.0%."
+    )
+    assert found.it == (
+        "A 10 anni le bande al 90 % di wide sono migliori di quelle di narrow (p 0,012, 12 date "
+        "separate): hanno contenuto l'86,2 % dei risultati, contro il 71,0 %."
+    )
+    test["p_value"] = 0.3
+    found = _check(answer(_run(tmp_path / "b", "model_check_panel", tables={"test": test})),
+                   tmp_path / "b")  # fmt: skip
+    assert "are not shown to be better than" in found.en
+    assert "non risultano migliori di" in found.it
+    assert answer(_run(tmp_path / "c", "model_check_panel", {})) is None
+
+
 def test_shock_lab(tmp_path: Path) -> None:
     shocks = pd.DataFrame({
         "candidate": ["balanced", "balanced", "cautious", "cautious"],

@@ -201,14 +201,19 @@ _LEFT_OUT = "not applicable"
 
 
 def lab_questions(
-    comparison: pd.DataFrame, *, real: bool, periods: pd.DataFrame | None = None
+    comparison: pd.DataFrame,
+    *,
+    real: bool,
+    periods: pd.DataFrame | None = None,
+    trust: tuple[str, str] = ("", ""),
 ) -> list[LabQuestion]:
     """Return the cards of every analysis in ``comparison``, in the order of the questions.
 
     A candidate's card carries the least favourable status of its rows (a failed, stale or
     newer-data run is never hidden behind a current one) and the values above, copied with
     their tags; a *not applicable* card carries its reason. ``periods`` (``periods.csv``) adds
-    the notice to the past's question when the history runs' first or last dates differ.
+    the notice to the past's question when the history runs' first or last dates differ;
+    ``trust`` (:func:`qrlab.experiments.trust.trust`) is the future's notice.
     """
     out = []
     for analysis, en, it, picker in _QUESTIONS:
@@ -223,7 +228,7 @@ def lab_questions(
             shown = tuple(v for v in picked if not math.isnan(v.value))
             reason = NOT_APPLICABLE if status == _LEFT_OUT else ("", "")
             cards.append(LabCard(str(candidate), str(status), shown, *reason))
-        notice = _periods_notice(periods) if analysis == "history" else ("", "")
+        notice = {"history": _periods_notice(periods), "future": trust}.get(analysis, ("", ""))
         out.append(LabQuestion(analysis, en, it, tuple(cards), *notice))
     return out
 

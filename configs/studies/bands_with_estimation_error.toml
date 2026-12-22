@@ -1,0 +1,53 @@
+# Step 22.14: are the bootstrap's 90 % bands better when each path first resamples its window?
+# Pre-registered in docs/design/22.14-honest-bands.md before any run on real data.
+# Real annual returns of six countries, 60 % equities and 40 % government bonds, 1871 to 2020.
+# Data: JSTdatasetR6.xlsx, imported by hand (design 14.1c), SHA-256 starting c1bb91fe56ea.
+# Run with: uv run qrlab run configs/studies/bands_with_estimation_error.toml
+
+[experiment]
+name = "bands-with-estimation-error"
+kind = "model_check_panel"
+hypothesis = "H1: counting the window's estimation error lowers the 90 % band's interval score at 10 years"
+seed = 20261222
+
+[inputs]
+jst = "../../data/raw/jst/JSTdatasetR6/20261216T233131Z_c1bb91fe56ea.bin"
+
+[parameters]
+countries = ["usa", "gbr", "deu", "fra", "ita", "jpn"]
+real = true
+window_years = 20
+horizons_years = [1, 5, 10]
+bands = [50, 80, 90]
+paths = 2000
+
+[parameters.weights]
+equity = 0.6
+bonds = 0.4
+
+[parameters.methods.blocks]
+method = "bootstrap"
+mean_block_length = 5
+
+[parameters.methods.blocks_uncertain]
+method = "bootstrap"
+mean_block_length = 5
+estimation_uncertainty = true
+
+[parameters.methods.normal]
+method = "estimated"
+engine = "normal"
+
+[parameters.methods.normal_uncertain]
+method = "estimated"
+engine = "normal"
+estimation_uncertainty = true
+
+[parameters.compare]
+method = "blocks_uncertain"
+against = "blocks"
+horizon_years = 10
+band = 90
+
+[output]
+directory = "../../results/studies/bands-with-estimation-error"

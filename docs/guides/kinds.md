@@ -755,9 +755,11 @@ Seed: not used.
 | `assumptions(method = estimated).window_end` | date | yes |  | Last day of the window. |
 | `assumptions(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
 | `assumptions(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `assumptions(method = estimated).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
 | `assumptions(method = bootstrap).window_start` | date | yes |  | First day of the window. |
 | `assumptions(method = bootstrap).window_end` | date | yes |  | Last day of the window. |
 | `assumptions(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `assumptions(method = bootstrap).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
 | `assumptions(method = copula).window_start` | date | yes |  | First day of the window. |
 | `assumptions(method = copula).window_end` | date | yes |  | Last day of the window. |
 | `assumptions(method = copula).family` | choice | yes | `gaussian`, `t`, `clayton` | The copula that ties the blocks together: gaussian; t (they fall together more often); clayton (lower tail only, for blocks that all move together). |
@@ -926,7 +928,9 @@ Seed: required.
 | `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `regimes`, `copula`, `typed` | Selects the fields below. |
 | `methods.<key>(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
 | `methods.<key>(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `methods.<key>(method = estimated).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
 | `methods.<key>(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `methods.<key>(method = bootstrap).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
 | `methods.<key>(method = regimes).regimes` | integer | yes | ≥ 2 and ≤ 3 | The number of regimes: 2 or 3 (at least 10 window periods per parameter). |
 | `methods.<key>(method = regimes).starts` | integer | yes | ≥ 0 | Random starts of each fit, on top of its two fixed ones. |
 | `methods.<key>(method = copula).family` | choice | yes | `gaussian`, `t`, `clayton` | The copula that ties the blocks together: gaussian, t or clayton (windows of at least 60 periods). |
@@ -947,6 +951,112 @@ Seed: required.
 
 ```{eval-rst}
 .. automodule:: qrlab.experiments.kinds.model_check
+   :no-members:
+   :no-index:
+```
+
+### `model_check_panel`
+
+*Two projection methods compared on the annual history of several countries: interval scores at dates that do not overlap, one exact test.*
+
+**Inputs**
+
+- `kf_us` (optional): Source file of F-F_Research_Data_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_developed` (optional): Source file of Developed_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_europe` (optional): Source file of Europe_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_emerging` (optional): Source file of Emerging_5_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_japan` (optional): Source file of Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_asia_pacific` (optional): Source file of Asia_Pacific_ex_Japan_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_north_america` (optional): Source file of North_America_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_world_ex_us` (optional): Source file of Developed_ex_US_3_Factors, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_countries` (optional): Source file of F-F_International_Countries, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_industries` (optional): Source file of 10_Industry_Portfolios, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size_value` (optional): Source file of 6_Portfolios_2x3, from the raw store (qrlab fetch) or downloaded by hand.
+- `kf_size` (optional): Source file of Portfolios_Formed_on_ME, from the raw store (qrlab fetch) or downloaded by hand.
+- `ecb_fx` (optional): Source file of eurofxref-hist, from the raw store (qrlab fetch) or downloaded by hand.
+- `eonia` (optional): Source file of eonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `estr` (optional): Source file of estr, from the raw store (qrlab fetch) or downloaded by hand.
+- `hicp` (optional): Source file of hicp_euro_area, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_1y` (optional): Source file of yc_aaa_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_2y` (optional): Source file of yc_aaa_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_4y` (optional): Source file of yc_aaa_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_5y` (optional): Source file of yc_aaa_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_9y` (optional): Source file of yc_aaa_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_10y` (optional): Source file of yc_aaa_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_19y` (optional): Source file of yc_aaa_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `yc_20y` (optional): Source file of yc_aaa_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_1y` (optional): Source file of bund_spot_1y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_2y` (optional): Source file of bund_spot_2y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_4y` (optional): Source file of bund_spot_4y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_5y` (optional): Source file of bund_spot_5y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_9y` (optional): Source file of bund_spot_9y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_10y` (optional): Source file of bund_spot_10y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_19y` (optional): Source file of bund_spot_19y, from the raw store (qrlab fetch) or downloaded by hand.
+- `bund_20y` (optional): Source file of bund_spot_20y, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_curve` (optional): Source file of feds200628, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_real_curve` (optional): Source file of feds200805, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1921` (optional): Source file of CUUR0000SA0_1921_1930, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1931` (optional): Source file of CUUR0000SA0_1931_1940, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1941` (optional): Source file of CUUR0000SA0_1941_1950, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1951` (optional): Source file of CUUR0000SA0_1951_1960, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1961` (optional): Source file of CUUR0000SA0_1961_1970, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1971` (optional): Source file of CUUR0000SA0_1971_1980, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1981` (optional): Source file of CUUR0000SA0_1981_1990, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_1991` (optional): Source file of CUUR0000SA0_1991_2000, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2001` (optional): Source file of CUUR0000SA0_2001_2010, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2011` (optional): Source file of CUUR0000SA0_2011_2020, from the raw store (qrlab fetch) or downloaded by hand.
+- `us_cpi_2021` (optional): Source file of CUUR0000SA0_2021_2030, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_cpi` (optional): Source file of D7BT, from the raw store (qrlab fetch) or downloaded by hand.
+- `uk_curve` (optional): Source file of glcnominalmonthedata, from the raw store (qrlab fetch) or downloaded by hand.
+- `swiss_curve` (optional): Source file of confederation_spot_rates, from the raw store (qrlab fetch) or downloaded by hand.
+- `belgian_curve` (optional): Source file of nbb_olo_curve, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_history` (optional): Source file of jgbcme_all, from the raw store (qrlab fetch) or downloaded by hand.
+- `jgb_current` (optional): Source file of jgbcme, from the raw store (qrlab fetch) or downloaded by hand.
+- `snb_reserves` (optional): Source file of snbimfra_gold, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_value` (optional): Source file of eurosystem_gold_value, from the raw store (qrlab fetch) or downloaded by hand.
+- `eurosystem_gold_ounces` (optional): Source file of eurosystem_gold_ounces, from the raw store (qrlab fetch) or downloaded by hand.
+- `sonia` (optional): Source file of sonia, from the raw store (qrlab fetch) or downloaded by hand.
+- `jst` (optional): Source file of JSTdatasetR6, from the raw store (qrlab fetch) or downloaded by hand.
+- `own_series` (a group of files, one per key): Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes a block.
+- `own_series_mapping` (a group of files, one per key): The price mapping (TOML) of each own series, with the same keys.
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `countries` | list of choice | yes |  | The countries of the JST annual history. |
+| `weights` | map of number | yes | keys: text | The weights of each country's equity, bonds and bills, adding up to 1; long only. |
+| `real` | boolean | yes |  | Check real outcomes, after each country's inflation, rather than nominal ones. |
+| `methods` | map of variant | yes | keys: text | The methods to check, by name, each as in future_lab's assumptions. |
+| `methods.<key>.method` | choice | yes | `estimated`, `bootstrap`, `regimes`, `copula`, `typed` | Selects the fields below. |
+| `methods.<key>(method = estimated).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `methods.<key>(method = estimated).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `methods.<key>(method = estimated).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
+| `methods.<key>(method = bootstrap).mean_block_length` | number | yes | periods; ≥ 1 | Mean length of the resampled blocks. |
+| `methods.<key>(method = bootstrap).estimation_uncertainty` | boolean | no |  | Optional: each path draws its own estimate of the window first, so the bands count how little the window says; they get wider with the horizon, their centre stays. |
+| `methods.<key>(method = regimes).regimes` | integer | yes | ≥ 2 and ≤ 3 | The number of regimes: 2 or 3 (at least 10 window periods per parameter). |
+| `methods.<key>(method = regimes).starts` | integer | yes | ≥ 0 | Random starts of each fit, on top of its two fixed ones. |
+| `methods.<key>(method = copula).family` | choice | yes | `gaussian`, `t`, `clayton` | The copula that ties the blocks together: gaussian, t or clayton (windows of at least 60 periods). |
+| `methods.<key>(method = typed).means` | map of number | yes | keys: text | Per block: the annual mean log return. |
+| `methods.<key>(method = typed).volatilities` | map of number | yes | keys: text | Per block: the annual volatility. |
+| `methods.<key>(method = typed).correlation` | matrix | yes |  | Correlations, one row per block in blocks' order. |
+| `methods.<key>(method = typed).engine` | choice | yes | `normal`, `student_t` | The distribution of the log returns: normal or Student t. |
+| `methods.<key>(method = typed).dof` | number | no | > 2 | Degrees of freedom of the Student t (above 2); only with student_t. |
+| `methods.<key>(method = typed).inflation` | number | yes | fraction; > -1 and < 1 | The constant yearly inflation. |
+| `window_years` | integer | yes | years; ≥ 2 | Years of history before each origin that a method learns from. |
+| `horizons_years` | list of integer | yes |  | Horizons to check, in whole years. |
+| `bands` | list of number | yes |  | Central bands to check, in percent, e.g. 50, 80, 90. |
+| `paths` | integer | yes | ≥ 100 | Simulated paths at each origin. |
+| `compare` | table | yes |  | The one test: is the first method's band better than the second's? |
+| `compare.method` | text | yes |  | The method tested. |
+| `compare.against` | text | yes |  | The method it is compared with. |
+| `compare.horizon_years` | integer | yes | years; ≥ 1 | The horizon of the test, one of horizons_years. |
+| `compare.band` | number | yes |  | The band of the test, one of bands. |
+
+Seed: required.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.model_check_panel
    :no-members:
    :no-index:
 ```

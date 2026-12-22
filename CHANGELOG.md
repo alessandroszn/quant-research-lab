@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Projections that count what the window does not know** (step 22.14, design note
+  `docs/design/22.14-honest-bands.md`).
+  - **A setting, `estimation_uncertainty`,** for the methods `estimated` and `bootstrap` of
+    `future_lab` and `model_check`: each path first draws its own estimate of the window, so the
+    bands widen with the horizon. Missing means off, and old configs give the same numbers.
+  - **A pre-registered study** (`configs/studies/bands_with_estimation_error.toml`) on six
+    countries since 1871: with the setting the bootstrap's 90 % bands are better at ten years
+    (exact p 0.0024). They hold 66 % of the outcomes against 57 %: **still far from 90 %.** New
+    projects start with the setting on.
+  - **How far to trust it, next to the projection:** how often the bands held, whether the check
+    judges the projection's own method, and what the history is too short to check. A new check
+    starts from the projection's method.
+  - **A new kind, `model_check_panel`:** two methods compared over several countries of the annual
+    history, with one exact test.
+  - **`model_check` writes each band's interval score,** in new columns at the end of `origins`
+    and `scores`. `qrlab.lab` gains `interval_score`, `sign_change_test` and `separate_dates`, and
+    `qrlab.simulation` `draw_moments`. No new dependency.
 - **A faster, clearer app** (step 22.13, design note `docs/design/22.13-faster-clearer-app.md`).
   - **Speed:** the first usable screen comes in 2.9 s instead of 6.3 s (medians, the owner's
     1,864 data files), and a small start window shows after 0.2 s. Pages are built at their

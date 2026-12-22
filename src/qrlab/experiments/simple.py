@@ -260,7 +260,11 @@ _FUTURE: Mapping[str, object] = {
     "percentiles": [5, 25, 50, 75, 95],
     "early_periods": 60,
     "sensitivity": True,
-    "assumptions": {"method": "bootstrap", "mean_block_length": 12},
+    "assumptions": {
+        "method": "bootstrap",
+        "mean_block_length": 12,
+        "estimation_uncertainty": True,  # by the rule of design note 22.14
+    },
     "plan": {
         "flow_timing": "start",
         "rebalance_every": 12,

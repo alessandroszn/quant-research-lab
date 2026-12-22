@@ -28,7 +28,7 @@ from qrlab.experiments.lab_projects import (
     read_project,
     write_project_configs,
 )
-from qrlab.experiments.labels import Unit
+from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.runner import run_experiment
 from qrlab.experiments.simple import (
     DEFAULT_GOAL,
@@ -428,7 +428,8 @@ def test_will_i_reach_my_goal(ran: Path) -> None:
     assert _values(answer) == [row["p_goal"], row["real_p5"], row["real_p50"], row["real_p95"]]
     changes = _csv(ran, "future", "sensitivity")
     lower = changes[(changes["candidate"] == "balanced") & (changes["change"] == "mean_down")]
-    assert f"{lower['p_goal'].iloc[0]:.1%}" in answer.text("en")
+    assert format_value(lower["p_goal"].iloc[0], Unit.PERCENT, "en") in answer.text("en")
+    assert "Nothing checks this projection yet" in answer.caution("en")  # 22.14
     assert "€60,000 in today's money after 10 years" in answer.text("en")
     assert answer.frame is not None
     assert answer.plan is not None

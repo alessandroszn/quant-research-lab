@@ -192,6 +192,21 @@ COMMON: Mapping[str, Label] = {
         "A score of the whole forecast: lower is better.",
         "Un punteggio dell'intera previsione: più basso è meglio.",
     ),
+    "score_difference": _l(
+        "Score difference",
+        "Differenza di punteggio",
+        N,
+        "The tested method's band score minus the other's: below zero, its bands are better.",
+        "Il punteggio delle bande del metodo provato meno quello dell'altro: sotto zero, le sue "
+        "bande sono migliori.",
+    ),
+    "score_difference_median": _l(
+        "Score difference (median country)", "Differenza di punteggio (paese mediano)", N
+    ),
+    "mean_interval_score": _l("Mean band score", "Punteggio medio della banda", N),
+    "observed_against": _l("Observed, other method", "Osservata, altro metodo", P),
+    "against": _l("Compared with", "Confrontato con", T),
+    "countries": _l("Countries", "Paesi", K),
     "mean_crps": _l("Mean CRPS", "CRPS medio", N),
     "crps_minus_first": _l("CRPS against the first method", "CRPS rispetto al primo metodo", N),
     "crps_minus_first_se": _l(

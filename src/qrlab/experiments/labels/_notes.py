@@ -161,6 +161,21 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         ),
         _SURVIVORS,
     ),
+    "model_check_panel": (
+        Note(
+            "Each method learned only from years before each origin and was compared with what "
+            "came next.",
+            "Ogni metodo ha imparato solo dagli anni prima di ogni origine ed è stato "
+            "confrontato con ciò che è venuto dopo.",
+        ),
+        Note(
+            "One test, on dates whose horizons do not overlap; everything else is described, "
+            "not tested.",
+            "Un solo test, su date i cui orizzonti non si sovrappongono; tutto il resto è "
+            "descritto, non testato.",
+        ),
+        _SURVIVORS,
+    ),
     "option_pricing": (
         Note(
             "Model values of European options on stated inputs: not quotes, not forecasts.",

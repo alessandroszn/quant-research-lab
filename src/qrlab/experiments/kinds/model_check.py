@@ -10,15 +10,16 @@ projection (:mod:`qrlab.lab.check`).
 Outputs:
 
 - ``origins``: per method, horizon and origin, the window, the realised outcome, its PIT, the
-  bands it fell in, its CRPS, and whether the origin belongs to the non-overlapping subset;
+  bands it fell in, its CRPS, each band's interval score, and whether the origin belongs to the
+  non-overlapping subset;
 - ``coverage``: per method, horizon and band, nominal and observed coverage (all origins and
   the non-overlapping ones) and the exact binomial p-value on the non-overlapping origins,
   raw and Holm-adjusted over every test of the run;
 - ``pit``: the PIT histogram (10 bins, all origins) and the Kolmogorov-Smirnov p-value on the
   non-overlapping origins, raw and adjusted;
 - ``scores``: per method and horizon, the mean PIT, the shares beyond the 5th and 95th
-  percentiles, the mean CRPS, and the CRPS difference against the first method with its
-  standard error on the non-overlapping origins.
+  percentiles, the mean CRPS, the CRPS difference against the first method with its
+  standard error on the non-overlapping origins, and each band's mean interval score.
 
 Results of the history methods are ``out_of_sample``; a run with a ``typed`` method is tagged
 ``descriptive``, since the owner's numbers may already reflect the history checked.
@@ -41,7 +42,14 @@ from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
-from qrlab.experiments.kinds._params import boolean, choice, number, text, whole
+from qrlab.experiments.kinds._params import (
+    boolean,
+    choice,
+    estimation_uncertainty,
+    number,
+    text,
+    whole,
+)
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.lab import (
@@ -53,6 +61,7 @@ from qrlab.lab import (
     coverage_test,
     crps,
     independent,
+    interval_score,
     label,
     origins,
     pit,
@@ -72,7 +81,7 @@ from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
 from qrlab.simulation import MAX_CELLS, LogMoments
 from qrlab.stats import Correction, adjust_pvalues
 
-__all__ = ["KIND", "SCHEMA"]
+__all__ = ["KIND", "METHODS", "SCHEMA", "Method", "method_row", "parse_methods"]
 
 _NAME = "model_check"
 _BINS = 10
@@ -95,7 +104,9 @@ _SURVIVORS = "The histories are those of markets and countries that survived and
 
 
 @dataclass(frozen=True)
-class _Method:
+class Method:
+    """One method to check, with its settings."""
+
     name: str
     kind: str
     engine: str | None = None
@@ -106,6 +117,7 @@ class _Method:
     family: str | None = None
     regimes: int | None = None
     starts: int | None = None
+    uncertain: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,7 +126,7 @@ class _Parameters:
     currency: str
     real: bool
     weights: Mapping[str, float]
-    methods: tuple[_Method, ...]
+    methods: tuple[Method, ...]
     window_years: int
     expanding: bool
     horizons: tuple[int, ...]
@@ -160,7 +172,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     weights = {str(k): number(raw, k) for k in raw}
     check_weights(weights, names)
     ppy = PERIODS_PER_YEAR[chosen[0].frequency if chosen else Frequency.MONTHLY]
-    methods = _methods(parameters["methods"], names, ppy)
+    methods = parse_methods(parameters["methods"], names, ppy)
     window_years = whole(parameters, "window_years", minimum=1)
     series = len(names) + (1 if real else 0)  # the blocks, and inflation in real terms
     for method in methods:
@@ -212,7 +224,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     )
 
 
-def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
+def parse_methods(value: object, names: list[str], ppy: int) -> tuple[Method, ...]:
+    """Read the ``methods`` table for the blocks ``names`` and ``ppy`` periods a year."""
     if not isinstance(value, dict) or not value:
         raise ValidationError("methods must be a table: name = { method = ... }")
     out = []
@@ -221,38 +234,40 @@ def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
         if not isinstance(spec, dict):
             raise ValidationError(f"{where} must be a table")
         kind = choice(spec, "method", {"estimated", "bootstrap", "typed", "copula", "regimes"})
+        uncertain = estimation_uncertainty(spec, kind, where)
         if kind == "regimes":
             require_keys(spec, required={"method", "regimes", "starts"}, optional=set(),
                          where=where)  # fmt: skip
             count = whole(spec, "regimes", minimum=2)
             if count not in REGIME_COUNTS:
                 raise ValidationError(f"{where}.regimes must be 2 or 3, got {count}")
-            out.append(_Method(str(name), kind, regimes=count,
+            out.append(Method(str(name), kind, regimes=count,
                                starts=whole(spec, "starts", minimum=0)))  # fmt: skip
             continue
         if kind == "copula":
             require_keys(spec, required={"method", "family"}, optional=set(), where=where)
             family = choice(spec, "family", set(COPULA_FAMILIES))
-            out.append(_Method(str(name), kind, family=family))
+            out.append(Method(str(name), kind, family=family))
             continue
         if kind == "bootstrap":
-            require_keys(spec, required={"method", "mean_block_length"}, optional=set(),
-                         where=where)  # fmt: skip
+            require_keys(spec, required={"method", "mean_block_length"},
+                         optional={"estimation_uncertainty"}, where=where)  # fmt: skip
             length = number(spec, "mean_block_length")
             if length < 1:
                 raise ValidationError(f"{where}: mean_block_length must be at least 1 period")
-            out.append(_Method(str(name), kind, block_length=length))
+            out.append(Method(str(name), kind, block_length=length, uncertain=uncertain))
             continue
         required = {"method", "engine"}
         if kind == "typed":
             required |= {"means", "volatilities", "correlation", "inflation"}
-        require_keys(spec, required=required, optional={"dof"}, where=where)
+        require_keys(spec, required=required, optional={"dof", "estimation_uncertainty"},
+                     where=where)  # fmt: skip
         engine = choice(spec, "engine", {"normal", "student_t"})
         dof = number(spec, "dof") if "dof" in spec else None
         if (engine == "student_t") != (dof is not None) or (dof is not None and dof <= 2):
             raise ValidationError(f"{where}: student_t needs dof above 2, normal takes none")
         if kind == "estimated":
-            out.append(_Method(str(name), kind, engine, dof))
+            out.append(Method(str(name), kind, engine, dof, uncertain=uncertain))
             continue
         means, vols = spec["means"], spec["volatilities"]
         if not isinstance(means, dict) or sorted(means) != sorted(names):
@@ -272,7 +287,7 @@ def _methods(value: object, names: list[str], ppy: int) -> tuple[_Method, ...]:
         inflation = number(spec, "inflation")
         if not -1.0 < inflation < 1.0:
             raise ValidationError(f"{where}.inflation must be between -100 % and 100 % a year")
-        out.append(_Method(str(name), kind, engine, dof, typed=moments, inflation=inflation))
+        out.append(Method(str(name), kind, engine, dof, typed=moments, inflation=inflation))
     return tuple(out)
 
 
@@ -285,7 +300,7 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
 
 
 def _simulate(
-    method: _Method,
+    method: Method,
     window: pd.DataFrame,
     *,
     periods: int,
@@ -324,17 +339,49 @@ def _simulate(
         assert method.engine is not None
         scenario = simulate_estimated(
             window, engine=method.engine, dof=method.dof, paths=paths, periods=periods, rng=rng,
-            periods_per_year=ppy, max_cells=MAX_CELLS,
+            periods_per_year=ppy, max_cells=MAX_CELLS, estimation_uncertainty=method.uncertain,
         )  # fmt: skip
     else:
         assert method.block_length is not None
         scenario = simulate_bootstrap(
             window, mean_block_length=method.block_length, paths=paths, periods=periods,
             rng=rng, periods_per_year=ppy, max_cells=MAX_CELLS,
+            estimation_uncertainty=method.uncertain,
         )  # fmt: skip
     return portfolio_log_outcome(
         scenario.returns.returns, weights, scenario.inflation if real else None
     )
+
+
+def method_row(
+    method: Method,
+    window: pd.DataFrame,
+    realised: float,
+    *,
+    periods: int,
+    paths: int,
+    rng: np.random.Generator,
+    ppy: int,
+    real: bool,
+    weights: np.ndarray,
+    bands: tuple[float, ...],
+) -> dict[str, object]:
+    """Project the portfolio from ``window`` and measure the outcome that followed."""
+    simulated = _simulate(
+        method, window, periods=periods, paths=paths, rng=rng, ppy=ppy, real=real, weights=weights
+    )
+    low, high = np.quantile(simulated, [0.05, 0.95])
+    row: dict[str, object] = {
+        "pit": pit(simulated, realised),
+        "crps": crps(simulated, realised),
+        "below_p5": bool(realised < low),
+        "above_p95": bool(realised > high),
+    }
+    for band, hit in band_hits(simulated, realised, bands).items():
+        row[f"inside_{band:g}"] = hit
+    for band in bands:
+        row[f"interval_score_{band:g}"] = interval_score(simulated, realised, band)
+    return row
 
 
 def _origin_rows(
@@ -370,11 +417,10 @@ def _origin_rows(
             realised = float(portfolio_log_outcome(ahead, weights, price))
             for method in p.methods:
                 rng = np.random.default_rng([seed, item.origin, n])  # same draws for every method
-                simulated = _simulate(
-                    method, window, periods=n, paths=p.paths, rng=rng, ppy=ppy, real=p.real,
-                    weights=weights,
+                measures = method_row(
+                    method, window, realised, periods=n, paths=p.paths, rng=rng, ppy=ppy,
+                    real=p.real, weights=weights, bands=p.bands,
                 )  # fmt: skip
-                low, high = np.quantile(simulated, [0.05, 0.95])
                 row: dict[str, object] = {
                     "method": method.name,
                     "horizon_years": years,
@@ -382,14 +428,13 @@ def _origin_rows(
                     "window_first": label(periods[item.window_first], frequency),
                     "window_last": label(periods[item.window_last], frequency),
                     "realised": realised,
-                    "pit": pit(simulated, realised),
-                    "crps": crps(simulated, realised),
-                    "below_p5": bool(realised < low),
-                    "above_p95": bool(realised > high),
+                    "pit": measures.pop("pit"),
+                    "crps": measures.pop("crps"),
+                    "below_p5": measures.pop("below_p5"),
+                    "above_p95": measures.pop("above_p95"),
                     "independent": flag,
+                    **measures,
                 }
-                for band, hit in band_hits(simulated, realised, p.bands).items():
-                    row[f"inside_{band:g}"] = hit
                 rows.append(row)
     return pd.DataFrame(rows)
 
@@ -449,6 +494,8 @@ def _summaries(
                 "crps_minus_first": float(difference.mean()) if len(difference) else math.nan,
                 "crps_minus_first_se": float(difference.std(ddof=1) / math.sqrt(len(difference)))
                 if len(difference) > 1 else math.nan,
+                **{f"mean_interval_score_{band:g}": float(part[f"interval_score_{band:g}"].mean())
+                   if len(part) else math.nan for band in p.bands},
             })  # fmt: skip
     adjusted: Mapping[str, float] = {}
     if pvalues:
@@ -531,6 +578,97 @@ _DOF = s.number(
     required=False,
 )
 
+METHODS = s.mapping(
+    "methods",
+    "The methods to check, by name, each as in future_lab's assumptions.",
+    "I metodi da verificare, per nome, ognuno come nelle ipotesi di future_lab.",
+    FieldKind.TEXT,
+    s.variant(
+        "method",
+        "One method.",
+        "Un metodo.",
+        "method",
+        {
+            "estimated": (_ENGINE, _DOF, s.ESTIMATION_UNCERTAINTY),
+            "bootstrap": (
+                s.number(
+                    "mean_block_length",
+                    "Mean length of the resampled blocks.",
+                    "Lunghezza media dei blocchi ricampionati.",
+                    minimum=1.0,
+                    unit="periods",
+                ),
+                s.ESTIMATION_UNCERTAINTY,
+            ),
+            "regimes": (
+                s.integer(
+                    "regimes",
+                    "The number of regimes: 2 or 3 (at least 10 window periods per parameter).",
+                    "Il numero di regimi: 2 o 3 (almeno 10 periodi della finestra per parametro).",
+                    minimum=2,
+                    maximum=3,
+                ),
+                s.integer(
+                    "starts",
+                    "Random starts of each fit, on top of its two fixed ones.",
+                    "Partenze casuali di ogni stima, oltre alle sue due fisse.",
+                    minimum=0,
+                ),
+            ),
+            "copula": (
+                s.choice(
+                    "family",
+                    "The copula that ties the blocks together: gaussian, t or clayton "
+                    "(windows of at least 60 periods).",
+                    "La copula che lega i blocchi: gaussian, t o clayton (finestre di "
+                    "almeno 60 periodi).",
+                    COPULA_FAMILIES,
+                ),
+            ),
+            "typed": (
+                s.mapping(
+                    "means",
+                    "Per block: the annual mean log return.",
+                    "Per blocco: il rendimento logaritmico medio annuo.",
+                    FieldKind.TEXT,
+                    s.number("mean", "Annual mean.", "Media annua.", unit="fraction"),
+                ),
+                s.mapping(
+                    "volatilities",
+                    "Per block: the annual volatility.",
+                    "Per blocco: la volatilità annua.",
+                    FieldKind.TEXT,
+                    s.number(
+                        "volatility",
+                        "Annual volatility.",
+                        "Volatilità annua.",
+                        minimum=0.0,
+                        unit="fraction",
+                    ),
+                ),
+                s.matrix(
+                    "correlation",
+                    "Correlations, one row per block in blocks' order.",
+                    "Correlazioni, una riga per blocco nell'ordine di blocks.",
+                ),
+                _ENGINE,
+                _DOF,
+                s.number(
+                    "inflation",
+                    "The constant yearly inflation.",
+                    "L'inflazione annua costante.",
+                    minimum=-1.0,
+                    maximum=1.0,
+                    open_minimum=True,
+                    open_maximum=True,
+                    unit="fraction",
+                ),
+            ),
+        },
+    ),
+)
+"""The ``methods`` table, shared with ``model_check_panel``."""
+
 SCHEMA = KindSchema(
     inputs=b.input_specs(),
     parameters=(
@@ -552,96 +690,7 @@ SCHEMA = KindSchema(
             FieldKind.TEXT,
             s.number("weight", "Weight of the block.", "Peso del blocco.", unit="fraction"),
         ),
-        s.mapping(
-            "methods",
-            "The methods to check, by name, each as in future_lab's assumptions.",
-            "I metodi da verificare, per nome, ognuno come nelle ipotesi di future_lab.",
-            FieldKind.TEXT,
-            s.variant(
-                "method",
-                "One method.",
-                "Un metodo.",
-                "method",
-                {
-                    "estimated": (_ENGINE, _DOF),
-                    "bootstrap": (
-                        s.number(
-                            "mean_block_length",
-                            "Mean length of the resampled blocks.",
-                            "Lunghezza media dei blocchi ricampionati.",
-                            minimum=1.0,
-                            unit="periods",
-                        ),
-                    ),
-                    "regimes": (
-                        s.integer(
-                            "regimes",
-                            "The number of regimes: 2 or 3 (at least 10 window periods per "
-                            "parameter).",
-                            "Il numero di regimi: 2 o 3 (almeno 10 periodi della finestra per "
-                            "parametro).",
-                            minimum=2,
-                            maximum=3,
-                        ),
-                        s.integer(
-                            "starts",
-                            "Random starts of each fit, on top of its two fixed ones.",
-                            "Partenze casuali di ogni stima, oltre alle sue due fisse.",
-                            minimum=0,
-                        ),
-                    ),
-                    "copula": (
-                        s.choice(
-                            "family",
-                            "The copula that ties the blocks together: gaussian, t or clayton "
-                            "(windows of at least 60 periods).",
-                            "La copula che lega i blocchi: gaussian, t o clayton (finestre di "
-                            "almeno 60 periodi).",
-                            COPULA_FAMILIES,
-                        ),
-                    ),
-                    "typed": (
-                        s.mapping(
-                            "means",
-                            "Per block: the annual mean log return.",
-                            "Per blocco: il rendimento logaritmico medio annuo.",
-                            FieldKind.TEXT,
-                            s.number("mean", "Annual mean.", "Media annua.", unit="fraction"),
-                        ),
-                        s.mapping(
-                            "volatilities",
-                            "Per block: the annual volatility.",
-                            "Per blocco: la volatilità annua.",
-                            FieldKind.TEXT,
-                            s.number(
-                                "volatility",
-                                "Annual volatility.",
-                                "Volatilità annua.",
-                                minimum=0.0,
-                                unit="fraction",
-                            ),
-                        ),
-                        s.matrix(
-                            "correlation",
-                            "Correlations, one row per block in blocks' order.",
-                            "Correlazioni, una riga per blocco nell'ordine di blocks.",
-                        ),
-                        _ENGINE,
-                        _DOF,
-                        s.number(
-                            "inflation",
-                            "The constant yearly inflation.",
-                            "L'inflazione annua costante.",
-                            minimum=-1.0,
-                            maximum=1.0,
-                            open_minimum=True,
-                            open_maximum=True,
-                            unit="fraction",
-                        ),
-                    ),
-                },
-            ),
-        ),
+        METHODS,
         s.integer(
             "window_years",
             "Calibration window in years (rolling), or the shortest window (expanding).",

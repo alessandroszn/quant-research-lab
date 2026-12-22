@@ -311,6 +311,29 @@ def _model_check(record: _Record, folder: Path, w: SentenceWriter) -> str | None
     )
 
 
+def _model_check_panel(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    frame = _table(record, folder, "test", "method", "against", "horizon_years", "band",
+                   "independent_origins", "p_value", "observed", "observed_against")  # fmt: skip
+    if frame is None or frame.empty:
+        return None
+    row = {str(k): _plain(v) for k, v in frame.iloc[0].items()}
+    better = float(row["p_value"]) <= 0.05  # type: ignore[arg-type]
+    band, years, dates = (w(row[k], K) for k in ("band", "horizon_years", "independent_origins"))
+    method, against = w(row["method"], T), w(row["against"], T)
+    held, other = w(row["observed"], P), w(row["observed_against"], P)
+    p_value = w(row["p_value"], PV)
+    if w.en:
+        verdict = "are better than" if better else "are not shown to be better than"
+        return (f"At {years} years the {band}% bands of {method} {verdict} those of {against} "
+                f"(p {p_value}, {dates} separate dates): they held {held} of the outcomes, "
+                f"against {other}.")  # fmt: skip
+    verdict = "sono migliori di" if better else "non risultano migliori di"
+    return (f"A {years} anni le bande al {band} % di {method} {verdict} quelle di {against} "
+            f"(p {p_value}, {dates} date separate): hanno contenuto "
+            f"{w.article('', row['observed'], P)} dei risultati, contro "
+            f"{w.article('', row['observed_against'], P)}.")  # fmt: skip
+
+
 def _worst_rows(frame: pd.DataFrame, value: str, by: str | None) -> list[pd.Series]:
     """Return the row with the lowest ``value``, per ``by`` group in table order when given."""
     numbers = pd.to_numeric(frame[value], errors="coerce")
@@ -671,6 +694,7 @@ ANSWERS: Mapping[str, _Template] = {
     "history_lab": _history_lab,
     "asset_history": _asset_history,
     "model_check": _model_check,
+    "model_check_panel": _model_check_panel,
     "shock_lab": _shock_lab,
     "option_pricing": _option_pricing,
     "options_lab": _options_lab,
