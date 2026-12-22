@@ -33,6 +33,7 @@ which one it is.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
@@ -64,6 +65,7 @@ __all__ = [
     "month_end_observations",
     "monthly_curve_bond_returns",
     "price_returns",
+    "published_cash_returns",
     "published_returns",
     "reference_cpi",
     "sonia_returns",
@@ -78,6 +80,7 @@ MAX_FIXING_GAP_DAYS = 5
 """The most calendar days between two SONIA fixings (Easter, Christmas and New Year take five)."""
 ESTR_START = date(2019, 10, 1)
 """The cash block uses EONIA before this day and €STR from it (no spread adjustment)."""
+_SATURDAY = 5
 _TARGET2_FROM = 2002  # the library's TARGET2 calendar starts here
 US_CPI_OCTOBER_2025 = 325.604
 """The CPI-U the Bureau did not publish (the 2025 lapse in appropriations), as the Treasury set it.
@@ -321,31 +324,53 @@ def cash_returns(eonia: pd.Series | None, estr: pd.Series | None) -> pd.Series:
 def sonia_returns(sonia: pd.Series) -> pd.Series:
     """Return pound overnight cash, SONIA compounded ACT/365 over each calendar month.
 
-    Each fixing earns simple interest for the calendar days until the next one. The library has no
-    London calendar, so the business days are the days SONIA was published: **two fixings more
-    than** :data:`MAX_FIXING_GAP_DAYS` **calendar days apart raise** (Easter and Christmas take
-    five). A single missing fixing inside that span cannot be told from a holiday. The first month
-    returned is the first whole month after the first fixing.
+    :func:`published_cash_returns` with at most :data:`MAX_FIXING_GAP_DAYS` calendar days between
+    two fixings (Easter and Christmas take five).
     """
-    rates = sonia.dropna()
-    if rates.empty:
-        raise ValidationError("no SONIA fixing")
-    index = pd.DatetimeIndex(rates.index).normalize()
+    return published_cash_returns(
+        sonia, name="SONIA", day_count=365, max_gap_days=MAX_FIXING_GAP_DAYS
+    )
+
+
+def published_cash_returns(
+    rates: pd.Series,
+    *,
+    name: str,
+    day_count: int,
+    max_gap_days: int,
+    known_gaps: Collection[date] = (),
+) -> pd.Series:
+    """Return overnight cash, a daily rate compounded over each calendar month.
+
+    Each fixing earns simple interest for the calendar days until the next one. The library has no
+    calendar of the rate's market, so the business days are the weekdays the rate was published:
+    **two fixings more than** ``max_gap_days`` **calendar days apart raise**, except the gaps that
+    start on a day of ``known_gaps`` (a long holiday, checked by hand). A single missing fixing
+    inside that span cannot be told from a holiday. Values on a weekend are left out. The first
+    month returned is the first whole month after the first fixing.
+    """
+    found = rates.dropna()
+    found = found[pd.DatetimeIndex(found.index).day_of_week < _SATURDAY]
+    if found.empty:
+        raise ValidationError(f"no {name} fixing")
+    index = pd.DatetimeIndex(found.index).normalize()
     gaps = np.diff(index.to_numpy()).astype("timedelta64[D]").astype(int)
-    if (gaps > MAX_FIXING_GAP_DAYS).any():
-        at = int(np.argmax(gaps > MAX_FIXING_GAP_DAYS))
-        raise ValidationError(f"no SONIA from {index[at]:%Y-%m-%d} to {index[at + 1]:%Y-%m-%d}")
+    known = np.array([day in known_gaps for day in index[:-1].date], dtype=bool)
+    wide = (gaps > max_gap_days) & ~known
+    if wide.any():
+        at = int(np.argmax(wide))
+        raise ValidationError(f"no {name} from {index[at]:%Y-%m-%d} to {index[at + 1]:%Y-%m-%d}")
     ends = pd.date_range(index[0] + pd.offsets.MonthEnd(0), index[-1], freq="ME")
     if len(ends) < 2:
-        raise ValidationError("SONIA must cover at least one whole month")
-    published = set(index.date)
-    closed = {d for d in pd.bdate_range(index[0], index[-1]).date if d not in published}
+        raise ValidationError(f"{name} must cover at least one whole month")
+    days = set(index.date)
+    closed = {d for d in pd.bdate_range(index[0], index[-1]).date if d not in days}
     calendar = BusinessCalendar(
-        name="SONIA publication days",
+        name=f"{name} publication days",
         holidays=frozenset(closed),
         years=range(index[0].year - 1, index[-1].year + 1),
     )
-    return overnight_returns(rates, ends, day_count=365, calendar=calendar).rename("cash")
+    return overnight_returns(found, ends, day_count=day_count, calendar=calendar).rename("cash")
 
 
 def _cash_calendar(fixings: pd.DatetimeIndex, *, last_year: int) -> BusinessCalendar:

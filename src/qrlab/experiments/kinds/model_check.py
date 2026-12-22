@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from qrlab.blocks import NATIVE, block_returns, needed_datasets, request_inflation
+from qrlab.blocks import NATIVE, NO_EURO_HISTORY, block_returns, needed_datasets, request_inflation
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.data.jst import DATASET as JST_DATASET
@@ -134,6 +134,7 @@ class _Parameters:
     bands: tuple[float, ...]
     paths: int
     own: tuple[b.Own, ...] = ()
+    euro_before_1999: str = NO_EURO_HISTORY
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -152,7 +153,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "real", "weights", "methods", "window_years",
                   "horizons_years", "origin_every", "bands", "paths"},
-        optional={"expanding", "own_series"},
+        optional={"expanding", "own_series", "euro_before_1999"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -221,6 +222,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         bands=tuple(sorted(float(x) for x in bands)),
         paths=whole(parameters, "paths", minimum=100),
         own=own,
+        euro_before_1999=b.parse_euro_history(parameters),
     )
 
 
@@ -293,7 +295,12 @@ def parse_methods(value: object, names: list[str], ppy: int) -> tuple[Method, ..
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(
+        parameters.blocks,
+        currency=parameters.currency,
+        real=parameters.real,
+        euro_before_1999=parameters.euro_before_1999,
+    )
     needed = sorted({*needed, *b.against_datasets(parameters.own)})
     # Every method, typed ones included, needs the realised history it is checked against.
     b.check_inputs(needed, given, parameters.own, _NAME)
@@ -518,20 +525,42 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     assert context.seed is not None  # the kind needs a seed
-    data = b.run_data(context, p.blocks, p.own, currency=p.currency, real=p.real, kind=_NAME)
+    data = b.run_data(
+        context,
+        p.blocks,
+        p.own,
+        currency=p.currency,
+        real=p.real,
+        kind=_NAME,
+        euro_before_1999=p.euro_before_1999,
+    )
     datasets = data.datasets
     start = end = None
     if p.real:
-        real = block_returns(p.blocks, datasets, currency=p.currency, real=True, own=data.own)
+        real = block_returns(
+            p.blocks,
+            datasets,
+            currency=p.currency,
+            real=True,
+            own=data.own,
+            euro_before_1999=p.euro_before_1999,
+        )
         start, end = real.returns.index[0].date(), real.returns.index[-1].date()
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=False, start=start, end=end, own=data.own
+        p.blocks,
+        datasets,
+        currency=p.currency,
+        real=False,
+        start=start,
+        end=end,
+        own=data.own,
+        euro_before_1999=p.euro_before_1999,
     )
     returns = history.returns
     inflation = (
-        request_inflation(history.blocks, datasets, currency=history.currency).reindex(
-            returns.index
-        )
+        request_inflation(
+            history.blocks, datasets, currency=history.currency, euro_before_1999=p.euro_before_1999
+        ).reindex(returns.index)
         if p.real
         else None
     )
@@ -674,6 +703,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         b.OWN_SERIES_SPLICED_FIELD,
         s.boolean(
             "real",
@@ -755,7 +785,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("expanding", "own_series"),
+    optional_parameters=("expanding", "own_series", "euro_before_1999"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

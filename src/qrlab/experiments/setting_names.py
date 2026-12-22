@@ -94,6 +94,7 @@ NAMES: Names = {
     "assets": ("Assets", "Attivi"),
     "asset": ("Asset", "Attivo"),
     "currency": ("Currency", "Valuta"),
+    "euro_before_1999": ("Euro history before 1999", "Storia in euro prima del 1999"),
     "base_currency": ("Currency of the report", "Valuta del report"),
     "initial_value": ("Starting amount", "Capitale iniziale"),
     "initial_wealth": ("Starting amount", "Capitale iniziale"),
@@ -589,6 +590,24 @@ NAMES: Names = {
 """Key, end of a path, or ``kind:`` and either of them -> its name in English and Italian."""
 
 CHOICE_HELP: Names = {
+    "euro_before_1999=none": (
+        "The euro did not exist before 1999, so the results in euros start there.",
+        "L'euro non esisteva prima del 1999: i risultati in euro partono da lì.",
+    ),
+    "euro_before_1999=ecu": (
+        "The basket of European currencies that became the euro, one to one: back to June 1974.",
+        "Il paniere di valute europee che diventò l'euro, uno a uno: si risale a giugno 1974.",
+    ),
+    "euro_before_1999=mark": (
+        "As a German saver lived it: marks and German prices, back to June 1974.",
+        "Come l'ha vissuto un risparmiatore tedesco: marchi e prezzi tedeschi, da giugno 1974.",
+    ),
+    "euro_before_1999=lira": (
+        "As an Italian saver lived it: lire and Italian prices. The lira lost value, so what was "
+        "abroad looks better.",
+        "Come l'ha vissuto un risparmiatore italiano: lire e prezzi italiani. La lira perdeva "
+        "valore, quindi ciò che stava all'estero sembra migliore.",
+    ),
     "rule=fixed": (
         "Always the same weights, the ones you type.",
         "Sempre gli stessi pesi, quelli che scrivi tu.",
@@ -661,6 +680,20 @@ CHOICES: Names = {
     "band": ("the edge of the band", "al bordo della banda"),
     "start": ("the start", "all'inizio"),
     "end": ("the end", "alla fine"),
+    "countries=aus": ("Australia", "Australia"),
+    "countries=bel": ("Belgium", "Belgio"),
+    "countries=che": ("Switzerland", "Svizzera"),
+    "countries=dnk": ("Denmark", "Danimarca"),
+    "countries=esp": ("Spain", "Spagna"),
+    "countries=fin": ("Finland", "Finlandia"),
+    "countries=nld": ("Netherlands", "Paesi Bassi"),
+    "countries=nor": ("Norway", "Norvegia"),
+    "countries=prt": ("Portugal", "Portogallo"),
+    "countries=swe": ("Sweden", "Svezia"),
+    "euro_before_1999=none": ("none: start in 1999", "nessuna: si parte dal 1999"),
+    "euro_before_1999=ecu": ("the ECU, its forerunner", "l'ECU, il suo predecessore"),
+    "euro_before_1999=mark": ("the German mark", "il marco tedesco"),
+    "euro_before_1999=lira": ("the Italian lira", "la lira italiana"),
     "countries=deu": ("Germany", "Germania"),
     "countries=fra": ("France", "Francia"),
     "countries=gbr": ("United Kingdom", "Regno Unito"),
@@ -1088,12 +1121,12 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs
     """),
     "asset_history": _layout("""
-        portfolio: blocks currency real
+        portfolio: blocks currency euro_before_1999 real
         period: start end
         data: inputs own_series
     """),
     "history_lab": _layout("""
-        portfolio: blocks weights initial_value currency real
+        portfolio: blocks weights initial_value currency euro_before_1999 real
         period: start end horizons episodes
         plan: plan
         rebalancing: policy
@@ -1104,7 +1137,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs own_series
     """),
     "backtest_lab": _layout("""
-        portfolio: blocks currency real initial_value
+        portfolio: blocks currency euro_before_1999 real initial_value
         strategy: strategies decide_every execution_lag
         compare: benchmark
         period: start end
@@ -1119,7 +1152,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs own_series
     """),
     "future_lab": _layout("""
-        portfolio: blocks candidates currency
+        portfolio: blocks candidates currency euro_before_1999
         plan: plan flows goal_real
         method: assumptions
         simulation: paths start sensitivity percentiles early_periods
@@ -1127,7 +1160,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs own_series
     """),
     "model_check": _layout("""
-        portfolio: blocks weights currency real
+        portfolio: blocks weights currency euro_before_1999 real
         method: methods window_years expanding
         checks: horizons_years origin_every bands paths
         data: inputs own_series
@@ -1139,7 +1172,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs
     """),
     "construction_lab": _layout("""
-        portfolio: blocks currency real
+        portfolio: blocks currency euro_before_1999 real
         period: window_start window_end
         method: methods covariance expected risk_free frontier_points risk_budgets
         limits: constraints turnover
@@ -1148,7 +1181,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         data: inputs own_series
     """),
     "shock_lab": _layout("""
-        portfolio: blocks candidates value currency
+        portfolio: blocks candidates value currency euro_before_1999
         shocks: shocks reverse
         hedging: hedging
         swaps: swaps

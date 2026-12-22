@@ -42,7 +42,7 @@ from typing import Any
 import pandas as pd
 import tomli_w
 
-from qrlab.blocks import UNMAPPED, block
+from qrlab.blocks import EURO_BEFORE_1999, NO_EURO_HISTORY, UNMAPPED, block
 from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.data.automated import AUTOMATED
 from qrlab.data.store import RawStore
@@ -57,6 +57,8 @@ from qrlab.lab.history import check_weights
 
 __all__ = [
     "ANALYSES",
+    "EURO_HISTORY_CHOICES",
+    "EURO_HISTORY_FORMAT",
     "FORMAT",
     "LAB_FOLDER",
     "MAX_SLEEVES",
@@ -83,12 +85,16 @@ __all__ = [
     "write_project_configs",
 ]
 
-FORMAT = 3
-"""The newest project file format this program reads (3: ``[protection]``, design note 17.7c)."""
+FORMAT = 4
+"""The newest project file format this program reads (4: ``euro_before_1999``, note 22.16)."""
 SOURCES_FORMAT = 2
 """The first format with ``[sources]``."""
 PROTECTION_FORMAT = 3
 """The first format with ``[protection]``."""
+EURO_HISTORY_FORMAT = 4
+"""The first format with ``[portfolio] euro_before_1999``."""
+EURO_HISTORY_CHOICES = (NO_EURO_HISTORY, *EURO_BEFORE_1999)
+"""What ``euro_before_1999`` can be; the first one, the default, is not written in a project."""
 MAX_SLEEVES = pr.MAX_SLEEVES
 """At most three protected sleeves in a project, as in a run."""
 NOT_APPLICABLE = "not applicable"
@@ -108,7 +114,7 @@ _PER_CANDIDATE = frozenset({"history", "check"})  # their kinds take one portfol
 _NO_SLEEVES = frozenset({"check", "shocks", "construction"})  # their kinds model no sleeve
 _RULES = ("constant", "scaled")  # a project's volatility rules
 _KIND_RULE = {"history": "realised", "future": "assumed"}  # what scaled is in each kind
-_SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights"})
+_SHARED = frozenset({"blocks", "currency", "real", "candidates", "weights", "euro_before_1999"})
 _NOT_IN_A_PROJECT = frozenset({"own_series"})  # own series stay on the history lab's screen
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -144,6 +150,7 @@ class LabProject:
     analyses: Mapping[str, Mapping[str, object]]
     sources: Mapping[str, CandidateSource] = field(default_factory=dict)
     protection: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)  # name -> sleeve
+    euro_before_1999: str = NO_EURO_HISTORY
 
     def sleeves_of(self, candidate: str) -> list[str]:
         """Return the sleeves ``candidate`` holds, in the project's order."""
@@ -192,7 +199,7 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
     if type(seed) is not int or seed < 0:
         raise ValidationError("[project] seed must be a whole number >= 0")
     portfolio = raw["portfolio"]
-    require_keys(portfolio, required={"blocks", "currency", "real"}, optional=set(),
+    require_keys(portfolio, required={"blocks", "currency", "real"}, optional={"euro_before_1999"},
                  where="[portfolio]")  # fmt: skip
     blocks = portfolio["blocks"]
     if not isinstance(blocks, list) or not blocks or not all(isinstance(x, str) for x in blocks):
@@ -206,6 +213,11 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
         raise ValidationError("[portfolio] currency must be text")
     if not isinstance(real, bool):
         raise ValidationError("[portfolio] real must be true or false")
+    euro = b.parse_euro_history(portfolio)
+    if "euro_before_1999" in portfolio and version < EURO_HISTORY_FORMAT:
+        raise ValidationError(
+            f"[portfolio] euro_before_1999 needs format {EURO_HISTORY_FORMAT} in [project]"
+        )
     analyses = raw["analyses"]
     names = [str(c) for c in raw["candidates"]]
     protection = _protection(raw.get("protection"), version, blocks, names, currency,
@@ -252,6 +264,7 @@ def _project(raw: Mapping[str, Any], path: Path) -> LabProject:
         analyses={a: analyses[a] for a in ANALYSES if a in analyses},
         sources=_sources(raw.get("sources"), version, candidates),
         protection=protection,
+        euro_before_1999=euro,
     )
 
 
@@ -587,12 +600,19 @@ def _inputs(
     return dict(stored.found)
 
 
+def _euro_history(project: LabProject) -> dict[str, object]:
+    """Return the runs' ``euro_before_1999``, left out when the project does not ask for it."""
+    euro = project.euro_before_1999
+    return {} if euro == NO_EURO_HISTORY else {"euro_before_1999": euro}
+
+
 def _needs(project: LabProject, analysis: str, candidate: str | None) -> dict[str, object]:
     """Return what :func:`stored_inputs` reads of a run: blocks, terms, table, sleeves."""
     parameters: dict[str, object] = {
         "blocks": _run_blocks(project, analysis, candidate),
         "currency": project.currency,
         "real": project.real,
+        **_euro_history(project),
         **project.analyses[analysis],
     }
     protection = _protection_of(project, analysis, candidate)
@@ -637,6 +657,7 @@ def project_configs(project: LabProject, workspace: Path) -> dict[str, str]:
         }
         if "real" in accepted:
             parameters["real"] = project.real
+        parameters.update(_euro_history(project))
         if candidate is not None:
             parameters["weights"] = dict(project.candidates[candidate])
         else:

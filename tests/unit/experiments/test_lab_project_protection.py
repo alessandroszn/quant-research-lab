@@ -120,7 +120,7 @@ def ran(tmp_path_factory: pytest.TempPathFactory) -> Path:
 # ------------------------------------------------------------------------------ the file
 def test_read_the_example() -> None:
     project = read_project(EXAMPLE)
-    assert FORMAT == PROTECTION_FORMAT == 3
+    assert PROTECTION_FORMAT == 3 < FORMAT
     assert list(project.protection) == ["equity_put90"]
     assert project.protection["equity_put90"] == {
         **SLEEVE, "volatility": {"rule": "scaled", "ratio": 1.2, "window": 36}
@@ -140,7 +140,7 @@ SECOND = (
 @pytest.mark.parametrize(
     ("replace", "message"),
     [
-        ({"format = 3": "format = 4"}, "written in format 4; this program reads format 3"),
+        ({"format = 3": "format = 5"}, "written in format 5; this program reads format 4"),
         ({"format = 3": "format = 2"}, r"\[protection\] needs format 3 in \[project\]"),
         ({"[candidates]": SECOND + SECOND.replace("second", "third")
           + SECOND.replace("second", "fourth") + "[candidates]"},

@@ -113,7 +113,7 @@ TABLES = '[project]\nformat = 1\nname = "p"\nseed = 1\n'
 @pytest.mark.parametrize(
     ("replace", "message"),
     [
-        ({"format = 1": "format = 4"}, "written in format 4; this program reads format 3"),
+        ({"format = 1": "format = 5"}, "written in format 5; this program reads format 4"),
         ({"format = 1": "format = 0"}, "format must be a whole number"),
         ({"format = 1": 'format = "1"'}, "format must be a whole number"),
         ({'name = "Three candidates, euro investor"': 'name = " "'}, "name must be non-empty"),

@@ -25,14 +25,18 @@ from qrlab.blocks import (
     request_inflation,
 )
 from qrlab.blocks import catalogue as catalogue_module
+from qrlab.blocks.more_blocks import more_blocks
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
+from qrlab.data.bis import POLICY_RATES_DATASET
 from qrlab.data.bls import CPI_DATASETS
 from qrlab.data.bundesbank import BUNDESBANK_SERIES
 from qrlab.data.ecb import ECB_SERIES, FX_DATASET
+from qrlab.data.eurostat import COUNTRY_HICP_DATASET
 from qrlab.data.ken_french import KEN_FRENCH_DATASETS
 from qrlab.data.ken_french_countries import COUNTRIES_DATASET, COUNTRY_FILES
 from qrlab.data.provenance import Dataset, Provenance, Unit
+from qrlab.data.us_treasury import HQM_DATASETS
 
 MONTHS = pd.date_range("2024-01-31", periods=4, freq="ME")  # January to April 2024
 
@@ -99,7 +103,7 @@ PORTFOLIOS = {
     **{f"us_industry_{k}": ("10_Industry_Portfolios", c) for k, c in INDUSTRIES.items()},
     **{k: ("6_Portfolios_2x3", c) for k, c in CORNERS.items()},
     "us_small_equity": ("Portfolios_Formed_on_ME", "Lo 30"),
-    **{f"{k}_equity": (COUNTRIES_DATASET, k) for k in COUNTRY_FILES},
+    **{f"{k}_equity": (COUNTRIES_DATASET, k) for k in tuple(COUNTRY_FILES)[:8]},
 }
 EQUITY_22_1 = [*REGIONS, *PORTFOLIOS]
 
@@ -145,6 +149,26 @@ def test_the_method_says_what_the_name_must_not_promise() -> None:
     assert block("canada_equity").first_month == "1977-01"
 
 
+COUNTRIES_22_16 = {
+    f"{country}_equity": country
+    for country in (
+        "netherlands", "sweden", "belgium", "denmark", "norway", "finland", "austria", "ireland",
+        "hong_kong", "singapore", "new_zealand",
+    )
+} | {"japan_equity_1975": "japan"}  # fmt: skip
+
+
+def test_the_countries_of_22_16_read_their_own_column() -> None:
+    columns = tuple(COUNTRY_FILES)
+    frame = pd.DataFrame(
+        {c: [k / 1000, k / 500] for k, c in enumerate(columns, start=1)}, index=MONTHS[:2]
+    )
+    data = {COUNTRIES_DATASET: _dataset(COUNTRIES_DATASET, frame, Unit.RETURN, Frequency.MONTHLY)}
+    for name, column in COUNTRIES_22_16.items():
+        k = columns.index(column) + 1
+        assert block(name).returns(data).tolist() == [k / 1000, k / 500], name
+
+
 def test_the_catalogue_is_complete() -> None:
     known = {COUNTRIES_DATASET, "JSTdatasetR6"}
     known |= set(KEN_FRENCH_DATASETS) | set(ECB_SERIES) | set(BUNDESBANK_SERIES)
@@ -152,6 +176,8 @@ def test_the_catalogue_is_complete() -> None:
     known |= {"feds200805", "D7BT", *CPI_DATASETS}
     known |= {"snbimfra_gold", "eurofxref-hist"}  # gold (22.3)
     known |= {"nbb_olo_curve", "jgbcme_all", "jgbcme"}  # 22.4
+    known |= {POLICY_RATES_DATASET, COUNTRY_HICP_DATASET, "saron", "boj_call_rate", "corra"}
+    known |= {"glcrealmonthedata", "CHAW", *HQM_DATASETS}  # 22.16
     foreign = [f"{c}_gov_{m}y" for c in ("us", "uk") for m in BOND_MATURITIES]
     foreign += ["swiss_gov_2y", "swiss_gov_5y", "swiss_gov_10y", "uk_cash"]
     foreign += ["us_inflation", "uk_inflation", "us_tips_5y", "us_tips_10y", "us_tips_20y"]
@@ -161,15 +187,19 @@ def test_the_catalogue_is_complete() -> None:
     assert sorted(CATALOGUE) == sorted(
         ["us_equity", "developed_equity", "europe_equity", "emerging_equity", "euro_cash",
          "us_cash", *EQUITY_22_1, "euro_inflation", *(f"euro_gov_{m}y" for m in BOND_MATURITIES),
-         *(f"german_gov_{m}y" for m in BOND_MATURITIES), *foreign, "gold_implied", *jst]
+         *(f"german_gov_{m}y" for m in BOND_MATURITIES), *foreign, "gold_implied", *jst,
+         *(b.id for b in more_blocks()), *COUNTRIES_22_16]
     )  # fmt: skip
-    assert len(jst) == 18
+    assert len(jst) == 48
     assert len(EQUITY_22_1) == 27
-    assert len(CATALOGUE) == 85
+    assert len(COUNTRIES_22_16) == 12
+    assert len(CATALOGUE) == 167
     for item in CATALOGUE.values():
         assert item.name_en.strip()
         assert item.name_it.strip()
-        assert item.currency in ("USD", "EUR", "GBP", "JPY", "CHF")
+        assert item.currency in {
+            "USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK",
+        }  # fmt: skip
         assert item.construction in ("published", "model")
         annual = item.frequency is Frequency.ANNUAL
         assert annual == item.id.startswith("jst_")

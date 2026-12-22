@@ -640,3 +640,13 @@ def test_the_assumptions_are_the_projects_own_values(ran: Path) -> None:
     content["analyses"]["history"]["policy"] = {"type": "none"}
     assert len(assumptions(content, "it")) == 3
     assert len(assumptions(_content(), "it")) == 1  # only what holds without any analysis
+
+
+def test_the_shared_months_with_an_older_euro(tmp_path: Path) -> None:
+    """Design note 22.16: the choice reaches the files asked for and the shared months."""
+    root = _workspace(tmp_path)
+    content = _content()
+    content["portfolio"]["euro_before_1999"] = "ecu"
+    assert set(missing_data(content, root)) == {"WS_XRU", "WS_LONG_CPI"}
+    with pytest.raises(QrlabError, match="WS_"):
+        shared_window(["developed_equity"], root, currency="EUR", real=True, euro_before_1999="ecu")

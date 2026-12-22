@@ -3,8 +3,10 @@
 Only sources whose recorded terms allow an automated download for local research are listed:
 the Kenneth R. French Data Library, the ECB, from 14.1b the Deutsche Bundesbank and, from 22.2,
 the Federal Reserve Board, the Bank of England and the Swiss National Bank, from 22.2b the
-Bureau of Labor Statistics and the Office for National Statistics, and from 22.4 the National Bank
-of Belgium, Japan's Ministry of Finance and the Banco de España (``docs/guides/data-sources.md``).
+Bureau of Labor Statistics and the Office for National Statistics, from 22.4 the National Bank of
+Belgium, Japan's Ministry of Finance and the Banco de España, and from 22.16 the Bank for
+International Settlements, Eurostat, the US Treasury, the Bank of Japan and the Bank of Canada
+(``docs/guides/data-sources.md``).
 Every other file, issuers' files above all, is downloaded by hand and imported, as before; qrlab
 has no code that downloads it.
 """
@@ -17,11 +19,15 @@ from types import MappingProxyType
 
 from qrlab.core.errors import ValidationError
 from qrlab.data import (
+    bank_of_canada,
     bank_of_england,
     bde,
+    bis,
     bls,
+    boj,
     bundesbank,
     ecb,
+    eurostat,
     federal_reserve,
     ken_french,
     ken_french_countries,
@@ -29,6 +35,7 @@ from qrlab.data import (
     nbb,
     ons,
     snb,
+    us_treasury,
 )
 from qrlab.data.errors import FetchError
 from qrlab.data.fetch import Fetcher, Poster
@@ -47,12 +54,19 @@ AUTOMATED: Mapping[str, str] = MappingProxyType(
         federal_reserve.US_REAL_CURVE_DATASET: federal_reserve.SOURCE,
         **dict.fromkeys(bls.CPI_DATASETS, bls.SOURCE),
         ons.UK_CPI_DATASET: ons.SOURCE,
+        ons.UK_RPI_DATASET: ons.SOURCE,
         **dict.fromkeys(bank_of_england.BANK_OF_ENGLAND_DATASETS, bank_of_england.SOURCE),
         snb.SWISS_CURVE_DATASET: snb.SOURCE,
         snb.GOLD_DATASET: snb.SOURCE,
+        snb.SARON_DATASET: snb.SOURCE,
         nbb.OLO_CURVE_DATASET: nbb.SOURCE,
         **dict.fromkeys(mof_japan.JGB_DATASETS, mof_japan.SOURCE),
         bde.SPAIN_YIELDS_DATASET: bde.SOURCE,
+        **dict.fromkeys(bis.BIS_DATASETS, bis.SOURCE),
+        eurostat.COUNTRY_HICP_DATASET: eurostat.SOURCE,
+        **dict.fromkeys(us_treasury.HQM_DATASETS, us_treasury.SOURCE),
+        boj.CALL_RATE_DATASET: boj.SOURCE,
+        bank_of_canada.CORRA_DATASET: bank_of_canada.SOURCE,
     }
 )
 """Dataset -> source, for every dataset ``qrlab fetch`` may download."""
@@ -79,8 +93,8 @@ def fetch_dataset(
     if source is None:
         raise ValidationError(
             f"qrlab does not download {dataset!r}: only datasets of the Ken French "
-            "library, the central banks, Japan's Ministry of Finance and two statistics offices "
-            "(qrlab fetch --list) are "
+            "library, the central banks, the BIS, the finance ministries of Japan and the US and "
+            "three statistics offices (qrlab fetch --list) are "
             "downloaded automatically; "
             "download other files by hand and import them"
         )
@@ -98,12 +112,16 @@ def fetch_dataset(
         if not isinstance(fetcher, Poster):
             raise FetchError(f"{dataset}: the Bureau of Labor Statistics answers only to POST")
         return bls.download_cpi(fetcher, store, dataset, now=now)
+    if dataset == ons.UK_RPI_DATASET:
+        return ons.download_uk_rpi(fetcher, store, now=now)
     if source == ons.SOURCE:
         return ons.download_uk_cpi(fetcher, store, now=now)
     if source == bank_of_england.SOURCE:
         return bank_of_england.download_bank_of_england(fetcher, store, dataset, now=now)
     if dataset == snb.GOLD_DATASET:
         return snb.download_gold_reserves(fetcher, store, now=now)
+    if dataset == snb.SARON_DATASET:
+        return snb.download_saron(fetcher, store, now=now)
     if source == snb.SOURCE:
         return snb.download_swiss_curve(fetcher, store, now=now)
     if source == nbb.SOURCE:
@@ -112,6 +130,16 @@ def fetch_dataset(
         return mof_japan.download_jgb_curve(fetcher, store, dataset, now=now)
     if source == bde.SOURCE:
         return bde.download_spain_yields(fetcher, store, now=now)
+    if source == bis.SOURCE:
+        return bis.download_bis(fetcher, store, dataset, now=now)
+    if source == eurostat.SOURCE:
+        return eurostat.download_country_hicp(fetcher, store, now=now)
+    if source == us_treasury.SOURCE:
+        return us_treasury.download_hqm(fetcher, store, dataset, now=now)
+    if source == boj.SOURCE:
+        return boj.download_call_rate(fetcher, store, now=now)
+    if source == bank_of_canada.SOURCE:
+        return bank_of_canada.download_corra(fetcher, store, now=now)
     if dataset == ecb.FX_DATASET:
         return ecb.download_ecb_fx(fetcher, store, now=now)
     return ecb.download_ecb_series(fetcher, store, dataset, now=now)

@@ -13,6 +13,15 @@ curves a swap is valued on, and a block may be hedged into the requested currenc
 """
 
 from qrlab.blocks.aligned import Aligned, PriceFile, aligned_returns
+from qrlab.blocks.before_euro import (
+    EURO_BEFORE_1999,
+    EURO_HISTORY_FROM,
+    NO_EURO_HISTORY,
+    check_euro_history,
+    extend_fx,
+    extend_hicp,
+    with_euro_history,
+)
 from qrlab.blocks.catalogue import (
     BOND_MATURITIES,
     CATALOGUE,
@@ -107,6 +116,7 @@ from qrlab.blocks.series import (
     month_end_observations,
     monthly_curve_bond_returns,
     price_returns,
+    published_cash_returns,
     published_returns,
     reference_cpi,
     sonia_returns,
@@ -125,6 +135,8 @@ __all__ = [
     "CURVE_YEARS",
     "DAYS_PER_YEAR",
     "ESTR_START",
+    "EURO_BEFORE_1999",
+    "EURO_HISTORY_FROM",
     "FX_DATASET",
     "GOLD_SWITCH",
     "HICP_DATASET",
@@ -135,6 +147,7 @@ __all__ = [
     "MIN_OWN_MONTHS",
     "MIN_SPREAD_MONTHS",
     "NATIVE",
+    "NO_EURO_HISTORY",
     "OWN",
     "OWN_ASSET_CLASSES",
     "PRICE_INDICES",
@@ -164,6 +177,7 @@ __all__ = [
     "bond_returns",
     "cash_left_out",
     "cash_returns",
+    "check_euro_history",
     "check_own_key",
     "check_shares",
     "closed_month_bond_returns",
@@ -174,6 +188,8 @@ __all__ = [
     "curve_rates",
     "deflate",
     "exact_par_bond_returns",
+    "extend_fx",
+    "extend_hicp",
     "fit_against_blocks",
     "fund_left_out",
     "fund_ter",
@@ -191,6 +207,7 @@ __all__ = [
     "par_to_zero",
     "parse_block_mapping",
     "price_returns",
+    "published_cash_returns",
     "published_returns",
     "real_currency",
     "reference_cpi",
@@ -202,6 +219,7 @@ __all__ = [
     "uk_inflation",
     "unfinished_month",
     "us_inflation",
+    "with_euro_history",
     "years_against_blocks",
     "yield_bond_returns",
     "zero_coupon_returns",

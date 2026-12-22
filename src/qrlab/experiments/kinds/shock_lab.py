@@ -49,7 +49,14 @@ from datetime import date
 
 import pandas as pd
 
-from qrlab.blocks import NATIVE, BuildingBlock, block, block_returns, needed_datasets
+from qrlab.blocks import (
+    NATIVE,
+    NO_EURO_HISTORY,
+    BuildingBlock,
+    block,
+    block_returns,
+    needed_datasets,
+)
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
@@ -119,6 +126,7 @@ class _Parameters:
     funds: tuple[FundFacts, ...] = ()
     hedging: hd.HedgingSpec | None = None
     swaps: tuple[sw.SwapSpec, ...] = ()
+    euro_before_1999: str = NO_EURO_HISTORY
 
     @property
     def ratios(self) -> dict[str, float]:
@@ -130,7 +138,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "candidates", "shocks", "value"},
-        optional={"history", "reverse", "own_series", hd.KEY, sw.KEY},
+        optional={"history", "reverse", "own_series", "euro_before_1999", hd.KEY, sw.KEY},
         where="[parameters]",
     )
     currency = text(parameters, "currency")
@@ -187,7 +195,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if losses and swaps:
         raise ValidationError("reverse stress tests do not see swaps: leave one of them out")
     return _Parameters(facts, currency, candidates, shocks, value, data_currency, history,
-                       propagated, losses, horizon, own, funds, hedging, swaps)  # fmt: skip
+                       propagated, losses, horizon, own, funds, hedging, swaps,
+                       b.parse_euro_history(parameters))  # fmt: skip
 
 
 def _fund(spec: b.Own) -> FundFacts:
@@ -257,7 +266,12 @@ def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     needed: list[str] = []
     if parameters.history is not None:
         blocks = [f.id for f in parameters.facts]
-        needed = needed_datasets(blocks, currency=parameters.data_currency, real=False)
+        needed = needed_datasets(
+            blocks,
+            currency=parameters.data_currency,
+            real=False,
+            euro_before_1999=parameters.euro_before_1999,
+        )
     b.check_inputs(needed, given, parameters.own, _NAME)
     if parameters.swaps:
         sw.check_inputs(parameters.swaps, given, _NAME)
@@ -267,9 +281,18 @@ def _window(p: _Parameters, context: RunContext) -> tuple[pd.DataFrame, tuple[st
     """Return the window's returns, own series included, and the own series' notices."""
     assert p.history is not None
     blocks = tuple(f.id for f in p.facts)
-    data = b.run_data(context, blocks, p.own, currency=p.data_currency, real=False, kind=_NAME)
+    data = b.run_data(
+        context,
+        blocks,
+        p.own,
+        currency=p.data_currency,
+        real=False,
+        kind=_NAME,
+        euro_before_1999=p.euro_before_1999,
+    )
     history = block_returns(blocks, data.datasets, currency=p.data_currency, real=False,
-                            start=p.history[0], end=p.history[1], own=data.own)  # fmt: skip
+                            start=p.history[0], end=p.history[1], own=data.own,
+                            euro_before_1999=p.euro_before_1999)  # fmt: skip
     return history.returns, data.notes
 
 
@@ -434,6 +457,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         b.CANDIDATES_FIELD,
         b.OWN_SERIES_EXPOSURE_FIELD,
         s.mapping(
@@ -558,7 +582,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=(*b.INPUTS, *(n for n in sw.CURVE_INPUTS if n not in b.INPUTS), sw.EIOPA_INPUT),
-    optional_parameters=("history", "reverse", "own_series", hd.KEY, sw.KEY),
+    optional_parameters=("history", "reverse", "own_series", "euro_before_1999", hd.KEY, sw.KEY),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

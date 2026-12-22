@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetIt
 from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.kinds import KINDS
+from qrlab_app.block_picker import BlockDialog
 from qrlab_app.charts import ChartModel
 from qrlab_app.main_window import MainWindow
 from qrlab_app.runs import Outcome
@@ -407,3 +408,52 @@ def test_adding_your_portfolio_with_no_workspace(
     monkeypatch.setattr(lab.model, "portfolio_runs", closed)
     lab._add_portfolio()
     assert lab.message.text() == AppError("screen.no_workspace").text("en")
+
+
+def test_the_euro_before_1999_on_the_portfolio_tab(qapp: QApplication, tmp_path: Path) -> None:
+    """Design note 22.16: one drop-down with a sentence; "none" leaves no trace in the file."""
+    window = _window(User(_examples(tmp_path)))
+    lab = window.lab
+    lab.example_button.click()
+    box = lab.euro_history
+    assert [box.itemData(i) for i in range(box.count())] == ["none", "ecu", "mark", "lira"]
+    assert box.currentData() == "none"
+    assert "did not exist before 1999" in lab.euro_help.text()
+    before = lab.model.content()
+    assert before is not None
+    box.setCurrentIndex(3)
+    box.activated.emit(3)
+    qapp.processEvents()
+    content = lab.model.content()
+    assert content is not None
+    assert content["portfolio"]["euro_before_1999"] == "lira"
+    assert content["project"]["format"] == 4
+    assert box.currentData() == "lira"
+    assert "lire and Italian prices" in lab.euro_help.text()
+    parameters = lab.model.analysis_form("history").to_config()["parameters"]
+    assert isinstance(parameters, dict)
+    assert parameters["euro_before_1999"] == "lira"
+    lab.model.apply_form("history", lab.model.analysis_form("history"))
+    saved = lab.model.content()
+    assert saved is not None
+    assert "euro_before_1999" not in saved["analyses"]["history"]  # the project's own key
+    box.setCurrentIndex(0)
+    box.activated.emit(0)
+    qapp.processEvents()
+    after = lab.model.content()
+    assert after is not None
+    assert after["portfolio"] == before["portfolio"]
+
+
+def test_the_easy_version_offers_the_short_list(qapp: QApplication, tmp_path: Path) -> None:
+    window = _window(User(_examples(tmp_path)))
+    seen = []
+    for version in ("nerd", "simple"):
+        window.show_version(version)
+        seen.append(window.try_page.everything)
+    assert seen == [True, False]
+    easy = BlockDialog("en", ["us_equity"], None, easy=True).picker
+    every = BlockDialog("en", ["us_equity"], None).picker
+    assert "us_momentum" not in easy.items
+    assert "us_momentum" in every.items
+    assert set(easy.items) < set(every.items)

@@ -714,7 +714,9 @@ def test_the_search_in_both_languages(qapp: QApplication) -> None:
     italian, english = BlockPicker("it"), BlockPicker("en")
     for picker, text in ((italian, "azioni giappone"), (english, "japan equities")):
         picker.search.setText(text)
-        assert picker.shown() == ["asia_pacific_equity", "japan_equity", "jst_equity_jpn"]
+        assert picker.shown() == [
+            "asia_pacific_equity", "japan_equity", "japan_equity_1975", "jst_equity_jpn",
+        ]  # fmt: skip
     english.search.setText("nothing like this")
     assert english.shown() == []
     assert not english.nothing.isHidden()

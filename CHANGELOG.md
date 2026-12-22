@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **More data: 82 new building blocks, and results in euros from 1974** (step 22.16, design note
+  `docs/design/22.16-more-data.md`).
+  - **A euro before 1999,** `euro_before_1999`, in every analysis on blocks and in a project
+    (`[portfolio]`, project format 4): the ECU, the mark or the lira, back to June 1974, with the
+    BIS's month-end exchange rates and consumer prices. It is off unless asked for, and every
+    result that uses it says so.
+  - **Shares:** large value, small, quality and momentum in developed markets, Europe and emerging
+    markets; four US styles; eight US sectors; eleven more countries, and Japan from 1975.
+  - **Bonds, prices and cash:** US company bonds at 5, 10 and 20 years, the first in the lab; UK
+    inflation-linked gilts; inflation in Italy, Germany, France and Spain; cash in six currencies.
+    Francs and yen can now be hedged.
+  - **Ten more countries** of the annual history since 1870.
+  - **In the app:** the blocks by region, style, sector and class; the easy version keeps its short
+    list. *Data* names the new sources, and says which classes only a fund's file can fill.
+  - **New sources** for `qrlab fetch`: BIS, Eurostat, US Treasury, Bank of Japan, Bank of Canada,
+    and SARON from the Swiss National Bank.
+  - **New dependency, `xlrd`** (BSD licence): the US Treasury publishes its corporate bond curve
+    only as old `.xls` files, which `openpyxl` cannot read.
 - **A clear app, in two versions** (step 22.15, design note `docs/design/22.15-clear-app.md`).
   - **Simple and Nerd,** a switch at the bottom of the side bar, remembered. Simple lists seven pages
     and hides files, runs and tables; Nerd has everything. Both show the same results, and the

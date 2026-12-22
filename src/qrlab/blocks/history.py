@@ -12,6 +12,9 @@ country's CPI, stay in their own currency and are never mixed with monthly block
 A block in another currency may be **hedged** into the requested one (design note 22.8): one-month
 forwards priced from the two currencies' cash blocks (:data:`CASH_BLOCKS`), with a stated ratio and
 cost (:class:`Hedge`, :func:`~qrlab.blocks.series.hedge_parts`), before real terms are taken.
+
+What stands for the euro before 1999 is a choice, ``euro_before_1999``, off by default (design note
+22.16, :mod:`qrlab.blocks.before_euro`).
 """
 
 from __future__ import annotations
@@ -22,6 +25,11 @@ from datetime import date
 
 import pandas as pd
 
+from qrlab.blocks.before_euro import (
+    NO_EURO_HISTORY,
+    euro_history_datasets,
+    with_euro_history,
+)
 from qrlab.blocks.catalogue import BuildingBlock, block, uk_inflation, us_inflation
 from qrlab.blocks.series import convert_returns, deflate, hedge_parts, inflation_returns
 from qrlab.core.calendar import Frequency
@@ -49,7 +57,13 @@ NATIVE = "native"
 """Keep each block in the currency it is published in."""
 FX_DATASET = "eurofxref-hist"
 HICP_DATASET = "hicp_euro_area"
-CASH_BLOCKS: Mapping[str, str] = {"EUR": "euro_cash", "USD": "us_cash", "GBP": "uk_cash"}
+CASH_BLOCKS: Mapping[str, str] = {
+    "EUR": "euro_cash",
+    "USD": "us_cash",
+    "GBP": "uk_cash",
+    "CHF": "swiss_cash",
+    "JPY": "japan_cash",
+}
 """Currency -> the cash block whose returns price a forward in it (design note 22.8)."""
 
 
@@ -99,6 +113,8 @@ class BlockHistory:
     frequency: Frequency = Frequency.MONTHLY
     hedges: Mapping[str, pd.DataFrame] = field(default_factory=dict)
     """Per hedged block, :func:`~qrlab.blocks.series.hedge_parts` over the window, nominal."""
+    euro_before_1999: str = NO_EURO_HISTORY
+    """What stands for the euro before 1999 (:mod:`qrlab.blocks.before_euro`)."""
 
 
 def _cash_blocks(hedged: Mapping[str, Hedge], currency: str) -> list[BuildingBlock]:
@@ -131,10 +147,12 @@ def needed_datasets(
     real: bool,
     own: Sequence[BuildingBlock] = (),
     hedged: Mapping[str, Hedge] | None = None,
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> list[str]:
     """Return the source datasets a request needs: the blocks', the FX rates', the HICP's.
 
-    ``hedged`` adds the cash blocks of both currencies of each hedge.
+    ``hedged`` adds the cash blocks of both currencies of each hedge, and ``euro_before_1999``
+    the BIS's files when they lengthen this request.
     """
     chosen = [*(block(b) for b in block_ids), *own]
     names = [name for b in chosen for name in b.datasets]
@@ -144,6 +162,9 @@ def needed_datasets(
     general = [b for b in chosen if b.deflator is None]
     if real and general:
         names.extend(PRICE_INDICES[real_currency(general, currency)].datasets)
+    names.extend(
+        euro_history_datasets(names, chosen, euro=euro_before_1999, converted=currency != NATIVE)
+    )
     return sorted(set(names))
 
 
@@ -181,6 +202,7 @@ def block_returns(
     end: date | None = None,
     own: Sequence[BuildingBlock] = (),
     hedged: Mapping[str, Hedge] | None = None,
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> BlockHistory:
     """Return the monthly history of ``block_ids`` over their common window.
 
@@ -202,6 +224,9 @@ def block_returns(
     hedged
         Catalogue blocks among ``block_ids`` hedged into ``currency``, with their hedges
         (design note 22.8).
+    euro_before_1999
+        What stands for the euro before 1999: ``"none"`` (the ECB's rates only), ``"ecu"``,
+        ``"mark"`` or ``"lira"`` (:mod:`qrlab.blocks.before_euro`).
 
     Raises
     ------
@@ -231,11 +256,19 @@ def block_returns(
         raise ValidationError(f"hedged blocks must be among the chosen blocks: {unknown}")
     missing = [
         n
-        for n in needed_datasets(block_ids, currency=currency, real=real, own=own, hedged=hedged)
+        for n in needed_datasets(
+            block_ids,
+            currency=currency,
+            real=real,
+            own=own,
+            hedged=hedged,
+            euro_before_1999=euro_before_1999,
+        )
         if n not in datasets
     ]
     if missing:
         raise ValidationError(f"missing source data {missing}")
+    datasets = with_euro_history(datasets, euro=euro_before_1999)
     prices = index.inflation(datasets) if index is not None else None
     cash = {b.currency: b.returns(datasets) for b in _cash_blocks(hedged, currency)}
     series: dict[str, pd.Series] = {}
@@ -250,9 +283,9 @@ def block_returns(
                 cost=hedge.cost, periods_per_year=12,
             )  # fmt: skip
             values = parts[item.id]["hedged"].rename(item.id)
-        elif currency not in (NATIVE, item.currency):
+        elif currency not in (NATIVE, source := _published_in(item, datasets)):
             values = convert_returns(
-                values, datasets[FX_DATASET].data, source=item.currency, target=currency
+                values, datasets[FX_DATASET].data, source=source, target=currency
             )
         if real:
             inflation = item.deflator(datasets) if item.deflator is not None else prices
@@ -275,7 +308,16 @@ def block_returns(
     frame = pd.DataFrame(columns)
     frame.index = pd.DatetimeIndex(frame.index, name="date")
     hedges = {k: v.loc[window_start:window_end] for k, v in parts.items()}
-    return BlockHistory(frame, chosen, currency, real, first, last, frequency, hedges)
+    return BlockHistory(frame, chosen, currency, real, first, last, frequency, hedges,
+                        euro_before_1999)  # fmt: skip
+
+
+def _published_in(item: BuildingBlock, datasets: Mapping[str, Dataset]) -> str:
+    """Return the currency of a block's returns: its old one when the rates know it before 1999."""
+    old = item.legacy_currency
+    if old is not None and FX_DATASET in datasets and old in datasets[FX_DATASET].data.columns:
+        return old
+    return item.currency
 
 
 _ALIAS = {Frequency.MONTHLY: "ME", Frequency.ANNUAL: "YE"}
@@ -284,7 +326,11 @@ _OFFSET = {Frequency.MONTHLY: pd.offsets.MonthEnd(0), Frequency.ANNUAL: pd.offse
 
 
 def request_inflation(
-    blocks: Sequence[BuildingBlock], datasets: Mapping[str, Dataset], *, currency: str
+    blocks: Sequence[BuildingBlock],
+    datasets: Mapping[str, Dataset],
+    *,
+    currency: str,
+    euro_before_1999: str = NO_EURO_HISTORY,
 ) -> pd.Series:
     """Return the period inflation that real terms use for ``blocks`` in ``currency``.
 
@@ -299,7 +345,7 @@ def request_inflation(
     index = PRICE_INDICES[real_currency(general, currency)]
     if missing := [name for name in index.datasets if name not in datasets]:
         raise ValidationError(f"missing source data {missing}")
-    return index.inflation(datasets)
+    return index.inflation(with_euro_history(datasets, euro=euro_before_1999))
 
 
 def _window(

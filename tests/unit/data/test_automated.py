@@ -11,11 +11,15 @@ import pytest
 import qrlab.cli as cli
 from qrlab.core.errors import ValidationError
 from qrlab.data import (
+    bank_of_canada,
     bank_of_england,
     bde,
+    bis,
     bls,
+    boj,
     bundesbank,
     ecb,
+    eurostat,
     federal_reserve,
     ken_french,
     ken_french_countries,
@@ -23,6 +27,7 @@ from qrlab.data import (
     nbb,
     ons,
     snb,
+    us_treasury,
 )
 from qrlab.data.automated import AUTOMATED, fetch_dataset
 from qrlab.data.errors import FetchError
@@ -58,6 +63,11 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         nbb.SOURCE,
         mof_japan.SOURCE,
         bde.SOURCE,
+        bis.SOURCE,
+        eurostat.SOURCE,
+        us_treasury.SOURCE,
+        boj.SOURCE,
+        bank_of_canada.SOURCE,
     }
     assert set(AUTOMATED) == (
         set(ken_french.KEN_FRENCH_DATASETS)
@@ -69,6 +79,9 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         | {"feds200805", "D7BT", *bls.CPI_DATASETS}
         | {snb.GOLD_DATASET}  # gold (22.3); the Eurosystem series are in ECB_SERIES
         | {"nbb_olo_curve", "jgbcme_all", "jgbcme", "bde_ti_1_3"}  # 22.4
+        | set(bis.BIS_DATASETS)  # 22.16, from here
+        | set(us_treasury.HQM_DATASETS)
+        | {"saron", "boj_call_rate", "corra", "prc_hicp_minr", "CHAW", "glcrealmonthedata"}
     )
     assert "bund_spot_30y" in AUTOMATED
     assert "Emerging_5_Factors" in AUTOMATED
@@ -100,6 +113,18 @@ def test_each_source_is_downloaded_from_its_own_url(tmp_path: Path) -> None:
         ("confederation_spot_rates", "snb", snb.SWISS_CURVE_URL),
         ("snbimfra_gold", "snb", snb.GOLD_URL),
         ("eurosystem_gold_value", "ecb", ecb.ecb_series_url("eurosystem_gold_value")),
+        ("WS_XRU", "bis", bis.BIS_DATASETS["WS_XRU"]),
+        ("prc_hicp_minr", "eurostat", eurostat.COUNTRY_HICP_URL),
+        (
+            "hqm_end_of_month_1984_1988",
+            "us_treasury",
+            us_treasury.HQM_URLS["hqm_end_of_month_1984_1988"],
+        ),
+        ("boj_call_rate", "boj", boj.CALL_RATE_URL),
+        ("corra", "bank_of_canada", bank_of_canada.CORRA_URL),
+        ("saron", "snb", snb.SARON_URL),
+        ("CHAW", "ons", ons.UK_RPI_URL),
+        ("glcrealmonthedata", "bank_of_england", bank_of_england.UK_REAL_CURVE_URL),
     ):
         stored = fetch_dataset(fetcher, store, dataset, now=lambda: NOW)
         assert fetcher.urls.pop() == url

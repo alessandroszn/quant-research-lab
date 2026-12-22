@@ -543,6 +543,7 @@ class MainWindow(QMainWindow):
         """Tell the pages with more than the easy version shows."""
         nerd = self.version == "nerd"
         self.lab.show_all(nerd)
+        self.try_page.everything = nerd
         for screen in self.analysis.built():
             screen.show_all(nerd)
 

@@ -164,7 +164,11 @@ def test_the_data_a_hedge_needs() -> None:
     hedged = needed_datasets(["us_equity"], currency="EUR", real=False,
                              hedged={"us_equity": Hedge(1.0, 0.0)})  # fmt: skip
     assert sorted(set(hedged) - set(plain)) == ["eonia", "estr"]  # US bills share the file
-    assert CASH_BLOCKS == {"EUR": "euro_cash", "USD": "us_cash", "GBP": "uk_cash"}
+    # Cash from policy rates (CAD, AUD, SEK, NOK) is approximate and prices no forward (22.16).
+    assert CASH_BLOCKS == {
+        "EUR": "euro_cash", "USD": "us_cash", "GBP": "uk_cash", "CHF": "swiss_cash",
+        "JPY": "japan_cash",
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -173,8 +177,8 @@ def test_the_data_a_hedge_needs() -> None:
         (["us_equity"], "native", ["us_equity"], 'not "native"'),
         (["euro_cash"], "EUR", ["euro_cash"], "published in EUR: it needs no hedge"),
         (["us_equity"], "EUR", ["developed_equity"], "among the chosen blocks"),
-        (["us_equity"], "JPY", ["us_equity"], "no cash block in JPY"),
-        (["swiss_gov_2y"], "EUR", ["swiss_gov_2y"], "no cash block in CHF"),
+        (["us_equity"], "SEK", ["us_equity"], "no cash block in SEK"),
+        (["sweden_cash"], "EUR", ["sweden_cash"], "no cash block in SEK"),
     ],
 )
 def test_hedges_that_cannot_be_priced_are_refused(

@@ -40,6 +40,7 @@ dependencies = [
     "matplotlib>=3.9",
     "openpyxl>=3.1",
     "tomli-w>=1.2",
+    "xlrd>=2.0.1",
 ]
 
 [project.urls]
@@ -79,6 +80,7 @@ dev = [
     "tomli-w>=1.2",
     "arch>=9.0",
     "quantlib>=1.36",
+    "types-xlrd>=2.0.0.20261216",
 ]
 docs = [
     "myst-parser>=4.0",

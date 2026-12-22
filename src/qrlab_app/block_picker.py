@@ -40,8 +40,8 @@ class BlockPicker(QWidget):
 
     changed = Signal()
 
-    def __init__(self, language: str, *, monthly: bool = False) -> None:
-        """Build the picker; with ``monthly``, only what a monthly portfolio can hold."""
+    def __init__(self, language: str, *, monthly: bool = False, easy: bool = False) -> None:
+        """Build the picker; ``monthly``: what a monthly portfolio can hold; ``easy``: fewer."""
         super().__init__()
         self.language = language
         self._filling = False
@@ -64,7 +64,7 @@ class BlockPicker(QWidget):
         self.nothing.setVisible(False)
         self.items: dict[str, QTreeWidgetItem] = {}
         self._groups: list[tuple[QTreeWidgetItem, BlockGroup, list[BlockFact]]] = []
-        for group in block_groups(monthly=monthly):
+        for group in block_groups(monthly=monthly, easy=easy):
             self._add_group(group)
         self.tree.itemChanged.connect(self._ticked)
         layout = QVBoxLayout(self)
@@ -181,12 +181,19 @@ class BlockPicker(QWidget):
 class BlockDialog(QDialog):
     """Pick blocks to add to a portfolio: those it has are ticked and cannot be cleared."""
 
-    def __init__(self, language: str, present: Sequence[str], parent: QWidget | None) -> None:
+    def __init__(
+        self,
+        language: str,
+        present: Sequence[str],
+        parent: QWidget | None,
+        *,
+        easy: bool = False,
+    ) -> None:
         """Build the dialog for a portfolio that already holds ``present``."""
         super().__init__(parent)
         self.setWindowTitle(tr("blocks.add_title", language))
         self.present = list(present)
-        self.picker = BlockPicker(language, monthly=True)
+        self.picker = BlockPicker(language, monthly=True, easy=easy)
         self.picker.lock(self.present)
         hint = QLabel(tr("blocks.add_hint", language))
         hint.setWordWrap(True)

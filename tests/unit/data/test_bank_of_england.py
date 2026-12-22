@@ -25,9 +25,11 @@ from qrlab.data.bank_of_england import (
     TERMS,
     UK_CURVE_DATASET,
     UK_CURVE_URL,
+    UK_REAL_CURVE_DATASET,
     download_bank_of_england,
     parse_sonia,
     parse_uk_curve,
+    parse_uk_real_curve,
 )
 from qrlab.data.errors import ParseError
 from qrlab.data.provenance import Provenance, Unit
@@ -105,6 +107,24 @@ def test_the_workbooks_are_joined_and_labelled_by_calendar_month_end() -> None:
     ]  # fmt: skip
     assert dataset.data["GLC01"].tolist() == pytest.approx([0.041, 0.041, 0.051])
     assert dataset.data["GLC02"].isna().tolist() == [False, True, False]  # blank, as published
+
+
+def test_the_real_curve_starts_at_two_years_and_a_half() -> None:
+    """Design note 22.16: the whole years are 3 and 4, and the title is another."""
+    book = _book(
+        [[datetime(2025, 1, 31), 0.5, 0.6, 0.7, 0.8]],
+        title="UK implied real spot curve",
+        maturities=[2.5, 3, 3.5, 4],
+    )
+    content = _zip(new=book)
+    dataset = parse_uk_real_curve(content, _provenance(content, UK_REAL_CURVE_DATASET))
+    assert list(dataset.data.columns) == ["RLC03", "RLC04"]
+    assert dataset.data.iloc[0].tolist() == pytest.approx([0.006, 0.008])
+    nominal = _zip(new=NEW)
+    with pytest.raises(ParseError, match="is not 'UK implied real spot curve'"):
+        parse_uk_real_curve(nominal, _provenance(nominal, UK_REAL_CURVE_DATASET))
+    with pytest.raises(ParseError, match="provenance"):
+        parse_uk_real_curve(content, _provenance(content))
 
 
 def test_a_changed_workbook_is_refused() -> None:

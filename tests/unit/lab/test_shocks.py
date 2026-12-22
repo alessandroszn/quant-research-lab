@@ -275,3 +275,13 @@ def test_a_fund_and_a_block_cannot_share_a_name() -> None:
 def test_a_funds_facts_must_be_those_of_its_blocks() -> None:
     with pytest.raises(ValidationError, match="the blocks it holds"):
         FundFacts("bad", {"developed_equity": 1.0}, (EURO10,))
+
+
+def test_a_company_bond_falls_with_the_rates_and_keeps_its_spread() -> None:
+    """Design note 22.16: ten years under +200 bp, exp(-0.02 * 10) - 1 = -0.1812692469."""
+    item = block_facts(block("us_corp_10y"))
+    assert item == BlockFacts("us_corp_10y", "credit", "USD", 10.0)
+    table = shocked_returns(Shock("up", rates_bp=200), (item,), "USD")
+    assert table.loc["us_corp_10y", "return"] == pytest.approx(-0.1812692469, abs=1e-10)
+    assert table.loc["us_corp_10y", "rules"] == "rates"
+    assert "yield above government bonds is held" in str(table.loc["us_corp_10y", "note"])

@@ -18,6 +18,10 @@ zero-coupon gilt rates at every half year of maturity: percent a year, **continu
   measured average differences of 0.5 to 2 basis points.
 
 SONIA is one CSV of daily fixings, in percent a year, from 2 January 1997.
+
+**The real curve (design note 22.16)** has the same layout and terms, at every half year from 2.5
+years, of gilts linked to the retail prices index. Gaps, read on 2026-12-22: before 1985; the 4-year
+rate to December 1996 and the 20-year rate to January 1996.
 """
 
 from __future__ import annotations
@@ -48,9 +52,12 @@ __all__ = [
     "TERMS",
     "UK_CURVE_DATASET",
     "UK_CURVE_URL",
+    "UK_REAL_CURVE_DATASET",
+    "UK_REAL_CURVE_URL",
     "download_bank_of_england",
     "parse_sonia",
     "parse_uk_curve",
+    "parse_uk_real_curve",
 ]
 
 SOURCE = "bank_of_england"
@@ -68,17 +75,28 @@ UK_CURVE_URL = (
     "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/"
     "glcnominalmonthedata.zip"
 )
+UK_REAL_CURVE_DATASET = "glcrealmonthedata"
+"""The real curve of inflation-linked gilts at month ends, named after its file (22.16)."""
+UK_REAL_CURVE_URL = (
+    "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/"
+    "glcrealmonthedata.zip"
+)
 SONIA_DATASET = "sonia"
 SONIA_URL = (
     "https://www.bankofengland.co.uk/boeapps/database/_iadb-FromShowColumns.asp?csv.x=yes"
     "&Datefrom=01/Jan/1997&Dateto=now&SeriesCodes=IUDSOIA&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N"
 )
 BANK_OF_ENGLAND_DATASETS: Mapping[str, tuple[str, str]] = MappingProxyType(
-    {UK_CURVE_DATASET: (UK_CURVE_URL, TERMS), SONIA_DATASET: (SONIA_URL, SONIA_TERMS)}
+    {
+        UK_CURVE_DATASET: (UK_CURVE_URL, TERMS),
+        UK_REAL_CURVE_DATASET: (UK_REAL_CURVE_URL, TERMS),
+        SONIA_DATASET: (SONIA_URL, SONIA_TERMS),
+    }
 )
 """Dataset -> its address and its terms."""
 _SHEET = "4. spot curve"
 _TITLE = "UK nominal spot curve"
+_REAL_TITLE = "UK implied real spot curve"
 _SONIA_HEADER = "DATE,IUDSOIA"
 
 
@@ -99,22 +117,8 @@ def parse_uk_curve(content: bytes, provenance: Provenance) -> Dataset:
     Months are labelled by calendar month end; a month two workbooks hold raises.
     """
     _require(provenance, UK_CURVE_DATASET)
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            books = {n: archive.read(n) for n in archive.namelist() if n.endswith(".xlsx")}
-    except zipfile.BadZipFile as exc:
-        raise ParseError("content is not a valid zip file") from exc
-    if not books:
-        raise ParseError("the zip holds no workbook")
-    months: dict[pd.Timestamp, dict[str, float]] = {}
-    for name, book in books.items():
-        for month, rates in _spot_rows(name, book):
-            if month in months:
-                raise ParseError(f"{name}: {month:%Y-%m} is there twice")
-            months[month] = rates
-    frame = pd.DataFrame.from_dict(months, orient="index").sort_index()
     return Dataset(
-        data=frame[sorted(frame.columns)],
+        data=_spot_curve(content, title=_TITLE, first=0.5, prefix="GLC"),
         provenance=provenance,
         frequency=Frequency.MONTHLY,
         unit=Unit.RATE_PER_YEAR,
@@ -130,16 +134,62 @@ def parse_uk_curve(content: bytes, provenance: Provenance) -> Dataset:
     )
 
 
-def _spot_rows(name: str, book: bytes) -> list[tuple[pd.Timestamp, dict[str, float]]]:
+def parse_uk_real_curve(content: bytes, provenance: Provenance) -> Dataset:
+    """Parse the monthly real spot rates, one column ``RLC<nn>`` per whole year from 3, in decimals.
+
+    The curve of inflation-linked gilts, relative to the UK retail prices index they follow;
+    continuously compounded, as :func:`parse_uk_curve`. Many early rates are missing.
+    """
+    _require(provenance, UK_REAL_CURVE_DATASET)
+    return Dataset(
+        data=_spot_curve(content, title=_REAL_TITLE, first=2.5, prefix="RLC"),
+        provenance=provenance,
+        frequency=Frequency.MONTHLY,
+        unit=Unit.RATE_PER_YEAR,
+        return_kind=None,
+        currency=Currency("GBP"),
+        availability="The month's last curve; the files are updated by the second working day.",
+        notes=(
+            "Converted from percent per year to decimal (divided by 100).",
+            "Continuously compounded real zero-coupon rate of inflation-linked gilts, over the "
+            "UK retail prices index.",
+            "Months labelled by calendar month end; rates missing in the file stay missing. "
+            "Source: Bank of England.",
+        ),
+    )
+
+
+def _spot_curve(content: bytes, *, title: str, first: float, prefix: str) -> pd.DataFrame:
+    """Return the spot rates of every workbook in the zip, at whole years, by month end."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            books = {n: archive.read(n) for n in archive.namelist() if n.endswith(".xlsx")}
+    except zipfile.BadZipFile as exc:
+        raise ParseError("content is not a valid zip file") from exc
+    if not books:
+        raise ParseError("the zip holds no workbook")
+    months: dict[pd.Timestamp, dict[str, float]] = {}
+    for name, book in books.items():
+        for month, rates in _spot_rows(name, book, title=title, first=first, prefix=prefix):
+            if month in months:
+                raise ParseError(f"{name}: {month:%Y-%m} is there twice")
+            months[month] = rates
+    frame = pd.DataFrame.from_dict(months, orient="index").sort_index()
+    return frame[sorted(frame.columns)]
+
+
+def _spot_rows(
+    name: str, book: bytes, *, title: str, first: float, prefix: str
+) -> list[tuple[pd.Timestamp, dict[str, float]]]:
     """Return the months of one workbook, with the rates at whole years."""
     rows = read_xlsx_rows(book, sheet=_SHEET, skip_rows=0)
-    if len(rows[0]) < 2 or rows[0][1] != _TITLE:
-        raise ParseError(f"{name}: the title of {_SHEET!r} is not {_TITLE!r}: {rows[0]}")
+    if len(rows[0]) < 2 or rows[0][1] != title:
+        raise ParseError(f"{name}: the title of {_SHEET!r} is not {title!r}: {rows[0]}")
     start = next((i for i, row in enumerate(rows) if row and row[0] == "years:"), None)
     if start is None:
         raise ParseError(f"{name}: no line 'years:' with the maturities")
     maturities = rows[start][1:]
-    if maturities != [half / 2 for half in range(1, len(maturities) + 1)]:
+    if maturities != [first + half / 2 for half in range(len(maturities))]:
         raise ParseError(f"{name}: the maturities are not every half year: {maturities}")
     out = []
     for number, row in enumerate(rows[start + 1 :], start=start + 2):
@@ -151,7 +201,9 @@ def _spot_rows(name: str, book: bytes) -> list[tuple[pd.Timestamp, dict[str, flo
         if not isinstance(day, datetime):
             raise ParseError(f"{name}, line {number}: {day!r} is not a date")
         rates = {
-            f"GLC{position // 2:02d}": _cell(row, position, f"{name}, line {number}")
+            f"{prefix}{int(first + 0.5) + position // 2 - 1:02d}": _cell(
+                row, position, f"{name}, line {number}"
+            )
             for position in range(2, len(maturities) + 1, 2)
         }
         out.append((pd.Timestamp(day).normalize() + pd.offsets.MonthEnd(0), rates))

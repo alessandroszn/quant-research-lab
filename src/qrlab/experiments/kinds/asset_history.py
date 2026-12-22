@@ -71,6 +71,7 @@ from datetime import date
 import pandas as pd
 
 from qrlab.blocks import (
+    NO_EURO_HISTORY,
     BlockHistory,
     BuildingBlock,
     Splice,
@@ -109,13 +110,14 @@ class _Parameters:
     start: date | None
     end: date | None
     own: tuple[b.Own, ...] = ()
+    euro_before_1999: str = NO_EURO_HISTORY
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "real"},
-        optional={"start", "end", "own_series"},
+        optional={"start", "end", "own_series", "euro_before_1999"},
         where="[parameters]",
     )
     own = b.parse_own(parameters, compared=True, spliced=True)
@@ -133,12 +135,25 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     end = day(parameters, "end") if "end" in parameters else None
     if start is not None and end is not None and start > end:
         raise ValidationError("start must not be after end")
-    return _Parameters(tuple(c.id for c in chosen), currency, real, start, end, own)
+    return _Parameters(
+        tuple(c.id for c in chosen),
+        currency,
+        real,
+        start,
+        end,
+        own,
+        euro_before_1999=b.parse_euro_history(parameters),
+    )
 
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
     assert isinstance(parameters, _Parameters)
-    needed = needed_datasets(parameters.blocks, currency=parameters.currency, real=parameters.real)
+    needed = needed_datasets(
+        parameters.blocks,
+        currency=parameters.currency,
+        real=parameters.real,
+        euro_before_1999=parameters.euro_before_1999,
+    )
     b.check_inputs(needed, given, parameters.own, _NAME)
 
 
@@ -208,7 +223,7 @@ def _against(
         b.check_native(spec, fund, p.currency)
         history = block_returns(
             blocks, datasets, currency=p.currency, real=False, start=p.start, end=p.end,
-            own=(fund,),
+            own=(fund,), euro_before_1999=p.euro_before_1999,
         )  # fmt: skip
         mix = mix_returns(history.returns, spec.against)
         returns = history.returns[spec.key]
@@ -248,15 +263,26 @@ def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
     own, cut_notes = b.own_blocks(context, p.own)
-    needed = needed_datasets(p.blocks, currency=p.currency, real=p.real, own=own)
-    needed = sorted({*needed, *b.splice_datasets(p.own, own)})
+    needed = needed_datasets(
+        p.blocks, currency=p.currency, real=p.real, own=own, euro_before_1999=p.euro_before_1999
+    )
+    needed = sorted({*needed, *b.splice_datasets(p.own, own, euro_before_1999=p.euro_before_1999)})
     if own:
         currencies = sorted({o.currency for o in own})
         b.missing_inputs(needed, set(context.inputs), f"the own series (in {currencies})", _NAME)
     datasets = {d: b.load(context.inputs[b.INPUT_OF[d]], d) for d in needed}
-    held, splices, splice_notes = b.splice_own(p.own, own, datasets, p.currency)
+    held, splices, splice_notes = b.splice_own(
+        p.own, own, datasets, p.currency, euro_before_1999=p.euro_before_1999
+    )
     history = block_returns(
-        p.blocks, datasets, currency=p.currency, real=p.real, start=p.start, end=p.end, own=held
+        p.blocks,
+        datasets,
+        currency=p.currency,
+        real=p.real,
+        start=p.start,
+        end=p.end,
+        own=held,
+        euro_before_1999=p.euro_before_1999,
     )
     returns = history.returns
     growth = (1.0 + returns).cumprod()
@@ -288,6 +314,7 @@ SCHEMA = KindSchema(
     parameters=(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
+        b.EURO_BEFORE_1999_FIELD,
         s.boolean(
             "real",
             "Deflate with the currency's price index: euro-area HICP, US CPI-U or UK CPI.",
@@ -309,7 +336,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(INPUTS),
-    optional_parameters=("start", "end", "own_series"),
+    optional_parameters=("start", "end", "own_series", "euro_before_1999"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

@@ -20,13 +20,20 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 | Deutsche Bundesbank (time-series API) | Term structure of listed Federal securities: monthly zero-coupon rates (Svensson, continuously compounded) at 1 to 30 years, from September 1972 (1 to 10 years) or later (phase 14.1b) | May be saved, forwarded and reproduced for personal or professional use, unaltered, with "Source: Deutsche Bundesbank"; the free reuse of statistics does not cover third-party data. The term structure is the Bundesbank's own estimate. |
 | Federal Reserve Board | Daily zero-coupon curve of US Treasuries (`feds200628`; Gürkaynak, Sack and Wright), from June 1961 (step 22.2), and of TIPS (`feds200805`; Gürkaynak, Sack and Wright), real rates from January 1999 (22.2b) | Public domain unless stated otherwise; cite the Board. A staff research product, not an official statistical release: it can be revised without notice. |
 | Bank of England, yield curves | Monthly nominal zero-coupon curve of UK government bonds (`glcnominalmonthedata`), from January 1970 (22.2) | Personal use or internal non-commercial use; storing it electronically is allowed. Raw files are not redistributed. |
+| Bank of England, real yield curve | Monthly zero-coupon curve of UK inflation-linked gilts (`glcrealmonthedata`) (22.16) | As the nominal curve. |
 | Bank of England, database | SONIA, daily from January 1997 (22.2) | UK Open Government Licence v3.0, with the statement "SONIA data licensed under the Open Government Licence v3.0 and copyright the Governor and Company of the Bank of England". |
 | Swiss National Bank (data portal) | Month-end zero-coupon rates of Confederation bonds (`confederation_spot_rates`), from January 1988 (22.2); gold reserves in dollars and fine ounces (`snbimfra_gold`, cube `snbimfra`), from June 1999 (22.3) | May be saved, transmitted and used for non-commercial purposes, with reference to the source. |
 | National Bank of Belgium (NBB.Stat, SDMX API) | Daily reference rates of OLOs at fixed residual terms of 1 to 30 years (`nbb_olo_curve`, dataflow `BE2:DF_IROLOBE2`, type F), from December 1993 (22.4) | May be freely reused for non-commercial purposes, citing "National Bank of Belgium (NBB.Stat)"; integrity and accuracy kept. The blocks built from it are marked as our own calculation. |
 | Ministry of Finance Japan | Daily constant-maturity yields of coupon JGBs at 1 to 40 years (`jgbcme_all`, the history, and `jgbcme`, the current month), from September 1974 (22.4) | Public Data License 1.0 (5 July 2024), commercial use included: cite "Source: Ministry of Finance Japan, Interest Rate" with the licence, and say that derived series were created by editing it. |
 | Banco de España | Daily weighted average yields of Spanish State bonds by residual maturity (table TI_1_3, `bde_ti_1_3`), each term starting between 1987 and 1993 (22.4); stored and read, not yet a block | May be reused, also automatically, without altering it and without implying endorsement; cite "Source: Banco de España website (www.bde.es)", and our own series "Source: own elaboration based on data from the Banco de España website". |
 | U.S. Bureau of Labor Statistics (public API v1) | CPI-U, all items, US city average, not seasonally adjusted (`CUUR0000SA0`), monthly from January 1921; one request and one raw file per decade, by POST (22.2b) | Public domain. Cite BLS with the date of access, and show the sentence "BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov." Every run that uses it does. |
-| Office for National Statistics | UK CPI, all items, 2015 = 100 (`D7BT`), monthly from January 1988 (22.2b) | Open Government Licence v3.0, with the line "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics". |
+| Office for National Statistics | UK CPI, all items, 2015 = 100 (`D7BT`), monthly from January 1988 (22.2b), and RPI, all items, January 1987 = 100 (`CHAW`) (22.16) | Open Government Licence v3.0, with the line "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics". |
+| Bank for International Settlements (BIS), bulk downloads | Month-end exchange rates against the dollar (`WS_XRU`), used from June 1974; policy rates, daily (`WS_CBPOL`), for cash in Canadian and Australian dollars and Swedish and Norwegian kronor; long series of consumer prices (`WS_LONG_CPI`) (22.16) | Download and redistribution allowed for non-commercial purposes, with the BIS cited as source. |
+| Eurostat | Harmonised consumer prices by country (`prc_hicp_minr`), all items, from 1996: Italy, Germany, France, Spain (22.16) | Reuse authorised (CC BY 4.0) if the source is acknowledged. |
+| US Department of the Treasury | High Quality Market corporate bond curve, end-of-month spot rates, nine files of five years (`hqm_end_of_month_…`), from January 1984 (22.16) | No condition stated on the data pages or in the site's policies; the supplier of the bond prices is not named. Used for private research; the curve is not republished. |
+| Swiss National Bank, SARON | The overnight rate of the franc (`saron`, cube `zirepo`), daily from June 1999 (22.16) | The SNB's terms above. SIX, which owns SARON, asks no licence for values at least one business day old. |
+| Bank of Japan (Time-Series Data Search) | The uncollateralised overnight call rate (`boj_call_rate`), daily from January 1998 (22.16) | May be copied for non-commercial purposes, with the source credited; no excessive requests. |
+| Bank of Canada (Valet API) | CORRA, the overnight rate of the Canadian dollar (`corra`), from 12 June 2020, when the Bank took it over (22.16) | May be used, copied and distributed free of charge, naming the source. |
 | Jordà-Schularick-Taylor Macrohistory Database, release 6 (July 2022) | Annual equity, government bond and bill returns and CPI of 18 countries, 1870 to 2020 (phase 14.1c); downloaded by hand from macrohistory.net and imported on the Data screen as `JSTdatasetR6` | CC BY-NC-SA 4.0: non-commercial use; cite Jordà, Schularick and Taylor (2017) and, for rates of return, Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019); share only under the same licence; commercial data providers may not integrate or resell it. |
 | Open Source Asset Pricing (Chen and Zimmermann) | Long-short returns of published predictors and their documentation, release 2026.10 at a pinned revision | CC BY 4.0. Cite Chen and Zimmermann (2022), *Critical Finance Review*. Raw files are not redistributed. |
 | Unicode CLDR 49.0.0 (npm `cldr-localenames-full`, `main/it/territories.json`) | Italian country names, for `country_format = "name_it"` (phase 11.5) | Unicode License v3: use, copy and distribution allowed with the copyright and permission notice, which ships as `src/qrlab/instruments/CLDR-LICENSE.txt`. The file was read once to generate the table; it is not downloaded at run time. |
@@ -36,7 +43,8 @@ Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), 2026-12-
 (Federal Reserve Board, Bank of England, Swiss National Bank), 2026-12-17 (Bureau of Labor
 Statistics, Office for National Statistics), 2026-12-18 (the Swiss National Bank and the ECB
 again, for gold), 2026-12-19 (National Bank of Belgium, Ministry of Finance Japan, Banco de España;
-the Bank of Italy, the Italian Treasury and the Belgian Debt Agency, below), and the sources of files downloaded
+the Bank of Italy, the Italian Treasury and the Belgian Debt Agency, below), 2026-12-22 (US
+Treasury, SARON, Bank of Japan, Bank of Canada), and the sources of files downloaded
 by hand on 2026-11-15 and 2026-11-22 (below). Terms change: check them again before
 relying on a source for something new.
 
@@ -44,8 +52,9 @@ relying on a source for something new.
 provenance, only the datasets of the sources above whose terms allow it for local research:
 the Kenneth R. French Data Library, the central banks (the ECB, the Deutsche Bundesbank, the
 Federal Reserve Board, the Bank of England and the Swiss National Bank), from 22.2b the US
-Bureau of Labor Statistics and the UK Office for National Statistics, and from 22.4 the National
-Bank of Belgium, Japan's Ministry of Finance and the Banco de España. `qrlab fetch --list`
+Bureau of Labor Statistics and the UK Office for National Statistics, from 22.4 the National
+Bank of Belgium, Japan's Ministry of Finance and the Banco de España, and from 22.16 the BIS,
+Eurostat, the US Treasury, the Bank of Japan and the Bank of Canada. `qrlab fetch --list`
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 
@@ -136,6 +145,57 @@ bootstrapped to zero-coupon rates:
 - **Pound cash** takes the days SONIA was published as business days. A gap of more than five
   calendar days raises; a single missing fixing would pass as a holiday.
 
+**A euro before 1999** (step 22.16). Results in euros start in 1999, with the ECB's rates. An
+analysis on blocks, or a whole project, may ask for more with `euro_before_1999`:
+
+| Value | What a euro is before 1999 | Prices before 1996 | Real results from |
+|---|---|---|---|
+| `"none"` (the default) | nothing: conversions start in 1999 | not needed | 1999 |
+| `"ecu"` | the ECU, which became the euro one to one | the euro area's | 1990 |
+| `"mark"` | the Deutsche Mark at 1.95583 | Germany's | July 1974 |
+| `"lira"` | the Italian lira at 1,936.27 | Italy's | July 1974 |
+
+- **Nobody held a euro then,** so every result that uses it says which choice was made. From 1999 on
+  the months are the same with every choice.
+- **The choice matters.** The lira lost value, so what was abroad looks better in lire. For 60 % US
+  shares and 40 % ten-year Treasuries from July 1974 to October 2026, net of costs and taxes: 9.2 % a
+  year in marks, 10.2 % in ECU, 12.0 % in lire.
+- **How it was checked.** The BIS's rates agree with the ECB's in all 335 months from 1999. Its
+  euro-area series equals the ECU's published baskets from September 1984; before, the two differ by
+  0.03 % on average and by 0.41 % at most.
+
+**Styles, sectors, countries, company bonds and more cash** (step 22.16). Eighty-two blocks:
+
+| Blocks | Currency | First month |
+|---|---|---|
+| `developed_…`, `europe_…`, `emerging_…` with `large_value`, `small_equity`, `quality`, `momentum` | USD | 1989 to 1991 |
+| `us_quality`, `us_momentum`, `us_low_volatility`, `us_high_dividend` | USD | 1927 to 1963 |
+| `us_sector_…`: banks, insurance, drugs, software, chips, oil, food, gold miners | USD | 1926 to 1965 |
+| eleven more countries, and `japan_equity_1975` | USD | 1975 to 1991 |
+| `us_corp_5y`, `us_corp_10y`, `us_corp_20y` | USD | February 1984 |
+| `uk_linker_5y`, `uk_linker_10y`, `uk_linker_20y` | GBP | February 1997, May 1987, March 1996 |
+| `italy_inflation`, `germany_inflation`, `france_inflation`, `spain_inflation` | EUR | February 1996 |
+| `swiss_cash`, `japan_cash` | CHF, JPY | July 1999, February 1998 |
+| `canada_cash`, `australia_cash`, `sweden_cash`, `norway_cash` | CAD, AUD, SEK, NOK | January 2000 |
+| ten more countries of the annual JST history | their own | 1870 to 1900 |
+
+- **Styles and sectors are not funds.** They have no costs, and momentum changes its shares every
+  month. They are famous because they did well: that is selection, and every run says so.
+- **Small companies by region** are three published portfolios put together, weighted by the number
+  of firms and their average size in the same month. The same method on the US file gives a
+  correlation of 0.987 with `us_small_equity`, which cuts at another size (12.1 % against 11.7 % a
+  year since 1926).
+- **Company bonds are a model,** like the government ones: a zero-coupon bond of companies rated
+  AAA, AA or A, rolled each month. No default is subtracted. Their yield was above the Treasury's
+  by 1.07 points on average at ten years (1984 to 2026) and by up to 4.11 in 2008.
+- **UK linkers follow retail prices** (RPI). The curve has gaps, so each maturity starts after the
+  last one. There is no block under five years.
+- **Cash in four currencies is approximate:** it earns the central bank's policy rate, not a market
+  rate, so it does not price currency hedges. Canada changes to CORRA in July 2020. Against market
+  rates the policy rate paid 0.17 points a year more in francs (at worst 0.97, in 2008) and 0.04 less
+  in yen since October 2016.
+- **Francs and yen can be hedged,** because their cash earns a market rate.
+
 **Gold** (step 22.3). One block, `gold_implied`, in US dollars from January 2000: the month-end
 price of a fine ounce implied by central banks' reserves, their value over their fine ounces.
 
@@ -167,15 +227,15 @@ parser:
 
 | Source | Data | Terms, read 2026-12-17 |
 |---|---|---|
-| Kenneth R. French, Open Source Asset Pricing | the rest of the library; daily and alternative portfolios. Firm-level files are still left out. | as above |
+| Kenneth R. French, Open Source Asset Pricing | the rest of the library; daily and alternative portfolios. Firm-level files are still left out. Styles, 49 industries and regional portfolios are read from 22.16 | as above |
 | Federal Reserve Board | interest rates (H.15), exchange rates (H.10), excess bond premium; the inflation-linked curve (`feds200805`) is read from 22.2b | public domain unless stated otherwise |
-| Bank of England | nominal, real, inflation and overnight curves, daily and monthly; *A millennium of macroeconomic data* | personal or internal non-commercial use |
+| Bank of England | inflation and overnight curves, and the daily ones (the monthly real curve is read from 22.16); *A millennium of macroeconomic data* | personal or internal non-commercial use |
 | Federal Reserve Bank of New York | EFFR, OBFR, SOFR, BGCR, TGCR; term premia | may be downloaded, stored and used, also automatically, with its attribution line |
-| Bank for International Settlements | exchange rates, consumer prices, policy rates, property prices, credit, debt securities and others | download and redistribution allowed for non-commercial purposes |
-| Eurostat | consumer prices, interest rates and house prices by country | free reuse, source acknowledged |
+| Bank for International Settlements | property prices, credit, debt securities and others; exchange rates, consumer prices and policy rates are read from 22.16 | download and redistribution allowed for non-commercial purposes |
+| Eurostat | interest rates and house prices by country; consumer prices are read from 22.16 | free reuse, source acknowledged |
 | EIOPA | monthly risk-free curves | reproduction allowed, source acknowledged |
 | Bureau of Labor Statistics | US consumer prices since 1921; read from 22.2b | public domain; date of access and the Bureau's sentence |
-| Office for National Statistics | UK retail prices (`CHAW`); the CPI (`D7BT`) is read from 22.2b | Open Government Licence v3.0 |
+| Office for National Statistics | nothing left: the CPI (`D7BT`) is read from 22.2b, retail prices (`CHAW`) from 22.16 | Open Government Licence v3.0 |
 | CFTC | commitments of traders | public domain |
 
 **Read on 2026-12-17 and not downloaded:** AQR's data sets (its terms forbid any copy without written

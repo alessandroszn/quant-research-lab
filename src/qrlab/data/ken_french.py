@@ -24,7 +24,7 @@ import io
 import re
 import zipfile
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from types import MappingProxyType
 
@@ -46,6 +46,7 @@ __all__ = [
     "download_ken_french",
     "ken_french_url",
     "parse_ken_french",
+    "parse_ken_french_small",
     "parse_ken_french_table",
 ]
 
@@ -151,10 +152,21 @@ _SIZE_GROUPS = (
     "<= 0", "Lo 30", "Med 40", "Hi 30", "Lo 20", "Qnt 2", "Qnt 3", "Qnt 4", "Hi 20",
     "Lo 10", "2-Dec", "3-Dec", "4-Dec", "5-Dec", "6-Dec", "7-Dec", "8-Dec", "9-Dec", "Hi 10",
 )  # fmt: skip
+_SIZE_OP_6 = ("SMALL LoOP", "ME1 OP2", "SMALL HiOP", "BIG LoOP", "ME2 OP2", "BIG HiOP")
+_SIZE_MOMENTUM_6 = (
+    "SMALL LoPRIOR", "ME1 PRIOR2", "SMALL HiPRIOR", "BIG LoPRIOR", "ME2 PRIOR2", "BIG HiPRIOR",
+)  # fmt: skip
+_VARIANCE_GROUPS = (
+    "Lo 20", "Qnt 2", "Qnt 3", "Qnt 4", "Hi 20",
+    "Lo 10", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7", "Dec 8", "Dec 9", "Hi 10",
+)  # fmt: skip
 VALUE_WEIGHTED_MONTHLY = "Average Value Weighted Returns -- Monthly"
 EQUAL_WEIGHTED_MONTHLY = "Average Equal Weighted Returns -- Monthly"
 SIZE_VALUE_WEIGHTED_MONTHLY = "Average Value Weight Returns -- Monthly"
 """The size file's own title for its value-weighted section (the others say "Weighted")."""
+VARIANCE_VALUE_WEIGHTED_MONTHLY = "Value Weighted Returns -- Monthly"
+DIVIDEND_VALUE_WEIGHTED_MONTHLY = "Value Weight Returns -- Monthly"
+"""The titles of the files sorted on past variance and on dividend yield."""
 VALUE_WEIGHTED_DAILY = "Average Value Weighted Returns -- Daily"
 EQUAL_WEIGHTED_DAILY = "Average Equal Weighted Returns -- Daily"
 NUMBER_OF_FIRMS = "Number of Firms in Portfolios"
@@ -165,6 +177,9 @@ _DAILY_RETURNS = frozenset({VALUE_WEIGHTED_DAILY, EQUAL_WEIGHTED_DAILY})
 _FIRM_TABLES = frozenset({NUMBER_OF_FIRMS, AVERAGE_FIRM_SIZE})
 _SIZE_RETURNS = frozenset({SIZE_VALUE_WEIGHTED_MONTHLY, EQUAL_WEIGHTED_MONTHLY})
 _MARKET_CAP_TABLES = frozenset({NUMBER_OF_FIRMS, AVERAGE_MARKET_CAP})
+_SMALL_PORTFOLIOS = 3
+STYLE_REGIONS = ("Developed", "Europe", "Emerging_Markets")
+"""The regions whose six size and style portfolios are read (design note 22.16)."""
 
 KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
     {
@@ -201,6 +216,35 @@ KEN_FRENCH_DATASETS: Mapping[str, _Spec] = MappingProxyType(
         "49_Industry_Portfolios": _Spec(_INDUSTRIES_49, _MONTHLY, _MONTHLY_RETURNS, _FIRM_TABLES),
         "6_Portfolios_2x3": _Spec(_SIZE_BM_6, _MONTHLY, _MONTHLY_RETURNS, _MARKET_CAP_TABLES),
         "Portfolios_Formed_on_ME": _Spec(_SIZE_GROUPS, _MONTHLY, _SIZE_RETURNS, _FIRM_TABLES),
+        # Styles (design note 22.16): six portfolios by size and value, profitability or past
+        # return, in the US and by region, and the US files by past variance and dividend yield.
+        "6_Portfolios_ME_OP_2x3": _Spec(_SIZE_OP_6, _MONTHLY, _MONTHLY_RETURNS, _MARKET_CAP_TABLES),
+        "6_Portfolios_ME_Prior_12_2": _Spec(
+            _SIZE_MOMENTUM_6, _MONTHLY, _MONTHLY_RETURNS, _FIRM_TABLES
+        ),
+        "Portfolios_Formed_on_VAR": _Spec(
+            _VARIANCE_GROUPS,
+            _MONTHLY,
+            frozenset({VARIANCE_VALUE_WEIGHTED_MONTHLY, "Equal Weighted Returns -- Monthly"}),
+            _FIRM_TABLES,
+        ),
+        "Portfolios_Formed_on_D-P": _Spec(
+            _SIZE_GROUPS,
+            _MONTHLY,
+            frozenset({DIVIDEND_VALUE_WEIGHTED_MONTHLY, "Equal Weight Returns -- Monthly"}),
+            _FIRM_TABLES,
+        ),
+        **{
+            f"{region}_6_Portfolios_{sort}": _Spec(
+                columns, _MONTHLY, _MONTHLY_RETURNS, _FIRM_TABLES
+            )
+            for region in STYLE_REGIONS
+            for sort, columns in (
+                ("ME_BE-ME", _SIZE_BM_6),
+                ("ME_OP", _SIZE_OP_6),
+                ("ME_Prior_12_2", _SIZE_MOMENTUM_6),
+            )
+        },
         "25_Portfolios_5x5": _Spec(_SIZE_BM_25, _MONTHLY, _MONTHLY_RETURNS, _MARKET_CAP_TABLES),
         "25_Portfolios_5x5_Daily": _Spec(_SIZE_BM_25, _DAILY, _DAILY_RETURNS),
     }
@@ -319,6 +363,40 @@ def parse_ken_french_table(
     return _to_frame(_select(content, provenance.dataset, spec, frequency, section), frequency)
 
 
+def parse_ken_french_small(
+    content: bytes, provenance: Provenance, *, frequency: Frequency = Frequency.MONTHLY
+) -> Dataset:
+    """Parse the value-weighted returns of a six-portfolio file, with one column more, ``SMALL``.
+
+    ``SMALL`` is the three small portfolios together, each weighted by its market value, the number
+    of firms times their average size **of the same month** (the file's own tables). Against the
+    published markets, this weight is as good as the month before's or better (22.16). A portfolio
+    without firms counts nothing; one with firms and no return leaves the month missing.
+    """
+    out = parse_ken_french(content, provenance, frequency=frequency, section=VALUE_WEIGHTED_MONTHLY)
+    small = [c for c in out.data.columns if str(c).startswith(("SMALL ", "ME1 "))]
+    if len(small) != _SMALL_PORTFOLIOS:
+        raise ParseError(f"{provenance.dataset}: expected three small portfolios, found {small}")
+    sizes = _checked_spec(provenance, frequency).table_sections - {NUMBER_OF_FIRMS}
+    firms, size = (
+        parse_ken_french_table(content, provenance, frequency=frequency, section=title)[small]
+        for title in (NUMBER_OF_FIRMS, *sizes)
+    )
+    value = (firms * size).where(firms > 0, 0.0).reindex(out.data.index)
+    returns = out.data[small]
+    known = (returns.notna() | (value == 0.0)).all(axis=1) & (value.sum(axis=1) > 0)
+    total = (returns.fillna(0.0) * value).sum(axis=1) / value.sum(axis=1)
+    return replace(
+        out,
+        data=out.data.assign(SMALL=total.where(known)),
+        notes=(
+            *out.notes,
+            "SMALL is computed here: the three small portfolios weighted by number of firms times "
+            "average size, both of the same month.",
+        ),
+    )
+
+
 # --------------------------------------------------------------------------- parsing helpers
 @dataclass(frozen=True)
 class _Section:
@@ -394,6 +472,8 @@ def _sections(text: str) -> list[_Section]:
             dates: list[str] = []
             rows: list[tuple[str, ...]] = []
             j = i + 1
+            if j + 1 < len(lines) and not lines[j].strip() and _DATA_ROW.match(lines[j + 1]):
+                j += 1  # the variance file leaves a blank line under one header
             while j < len(lines) and lines[j].strip():
                 parts = [p.strip() for p in lines[j].split(",")]
                 if len(parts) != len(columns) + 1:
