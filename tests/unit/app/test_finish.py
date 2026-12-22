@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 from PySide6.QtWidgets import QApplication, QLabel, QSystemTrayIcon
 
+from app_helpers import nerd
 from qrlab.experiments import RunResult
 from qrlab.experiments.headlines import Headline
 from qrlab.experiments.kinds import KINDS
@@ -71,14 +72,16 @@ def _dialogs(folder: Path | None = None) -> Dialogs:
 def _window(
     store: Memory | None = None, notify: object = None, folder: Path | None = None
 ) -> MainWindow:
-    settings = SettingsViewModel(store or Memory(), system_language="en_GB")
+    settings = nerd(SettingsViewModel(store or Memory(), system_language="en_GB"))
     return MainWindow(kinds=KINDS, dialogs=_dialogs(folder), settings=settings,
                       now=lambda: NOW, starter=Held(), notify=notify)  # type: ignore[arg-type]  # fmt: skip
 
 
 def _examples(tmp_path: Path) -> Path:
     return HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(),
+        now=lambda: NOW,
+        examples_source=lambda: ROOT,
     ).make_examples(tmp_path, "ws")
 
 
@@ -120,7 +123,7 @@ def test_screens_by_number_and_run_with_ctrl_r(qapp: QApplication, tmp_path: Pat
     window.previous_tab_shortcut.activated.emit()
     window.previous_tab_shortcut.activated.emit()  # round to the last
     assert window.page_title.text() == "Projections"
-    window.page_shortcuts[7].activated.emit()  # Ctrl+8: Settings, at the bottom
+    window.page_shortcuts[8].activated.emit()  # Ctrl+9: Settings, at the bottom
     assert window.page_title.text() == "Settings"
     window.page_shortcuts[1].activated.emit()
     window.next_tab_shortcut.activated.emit()
@@ -191,8 +194,8 @@ def test_the_shell_passes_the_notifier_on(qapp: QApplication) -> None:
     def notify(title: str, text: str) -> None:
         return None
 
-    shell = AppShell(kinds=KINDS, dialogs=_dialogs(), settings=SettingsViewModel(
-        Memory(), system_language="en_GB"), now=lambda: NOW, starter=Held(), settings_file="m",
+    shell = AppShell(kinds=KINDS, dialogs=_dialogs(), settings=nerd(SettingsViewModel(
+        Memory(), system_language="en_GB")), now=lambda: NOW, starter=Held(), settings_file="m",
         notify=notify)  # fmt: skip
     assert shell.window.notify is notify
     shell.rebuild("it")

@@ -48,6 +48,7 @@ from qrlab.experiments.simple_answers import (
 from qrlab_app.block_picker import BlockDialog
 from qrlab_app.chart_widgets import COLOURS, ChartView
 from qrlab_app.charts import ChartModel
+from qrlab_app.controls import PageArea, settle_layout
 from qrlab_app.display import readable_name, readable_names
 from qrlab_app.simple import SimpleViewModel
 from qrlab_app.simple_widgets import (
@@ -64,11 +65,10 @@ from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError, ResultView, load_result
 from qrlab_app.widgets import Dialogs, ResultsPanel
 
-__all__ = ["CompareScreen", "TryScreen"]
+__all__ = ["CompareScreen", "TryScreen", "history_chart"]
 
 _REFRESH_MS = 250  # after the last move of a slider, before the answers are marked as old
 _LEFT_WIDTH = 350
-_CHART_HEIGHT = 300
 
 
 def _label(text: str, role: str = "") -> QLabel:
@@ -79,7 +79,7 @@ def _label(text: str, role: str = "") -> QLabel:
     return label
 
 
-def _history_chart(
+def history_chart(
     frame: pd.DataFrame, names: Sequence[str], colours: Sequence[int], language: str
 ) -> ChartView | None:
     """Return a plain chart of histories in money, each in its portfolio's colour."""
@@ -87,9 +87,7 @@ def _history_chart(
     chart = ChartModel.from_frame(renamed)
     if chart is None:
         return None
-    view = ChartView(replace(chart, unit=Unit.MONEY, groups=tuple(colours)), language, plain=True)
-    view.setMinimumHeight(_CHART_HEIGHT)
-    return view
+    return ChartView(replace(chart, unit=Unit.MONEY, groups=tuple(colours)), language, plain=True)
 
 
 class TryScreen(QWidget):
@@ -130,15 +128,15 @@ class TryScreen(QWidget):
 
     # ------------------------------------------------------------------------ building
     def _start_page(self) -> QWidget:
-        """Three invented portfolios to start from."""
+        """Show the invented portfolios to start from, three in a row (design note 22.15, H)."""
         lang = self.language
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.addWidget(_label(tr("simple.start", lang), "lead"))
         layout.addWidget(_label(tr("simple.start_note", lang), "subtitle"))
         self.start_buttons: list[QPushButton] = []
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        grid = QGridLayout()
+        grid.setSpacing(14)
         for index, mix in enumerate(STARTING_MIXES):
             card = QFrame()
             card.setProperty("role", "card")
@@ -154,9 +152,11 @@ class TryScreen(QWidget):
             button.clicked.connect(lambda _=False, i=index: self._start(i))
             inner.addWidget(button)
             self.start_buttons.append(button)
-            row.addWidget(card, 1)
+            grid.addWidget(card, index // 3, index % 3)
         layout.addSpacing(12)
-        layout.addLayout(row)
+        layout.addLayout(grid)
+        for column in range(3):
+            grid.setColumnStretch(column, 1)
         self.start_message = _label("", "error")
         layout.addWidget(self.start_message)
         layout.addStretch(1)
@@ -284,9 +284,7 @@ class TryScreen(QWidget):
         layout.addWidget(self.caution)
         layout.addWidget(self.details_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setWidget(content)
+        area = PageArea(content)
         return area
 
     def _goal_box(self) -> QWidget:
@@ -491,6 +489,7 @@ class TryScreen(QWidget):
         self.chart_title.setVisible(drawn is not None)
         if drawn is not None:
             self.chart_box.addWidget(drawn)
+        settle_layout()
 
     def _draw_chart(self, answer: SimpleAnswer) -> QWidget | None:
         lang, name = self.language, str(self.model.portfolio)
@@ -501,7 +500,7 @@ class TryScreen(QWidget):
         if answer.frame is None:
             return None
         if answer.plan is None:
-            self.chart = _history_chart(answer.frame, [readable_name(name)], [colour], lang)
+            self.chart = history_chart(answer.frame, [readable_name(name)], [colour], lang)
             return self.chart
         plan = answer.plan
         chart = ChartModel.from_plan(
@@ -515,7 +514,6 @@ class TryScreen(QWidget):
         if chart is None:
             return None
         self.chart = ChartView(replace(chart, groups=(colour,)), lang, plain=True)
-        self.chart.setMinimumHeight(_CHART_HEIGHT)
         return self.chart
 
     # ------------------------------------------------------------------------ editing
@@ -683,6 +681,12 @@ class CompareScreen(QWidget):
         self.chart_box = QVBoxLayout()
         self.caution = _label(tr("compare.caution", lang), "subtitle")
         # A goal every portfolio reaches says nothing about them (design note 22.13, C6).
+        # Without a portfolio, the way to the first one; set by the window (22.15, D).
+        self.go_to_try: Callable[[], None] = lambda: None
+        self.first_button = QPushButton(tr("home.try", lang))
+        self.first_button.setProperty("role", "primary")
+        self.first_button.clicked.connect(lambda: self.go_to_try())
+        self.dates_note = _label(tr("compare.other_dates", lang), "caption")
         self.goal_note = _label("", "banner")
         self.goal_button = QPushButton("")
         self.goal_button.clicked.connect(self._change_goal)
@@ -693,6 +697,7 @@ class CompareScreen(QWidget):
         layout.addWidget(self.choose)
         layout.addLayout(self.ticks_row)
         layout.addWidget(self.note)
+        layout.addWidget(self.first_button, alignment=Qt.AlignmentFlag.AlignLeft)
         actions = QHBoxLayout()
         actions.addWidget(self.calculate_button)
         actions.addWidget(self.stop_button)
@@ -703,12 +708,11 @@ class CompareScreen(QWidget):
         layout.addWidget(self.table_frame)
         layout.addWidget(self.chart_title)
         layout.addLayout(self.chart_box)
+        layout.addWidget(self.dates_note)
         layout.addWidget(self.caution)
         layout.addWidget(_label(tr("simple.notice", lang), "caption"))
         layout.addStretch(1)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setWidget(content)
+        area = PageArea(content)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(area)
@@ -744,6 +748,7 @@ class CompareScreen(QWidget):
             self.ticks_row.addWidget(tick)
         self.ticks_row.addStretch(1)
         self.choose.setVisible(bool(names))
+        self.first_button.setVisible(not names)
         self._draw_table()
         self._draw_goal()
         self._draw_chart()
@@ -752,6 +757,7 @@ class CompareScreen(QWidget):
         self.note.setText(tr(key, lang))
         self.note.setVisible(needed)
         self.show_state()
+        settle_layout()
 
     def _draw_table(self) -> None:
         """One row a number, one column a portfolio, with a heading a question."""
@@ -762,6 +768,7 @@ class CompareScreen(QWidget):
         if found is None or not rows:
             return
         words = readable_names(found.names)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for column, name in enumerate(found.names, start=1):
             colour = COLOURS[self.model.colour(name) % len(COLOURS)]
             head = QLabel(
@@ -769,6 +776,7 @@ class CompareScreen(QWidget):
             )
             head.setTextFormat(Qt.TextFormat.RichText)
             head.setProperty("role", "column")
+            head.setAlignment(right)
             self.table.addWidget(head, 0, column)
         self.table.setColumnStretch(0, 2)
         line, question = 1, ""
@@ -781,6 +789,7 @@ class CompareScreen(QWidget):
             for column, cell in enumerate(row.cells, start=1):
                 value = QLabel("\N{EM DASH}" if cell is None else cell.shown(lang))
                 value.setProperty("role", "cell")
+                value.setAlignment(right)
                 if cell is not None:
                     value.setToolTip(cell.note(lang))
                     value.setAccessibleName(
@@ -840,13 +849,14 @@ class CompareScreen(QWidget):
         found = self.found
         there = found is not None and bool(found.rows)
         self.chart_title.setVisible(there)
+        self.dates_note.setVisible(found is not None and there and not found.same_dates)
         self.caution.setVisible(there)
         if found is None or not there:
             return
         if found.frame is not None:
             colours = [self.model.colour(n) for n in found.names]
             words = readable_names(found.names)
-            self.chart = _history_chart(
+            self.chart = history_chart(
                 found.frame, [words[n] for n in found.names], colours, self.language
             )
         if self.chart is None:

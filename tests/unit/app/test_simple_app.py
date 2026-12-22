@@ -14,6 +14,7 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel
 
 import run_helpers as helpers
+from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.block_groups import block_groups
 from qrlab.experiments.downloads import Fetcher
@@ -85,7 +86,7 @@ def _window(user: User, *, starter: RunStarter | None = None,
     return MainWindow(
         kinds=KINDS,
         dialogs=user.dialogs(),
-        settings=SettingsViewModel(store, system_language=language),
+        settings=nerd(SettingsViewModel(store, system_language=language)),
         now=lambda: NOW,
         starter=helpers.InlineStarter(KINDS) if starter is None else starter,
         fetcher=_no_fetcher,
@@ -96,7 +97,9 @@ def _window(user: User, *, starter: RunStarter | None = None,
 def examples(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Return the example workspace without projects: synthetic data only."""
     folder = HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(),
+        now=lambda: NOW,
+        examples_source=lambda: ROOT,
     ).make_examples(tmp_path_factory.mktemp("simple"), "ws")
     shutil.rmtree(folder / "lab")
     (folder / "lab").mkdir()
@@ -128,8 +131,8 @@ def ran(examples: Path, tmp_path_factory: pytest.TempPathFactory, qapp: QApplica
     folder = _copy(examples, tmp_path_factory.mktemp("ran") / "ws")
     window = _window(User())
     assert window.home.open_folder(folder)
-    window.try_page.start_buttons[1].click()
-    window.try_page.new_actions[0].trigger()
+    window.try_page.start_buttons[2].click()
+    window.try_page.new_actions[1].trigger()
     window.try_page.calculate_button.click()
     _finish(window)
     assert window.calculator.message == ""
@@ -227,7 +230,7 @@ def test_a_mode_saved_by_an_earlier_version_changes_nothing(qapp: QApplication, 
     store.entries["mode"] = "simple"
     window = MainWindow(
         kinds=KINDS, dialogs=User().dialogs(),
-        settings=SettingsViewModel(store, system_language="en_GB"), now=lambda: NOW,
+        settings=nerd(SettingsViewModel(store, system_language="en_GB")), now=lambda: NOW,
         starter=helpers.InlineStarter(KINDS),
     )  # fmt: skip
     assert _keys(window) == [key for _, keys in NAVIGATION for key in keys]
@@ -258,7 +261,7 @@ def test_a_folder_inside_a_workspace_opens_it(qapp: QApplication, ws: Path) -> N
     window.home.open_button.click()
     assert _root(window) == ws
     assert user.asked == []
-    assert "portfolios is part of a workspace" in window.home.message.text()
+    assert "portfolios is part of a working folder" in window.home.message.text()
     assert not (ws / "portfolios" / "configs").exists()
     window.close()
 
@@ -344,7 +347,7 @@ def test_the_first_steps(qapp: QApplication, ws: Path) -> None:
     page = window.try_page
     assert page.stack.currentIndex() == 0
     assert list((ws / "lab").iterdir()) == []  # looking writes nothing
-    page.start_buttons[0].click()
+    page.start_buttons[1].click()
     assert page.stack.currentIndex() == 1
     assert _project(ws).stem == "i-miei-portafogli"
     assert window.simple.portfolios() == ["Prudente"]
@@ -570,7 +573,7 @@ def test_new_copy_rename_delete(qapp: QApplication, ran_ws: Path) -> None:
     page.rename_button.click()
     assert model.portfolio == "My-Mix"
     for _ in range(3):
-        page.new_actions[2].trigger()
+        page.new_actions[3].trigger()
     assert len(model.portfolios()) == 6
     assert not model.has_room
     assert not page.copy_action.isEnabled()

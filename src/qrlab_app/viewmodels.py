@@ -47,6 +47,7 @@ from qrlab_app.strings import LANGUAGES, tr
 
 __all__ = [
     "MAX_RECENT",
+    "VERSIONS",
     "AppError",
     "ConfigSummary",
     "DataViewModel",
@@ -64,6 +65,9 @@ __all__ = [
     "leading_comments",
     "load_result",
 ]
+
+VERSIONS = ("simple", "nerd")
+"""The two versions of the app: the easy one, and the one with every page in sight (22.15)."""
 
 MAX_RECENT = 8
 """Recent workspaces kept in the settings."""
@@ -562,7 +566,7 @@ def _moved(value: str, old: Path, new: Path) -> str:
 
 
 class HomeViewModel:
-    """What Home shows of a workspace: its latest runs, examples to run, its data (R5)."""
+    """What Home shows of a workspace besides its portfolios: examples to run, its data (R5)."""
 
     def __init__(
         self,
@@ -570,35 +574,11 @@ class HomeViewModel:
         *,
         now: Callable[[], datetime],
         examples_source: Callable[[], Path | None],
-        screens: Mapping[str, str],
     ) -> None:
-        """Bind to the workspace; ``screens`` maps a kind to its screen's navigation key."""
+        """Bind to the workspace; ``examples_source`` is where the shipped examples are."""
         self.workspace = workspace
         self.now = now
         self.examples_source = examples_source
-        self.screens = screens
-        self.runs: list[RunEntry] = []
-
-    def latest(self, count: int) -> list[RunEntry]:
-        """Return the ``count`` runs that finished last."""
-        self.runs = list_runs(self.workspace.require())
-        return self.runs[:count]
-
-    def loss_answer(self) -> tuple[str, str] | None:
-        """Return the project and portfolio that answer *How much could I lose?* (22.13, C1).
-
-        ``None`` when a risk report ran, or nothing did: the answer is then on the risk page.
-        Otherwise the project's history that ran last has it, on the quick page.
-        """
-        done = [run for run in self.runs if run.status == "success"]
-        if any(self.screens.get(run.kind) == "nav.risk" for run in done):
-            return None
-        projects = self.workspace.require() / "results" / "lab"
-        ran = [r for r in done if r.kind == "history_lab" and r.output_dir.parents[1] == projects]
-        if not ran:
-            return None
-        folder = max(ran, key=lambda r: r.finished).output_dir
-        return folder.parent.name, folder.name.partition("-")[2]
 
     def examples_to_run(self) -> int:
         """Return how many of the workspace's example configs have no results yet."""
@@ -620,11 +600,6 @@ class HomeViewModel:
     def data(self) -> WorkspaceData:
         """Return what the workspace holds of the building blocks' data, and what is missing."""
         return workspace_data(self.workspace.require(), now=self.now())
-
-    def screen_name(self, kind: str, language: str) -> str:
-        """Return the name of the screen that shows ``kind`` (the kind itself if none)."""
-        key = self.screens.get(kind)
-        return kind if key is None else tr(key, language)
 
     def make_examples(self, parent: Path, name: str) -> Path:
         """Make the example workspace ``parent/name``; an existing one is reopened as it is.
@@ -820,6 +795,17 @@ class SettingsViewModel:
     def set_last_screen(self, key: str) -> None:
         """Remember the screen shown last."""
         self.store.set("last_screen", key)
+
+    @property
+    def version(self) -> str:
+        """The version of the app shown (design note 22.15): ``simple`` until ``nerd`` is chosen."""
+        return "nerd" if self.store.get("version") == "nerd" else "simple"
+
+    def set_version(self, version: str) -> None:
+        """Choose the easy version or the one with everything in sight."""
+        if version not in VERSIONS:
+            raise AppError("error.preference", name="version", value=version)
+        self.store.set("version", version)
 
     # ---------------------------------------------------------------------- the app's own
     def preferences(self) -> Preferences:

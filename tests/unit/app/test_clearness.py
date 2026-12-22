@@ -22,7 +22,7 @@ from qrlab.experiments.workspace import list_configs
 from qrlab_app.main_window import MainWindow
 from qrlab_app.screen_parts import kind_text
 from qrlab_app.screens import ExperimentScreen
-from qrlab_app.simple_screen import _history_chart
+from qrlab_app.simple_screen import history_chart
 from qrlab_app.starting_words import value_text
 from qrlab_app.strings import tr_value
 from qrlab_app.viewmodels import HomeViewModel, WorkspaceViewModel
@@ -35,7 +35,7 @@ PROJECT = "example-portfolio-lab"
 def made(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Make the examples' workspace, with one lab project whose shocks and one history ran."""
     home = HomeViewModel(WorkspaceViewModel(), now=lambda: datetime(2026, 12, 21, tzinfo=UTC),
-                         examples_source=lambda: ROOT, screens={})  # fmt: skip
+                         examples_source=lambda: ROOT)  # fmt: skip
     folder = home.make_examples(tmp_path_factory.mktemp("clear"), "ws")
     for config in (folder / "configs").rglob("*.toml"):  # only the project's own answers
         config.unlink()
@@ -69,7 +69,7 @@ def test_the_page_shows_a_projects_answer_and_leads_to_the_project(
     qapp: QApplication, made: Path
 ) -> None:
     window = _opened(made)
-    window.home.question_buttons[3].click()  # What if markets fall?
+    window.go_to_key("nav.shocks")
     screen = window.stack.currentWidget()
     assert isinstance(screen, ExperimentScreen)
     assert _page(window) == "nav.shocks"
@@ -91,9 +91,11 @@ def test_the_page_shows_a_projects_answer_and_leads_to_the_project(
     window.close()
 
 
-def test_the_latest_results_open_the_projects_run(qapp: QApplication, made: Path) -> None:
+def test_a_projects_run_is_shown_from_activity(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
-    window.home.latest.itemClicked.emit(window.home.latest.item(0))
+    window.go_to(window.activity)
+    window.history.table.setCurrentCell(0, 0)
+    window.history.show_button.click()
     screen = window.stack.currentWidget()
     assert isinstance(screen, ExperimentScreen)
     assert screen.model.project == PROJECT
@@ -101,21 +103,9 @@ def test_the_latest_results_open_the_projects_run(qapp: QApplication, made: Path
     window.close()
 
 
-def test_how_much_could_i_lose_goes_where_the_answer_is(qapp: QApplication, made: Path) -> None:
-    window = _opened(made)
-    # No risk report ran, but this project's history did (another project was saved later).
-    assert window.home.model.loss_answer() == (PROJECT, "balanced")
-    window.home.question_buttons[2].click()
-    assert _page(window) == "nav.try"
-    assert window.try_page.question == "loss"
-    assert window.simple.lab.selected == PROJECT
-    assert window.try_page.cards is not None  # its numbers, not a "not run yet"
-    window.close()
-
-
 def test_a_copy_of_a_projects_analysis_reads_the_same_files(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
-    window.answer("nav.lab")
+    window.go_to_key("nav.lab")
     model = window.screen_for("history_lab").model
     source = model.selected
     assert source is not None
@@ -230,7 +220,7 @@ def test_the_short_chart_draws_every_portfolio(qapp: QApplication) -> None:
     # Only the first two were drawn, and a chart without a list of lines cannot show the others.
     dates = pd.date_range("2020-01-31", periods=3, freq="ME").strftime("%Y-%m-%d")
     frame = pd.DataFrame({n: [1.0, 2.0, 3.0] for n in "abcd"}, index=pd.Index(dates, name="date"))
-    chart = _history_chart(frame, ["A", "B", "C", "D"], [0, 1, 2, 3], "en")
+    chart = history_chart(frame, ["A", "B", "C", "D"], [0, 1, 2, 3], "en")
     assert chart is not None
     chart.draw()
     assert chart.shown() == ["A", "B", "C", "D"]
@@ -246,7 +236,7 @@ def test_every_source_we_download_from_has_a_name() -> None:
 
 def test_changes_not_saved_are_asked_about_first(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
-    window.answer("nav.lab")
+    window.go_to_key("nav.lab")
     screen = window.screen_for("history_lab")
     shown = screen.model.selected
     screen.model.select(next(s.path for s in screen.model.summaries() if s.path != shown))

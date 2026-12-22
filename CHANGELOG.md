@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A clear app, in two versions** (step 22.15, design note `docs/design/22.15-clear-app.md`).
+  - **Simple and Nerd,** a switch at the bottom of the side bar, remembered. Simple lists seven pages
+    and hides files, runs and tables; Nerd has everything. Both show the same results, and the
+    warnings stay in both. The app starts in Simple.
+  - **A new Home:** the project's portfolios on one chart, a small table, three things to do. Without
+    a folder it says what a working folder is and how to begin.
+  - ***How it works*,** a page with the parts of the app in plain words and a button to each.
+    "Workspace" is now "working folder" in the whole app, with its own menu in the side bar.
+  - **Flat pages:** an analysis is chosen from a drop-down list, and its settings open in place of its
+    results. Pages are made ready while nobody clicks, so a first click no longer freezes the window.
+  - **Charts** have lighter grids and, on the plain ones, the names next to the lines.
+  - **Six starting mixes** instead of three, from cash to all shares (invented weights, not advice).
+
 - **Projections that count what the window does not know** (step 22.14, design note
   `docs/design/22.14-honest-bands.md`).
   - **A setting, `estimation_uncertainty`,** for the methods `estimated` and `bootstrap` of
@@ -412,6 +425,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **No small windows flash at a click in the app** (step 22.15, design note
+  `docs/design/22.15-clear-app.md`): parts of a page were shown before the page took them, and
+  Windows opened each as a window of its own. A test opens every page and tab and finds none.
+- **Histories that end in different months are compared** on the months they share, and the page says
+  so; one month more in a portfolio used to leave the comparison without a chart.
+- **With the largest text the app fits a 1280×800 screen,** and no chart, caution or sentence is cut.
 - "Confronta" no longer fails to open when a project's data file is missing.
 - The short comparison chart draws every portfolio chosen; it drew only the first two.
 - A portfolio ticked in one project is no longer ticked in another.

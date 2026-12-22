@@ -13,6 +13,7 @@ import tomli_w
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetItem
 
+from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.charts import ChartModel
@@ -74,7 +75,7 @@ class User:
 
 
 def _window(user: User) -> MainWindow:
-    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
     window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.home.open_button.click()
@@ -89,7 +90,9 @@ def _selected(window: MainWindow) -> str | None:
 
 def _examples(tmp_path: Path) -> Path:
     return HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(),
+        now=lambda: NOW,
+        examples_source=lambda: ROOT,
     ).make_examples(tmp_path, "ws")
 
 
@@ -292,18 +295,20 @@ def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
     lab.run_button.click()
     assert "update the program" in lab.message.text()
     lab.example_button.click()
-    window.workspace_opened()  # another workspace: nothing selected
-    assert _selected(window) is None
+    window.lab.model.set_text(window.lab.model.text + "# not saved\n")
+    window.workspace_opened()  # another workspace: Home shows the project saved last, as saved
+    assert _selected(window) == window.lab.model.latest()
+    assert not window.lab.model.dirty
     window.close()
 
 
 def test_the_screen_without_a_workspace(qapp: QApplication, tmp_path: Path) -> None:
     user = User(tmp_path)
-    settings = SettingsViewModel(Memory(), system_language="en_GB")
+    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
     window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.lab.refresh()
-    assert window.lab.message.text() == "Open a workspace first (Home)."
+    assert window.lab.message.text() == "Open a working folder first (Home)."
     assert not window.lab.new_button.isEnabled()
     window.close()
 

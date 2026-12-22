@@ -9,7 +9,7 @@ from PySide6.QtGui import QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
 from qrlab_app import theme
-from qrlab_app.main_window import NAV_ICONS, NAVIGATION
+from qrlab_app.main_window import NAV_ICONS, NAVIGATION, SECTION_ICONS
 from qrlab_app.theme import DARK, LIGHT, apply_theme, current_palette, icon, stylesheet
 
 
@@ -27,7 +27,7 @@ def test_the_type_scale_follows_the_body_size() -> None:
     sheet = stylesheet(LIGHT, points=10)
     assert "font-size: 10pt" in sheet  # body
     assert "font-size: 16.0pt" in sheet  # title, 1.6 times
-    assert "font-size: 8.5pt" in sheet  # captions and sections
+    assert "font-size: 9.5pt" in sheet  # captions and sections: 8.5 until 22.15
     assert "font-size: 12pt" in stylesheet(LIGHT, points=12)
 
 
@@ -85,9 +85,9 @@ def test_every_page_has_a_shipped_icon(qapp: QApplication) -> None:
     licence = (theme.ICONS / "LICENSE-tabler.txt").read_text(encoding="utf-8")
     assert licence.startswith("MIT License")
     shipped = {p.stem for p in theme.ICONS.glob("*.svg")}
-    assert shipped == set(NAV_ICONS.values()) | set(theme.STYLE_ICONS) | set(
-        theme.CONTROL_ICONS
-    )  # no icon shipped unused
+    of_pages = {*NAV_ICONS.values(), *SECTION_ICONS.values()}
+    # No icon is shipped unused.
+    assert shipped == of_pages | set(theme.STYLE_ICONS) | set(theme.CONTROL_ICONS)
 
 
 def test_the_typeface() -> None:

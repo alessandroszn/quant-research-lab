@@ -161,7 +161,7 @@ def test_analyses_and_their_short_forms(tmp_path: Path) -> None:
 
 def test_check_run_all_and_the_comparison(tmp_path: Path) -> None:
     folder = HomeViewModel(
-        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT, screens={}
+        WorkspaceViewModel(), now=lambda: NOW, examples_source=lambda: ROOT
     ).make_examples(tmp_path, "ws")
     model = _model(folder)
     model.copy_example()

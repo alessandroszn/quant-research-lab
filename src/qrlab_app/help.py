@@ -29,6 +29,7 @@ __all__ = ["HELP_PAGES", "help_markdown", "methodology_folder", "page_markdown",
 HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         "nav.home": (),
+        "nav.guide": (),
         "nav.try": ("overfitting", "projections", "survivorship-bias"),
         "nav.compare": ("overfitting", "projections", "look-ahead-bias"),
         "nav.portfolios": ("personal-data", "currency-errors"),

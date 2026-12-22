@@ -31,13 +31,13 @@ SIMPLE_EN = {
     "settings.open_other": "Open another folder\N{HORIZONTAL ELLIPSIS}",
     "settings.folder": "Working folder",
     # opening a folder
-    "home.inside": "{chosen} is part of a workspace, so the workspace was opened: {path}",
+    "home.inside": "{chosen} is part of a working folder, so that one was opened: {path}",
     "home.not_workspace": (
-        "{folder} is not a workspace. Make it one? Four folders will be added inside it: "
+        "{folder} is not a working folder. Make it one? Four folders will be added inside it: "
         "configs, data, portfolios and results."
     ),
     "home.left_alone": "{folder} was left as it is.",
-    "error.not_workspace": "{folder} is not a workspace.",
+    "error.not_workspace": "{folder} is not a working folder.",
     # screens that open on something
     "screen.first_run": "Never run yet: check the settings, then press Run.",
     "screen.nothing_title": "Nothing here yet.",
@@ -138,7 +138,7 @@ SIMPLE_EN = {
     "simple.accessible_bar": "{label}: {value}",
     # comparing
     "compare.choose": "Portfolios to compare (up to {count})",
-    "compare.none": "Make at least one portfolio in Try a portfolio.",
+    "compare.none": "Here your portfolios stand side by side: make the first one.",
     "compare.to_run": "Some numbers are missing or out of date: press Calculate.",
     "compare.goal_flat": "Every portfolio has the same chance of reaching the goal: this goal "
     "does not tell them apart.",
@@ -152,6 +152,99 @@ SIMPLE_EN = {
         "futures are a model."
     ),
     # data in words
+    "compare.other_dates": (
+        "One of these histories has months another one does not have: the chart covers the months "
+        "they share, each number its own whole history."
+    ),
+    # the versions, the working folder, Home and the guide (design note 22.15)
+    "version.label": "Version of the app",
+    "version.simple": "Easy",
+    "version.nerd": "Nerd",
+    "version.simple_tip": "The pages you need to try and compare portfolios.",
+    "version.nerd_tip": "Every page, every setting and the files behind them.",
+    "folder.none": "No folder open",
+    "folder.button": "Working folder: {name}",
+    "folder.tip": "It keeps your funds, portfolios, data and results.",
+    "folder.explorer": "Show it in Explorer",
+    "folder.what": "What is this?",
+    "home.start": "Let's begin",
+    "home.start_text": (
+        "The app keeps everything in a folder of yours, the working folder: your funds, the "
+        "portfolios you try, the market data and the results. Nothing leaves this computer, and "
+        "the folder is yours to move or copy."
+    ),
+    "home.step1": "Choose a folder",
+    "home.step1_text": "A new one, one you already have, or the examples to look around.",
+    "home.step2": "Try a portfolio",
+    "home.step2_text": "Start from an invented one, move the weights and press Calculate.",
+    "home.step3": "Compare",
+    "home.step3_text": "Up to four side by side: how they did, how far they fell, your goal.",
+    "home.projects": "Change project",
+    "home.empty": "No portfolio yet",
+    "home.empty_text": "Start from an invented one: its numbers will appear here.",
+    "home.ready": "Your portfolios, ready to calculate.",
+    "home.col_return": "A year",
+    "home.col_fall": "Worst fall",
+    "home.col_goal": "Reaches {goal}",
+    "home.goal": "the goal",
+    "home.caution": "The past is one history only; the chance comes from simulated futures.",
+    "home.compare": "Compare in detail",
+    "home.try": "Try a portfolio",
+    "home.try_text": "Move the weights and see what changes.",
+    "home.funds": "Enter my funds",
+    "home.funds_text": "The ones you own, with what you bought and sold.",
+    "home.crash": "What if markets crash?",
+    "home.crash_text": "The same portfolio through a crisis.",
+    "home.data_age": "Market data updated {age}.",
+    "nav.guide": "How it works",
+    "nav.guide.question": "The parts of the app in plain words, and where to find them.",
+    "help.nav.guide": "What the working folder, a project, a report and the data are.",
+    "guide.go": "Go to {page}",
+    "guide.folder": "The working folder",
+    "guide.folder_text": (
+        "A normal folder on your computer where the app keeps everything: your funds, the "
+        "projects, the data and the results. You can have more than one, for example one with "
+        "your real funds and one to play in. Its name is at the top on the left: click it to "
+        "open another one."
+    ),
+    "guide.funds": "My funds",
+    "guide.funds_text": (
+        "The funds you really own, with what you bought and sold. The app works out returns, "
+        "costs, taxes and risks. They stay in the working folder, on this computer."
+    ),
+    "guide.try": "Trying a portfolio",
+    "guide.try_text": (
+        "You own nothing here: you choose how much goes into each building block, an index such "
+        "as world shares, and see how it did, how far it fell, what a crash would do and "
+        "whether it reaches your goal."
+    ),
+    "guide.project": "A project",
+    "guide.project_text": (
+        "A group of up to six portfolios compared under the same rules: same months, same "
+        "currency, same costs, same goal. That is why their numbers can stand side by side."
+    ),
+    "guide.report": "The report",
+    "guide.report_text": (
+        "A document about the funds you own, on one date: what is inside them, how they did and "
+        "what they cost. It can be printed or saved."
+    ),
+    "guide.data": "The data",
+    "guide.data_text": (
+        "Prices, rates and inflation come from official sites, free of charge, with their "
+        "source and date. When a file is missing the page says so and offers to download it."
+    ),
+    "guide.versions": "Easy or Nerd",
+    "guide.versions_text": (
+        "The switch at the bottom on the left. Easy shows the pages to try and compare "
+        "portfolios; Nerd adds every analysis, every setting and the files behind them. The "
+        "numbers are the same, and nothing is lost when you switch."
+    ),
+    "guide.trust": "How far to trust the numbers",
+    "guide.trust_text": (
+        "The past happened once, and the future is simulated with a model: the answers are "
+        "ranges, not promises. The more portfolios you try, the more the best one owes to luck. "
+        "This is analysis, not investment advice."
+    ),
     "data.source_line": "{source} ({count})",
     "data.by_source": "Source and dataset|Updated|Read by|Terms of use",
     "data.pieces": "{name}: {count} files",
@@ -183,13 +276,13 @@ SIMPLE_IT = {
     ),
     "settings.open_other": "Apri un'altra cartella\N{HORIZONTAL ELLIPSIS}",
     "settings.folder": "Cartella di lavoro",
-    "home.inside": "{chosen} fa parte di un workspace, quindi ho aperto il workspace: {path}",
+    "home.inside": "{chosen} fa parte di una cartella di lavoro, quindi ho aperto quella: {path}",
     "home.not_workspace": (
-        "{folder} non è un workspace. Vuoi che lo diventi? Dentro verranno aggiunte quattro "
-        "cartelle: configs, data, portfolios e results."
+        "{folder} non è una cartella di lavoro. Vuoi che lo diventi? Dentro verranno aggiunte "
+        "quattro cartelle: configs, data, portfolios e results."
     ),
     "home.left_alone": "{folder} è rimasta com'era.",
-    "error.not_workspace": "{folder} non è un workspace.",
+    "error.not_workspace": "{folder} non è una cartella di lavoro.",
     "screen.first_run": "Mai eseguita: controlla le impostazioni, poi premi Esegui.",
     "screen.nothing_title": "Qui non c'è ancora niente.",
     "screen.nothing_yet": "Parti da un esempio già compilato, poi cambia quello che vuoi.",
@@ -287,7 +380,7 @@ SIMPLE_IT = {
     ),
     "simple.accessible_bar": "{label}: {value}",
     "compare.choose": "Portafogli da confrontare (fino a {count})",
-    "compare.none": "Crea almeno un portafoglio in Prova un portafoglio.",
+    "compare.none": "Qui i tuoi portafogli stanno fianco a fianco: crea il primo.",
     "compare.to_run": "Alcuni numeri mancano o non sono aggiornati: premi Calcola.",
     "compare.goal_flat": "Tutti i portafogli hanno la stessa probabilità di arrivare "
     "all'obiettivo: così l'obiettivo non li distingue.",
@@ -299,6 +392,101 @@ SIMPLE_IT = {
     "compare.caution": (
         "Nessun portafoglio qui è il migliore: il passato è una storia sola, e i futuri simulati "
         "sono un modello."
+    ),
+    "compare.other_dates": (
+        "Una di queste storie ha mesi che un'altra non ha: il grafico copre i mesi in comune, "
+        "ogni numero tutta la sua storia."
+    ),
+    # le versioni, la cartella di lavoro, la Home e la guida (nota di design 22.15)
+    "version.label": "Versione dell'app",
+    "version.simple": "Semplice",
+    "version.nerd": "Nerd",
+    "version.simple_tip": "Le pagine che servono per provare e confrontare portafogli.",
+    "version.nerd_tip": "Tutte le pagine, tutte le impostazioni e i file che ci sono dietro.",
+    "folder.none": "Nessuna cartella aperta",
+    "folder.button": "Cartella di lavoro: {name}",
+    "folder.tip": "Contiene i tuoi fondi, i portafogli, i dati e i risultati.",
+    "folder.explorer": "Mostrala in Esplora file",
+    "folder.what": "Che cos'è?",
+    "home.start": "Cominciamo",
+    "home.start_text": (
+        "L'app tiene tutto in una cartella tua, la cartella di lavoro: i tuoi fondi, i "
+        "portafogli che provi, i dati di mercato e i risultati. Niente esce da questo computer, "
+        "e la cartella puoi spostarla o copiarla come vuoi."
+    ),
+    "home.step1": "Scegli una cartella",
+    "home.step1_text": "Una nuova, una che hai già, oppure gli esempi per dare un'occhiata.",
+    "home.step2": "Prova un portafoglio",
+    "home.step2_text": "Parti da uno inventato, sposta i pesi e premi Calcola.",
+    "home.step3": "Confronta",
+    "home.step3_text": "Fino a quattro fianco a fianco: come sono andati, quanto sono scesi, "
+    "l'obiettivo.",
+    "home.projects": "Cambia progetto",
+    "home.empty": "Ancora nessun portafoglio",
+    "home.empty_text": "Parti da uno inventato: i suoi numeri compariranno qui.",
+    "home.ready": "I tuoi portafogli, pronti da calcolare.",
+    "home.col_return": "All'anno",
+    "home.col_fall": "Caduta peggiore",
+    "home.col_goal": "Raggiunge {goal}",
+    "home.goal": "l'obiettivo",
+    "home.caution": "Il passato è una storia sola; la probabilità viene da futuri simulati.",
+    "home.compare": "Confronta nel dettaglio",
+    "home.try": "Prova un portafoglio",
+    "home.try_text": "Sposta i pesi e guarda cosa cambia.",
+    "home.funds": "Inserisci i miei fondi",
+    "home.funds_text": "Quelli che possiedi, con acquisti e vendite.",
+    "home.crash": "E se i mercati crollano?",
+    "home.crash_text": "Lo stesso portafoglio dentro una crisi.",
+    "home.data_age": "Dati di mercato aggiornati {age}.",
+    "nav.guide": "Come funziona",
+    "nav.guide.question": "Le parti dell'app in parole semplici, e dove trovarle.",
+    "help.nav.guide": "Che cosa sono la cartella di lavoro, un progetto, un report e i dati.",
+    "guide.go": "Vai a {page}",
+    "guide.folder": "La cartella di lavoro",
+    "guide.folder_text": (
+        "Una normale cartella del tuo computer in cui l'app tiene tutto: i tuoi fondi, i "
+        "progetti, i dati e i risultati. Puoi averne più di una, per esempio una con i tuoi "
+        "fondi veri e una per giocare. Il suo nome è in alto a sinistra: cliccalo per aprirne "
+        "un'altra."
+    ),
+    "guide.funds": "I miei fondi",
+    "guide.funds_text": (
+        "I fondi che possiedi davvero, con acquisti e vendite. L'app ne ricava rendimenti, "
+        "costi, tasse e rischi. Restano nella cartella di lavoro, su questo computer."
+    ),
+    "guide.try": "Provare un portafoglio",
+    "guide.try_text": (
+        "Qui non possiedi niente: scegli quanto mettere in ogni mattone, cioè un indice come le "
+        "azioni mondiali, e vedi come è andato, quanto è sceso, cosa farebbe un crollo e se "
+        "arriva al tuo obiettivo."
+    ),
+    "guide.project": "Un progetto",
+    "guide.project_text": (
+        "Un gruppo di massimo sei portafogli confrontati con le stesse regole: stessi mesi, "
+        "stessa valuta, stessi costi, stesso obiettivo. Per questo i loro numeri si possono "
+        "mettere fianco a fianco."
+    ),
+    "guide.report": "Il report",
+    "guide.report_text": (
+        "Un documento sui fondi che possiedi, a una certa data: cosa c'è dentro, come sono "
+        "andati e quanto costano. Si può stampare o salvare."
+    ),
+    "guide.data": "I dati",
+    "guide.data_text": (
+        "Prezzi, tassi e inflazione vengono da siti ufficiali, gratuiti, con fonte e data. "
+        "Quando manca un file la pagina lo dice e propone di scaricarlo."
+    ),
+    "guide.versions": "Semplice o Nerd",
+    "guide.versions_text": (
+        "L'interruttore in basso a sinistra. Semplice mostra le pagine per provare e "
+        "confrontare portafogli; Nerd aggiunge tutte le analisi, tutte le impostazioni e i file "
+        "che ci sono dietro. I numeri sono gli stessi, e cambiando non si perde niente."
+    ),
+    "guide.trust": "Quanto fidarsi dei numeri",
+    "guide.trust_text": (
+        "Il passato è successo una volta sola e il futuro è simulato con un modello: le "
+        "risposte sono intervalli, non promesse. Più portafogli provi, più il migliore deve "
+        "alla fortuna. Questa è analisi, non consulenza finanziaria."
     ),
     "data.source_line": "{source} ({count})",
     "data.by_source": "Fonte e dataset|Aggiornato|Letto da|Termini d'uso",

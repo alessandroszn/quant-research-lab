@@ -20,7 +20,7 @@ _EN = {
     "app.title_workspace": "Quant Research Lab — {name}",
     "app.disclaimer": (
         "Research analytics, not investment advice. Every number comes from the qrlab library "
-        "through the same runner as the command line."
+        "with the same calculations as the command line."
     ),
     "language.en": "English",
     "language.it": "Italiano",
@@ -42,11 +42,11 @@ _EN = {
     "nav.data": "Data",
     "nav.activity": "Activity",
     "nav.settings": "Settings",
-    "nav.section.mine": "My portfolios",
+    "nav.section.mine": "My funds",
     "nav.section.try": "Try and compare",
     "nav.section.time": "Past, future, crises",
     "nav.section.build": "Build and research",
-    "nav.home.question": "What do you want to understand today?",
+    "nav.home.question": "Your portfolios at a glance, and what to do next.",
     "nav.portfolios.question": "Describe what you hold: your funds and your transactions.",
     "nav.portfolio.question": "How is my portfolio doing? Returns, costs, composition.",
     "nav.risk.question": "How much could I lose, and what would a crisis do to it?",
@@ -61,57 +61,40 @@ _EN = {
     "nav.options.question": "What is an option worth, and how does its value move?",
     "nav.premia.question": "What does a unit of exposure to a factor earn across portfolios?",
     "nav.backtests.question": "Strategies tested on history, and the reproduced studies.",
-    "nav.data.question": "The data files of this workspace: source, date and terms.",
+    "nav.data.question": "The data files of this working folder: source, date and terms.",
     "nav.activity.question": "The analyses running now, and every analysis run so far.",
     "nav.settings.question": "Language, appearance, numbers, charts, runs and starting values.",
     "status.idle": "No analysis running.",
     "status.waiting": "{count} analyses waiting.",
     "status.running": "Running {name} ({seconds} s); {count} waiting.",
-    "home.examples": "Open the examples",
+    "home.examples": "See the examples (invented numbers)",
     "home.examples_where": "Where should the examples folder be made?",
     "home.examples_folder": "Quant Research Lab - examples",
     "home.examples_made": "The examples are in {path}. Every number in them is synthetic.",
     "home.examples_missing": "This installation has no examples.",
     "error.examples": "The examples could not be made in {folder}: {message}",
-    "home.q.future.title": "Will I reach my goal?",
-    "home.q.future.text": "Compare portfolios over thousands of simulated futures.",
-    "home.q.past.title": "How would it have gone in the past?",
-    "home.q.past.text": "An allocation through history's crises, with costs and taxes.",
-    "home.q.risk.title": "How much could I lose?",
-    "home.q.risk.text": "Value at risk, expected shortfall and what a crisis would do.",
-    "home.q.shocks.title": "What if markets fall?",
-    "home.q.shocks.text": "Shocks to equities, rates, currencies and inflation.",
-    "home.go": "Open «{screen}»",
-    "home.need_workspace": "Open the examples, or a workspace, to start.",
-    "home.latest": "Latest results",
-    "home.no_runs": "No analysis has been run here yet.",
     "home.run_examples": "Run the examples",
-    "home.queued": "{count} examples in line: their results will appear here.",
-    "home.run_line": "{name}  ·  {screen}  ·  {when}  ·  {status}",
-    "home.data": "Data",
-    "home.data_none": "No building-block data in this workspace yet: import it on the Data screen.",
-    "home.data_state": "{count} building-block datasets, updated {newest} to {oldest} days ago.",
-    "home.data_missing": "Not in this workspace yet: {count} (for example {examples}).",
+    "home.queued": "{count} examples in line: their results will appear in Activity.",
+    "home.data_none": "No data for the building blocks here yet: import it on the Data page.",
+    "home.data_state": "{count} data series for the blocks, updated {newest} to {oldest} days ago.",
     "home.data_broken": (
         "The link to the data is broken: it points to {target}, which no longer exists. The "
-        "files are not lost; link the folder again, or open the right workspace."
+        "files are not lost; link the folder again, or open the right working folder."
     ),
-    "home.data_other": "Other data files: {count}.",
-    "home.go_data": "Go to Data",
-    "home.no_recent": "No recent workspaces.",
-    "home.open": "Open workspace…",
+    "home.open": "Open a folder I already have…",
     "screen.empty": "No configs for this analysis yet: make the first with New analysis…",
     "history.empty": "No analysis has been run yet: run one from its screen, or the examples "
     "from Home.",
     "data.empty": "No data files yet: import one you downloaded, or open the examples from Home.",
-    "home.create": "Create workspace…",
-    "home.none": "No workspace open.",
-    "home.current": "Workspace: {path}",
-    "home.recent": "Recent workspaces",
+    "home.create": "Make my folder…",
+    "home.none": "No working folder open.",
     "home.missing": "{path} (not found)",
     "screen.of_project": "Part of the project «{name}»: its settings are changed there.",
     "screen.open_project": "Open the project",
-    "screen.configs": "Configs",
+    "screen.own": "My analyses",
+    "history.show": "Show its page",
+    "screen.groups": "Project",
+    "screen.configs": "Choose an analysis",
     "screen.results_tab": "Results",
     "screen.settings_tab": "Settings",
     "screen.explore_tab": "Explore",
@@ -148,7 +131,7 @@ _EN = {
     "screen.run": "Run",
     "screen.open_report": "Open report",
     "screen.open_folder": "Open folder",
-    "screen.no_workspace": "Open a workspace first (Home).",
+    "screen.no_workspace": "Open a working folder first (Home).",
     "screen.new_name": "File name for the new config (without .toml):",
     "screen.kind": "Kind of the new config:",
     "screen.overwrite": "{name} already has outputs from an earlier run. Replace them?",
@@ -234,12 +217,12 @@ _EN = {
     ),
     "start.cannot_open": "Cannot open {path}: {message}",
     "start.outside": (
-        "{name} is not in a workspace's lab folder. It opens once copied into a workspace; "
-        "the file itself stays where it is."
+        "{name} is not in a working folder's lab folder. It opens once copied into a working "
+        "folder; the file itself stays where it is."
     ),
     "start.copy_here": "Copy it into {folder}",
-    "start.choose": "Choose a workspace…",
-    "start.choose_title": "Workspace to copy the project into",
+    "start.choose": "Choose a working folder…",
+    "start.choose_title": "Working folder to copy the project into",
     "lab.compare_none": "No comparison yet: check the project and run it.",
     "lab.compare_note": "Each number is copied from the analysis that wrote it, with its tag; the "
     "full table is under Details.",
@@ -300,10 +283,10 @@ _EN = {
     "help.more": "Read more (in English)",
     "help.no_pages": "The method pages are not in this installation.",
     "help.back": "Back",
-    "help.nav.home": "Start here: open a workspace or the examples, and see your latest results "
-    "and the state of your data.",
+    "help.nav.home": "Start here: open a working folder or the examples, see your portfolios side "
+    "by side and choose what to do next.",
     "help.nav.portfolios": "Your portfolios: positions and transactions imported from your "
-    "broker's files, kept only in this workspace's data folder.",
+    "broker's files, kept only in this working folder's data folder.",
     "help.nav.portfolio": "A report on one portfolio: time-weighted and money-weighted returns, "
     "kept apart, its value, the funds' look-through and the health checks.",
     "help.nav.risk": "How much a portfolio could lose: volatility, value at risk and expected "
@@ -333,15 +316,15 @@ _EN = {
     "so they flatter what comes next.",
     "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
     "their timing and costs stated.",
-    "help.nav.data": "The data in this workspace, where it came from and its terms of use; what "
+    "help.nav.data": "The data in this working folder, where it came from and its terms; what "
     "your analyses still need.",
-    "help.nav.activity": "The runs of this session, and every recorded run of the workspace.",
-    "help.nav.settings": "Language, recent workspaces and information about the program.",
+    "help.nav.activity": "The runs of this session, and every recorded run of the working folder.",
+    "help.nav.settings": "Language, recent working folders and information about the program.",
     "data.age_today": "today",
     "data.age_yesterday": "yesterday",
     "data.age_days": "{days} days ago",
     "data.needs": "What your analyses need",
-    "data.needs_line": "{name}: not in this workspace yet: {datasets}.",
+    "data.needs_line": "{name}: not in this working folder yet: {datasets}.",
     "data.needs_none": "Every analysis here has the data it needs.",
     "data.details": "Technical details: every file, its size and SHA-256",
     "source.bundesbank": "Deutsche Bundesbank",
@@ -404,7 +387,7 @@ _EN = {
     "history.columns": "Finished|Name|Kind|Status|Configurations|Folder|Error",
     "history.open": "Open folder",
     "settings.language": "Language",
-    "settings.recent": "Recent workspaces",
+    "settings.recent": "Recent folders",
     "settings.remove": "Remove",
     "settings.clear": "Clear",
     "settings.about": "About",
@@ -491,7 +474,7 @@ _EN = {
     "status.failure": "failure",
     "error.no_record": "No record.json in {folder}: the run did not finish.",
     "error.not_folder": "{folder} is not a folder.",
-    "error.workspace": "Cannot use {folder} as a workspace: {message}",
+    "error.workspace": "Cannot use {folder} as a working folder: {message}",
     "error.unknown_kinds": "Unknown kinds: {kinds}.",
     "error.not_on_screen": "{kind} is not shown on this screen.",
     "error.no_selection": "No config is selected.",
@@ -568,14 +551,14 @@ _EN = {
     "guided.sum": "Total: {total}",
     "guided.sum_off": "Total: {total}, not 100 %",
     "guided.chosen": "Chosen ({count}): {names}",
-    "guided.data_found": "Data: {count} files from this workspace, the newest of each.",
+    "guided.data_found": "Data: {count} files from this working folder, the newest of each.",
     "guided.data_none": "This analysis reads no data files.",
     "guided.data_missing": (
-        "Missing in this workspace: {datasets}. Import them on the Data screen, or download "
+        "Missing in this working folder: {datasets}. Import them on the Data screen, or download "
         "them with qrlab fetch."
     ),
     "guided.data_problem": "The data cannot be told yet: {problem}",
-    "guided.use_data": "Use this workspace's data",
+    "guided.use_data": "Use this working folder's data",
     "screen.comments": ("Saving from the form writes {name} without its comments. Save anyway?"),
     "form.kind": "Kind: {kind}",
     "form.add": "Add",
@@ -680,7 +663,7 @@ _EN = {
     ),
     "form.fit_matrix": "Make it {count} by {count}",
     "form.no_files": (
-        "The files are chosen from this workspace's data when you pick the building blocks."
+        "The files are chosen from this working folder's data when you pick the building blocks."
     ),
     "form.more_files": "Show the {count} other files it can read",
     "form.fewer_files": "Hide the files not used",
@@ -727,7 +710,7 @@ _IT = {
     "app.title_workspace": "Quant Research Lab — {name}",
     "app.disclaimer": (
         "Analisi a scopo di ricerca, non consulenza finanziaria. Ogni numero viene dalla "
-        "libreria qrlab, tramite lo stesso runner della riga di comando."
+        "libreria qrlab, con gli stessi calcoli della riga di comando."
     ),
     "language.en": "English",
     "language.it": "Italiano",
@@ -749,11 +732,11 @@ _IT = {
     "nav.data": "Dati",
     "nav.activity": "Attività",
     "nav.settings": "Impostazioni",
-    "nav.section.mine": "I miei portafogli",
+    "nav.section.mine": "I miei fondi",
     "nav.section.try": "Prova e confronta",
     "nav.section.time": "Passato, futuro, crisi",
     "nav.section.build": "Costruisci e ricerca",
-    "nav.home.question": "Cosa vuoi capire oggi?",
+    "nav.home.question": "I tuoi portafogli a colpo d'occhio, e cosa fare adesso.",
     "nav.portfolios.question": "Descrivi cosa possiedi: i tuoi fondi e i tuoi movimenti.",
     "nav.portfolio.question": "Come va il mio portafoglio? Rendimenti, costi, composizione.",
     "nav.risk.question": "Quanto potrei perdere, e cosa gli farebbe una crisi?",
@@ -768,61 +751,46 @@ _IT = {
     "nav.options.question": "Quanto vale un'opzione, e come si muove il suo valore?",
     "nav.premia.question": "Quanto rende un'unità di esposizione a un fattore tra i portafogli?",
     "nav.backtests.question": "Strategie provate sulla storia, e gli studi riprodotti.",
-    "nav.data.question": "I file di dati di questo workspace: fonte, data e condizioni d'uso.",
+    "nav.data.question": "I file di dati di questa cartella: fonte, data e condizioni d'uso.",
     "nav.activity.question": "Le analisi in corso ora, e tutte quelle eseguite finora.",
     "nav.settings.question": "Lingua, aspetto, numeri, grafici, esecuzioni e valori di partenza.",
     "status.idle": "Nessuna analisi in corso.",
     "status.waiting": "{count} analisi in attesa.",
     "status.running": "In corso: {name} ({seconds} s); {count} in attesa.",
-    "home.examples": "Apri gli esempi",
+    "home.examples": "Guarda gli esempi (numeri inventati)",
     "home.examples_where": "Dove creare la cartella degli esempi?",
     "home.examples_folder": "Quant Research Lab - esempi",
     "home.examples_made": "Gli esempi sono in {path}. Ogni numero al loro interno è sintetico.",
     "home.examples_missing": "Questa installazione non contiene gli esempi.",
     "error.examples": "Non è stato possibile creare gli esempi in {folder}: {message}",
-    "home.q.future.title": "Arrivo al mio obiettivo?",
-    "home.q.future.text": "Confronta portafogli su migliaia di futuri simulati.",
-    "home.q.past.title": "Come sarebbe andata in passato?",
-    "home.q.past.text": "Un'allocazione nelle crisi della storia, con costi e tasse.",
-    "home.q.risk.title": "Quanto potrei perdere?",
-    "home.q.risk.text": "Value at risk, expected shortfall e cosa farebbe una crisi.",
-    "home.q.shocks.title": "E se i mercati crollano?",
-    "home.q.shocks.text": "Shock su azioni, tassi, valute e inflazione.",
-    "home.go": "Apri «{screen}»",
-    "home.need_workspace": "Apri gli esempi, o un workspace, per iniziare.",
-    "home.latest": "Ultimi risultati",
-    "home.no_runs": "Qui non è stata ancora eseguita nessuna analisi.",
     "home.run_examples": "Esegui gli esempi",
-    "home.queued": "{count} esempi in coda: i risultati compariranno qui.",
-    "home.run_line": "{name}  ·  {screen}  ·  {when}  ·  {status}",
-    "home.data": "Dati",
+    "home.queued": "{count} esempi in coda: i risultati compariranno in Attività.",
     "home.data_none": (
-        "Ancora nessun dato dei mattoni in questo workspace: importalo nella schermata Dati."
+        "Ancora nessun dato per i mattoni in questa cartella: importalo nella pagina Dati."
     ),
-    "home.data_state": "{count} dataset dei mattoni, aggiornati da {newest} a {oldest} giorni fa.",
-    "home.data_missing": "Non ancora in questo workspace: {count} (ad esempio {examples}).",
+    "home.data_state": (
+        "{count} serie di dati per i mattoni, aggiornate da {newest} a {oldest} giorni fa."
+    ),
     "home.data_broken": (
         "Il collegamento ai dati è rotto: punta a {target}, che non esiste più. I file non "
-        "sono persi; ricollega la cartella, o apri il workspace giusto."
+        "sono persi; ricollega la cartella dei dati, o apri la cartella di lavoro giusta."
     ),
-    "home.data_other": "Altri file di dati: {count}.",
-    "home.go_data": "Vai ai Dati",
-    "home.no_recent": "Nessun workspace recente.",
-    "home.open": "Apri workspace…",
+    "home.open": "Apri una cartella che ho già…",
     "screen.empty": "Ancora nessuna configurazione per questa analisi: crea la prima con "
     "Nuova analisi…",
     "history.empty": "Ancora nessuna analisi eseguita: eseguine una dalla sua schermata, o gli "
     "esempi dalla Home.",
     "data.empty": "Ancora nessun file di dati: importane uno scaricato, o apri gli esempi dalla "
     "Home.",
-    "home.create": "Crea workspace…",
-    "home.none": "Nessun workspace aperto.",
-    "home.current": "Workspace: {path}",
-    "home.recent": "Workspace recenti",
+    "home.create": "Crea la mia cartella…",
+    "home.none": "Nessuna cartella di lavoro aperta.",
     "home.missing": "{path} (non trovato)",
     "screen.of_project": "Fa parte del progetto «{name}»: le impostazioni si cambiano lì.",
     "screen.open_project": "Apri il progetto",
-    "screen.configs": "Configurazioni",
+    "screen.own": "Le mie analisi",
+    "history.show": "Vai alla sua pagina",
+    "screen.groups": "Progetto",
+    "screen.configs": "Scegli un'analisi",
     "screen.results_tab": "Risultati",
     "screen.settings_tab": "Impostazioni",
     "screen.explore_tab": "Esplora",
@@ -860,7 +828,7 @@ _IT = {
     "screen.run": "Esegui",
     "screen.open_report": "Apri report",
     "screen.open_folder": "Apri cartella",
-    "screen.no_workspace": "Apri prima un workspace (Home).",
+    "screen.no_workspace": "Apri prima una cartella di lavoro (Home).",
     "screen.new_name": "Nome del file della nuova configurazione (senza .toml):",
     "screen.kind": "Tipo della nuova configurazione:",
     "screen.overwrite": (
@@ -949,12 +917,12 @@ _IT = {
     ),
     "start.cannot_open": "Impossibile aprire {path}: {message}",
     "start.outside": (
-        "{name} non è nella cartella lab di un workspace. Si apre dopo averlo copiato in un "
-        "workspace; il file resta dov'è."
+        "{name} non è nella cartella lab di una cartella di lavoro. Si apre dopo averlo copiato "
+        "in una di queste; il file resta dov'è."
     ),
     "start.copy_here": "Copialo in {folder}",
-    "start.choose": "Scegli un workspace…",
-    "start.choose_title": "Workspace in cui copiare il progetto",
+    "start.choose": "Scegli una cartella di lavoro…",
+    "start.choose_title": "Cartella di lavoro in cui copiare il progetto",
     "lab.compare_none": "Nessun confronto ancora: controlla il progetto ed eseguilo.",
     "lab.compare_note": "Ogni numero è copiato dall'analisi che lo ha scritto, con la sua "
     "etichetta; la tabella completa è in Dettagli.",
@@ -1017,10 +985,10 @@ _IT = {
     "help.more": "Per approfondire (in inglese)",
     "help.no_pages": "Le pagine sui metodi non sono in questa installazione.",
     "help.back": "Indietro",
-    "help.nav.home": "Si parte da qui: apri un workspace o gli esempi, e vedi gli ultimi "
-    "risultati e lo stato dei dati.",
+    "help.nav.home": "Si parte da qui: apri una cartella di lavoro o gli esempi, vedi i tuoi "
+    "portafogli fianco a fianco e scegli cosa fare.",
     "help.nav.portfolios": "I tuoi portafogli: posizioni e movimenti importati dai file del tuo "
-    "intermediario, conservati solo nella cartella dei dati di questo workspace.",
+    "intermediario, conservati solo nella cartella dei dati di questa cartella di lavoro.",
     "help.nav.portfolio": "Il report di un portafoglio: rendimento ponderato per il tempo e per "
     "il denaro, tenuti separati, il valore, la scomposizione dei fondi e i controlli di salute.",
     "help.nav.risk": "Quanto potrebbe perdere un portafoglio: volatilità, value at risk ed "
@@ -1051,16 +1019,16 @@ _IT = {
     "campione, quindi abbelliscono quello che verrà.",
     "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "
     "tempi e costi dichiarati.",
-    "help.nav.data": "I dati di questo workspace, da dove vengono e i loro termini d'uso; cosa "
+    "help.nav.data": "I dati di questa cartella, da dove vengono e i loro termini d'uso; cosa "
     "serve ancora alle tue analisi.",
     "help.nav.activity": "Le esecuzioni di questa sessione e ogni esecuzione registrata del "
-    "workspace.",
-    "help.nav.settings": "Lingua, workspace recenti e informazioni sul programma.",
+    "cartella di lavoro.",
+    "help.nav.settings": "Lingua, cartelle recenti e informazioni sul programma.",
     "data.age_today": "oggi",
     "data.age_yesterday": "ieri",
     "data.age_days": "{days} giorni fa",
     "data.needs": "Cosa serve alle tue analisi",
-    "data.needs_line": "{name}: non ancora in questo workspace: {datasets}.",
+    "data.needs_line": "{name}: non ancora in questa cartella: {datasets}.",
     "data.needs_none": "Ogni analisi qui ha i dati che le servono.",
     "data.details": "Dettagli tecnici: ogni file, la sua dimensione e lo SHA-256",
     "source.bundesbank": "Deutsche Bundesbank",
@@ -1125,7 +1093,7 @@ _IT = {
     "history.columns": "Terminata|Nome|Tipo|Stato|Configurazioni|Cartella|Errore",
     "history.open": "Apri cartella",
     "settings.language": "Lingua",
-    "settings.recent": "Workspace recenti",
+    "settings.recent": "Cartelle recenti",
     "settings.remove": "Rimuovi",
     "settings.clear": "Svuota",
     "settings.about": "Informazioni",
@@ -1214,7 +1182,7 @@ _IT = {
     "status.failure": "non riuscita",
     "error.no_record": "Nessun record.json in {folder}: l'esecuzione non è terminata.",
     "error.not_folder": "{folder} non è una cartella.",
-    "error.workspace": "Impossibile usare {folder} come workspace: {message}",
+    "error.workspace": "Impossibile usare {folder} come cartella di lavoro: {message}",
     "error.unknown_kinds": "Tipi sconosciuti: {kinds}.",
     "error.not_on_screen": "{kind} non è mostrato in questa schermata.",
     "error.no_selection": "Nessuna configurazione selezionata.",
@@ -1294,14 +1262,14 @@ _IT = {
     "guided.sum": "Totale: {total}",
     "guided.sum_off": "Totale: {total}, non 100 %",
     "guided.chosen": "Scelti ({count}): {names}",
-    "guided.data_found": "Dati: {count} file di questo workspace, i più recenti di ognuno.",
+    "guided.data_found": "Dati: {count} file di questa cartella, i più recenti di ognuno.",
     "guided.data_none": "Questa analisi non legge file di dati.",
     "guided.data_missing": (
-        "Mancano in questo workspace: {datasets}. Importali nella schermata Dati, o scaricali "
+        "Mancano in questa cartella: {datasets}. Importali nella schermata Dati, o scaricali "
         "con qrlab fetch."
     ),
     "guided.data_problem": "I dati non si possono ancora stabilire: {problem}",
-    "guided.use_data": "Usa i dati di questo workspace",
+    "guided.use_data": "Usa i dati di questa cartella",
     "screen.comments": (
         "Salvando dal modulo, {name} viene scritto senza i suoi commenti. Salvare comunque?"
     ),
@@ -1409,7 +1377,7 @@ _IT = {
         "{count} impostazioni hanno ancora il valore dell'esempio: controllale prima di avviare."
     ),
     "form.fit_matrix": "Portala a {count} per {count}",
-    "form.no_files": "I file si scelgono dai dati di questo workspace quando scegli i mattoni.",
+    "form.no_files": "I file si scelgono dai dati di questa cartella quando scegli i mattoni.",
     "form.more_files": "Mostra gli altri {count} file che può leggere",
     "form.fewer_files": "Nascondi i file non usati",
     "form.path": "Percorso",

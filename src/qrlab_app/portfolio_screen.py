@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab_app.controls import Flow
 from qrlab_app.portfolio import PortfolioViewModel, Problem
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_forms import (
@@ -142,7 +143,7 @@ class PortfolioScreen(QWidget):
         centre_layout = QVBoxLayout(centre)
         centre_layout.addWidget(self.tabs)
         centre_layout.addWidget(self.hint)
-        edit_row = QHBoxLayout()
+        edit_row = Flow()  # on two rows when the window is small or the text large
         for button in (
             self.add_button,
             self.add_instrument_button,

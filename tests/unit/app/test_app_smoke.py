@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from PySide6.QtCore import QCoreApplication, QDate, QModelIndex, QSettings, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -33,6 +34,7 @@ from qrlab.experiments.answers import Answer
 from qrlab.experiments.headlines import Headline, chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
+from qrlab_app import main_window
 from qrlab_app.app import main as app_main
 from qrlab_app.controls import TextBox
 from qrlab_app.form import FormModel
@@ -91,14 +93,14 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
-    # Six sections (design note 22.12, option A); Activity and Settings at the bottom.
+    # Seven sections (22.12, option A; 22.15); Activity and Settings at the bottom.
     sections = [window.navigation.item(r).text() for r in range(window.navigation.count())]
     assert sections == [
-        "Home", "My portfolios", "Try and compare", "Past, future, crises",
-        "Build and research", "Data",
+        "Home", "My funds", "Try and compare", "Past, future, crises",
+        "Build and research", "Data", "How it works",
     ]  # fmt: skip
     assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
-    assert len(ALL_PAGES) == 7 + len(ANALYSIS_SCREENS)  # every page is still there
+    assert len(ALL_PAGES) == 8 + len(ANALYSIS_SCREENS)  # every page is still there
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only
@@ -111,16 +113,16 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     with pytest.raises(KeyError):
         window.screen_for("nope")
     projections.refresh()
-    assert "Open a workspace first" in projections.message.text()
+    assert "Open a working folder first" in projections.message.text()
     window.data.refresh()
     window.history.refresh()
-    assert "Open a workspace first" in window.history.message.text()
+    assert "Open a working folder first" in window.history.message.text()
 
     window.home.open_button.click()
-    # Regression (22.12, B7): the folder's name on the pill, the whole path in its tooltip.
-    assert window.home.path_label.text() == f"Workspace: {root.name}"
-    assert window.home.path_label.toolTip() == str(root)
-    assert window.home.path_label.accessibleDescription() == str(root)
+    # Regression (22.12, B7): the folder's name on the button, the whole path in its tooltip.
+    assert window.folder_button.text().strip() == root.name
+    assert window.folder_button.toolTip() == str(root)
+    assert window.folder_button.accessibleDescription() == str(root)
     # Every page by a click: its section, then its tab; the tabs are the section's pages.
     for row, (_, keys) in enumerate(SECTIONS):
         window.navigation.setCurrentRow(row)
@@ -355,7 +357,7 @@ def test_italian_window_and_language_switch(qapp: QApplication, tmp_path: Path) 
     assert second.footer["nav.settings"].isChecked()
     assert second.page_keys[second.stack.currentIndex()] == "nav.settings"
     assert second.workspace.root == root
-    assert "ws" in second.home.path_label.text()
+    assert "ws" in second.folder_button.text()
     assert second.screen_for("projection").configs.count() == 1
     assert "window_geometry" in store.entries
     second.close()
@@ -653,7 +655,11 @@ def test_closing_with_runs_queued_asks_first(qapp: QApplication, tmp_path: Path)
     reopened.close()
 
 
-def test_recent_workspaces_on_home_and_settings(qapp: QApplication, tmp_path: Path) -> None:
+def _menu(window: main_window.MainWindow) -> dict[str, QAction]:
+    return {a.text(): a for a in window.folder_menu.actions() if a.text()}
+
+
+def test_recent_folders_in_the_menu_and_settings(qapp: QApplication, tmp_path: Path) -> None:
     root = _workspace(tmp_path)
     gone = tmp_path / "gone"
     gone.mkdir()
@@ -662,17 +668,14 @@ def test_recent_workspaces_on_home_and_settings(qapp: QApplication, tmp_path: Pa
     gone.rmdir()
     user = FakeUser(root)
     window = _window(user, settings)
-    assert window.home.recent.count() == 1
-    missing = window.home.recent.item(0)
-    assert missing.text().endswith("(not found)")
-    window.home.recent.itemClicked.emit(missing)  # disabled: nothing happens
-    assert window.workspace.root is None
+    missing = f"{gone.resolve()} (not found)"
+    assert not _menu(window)[missing].isEnabled()
     window.home.open_button.click()
     assert [r.path for r in settings.recent()] == [root.resolve(), gone.resolve()]
+    assert str(root.resolve()) not in _menu(window)  # the one open is not offered
 
     reopened = _window(user, settings)
-    assert reopened.home.recent.item(0).text() == str(root.resolve())
-    reopened.home.recent.itemClicked.emit(reopened.home.recent.item(0))
+    _menu(reopened)[str(root.resolve())].trigger()
     assert reopened.workspace.root == root.resolve()
 
     page = reopened.settings_screen
@@ -683,10 +686,9 @@ def test_recent_workspaces_on_home_and_settings(qapp: QApplication, tmp_path: Pa
     page.recent.setCurrentRow(1)
     page.remove_button.click()
     assert [r.path for r in settings.recent()] == [root.resolve()]
-    assert reopened.home.recent.count() == 1
+    assert missing not in _menu(reopened)
     page.clear_button.click()
     assert settings.recent() == []
-    assert reopened.home.recent.count() == 0
     window.close()
     reopened.close()
 
@@ -910,7 +912,7 @@ def test_portfolio_screen_guards(qapp: QApplication, tmp_path: Path) -> None:
     screen = window.portfolios
     screen.open_dialog = lambda dialog: True  # every form accepted as it opens
     screen.refresh()
-    assert screen.message.text() == "Open a workspace first (Home)."
+    assert screen.message.text() == "Open a working folder first (Home)."
     window.home.open_button.click()
     assert screen._save() is False  # no portfolio: a defensive path the buttons never reach
     assert screen.message.text() == "No portfolio is selected."

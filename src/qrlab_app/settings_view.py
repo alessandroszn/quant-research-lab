@@ -78,6 +78,7 @@ from qrlab_app.controls import (
     TextBox,
     Ticks,
     flowing,
+    show_when,
     small_button,
     small_icon,
 )
@@ -266,7 +267,7 @@ class SettingsView(QWidget):
         self.preset_menu.aboutToShow.connect(self._fill_presets)
         self.preset_button.setMenu(self.preset_menu)
         self.preset_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.preset_button.setVisible(whole)
+        show_when(self.preset_button, whole)
         self.fold_button = QPushButton(tr("form.open_all", language))
         self.fold_button.setProperty("role", "flat")
         self.fold_button.clicked.connect(self._open_all)
@@ -504,7 +505,7 @@ class SettingsView(QWidget):
         right = QVBoxLayout()
         right.setSpacing(3)
         about = _caption(self._about(spec) if about_text is None else about_text)
-        about.setVisible(bool(about.text()))
+        show_when(about, bool(about.text()))
         problem = _problem()
         right.addWidget(problem)
         top = Qt.AlignmentFlag.AlignTop
@@ -1110,7 +1111,7 @@ class SettingsView(QWidget):
                 column.addWidget(_record_card(label, cross, heads, controls, problem, under))
             for child in deep:
                 self._field(child, (*here, child.key), (*keys, child.key), inside, record)
-            under.setVisible(bool(deep))
+            show_when(under, bool(deep))
         column.addLayout(grid)
         if spec.kind is FieldKind.MAP:
             column.addWidget(self._adder(spec, path, keys))

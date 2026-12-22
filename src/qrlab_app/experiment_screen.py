@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
-    QSplitter,
     QStackedWidget,
     QTabWidget,
     QVBoxLayout,
@@ -23,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from qrlab_app.compare_widgets import CompareView
+from qrlab_app.controls import ListPicker, ViewSwitch, show_when
 from qrlab_app.display import (
     readable_name,
     run_time_text,
@@ -33,7 +33,7 @@ from qrlab_app.explorer import ExplorerInputs, keep
 from qrlab_app.explorer_widgets import ExplorerView, Submit
 from qrlab_app.form import FormModel
 from qrlab_app.runs import ACTIVE, CANCELLED, RUNNING, WAITING, QueueEntry, RunQueue
-from qrlab_app.screen_parts import PATH_ROLE, empty_note, section
+from qrlab_app.screen_parts import PATH_ROLE, empty_note
 from qrlab_app.settings_view import SettingsView
 from qrlab_app.starting_words import starting_line
 from qrlab_app.strings import tr, tr_value
@@ -74,13 +74,15 @@ class ExperimentScreen(QWidget):
         *,
         explore: bool = False,
         submit: Submit | None = None,
+        about: str = "",
     ) -> None:
         """Build the screen around its view-model.
 
         *Run* adds the selected config to ``queue`` (design 12.2b); ``on_queue`` is called
         with the entries this screen changed, so the window can start the next run. With
         ``explore``, the screen gains the options explorer's tab (17.7c), whose runs start
-        through ``submit`` (a worker thread by default).
+        through ``submit`` (a worker thread by default). ``about`` is what the page is for, said
+        while it has no analysis (design note 22.15, D).
         """
         super().__init__()
         self.starting: Callable[[], Mapping[str, object]] = dict  # the settings' values
@@ -93,12 +95,19 @@ class ExperimentScreen(QWidget):
         # Opens a lab project on its own page; set by the window (design note 22.13).
         self.open_project: Callable[[str], None] = lambda name: None
         self._form_due = False  # the settings page still shows an earlier text
+        self.everything = True  # the full version: see show_all
         self.configs = QListWidget()
         self.configs.itemClicked.connect(self._selected)
-        # Long names are cut with an ellipsis, not scrolled sideways (at 200 %, R11).
+        # The list opens from a drop-down; the projects have one of their own (22.15, E).
+        self.picker = ListPicker(self.configs, tr("screen.configs", language))
         self.configs.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.configs.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.configs.setWordWrap(True)  # a long name wraps instead of being cut (22.12, B6)
+        self.groups = QComboBox()
+        self.groups.setAccessibleName(tr("screen.groups", language))
+        self.groups.setToolTip(tr("screen.groups", language))
+        self.groups.setMinimumWidth(120)  # gives way before the buttons do
+        self.groups.activated.connect(self._group_picked)
         self.new_button = QPushButton(tr("screen.new", language))
         self.duplicate_button = QPushButton(tr("screen.duplicate", language))
         self.refresh_button = QPushButton(tr("screen.refresh", language))
@@ -135,6 +144,7 @@ class ExperimentScreen(QWidget):
         self.results = ResultsPanel(language, dialogs.open_path, dialogs.pick_save_file)
         # The analysis's runs, the latest first, and two of them compared (design 14.6b, R10).
         self.choices: list[RunChoice] = []
+        self._listed: list[ConfigSummary] = []
         self.compare_view: CompareView | None = None
         self.run_picker = QComboBox()
         self.run_picker.currentIndexChanged.connect(self._run_picked)
@@ -169,22 +179,16 @@ class ExperimentScreen(QWidget):
         project_layout.addWidget(self.project_button)
 
         self.empty = empty_note(tr("screen.empty", language))
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.addWidget(section(tr("screen.configs", language)))
-        left_layout.addWidget(self.configs)
-        left_layout.addWidget(self.empty)
-        for button in (self.new_button, self.duplicate_button, self.refresh_button):
-            left_layout.addWidget(button)
         centre = QWidget()
         centre_layout = QVBoxLayout(centre)
         centre_layout.addWidget(self.tabs)
         row = QHBoxLayout()
-        for button in (self.save_button, self.validate_button, self.run_button):
+        for button in (self.save_button, self.validate_button, self.duplicate_button,
+                       self.refresh_button):  # fmt: skip
             row.addWidget(button)
-        row.addWidget(self.cancel_button)
+        row.addStretch(1)
         centre_layout.addLayout(row)
-        # The results take the whole width; the settings have their own tab (14.6b, R3).
+        # One view at a time, in place of the others: its buttons are in the top row (22.15, E).
         self.views = QTabWidget()
         self.views.addTab(results_page, tr("screen.results_tab", language))
         self.views.addTab(centre, tr("screen.settings_tab", language))
@@ -193,28 +197,50 @@ class ExperimentScreen(QWidget):
             self.explorer = ExplorerView(language, self.keep_explored, submit=submit)
             self.views.addTab(self.explorer, tr("screen.explore_tab", language))
         self.views.currentChanged.connect(lambda _: self._settle_form())
-        splitter = QSplitter()
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(self.project_row)
-        right_layout.addWidget(self.views, 1)
-        for part in (left, right):
-            splitter.addWidget(part)
-        splitter.setSizes([240, 1040])
+        self.switch = ViewSwitch(
+            self.views, [self.views.tabText(i) for i in range(self.views.count())]
+        )
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(self.groups)
+        top.addWidget(self.picker, 1)
+        top.addWidget(self.new_button)
+        top.addStretch(1)
+        for part in (self.switch, self.cancel_button, self.run_button):
+            top.addWidget(part)
+        page = QWidget()
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.setSpacing(10)
+        page_layout.addLayout(top)
+        page_layout.addWidget(self.empty)
+        page_layout.addWidget(self.project_row)
+        page_layout.addWidget(self.views, 1)
         self.first_step = FirstStep(
             tr("screen.nothing_title", language),
-            tr("screen.nothing_yet", language),
+            "\n\n".join(t for t in (about, tr("screen.nothing_yet", language)) if t),
             tr("screen.new", language),
             self._new,
         )
         self.pages = QStackedWidget()  # without an analysis, only the first step (22.9)
-        self.pages.addWidget(splitter)
+        self.pages.addWidget(page)
         self.pages.addWidget(self.first_step)
         layout = QVBoxLayout(self)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.message)
         self._enable()
+
+    # ------------------------------------------------------------------------ the two versions
+    def show_all(self, everything: bool) -> None:
+        """Show the file's text and the earlier runs, or not (design note 22.15, B)."""
+        self.everything = everything
+        self._show_file_tab()
+        show_when(self.runs_row, everything and bool(self.choices))
+
+    def _show_file_tab(self) -> None:
+        """Hide the file's text in the easy version, unless the settings page cannot show it."""
+        needed = self.everything or self.tabs.currentIndex() == self.TOML_TAB
+        self.tabs.setTabVisible(self.TOML_TAB, needed)
 
     # ------------------------------------------------------------------------ actions
     def _show_result(self, view: ResultView | None) -> None:
@@ -235,7 +261,7 @@ class ExperimentScreen(QWidget):
             status = tr_value("status", choice.status, language)
             self.run_picker.addItem(tr(key, language, time=time, status=status))
         self.run_picker.blockSignals(False)
-        self.runs_row.setVisible(bool(self.choices))
+        show_when(self.runs_row, self.everything and bool(self.choices))
         successful = sum(choice.status == "success" for choice in self.choices)
         self.compare_button.setEnabled(successful >= 2)
         self.compare_button.setToolTip("" if successful >= 2 else tr("runs.need_two", language))
@@ -273,7 +299,8 @@ class ExperimentScreen(QWidget):
             return
         self.configs.clear()
         language = self.language
-        for summary in self.model.summaries():  # by name, with the last run (14.6b, R10)
+        self._listed = self.model.summaries()
+        for summary in self._listed:  # by name, with the last run (14.6b, R10)
             mark = "" if summary.valid else "  ⚠"
             if summary.finished is None or summary.status is None:
                 last = full = tr("screen.never_run", language)
@@ -288,10 +315,50 @@ class ExperimentScreen(QWidget):
             self.configs.addItem(item)
             if summary.path == self.model.selected:
                 self.configs.setCurrentItem(item)
+        self._fill_groups()
         self.empty.setVisible(not entries)
         # The Options page has its explorer, useful without any analysis.
         self.pages.setCurrentIndex(0 if entries or self.explorer is not None else 1)
         self._enable()
+
+    # ------------------------------------------------------------------------ the projects
+    def _project_of(self, path: str) -> str:
+        """Return the project of a listed analysis; empty for one of the folder's own."""
+        return next((s.project for s in self._listed if str(s.path) == path), "")
+
+    def _fill_groups(self) -> None:
+        """List the projects with an analysis here; one alone needs no choice."""
+        names = sorted({s.project for s in self._listed})
+        self.groups.clear()
+        for name in names:
+            words = readable_name(name) if name else tr("screen.own", self.language)
+            self.groups.addItem(words, name)
+        show_when(self.groups, len(names) > 1)
+        self._show_group()
+
+    def _show_group(self) -> None:
+        """Keep in the list the analyses of the project of the one shown."""
+        self.groups.setCurrentIndex(self.groups.findData(self.model.project))
+        chosen = self.groups.currentData()
+        for row in range(self.configs.count()):
+            path = str(self.configs.item(row).data(PATH_ROLE))
+            other = chosen is not None and self._project_of(path) != chosen
+            self.configs.setRowHidden(row, self.model.selected is not None and other)
+        self.picker.show_current()
+
+    def _group_picked(self, _index: int) -> None:
+        """Show the analysis of the project chosen that ran last, or its first."""
+        name = str(self.groups.currentData())
+        inside = [s for s in self._listed if s.project == name]
+        if name != self.model.project and inside:
+            chosen = max(inside, key=lambda s: str(s.finished or ""))
+            row = next(
+                r
+                for r in range(self.configs.count())
+                if str(self.configs.item(r).data(PATH_ROLE)) == str(chosen.path)
+            )
+            self._selected(self.configs.item(row))
+        self._show_group()  # also puts the box back when the user stayed
 
     def shown(self) -> None:
         """Show an analysis when the page comes in sight: never an empty page (design 22.9).
@@ -333,6 +400,7 @@ class ExperimentScreen(QWidget):
             item = self.configs.item(row)
             if str(item.data(PATH_ROLE)) == str(self.model.selected):
                 self.configs.setCurrentItem(item)
+        self._show_group()
         self._enable()
 
     def reset(self) -> None:
@@ -382,6 +450,7 @@ class ExperimentScreen(QWidget):
         except AppError as exc:
             self.form.show_model(None)
             self.tabs.blockSignals(True)
+            self.tabs.setTabVisible(self.TOML_TAB, True)  # the only place left to correct it
             self.tabs.setCurrentIndex(self.TOML_TAB)
             self.tabs.blockSignals(False)
             self.message.setText(exc.text(self.language))
@@ -438,8 +507,10 @@ class ExperimentScreen(QWidget):
             self.refresh()  # the highlight goes back to the config being edited
             return
         self.message.setText("")
+        self.configs.setCurrentItem(item)
         self._show_text(self.model.select(path))
         self._show_result(self.model.result)
+        self._show_group()
         self.show_state()
 
     def _new(self) -> None:
@@ -609,6 +680,7 @@ class ExperimentScreen(QWidget):
             name = readable_name(project)
             self.project_note.setText(tr("screen.of_project", self.language, name=name))
         self.cancel_button.setEnabled(not idle)
+        show_when(self.cancel_button, not idle)
         self.new_button.setEnabled(self.model.workspace.root is not None)
         self.editor.setReadOnly(not idle or not own)
         self.form.setEnabled(idle and own)

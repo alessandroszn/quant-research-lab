@@ -11,6 +11,7 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
+from app_helpers import nerd
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import kind_notes
 from qrlab_app.help import (
@@ -158,8 +159,8 @@ def test_help_from_every_screen(qapp: QApplication) -> None:
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    window = MainWindow(kinds=KINDS, dialogs=dialogs, settings=SettingsViewModel(
-        Memory(), system_language="en_GB"), now=lambda: datetime(2026, 11, 19, tzinfo=UTC),
+    window = MainWindow(kinds=KINDS, dialogs=dialogs, settings=nerd(SettingsViewModel(
+        Memory(), system_language="en_GB")), now=lambda: datetime(2026, 11, 19, tzinfo=UTC),
         starter=Held())  # fmt: skip
     assert window.help_button.accessibleName() == "Help (F1)"
     window.help_button.click()

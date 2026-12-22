@@ -59,9 +59,9 @@ STYLE_ICONS = ("check", "chevron-down", "switch-off", "switch-on")
 """The icons the style sheet draws: a box's tick, a drop-down list's arrow, a switch."""
 
 CONTROL_ICONS = ("arrow-back-up", "arrows-maximize", "arrows-move", "bookmark", "calendar",
-                 "chevron-down-text", "chevron-right", "copy", "device-floppy", "minus", "plus",
-                 "search", "x", "zoom-in")  # fmt: skip
-"""The icons of the small buttons of the settings page and of the charts."""
+                 "chevron-down-text", "chevron-right", "copy", "device-floppy", "folder", "minus",
+                 "plus", "search", "x", "zoom-in")  # fmt: skip
+"""The icons of the small buttons of the settings page and the charts, and of the folder's."""
 
 
 @dataclass(frozen=True)
@@ -88,22 +88,23 @@ class Palette:
 
 LIGHT = Palette(
     window="#f5f5f2", surface="#ffffff", surface_alt="#ecebe6", text="#1f1e1d",
-    text_secondary="#5f5e5a", text_muted="#686762", border="#d3d1c7", accent="#185fa5",
+    text_secondary="#5f5e5a", text_muted="#686762", border="#dddbd2", accent="#185fa5",
     on_accent="#ffffff", info_bg="#e6f1fb", info_text="#0c447c", success_bg="#eaf3de",
     success_text="#27500a", warning_bg="#faeeda", warning_text="#633806", danger="#a32d2d",
 )  # fmt: skip
 DARK = Palette(
     window="#1c1c1b", surface="#262624", surface_alt="#30302e", text="#ecebe6",
-    text_secondary="#b4b2a9", text_muted="#a3a29a", border="#444441", accent="#559de6",
+    text_secondary="#b4b2a9", text_muted="#a3a29a", border="#3d3d3a", accent="#559de6",
     on_accent="#0d1b2a", info_bg="#0c447c", info_text="#b5d4f4", success_bg="#27500a",
     success_text="#c0dd97", warning_bg="#633806", warning_text="#fac775", danger="#f09595",
 )  # fmt: skip
 
 FONT_POINTS = 10
 """The body text size; the scale below is relative to it."""
-_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.85, "caption": 0.85, "value": 2.2,
+_SCALE = {"title": 1.6, "subtitle": 1.0, "section": 0.95, "caption": 0.95, "value": 2.2,
           "card_label": 1.0, "lead": 1.4, "bar_value": 1.1, "cell": 1.2,
-          "answer": 1.25, "card_title": 1.35, "brand": 1.25}  # fmt: skip
+          "answer": 1.25, "card_title": 1.35, "brand": 1.25,
+          "tile_title": 1.15, "step": 1.6}  # fmt: skip
 
 
 def is_dark(app: QApplication) -> bool:
@@ -171,8 +172,17 @@ QFrame[role="card"] {{ background: {p.surface}; border: 1px solid {p.border};
 QLabel[role="card_title"] {{ font-size: {size["card_title"]}pt; font-weight: 600; }}
 QLabel[role="brand"] {{ font-size: {size["brand"]}pt; font-weight: 700;
     padding: 14px 12px 8px 12px; }}
-QLabel[role="workspace"] {{ background: {p.surface}; color: {p.text_secondary};
-    border: 1px solid {p.border}; border-radius: 12px; padding: 3px 12px; }}
+QLabel[role="tile_title"] {{ font-size: {size["tile_title"]}pt; font-weight: 600; }}
+QLabel[role="step"] {{ font-size: {size["step"]}pt; font-weight: 600; color: {p.accent}; }}
+QLabel[role="home_cell"] {{ font-size: {size["bar_value"]}pt; font-weight: 600; }}
+QPushButton[role="tile"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: 10px; text-align: left; }}
+QPushButton[role="tile"]:hover {{ border: 1px solid {p.accent}; background: {p.surface}; }}
+QPushButton[role="tile"]:focus {{ border: 2px solid {p.accent}; }}
+QToolButton#folder_button {{ text-align: left; padding: {px(7, 10)}; margin: 0 8px;
+    background: {p.surface}; border: 1px solid {p.border}; border-radius: 6px; }}
+QToolButton#folder_button:hover {{ background: {p.surface_alt}; }}
+QToolButton#folder_button:focus {{ border: 1px solid {p.accent}; }}
 QLabel[badge] {{ border-radius: 6px; padding: 2px 8px; font-size: {size["caption"]}pt; }}
 QLabel[badge="in_sample"], QLabel[badge="descriptive"] {{ background: {p.info_bg};
     color: {p.info_text}; }}

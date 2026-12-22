@@ -23,10 +23,25 @@ files with the program, so a double click on a Portfolio Lab project runs
 - **Each double click starts its own window.** A project double-clicked while the app is
   already open opens in a second window.
 
+## Two versions: Simple and Nerd
+
+The switch at the bottom of the side bar chooses how much the app shows. It is remembered; the app
+starts in Simple.
+
+| Version | Side bar | An analysis shows |
+|---|---|---|
+| **Simple** | Home, My funds (with its Report), Try a portfolio, Compare, Data, How it works | the answer, the numbers and the chart |
+| **Nerd** | Home, My funds, Try and compare, Past, future, crises, Build and research, Data, How it works | also the earlier runs, the file as text and every setting |
+
+- **The results are the same:** the switch hides, it never computes. Warnings that change how a number
+  is read stay in both.
+- **Unsaved changes are kept** when the version changes.
+- **An analysis opened from a file or from Activity** shows in Nerd, without changing your choice.
+
 ## The quick pages
 
 *Try a portfolio* and *Compare* are a fast way in, with no file names and no configs. They edit the
-same lab projects as the rest of the app and show the same results. Every other page is always there.
+same lab projects as the rest of the app and show the same results.
 
 **Try a portfolio.** Pick a starting mix (invented examples, not advice), move the weights, press
 *Calculate*. Four questions, each with a few numbers, a sentence and a chart or bars:
@@ -47,14 +62,17 @@ same lab projects as the rest of the app and show the same results. Every other 
   result.
 - **Annual blocks** (JST) and protected sleeves are for the other Lab pages.
 
-**Compare** puts up to four portfolios of the project side by side. Each keeps its colour.
+**Compare** puts up to four portfolios of the project side by side. Each keeps its colour. Histories
+that start together but end in different months share a chart of their common months; the page says so,
+and each number still covers its own whole history.
 
 **Building blocks** are grouped by kind everywhere, with a search field, their currency and the
 first year of their data.
 
-## Workspaces
+## The working folder
 
-A workspace is a folder with four sub-folders:
+A working folder (a *workspace* in the command line and in this guide) is a folder with four
+sub-folders:
 
 | Folder | Content |
 |---|---|
@@ -63,8 +81,8 @@ A workspace is a folder with four sub-folders:
 | `portfolios/` | one folder per portfolio described on the *My funds* screen |
 | `results/` | the outputs of every run, with their records |
 
-On the **Home** screen, open a workspace or create a new one;
-recent workspaces are listed there too. The app never copies your files elsewhere, downloads only
+The button under the app's name says which one is open. Its menu opens or makes another, lists the
+recent ones and shows the folder in Explorer. The app never copies your files elsewhere, downloads only
 the official data you ask for on the *Data* screen, and writes no logs outside `results/`.
 
 - **A folder inside a workspace** opens that workspace.
@@ -80,11 +98,11 @@ app follows Windows' light or dark mode.
 
 | Group | Screen | What it shows |
 |---|---|---|
-|  | Home | open or create a workspace; the recent ones |
-| My portfolios | My funds | describe a portfolio in two tables, then create its report config |
-| My portfolios | Report | `portfolio_report` |
-| My portfolios | Risk and scenarios | `risk_report` (from a returns file, or straight from your price files: daily, weekly or monthly, on the days they all hold, in one currency at the ECB rate, with a coverage table; step 22.5b) and `scenario_analysis` |
-| My portfolios | Projections | `projection` |
+|  | Home | the portfolios of a project on one chart, with their return, deepest fall and chance of the goal, and what to do next; without a folder, how to begin |
+| My funds | My funds | describe a portfolio in two tables, then create its report config |
+| My funds | Report | `portfolio_report` |
+| My funds | Risk and scenarios | `risk_report` (from a returns file, or straight from your price files: daily, weekly or monthly, on the days they all hold, in one currency at the ECB rate, with a coverage table; step 22.5b) and `scenario_analysis` |
+| My funds | Projections | `projection` |
 | Portfolio Lab | Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
 | Portfolio Lab | The past | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
 | Portfolio Lab | The future | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
@@ -97,18 +115,21 @@ app follows Windows' light or dark mode.
 | Advanced research | Backtests and studies | `backtest_lab` (up to six strategies and a benchmark on building blocks), `backtest` (one strategy on a returns file) and the studies |
 | Other | Data | the building blocks' data in words, by source, with their age and terms; under *Technical details*, every file of the raw store with its size and hash; the downloads; *Import a downloaded file* |
 | Other | Activity | the runs of this session (waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished*) above every run of the workspace, newest first, with status, configurations tried and errors |
+| Other | How it works | the parts of the app in plain words, with a button to each |
 | Other | Settings | language, appearance, numbers, charts, runs at once, report folder, starting values of new analyses, the open folder, recent workspaces, version information and the settings file |
 
-Each analysis screen has three columns:
+Each analysis screen shows one thing at a time:
 
-- **Left:** the configs of its kinds, with *New from template* and *Duplicate*.
-- **Centre:** the config in two tabs, *Form* and *TOML*, with *Save*, *Validate*, *Run* and
-  *Cancel*. Validation shows the runner's messages unchanged.
+- **At the top:** two drop-down lists, for the project (*My analyses* are the folder's own) and for the
+  analysis; *New analysis*; the button that changes between results and settings; *Run*, and *Cancel*
+  while it runs.
+- **Settings:** the config in two tabs, *Form* and *TOML* (Nerd), with *Save*, *Validate* and
+  *Duplicate* under them. Validation shows the runner's messages unchanged.
   - **Form** is the settings page described below. **TOML** is the file as text: a config the page
     cannot show exactly, such as one with an unknown key, stays there with the reason.
   - **Comments:** the page writes TOML without comments. When the file has comments and the
     page changed it, *Save* (and *Validate* or *Run*, which save first) asks before writing.
-- **Right:** the results.
+- **Results:** what the page opens on.
   - Each table carries its sample tag (in-sample, out-of-sample or descriptive).
   - **A dated table also has a Chart view** next to its Table view: a backtest's values and
     weights, a projection's fan, the risk report's VaR backtest, the portfolio report's value
@@ -296,10 +317,11 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   change. The runner's own messages and identifiers (kinds, files, tables, columns) stay as
   recorded.
 - **Settings** are stored in an INI file, never in the Windows registry:
-  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the mode, the recent
+  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the version, the recent
   workspaces, the last page, the window size and the choices of *Settings*. The only registry entries are the installer's `.qrlab` association,
   under your user's `Software\Classes`; uninstalling removes them.
-- **Shortcuts:** `Ctrl+S` saves the config and `F5` refreshes the screen.
+- **Shortcuts:** `Ctrl+S` saves the config, `F5` refreshes the screen, `Ctrl+R` runs, and `Ctrl+1` to
+  `Ctrl+9` open the pages of the side bar in their order.
 
 ## Self-test
 
