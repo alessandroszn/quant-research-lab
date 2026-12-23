@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The portfolio report checks its expected shortfall** (step 20.4, design note
+  `docs/design/20.4-es-backtest-in-the-report.md`).
+  - **The Basel zone** of the VaR backtest, green, amber or red: always shown with the backtest, and
+    written to `traffic_light.csv`. No existing number changes.
+  - **Acerbi and Székely's Z1 and Z2,** only with the new `expected_shortfall = { draws, seed }` in
+    `[parameters.risk.backtest]`: a table in the report, `es_backtest.csv`, an `es` column in
+    `var_backtest.csv`, and the scalars `es_z1_pvalue` and `es_z2_pvalue`.
+  - **No p-value for Z1 when it would mislead:** with the historical model and fewer than 10
+    returns in the tail, a right model gives a false alarm up to four times in ten. The report
+    gives the reason in its place.
 - **A composite benchmark, and capture ratios, in the portfolio report** (step 20.3, design note
   `docs/design/20.3-composite-benchmark.md`).
   - **Several components** with stated weights, a rebalancing rule (`never`, `monthly`,

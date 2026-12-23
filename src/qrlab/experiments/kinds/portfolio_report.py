@@ -61,7 +61,11 @@ see ``qrlab.experiments.kinds._portfolio_risk``. The run then writes ``risk_retu
 Optional in ``[parameters.risk]`` (phase 11.4): ``[parameters.risk.backtest]`` (``window``,
 ``model``: ``historical``, ``normal`` or ``cornish_fisher``) backtests the VaR model on today's
 weights over the common history (Kupiec, Christoffersen), writing ``var_backtest.csv`` and its
-scalars (``out_of_sample``); ``[parameters.risk.proxies]`` (ISIN = { factor = beta }) with the
+scalars (``out_of_sample``), and the Basel zones in ``traffic_light.csv``; its optional
+``expected_shortfall`` (``draws``, ``seed``) also tests the ES of the same forecasts (phase 20.4:
+``es_backtest.csv``, ``es_z1_pvalue`` and ``es_z2_pvalue``; the first is withheld with the
+historical model and fewer than 10 returns in the tail).
+``[parameters.risk.proxies]`` (ISIN = { factor = beta }) with the
 ``factors`` and ``factors_mapping`` inputs (total-return factor levels in the proxied
 positions' exposure currency) maps positions without their own history to the factors in the
 stress tests.

@@ -13,7 +13,8 @@ from datetime import date
 
 from qrlab.core.errors import ValidationError
 from qrlab.risk.decomposition import RiskContributions
-from qrlab.risk.var_backtest import VarBacktest
+from qrlab.risk.es_backtest import EsBacktest
+from qrlab.risk.var_backtest import TrafficLight, VarBacktest
 from qrlab.scenarios.engine import ScenarioResult
 
 __all__ = ["RiskSummary"]
@@ -46,6 +47,11 @@ class RiskSummary:
     proxies
         Betas of the positions proxied by factors in the stress tests: ISIN code -> factor ->
         beta (design note 11.4), or ``None``.
+    backtest_zones
+        The Basel zone of ``backtest`` (design note 20.4) for ``"all"`` its forecasts and, with
+        more than 250, for the ``"latest_250"``; a text is the reason why there is none.
+    es_backtest
+        The tests of the expected shortfall on the same forecasts, or ``None``.
     """
 
     as_of: date
@@ -61,6 +67,8 @@ class RiskSummary:
     backtest_window: int = 0
     backtest_model: str = ""
     proxies: Mapping[str, Mapping[str, float]] | None = None
+    backtest_zones: Mapping[str, TrafficLight | str] | None = None
+    es_backtest: EsBacktest | None = None
 
     def __post_init__(self) -> None:
         """Validate the window, the confidence and the figures."""

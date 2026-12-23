@@ -87,6 +87,15 @@ from qrlab.data.user_csv import PriceType
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _fields as f
+from qrlab.experiments.kinds._es_tests import (
+    ES_FIELD,
+    EsTests,
+    es_frame,
+    parse_es_tests,
+    run_es_tests,
+    tail_count,
+    zone_frame,
+)
 from qrlab.experiments.kinds._frames import (
     COPULA_FIT_COLUMNS,
     copula_row,
@@ -120,10 +129,8 @@ from qrlab.risk.decomposition import (
     volatility_contributions,
 )
 from qrlab.risk.es_backtest import (
-    MIN_DRAWS,
     TailLaw,
     cornish_fisher_tail_law,
-    es_backtest,
     evt_tail_law,
     filtered_historical_tail_law,
     garch_filtered_historical_tail_law,
@@ -157,7 +164,7 @@ from qrlab.risk.garch import (
 )
 from qrlab.risk.regimes import REGIMES as REGIME_COUNTS
 from qrlab.risk.regimes import fit_regimes
-from qrlab.risk.var_backtest import BASEL_CONFIDENCE, traffic_light, var_backtest
+from qrlab.risk.var_backtest import var_backtest
 from qrlab.risk.var_methods import cornish_fisher, filtered_historical
 
 # Design note 10.2: this kind writes no HTML report, so its notice is the only place that says
@@ -225,8 +232,6 @@ __all__ = [
 ]
 
 BACKTEST_MODELS = ("historical", "normal", "cornish_fisher", "filtered_historical")
-ZONE_DAYS = 250
-"""Basel's backtest looks at the latest 250 days: they get a zone of their own."""
 EVT_MODELS = ("evt", "evt_filtered")
 """Backtest models that need ``[parameters.evt]``."""
 EVT_QUANTILES = tuple(round(0.80 + 0.01 * i, 2) for i in range(19))
@@ -287,12 +292,6 @@ class _Regimes:
 
 
 @dataclass(frozen=True)
-class _EsTests:
-    draws: int
-    seed: int
-
-
-@dataclass(frozen=True)
 class _Prices:
     frequency: str
     currency: str
@@ -311,7 +310,7 @@ class _Parameters:
     filtered_warmup: int
     window: int
     model: str
-    es_tests: _EsTests | None = None
+    es_tests: EsTests | None = None
     evt: _Evt | None = None
     garch: _Garch | None = None
     copula: _Copula | None = None
@@ -468,13 +467,6 @@ def _check_evt(evt: _Evt | None, confidence: float, model: str, window: int, war
             )
 
 
-def _parse_es_tests(backtest: Mapping[str, object]) -> _EsTests | None:
-    if "expected_shortfall" not in backtest:
-        return None
-    tests = table(backtest, "expected_shortfall", required={"draws", "seed"}, optional=set())
-    return _EsTests(whole(tests, "draws", minimum=MIN_DRAWS), whole(tests, "seed", minimum=0))
-
-
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters, required=set(_PARAMETERS), optional=set(_OPTIONAL), where="[parameters]"
@@ -517,7 +509,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         filtered_warmup=warmup,
         window=window,
         model=model,
-        es_tests=_parse_es_tests(backtest),
+        es_tests=parse_es_tests(backtest),
         evt=evt,
         garch=garch,
         copula=copula,
@@ -929,59 +921,6 @@ def _forecasts(p: _Parameters, portfolio: pd.Series) -> pd.Series:
                            spec=p.garch.spec, model=_garch_tail_model(p))  # fmt: skip
 
 
-def _zones(hits: pd.Series, confidence: float) -> pd.DataFrame:
-    """Return the Basel zone of all the forecasts and, with more than 250, of the latest."""
-    periods = {"all": hits}
-    if len(hits) > ZONE_DAYS:
-        periods[f"latest_{ZONE_DAYS}"] = hits.iloc[-ZONE_DAYS:]
-    rows = {}
-    for name, part in periods.items():
-        n, count = len(part), int(part.sum())
-        row = {"forecasts": n, "exceedances": count, "expected": n * (1.0 - confidence)}
-        try:
-            light = traffic_light(count, n, confidence=confidence)
-        except UndefinedMetricError as exc:  # too few forecasts: reported, not run
-            rows[name] = {**row, "cumulative_probability": math.nan, "zone": "",
-                          "amber_from": None, "red_from": None, "note": str(exc)}  # fmt: skip
-            continue
-        note = f"Basel sets these zones at confidence {BASEL_CONFIDENCE}, not {confidence}"
-        rows[name] = {
-            **row,
-            "cumulative_probability": light.cumulative_probability,
-            "zone": light.zone,
-            "amber_from": light.amber_from,
-            "red_from": light.red_from,
-            "note": "" if light.basel else note,
-        }
-    frame = pd.DataFrame.from_dict(rows, orient="index")
-    frame.index.name = "period"
-    return frame.astype({"amber_from": "Int64", "red_from": "Int64"})
-
-
-def _es_tables(
-    p: _Parameters, realised: pd.Series, laws: pd.Series
-) -> tuple[pd.DataFrame, dict[str, float]]:
-    """Return Z1 and Z2 on the backtest's forecasts, and the two p-values."""
-    assert p.es_tests is not None
-    test = es_backtest(realised, laws, confidence=p.confidence, draws=p.es_tests.draws,
-                       rng=np.random.default_rng(p.es_tests.seed))  # fmt: skip
-    note = "; ".join(test.notes)
-    frame = pd.DataFrame(
-        {
-            "statistic": [test.z1, test.z2],
-            "pvalue": [test.z1_pvalue, test.z2_pvalue],
-            "forecasts": test.n,
-            "exceedances": test.exceedances,
-            "expected": test.expected,
-            "draws": [test.draws - test.draws_without_exceedance, test.draws],
-            # a note with a Z2 is about Z1 alone
-            "note": [note, note if math.isnan(test.z2) else ""],
-        },
-        index=pd.Index(["z1", "z2"], name="test"),
-    )
-    return frame, {"es_z1_pvalue": test.z1_pvalue, "es_z2_pvalue": test.z2_pvalue}
-
-
 def _es_caveat(p: _Parameters) -> str:
     """Return the ES tests' caveat, with the returns in a historical tail."""
     used = {
@@ -991,7 +930,7 @@ def _es_caveat(p: _Parameters) -> str:
     }.get(p.model)
     if used is None:
         return ES_CAVEAT
-    count = f"{round(used * (1.0 - p.confidence), 10):g}"
+    count = f"{tail_count(used, p.confidence):g}"
     return f"{ES_CAVEAT} {ES_TAIL_CAVEAT.format(count=count)}"
 
 
@@ -1127,11 +1066,13 @@ def _run(context: RunContext) -> ExperimentOutput:
     test = var_backtest(realised, forecasts, confidence=p.confidence)
     hits = realised < -forecasts
     path = pd.DataFrame({"return": realised, "var": forecasts, "exceedance": hits})
-    tests = {"traffic_light": _zones(hits, p.confidence)}
+    tests = {"traffic_light": zone_frame(hits, p.confidence)}
     es_pvalues: dict[str, float] = {}
     if p.es_tests is not None:
         path.insert(2, "es", [law.es for law in laws])
-        tests["es_backtest"], es_pvalues = _es_tables(p, realised, laws)
+        es_test = run_es_tests(p.es_tests, realised, laws, p.confidence)
+        tests["es_backtest"] = es_frame(es_test)
+        es_pvalues = {"es_z1_pvalue": es_test.z1_pvalue, "es_z2_pvalue": es_test.z2_pvalue}
     scalars = {
         "volatility_annual": Tagged(vol.total * math.sqrt(p.periods_per_year), "descriptive"),
         "effective_number_of_bets": Tagged(effective_number_of_bets(cov, w), "descriptive"),
@@ -1296,28 +1237,7 @@ SCHEMA = KindSchema(
                     "tabella evt, i modelli garch la tabella garch.",
                     BACKTEST_MODELS + EVT_MODELS + GARCH_MODELS,
                 ),
-                f.table(
-                    "expected_shortfall",
-                    "Also test the expected shortfall of the same forecasts, with Acerbi and "
-                    "Székely's Z1 and Z2 (optional).",
-                    "Verifica anche l'expected shortfall delle stesse previsioni, con Z1 e Z2 "
-                    "di Acerbi e Székely (facoltativa).",
-                    (
-                        f.integer(
-                            "draws",
-                            "Simulated histories behind each p-value (at least 999, e.g. 10000).",
-                            "Storie simulate dietro ogni p-value (almeno 999, ad esempio 10000).",
-                            minimum=MIN_DRAWS,
-                        ),
-                        f.integer(
-                            "seed",
-                            "The seed of the draws: the same seed gives the same p-values.",
-                            "Il seme delle estrazioni: lo stesso seme dà gli stessi p-value.",
-                            minimum=0,
-                        ),
-                    ),
-                    required=False,
-                ),
+                ES_FIELD,
             ),
         ),
         f.table(

@@ -26,7 +26,9 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Checks that `parse` leaves to the run | 12.1 | Found while writing the schemas: projection `dof`, `percentiles` and `goal_real` are checked only when the run starts; `backtest` drops `[parameters.losses]` silently when `capital_gains_tax = 0`; `n_resamples` reads as >= 1 before `BootstrapSettings` asks >= 100; a rebalancing `mean_block_length` is never bounded before the run. Each is a small fix with its test. |
 | Betas estimated for the stress-test proxies | 11.4 | The report takes the owner's betas. Estimating them from the overlap of a position's returns and the factors, with standard errors and R², is a modelling choice of its own. |
 | Proxies to extend the VaR backtest history | 11.4 | The backtest uses the common history of the held positions; proxied returns could reach further back, with the proxy's understatement of own risk. |
-| Undefined Cornish-Fisher forecasts in a VaR backtest | 11.4 | A window whose expansion is not a quantile stops the run (as in `risk_report`); the forecast could instead be skipped and counted. |
+| Undefined Cornish-Fisher forecasts in a VaR backtest | 11.4 | A window whose expansion is not a quantile stops the run (as in `risk_report`); the forecast could instead be skipped and counted. On simulated normal returns it happens in 67 % of the windows of 60 and 60 % of those of 250 (20.4). |
+| A p-value for Z1 that allows for the estimated ES | 20.4 | With few returns in a historical tail Z1 rejects a right model up to four times in ten, so the portfolio report withholds its p-value below 10. A p-value that also simulates the estimation of the ES would not need the rule: a method to study first. |
+| `run_tests.py` and a test file that cannot be imported | 20.4 | A collection error stops the script with a traceback of its own instead of naming the file. |
 | Percentage contribution linking by position (Carino, GRAP) | 2.1 `portfolio` | Contributions by position are in money only (`portfolio.contribution_by_position`). Linking their percentage contributions over periods is open: 4.4 links the Brinson segments' effects with Carino (`attribution.brinson`), not the positions'. |
 | Automatic block length (Politis-White 2004) | 2.2 `stats` | The stationary bootstrap takes an explicit mean block length today. |
 | Severity per finding in the app | 2.4 `checks` | Let the user acknowledge or snooze a finding; needs persistent state (phase 6). |
@@ -165,7 +167,7 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 
 | Idea | Raised in | Phase | Notes |
 |---|---|---|---|
-| Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report still backtests the VaR only. |
+| Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report has them since 20.4. |
 | Stamp duty and IVAFE from 2027 | 11.3 | 20.1 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
 | Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
 | The foreign wealth-tax credit in the IVAFE | 11.3 | 20.2 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |

@@ -12,6 +12,7 @@ git-ignored folders and do not publish them.
 from __future__ import annotations
 
 import importlib.metadata
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -71,6 +72,8 @@ from qrlab.reporting.html import Figure, Report, Section
 from qrlab.reporting.labels import label
 from qrlab.reporting.messages import detail_key, detail_value, is_known, translate
 from qrlab.reporting.tables import Table
+from qrlab.risk.es_backtest import EsBacktest
+from qrlab.risk.var_backtest import TrafficLight
 from qrlab.scenarios.definitions import HistoricalScenario
 from qrlab.scenarios.summary import RiskSummary
 from qrlab.simulation.outcomes import ProjectionResult
@@ -887,6 +890,10 @@ class _Builder:
     def _number(self, value: float) -> str:
         return format_number(value, 2, style=self.style)
 
+    def _pvalue(self, value: float) -> str:
+        """Return a simulated p-value, which is never 0."""
+        return f"< {self._number(0.01)}" if value < 0.01 else self._number(value)
+
     def _risk(self) -> Section:
         if self.risk is None:
             return Section(self.t("risk_stress"), (self.t("risk_not_computed"),), (), ())
@@ -930,6 +937,8 @@ class _Builder:
             )
         if risk.backtest is not None:
             tables.append(self._backtest_table(risk))
+        if risk.es_backtest is not None:
+            tables.append(self._es_backtest_table(risk.es_backtest))
         if self.return_sources:
             tables.append(
                 Table(
@@ -1057,8 +1066,48 @@ class _Builder:
         if test.expected < BACKTEST_MIN_EXPECTED:
             notes.append(self.t("backtest_low_power"))
         notes += [translate(note, self.language) for note in test.notes]
+        for period, zone in (risk.backtest_zones or {}).items():
+            rows.append((self.t(f"zone_{period}"), self._zone(zone)))
+        if risk.backtest_zones:
+            notes.append(self.t("zone_note"))
         return Table(
             self.t("backtest"), ("", self.t("value")), tuple(rows), ("left", "right"), tuple(notes)
+        )
+
+    def _zone(self, zone: TrafficLight | str) -> str:
+        if isinstance(zone, str):  # the reason why there is none
+            return translate(zone, self.language)
+        return self.t(
+            "zone_value",
+            zone=self.t(f"zone_{zone.zone}"),
+            amber=str(zone.amber_from),
+            red=str(zone.red_from),
+        )
+
+    def _es_backtest_table(self, test: EsBacktest) -> Table:
+        """Return Z1 and Z2, with the reason in place of a missing p-value."""
+        reason = "; ".join(translate(note, self.language) for note in test.notes)
+        rows = [
+            (
+                name,
+                self.t(f"es_{name.lower()}_question"),
+                self.t("not_available") if math.isnan(value) else self._number(value),
+                reason if math.isnan(pvalue) else self._pvalue(pvalue),
+            )
+            for name, value, pvalue in (
+                ("Z1", test.z1, test.z1_pvalue),
+                ("Z2", test.z2, test.z2_pvalue),
+            )
+        ]
+        notes = [self.t("es_backtest_note")]
+        if math.isfinite(test.z1) and math.isnan(test.z1_pvalue):
+            notes.append(self.t("es_backtest_short_tail"))
+        return Table(
+            self.t("es_backtest"),
+            ("", self.t("question"), self.t("value"), self.t("pvalue")),
+            tuple(rows),
+            ("left", "left", "right", "right"),
+            tuple(notes),
         )
 
     def _projection(self) -> Section:

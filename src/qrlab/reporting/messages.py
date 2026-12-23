@@ -154,6 +154,11 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
         {},
     ),
     (
+        r"not reliable: (\S+) returns in the tail",
+        "non affidabile: {0} rendimenti nella coda",
+        {},
+    ),
+    (
         r"no simulated path has an exceedance: Z1 has no p-value",
         "nessuna storia simulata ha perdite oltre il VaR: Z1 non ha p-value",
         {},
