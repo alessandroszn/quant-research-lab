@@ -75,6 +75,7 @@ CHARTABLE = {
     "example_option_pricing_sobol.toml": ["convergence", "profiles"],
     "example_option_pricing_heston.toml": ["profiles", "smile"],  # 17.6c
     "example_option_pricing_heston_mc.toml": ["step_bias"],
+    "example_option_pricing_heston_grid.toml": ["convergence", "profiles"],  # 21.1
     "example_vol_surface.toml": ["local_volatility", "surface"],  # over log-moneyness (17.5c)
     "example_vol_surface_svi.toml": ["local_volatility", "surface"],
     "example_vol_surface_heston.toml": ["local_volatility", "surface"],

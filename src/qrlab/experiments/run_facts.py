@@ -103,8 +103,12 @@ def unused_settings(
 ) -> frozenset[str]:
     """Return the settings of the table at ``keys`` that mean nothing for what is chosen.
 
-    Only the backtest lab's grid has some: the numbers its strategy's rule does not use.
+    The backtest lab's grid has some, the numbers its strategy's rule does not use; and
+    ``option_pricing``'s grid, where only Heston's method takes the variance and the scheme.
     """
+    if kind == "option_pricing" and keys == ("grid",):
+        heston = parameters.get("method") != "crank_nicolson"
+        return frozenset() if heston else frozenset({"variance_steps", "scheme"})
     if kind != "backtest_lab" or keys != ("validation", "grid"):
         return frozenset()
     strategies, validation = parameters.get("strategies"), parameters.get("validation")

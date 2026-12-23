@@ -183,9 +183,10 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "previsioni.",
         ),
         Note(
-            "Every value is checked a second way; the checks table shows each difference.",
-            "Ogni valore è controllato in un secondo modo; la tabella dei controlli mostra ogni "
-            "differenza.",
+            "Values are checked a second way where one exists; the checks table shows each "
+            "difference, and which values have no second way.",
+            "I valori sono controllati in un secondo modo dove esiste; la tabella dei controlli "
+            "mostra ogni differenza e quali valori non ne hanno uno.",
         ),
     ),
     "options_lab": (

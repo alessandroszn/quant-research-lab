@@ -34,6 +34,7 @@ from qrlab.derivatives import (
     contract_seed,
     heston,
     heston_monte_carlo,
+    heston_pde_value,
     heston_sensitivities,
     heston_smile,
 )
@@ -200,16 +201,25 @@ def test_every_path_value_is_the_librarys(paths: tuple[Path, dict[str, Any]]) ->
     assert prices.loc["down_and_out", "control"] == "vanilla"
 
 
-def test_the_vanillas_are_checked_and_the_barrier_is_not(
+def test_the_vanillas_are_checked_against_cos_and_the_barrier_against_the_grid(
     paths: tuple[Path, dict[str, Any]],
 ) -> None:
+    """Before 21.1 the barrier had no second route."""
     checks = _csv(paths[0], "checks")
     vanilla = checks[checks["contract"] != "down_and_out"]
     assert vanilla["passed"].astype(bool).all()
     barrier = checks[checks["contract"] == "down_and_out"].iloc[0]
-    assert pd.isna(barrier["passed"])
-    assert "no closed form under Heston" in barrier["note"]
-    assert paths[1]["scalars"]["checks_passed"]["value"] == 2
+    assert barrier["check"] == "paths against the grid"
+    assert bool(barrier["passed"])
+    grid = heston_pde_value(
+        OptionContract(OptionType.CALL, ExerciseStyle.EUROPEAN, 100.0, date(2035, 12, 31), "x",
+                       "EUR", Barrier(BarrierKind.DOWN_AND_OUT, 70.0)),
+        MARKET, CASE_I, spot_steps=200, variance_steps=100, time_steps=100,
+        scheme="hundsdorfer_verwer")  # fmt: skip
+    assert barrier["second_route"] == pytest.approx(grid.grid.price, rel=1e-12)
+    row = _csv(paths[0], "prices").loc["down_and_out"]
+    assert barrier["tolerance"] > 3.8 * row["standard_error"] + abs(row["bias"])
+    assert paths[1]["scalars"]["checks_passed"]["value"] == 3
 
 
 def test_eulers_bias_exceeds_qes_at_every_step(paths: tuple[Path, dict[str, Any]]) -> None:
@@ -233,7 +243,8 @@ def test_the_paths_run_says_what_it_did(paths: tuple[Path, dict[str, Any]]) -> N
     notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
     assert "8,192 pseudo-random paths of 40 steps" in notice
     assert "martingale correction" in notice
-    assert "2 checks here" in notice
+    assert "each barrier watched continuously against a grid" in notice
+    assert "3 checks here" in notice
     assert_labelled(record, out)
 
 
@@ -247,9 +258,12 @@ def test_a_barrier_on_dates_keeps_the_steps_whose_grid_has_its_dates(tmp_path: P
     assert set(table["scheme"]) == {"euler"}  # no comparison with itself
     notice = (out / "NOTICE.txt").read_text(encoding="utf-8")
     assert "full-truncation Euler" in notice
+    assert "against a grid" not in notice
+    checks = _csv(out, "checks")  # the grid watches a barrier continuously, not on dates
+    assert pd.isna(checks[checks["contract"] == "down_and_out"].iloc[0]["passed"])
 
 
-def test_one_check_is_said_as_one(tmp_path: Path) -> None:
+def test_the_checks_are_counted_in_the_notice(tmp_path: Path) -> None:
     text = PATHS.read_text(encoding="utf-8")
     start = text.index('[[parameters.contracts]]\nname = "put_100"')
     end = text.index("[[parameters.contracts]]", start + 10)
@@ -257,7 +271,7 @@ def test_one_check_is_said_as_one(tmp_path: Path) -> None:
     source.write_text(text[:start] + text[end:], encoding="utf-8")
     out, _ = _run(_config(tmp_path, source, "one", **{"paths = 65536": "paths = 2048",
                                                         "steps = 80": "steps = 4"}))  # fmt: skip
-    assert "1 check here" in (out / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "2 checks here" in (out / "NOTICE.txt").read_text(encoding="utf-8")
 
 
 def test_a_failed_check_is_said(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -275,7 +289,7 @@ def test_a_failed_check_is_said(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     [
         ('model = "heston"', 'model = "heston"\nvolatility = 0.2', "leave volatility out"),
         ("[parameters.heston]", "[parameters.heston_]", "unknown keys"),
-        ('method = "closed_form"', 'method = "binomial"\nsteps = 100', "trees and the grid"),
+        ('method = "closed_form"', 'method = "binomial"\nsteps = 100', "the trees and"),
         ('method = "closed_form"', 'method = "monte_carlo"', "needs \\[parameters.monte_carlo\\]"),
         ("rho = -0.5711", "rho = -1.0", "heston: rho must be strictly between"),
         ("kappa = 1.5768", "kappa = 0.0", "heston: kappa must be above zero"),

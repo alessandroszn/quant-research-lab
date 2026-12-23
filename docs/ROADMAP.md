@@ -799,9 +799,11 @@ in the owner's report.**
 
 ## Level 21 — Deeper derivatives → M21
 
-### 21.1 A two-dimensional grid for Heston (12–16 h)
-- ADI schemes: Douglas, Craig-Sneyd and Hundsdorfer-Verwer.
-- Checked against the characteristic function and QuantLib.
+### 21.1 A two-dimensional grid for Heston (12–16 h) — done
+- ADI schemes: Douglas, Craig-Sneyd and Hundsdorfer-Verwer, in `qrlab.derivatives` and, as
+  `method = "adi"`, in `option_pricing`.
+- Knock-in and knock-out barriers, which also check the barriers valued on paths.
+- Checked against the characteristic function, an exact barrier formula and QuantLib.
 
 ### 21.2 American options under Heston (8–12 h)
 - On the grid and by least-squares Monte Carlo, each checked against the other.

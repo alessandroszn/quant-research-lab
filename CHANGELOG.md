@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Heston on a grid, with barriers** (step 21.1, design note `docs/design/21.1-heston-grid.md`).
+  - **In the library:** `qrlab.derivatives.heston_grid` and its dated version `heston_pde_value` solve
+    Heston's equation in the spot and the variance by the Douglas, Craig-Sneyd or
+    Hundsdorfer-Verwer scheme. They give the value, delta, gamma, theta and the sensitivity to
+    today's variance, for European vanillas and for barriers watched continuously.
+  - **In `option_pricing`:** `method = "adi"` with `model = "heston"`, and `variance_steps` and
+    `scheme` in `[parameters.grid]`. Every value has a measured error, and a vanilla is checked
+    against COS within it. New example: `example_option_pricing_heston_grid.toml`.
+  - **Barriers on Heston's paths now have a second method.** Watched continuously and under a flat
+    rate, they are checked against the grid; before, they were marked "not checked". In the
+    existing example that row passes; no value of any example changes.
 - **What the funds hold: the issuers' files in the app** (step 20.6, design note
   `docs/design/20.6-issuer-holdings.md`).
   - **In the app:** a tab *What the funds hold* in *My funds*. You choose the file you downloaded;

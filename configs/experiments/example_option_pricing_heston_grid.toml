@@ -1,0 +1,69 @@
+# Example experiment: Heston on a grid in the spot and the variance (design note 21.1).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_heston_grid.toml
+# Fang and Oosterlee's benchmark, as in example_option_pricing_heston.toml: spot and strike 100,
+# one year, no rates or dividends. The call and the put are checked against COS (the call is
+# 5.785155434); the two barriers have no closed form, and the run shows the grid's measured
+# error. The convergence table shows every value from a quarter to twice the steps. Made-up
+# market, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-heston-grid"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "heston"
+underlying = "Benchmark index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+method = "adi"
+
+[parameters.heston]
+v0 = 0.0175       # today's variance: a volatility of 13.2 %
+kappa = 1.5768    # the speed of mean reversion
+theta = 0.0398    # the long-run variance: 19.9 %
+sigma = 0.5751    # the volatility of variance
+rho = -0.5711     # the correlation of the spot and its variance
+
+[parameters.grid]
+spot_steps = 200
+variance_steps = 100
+time_steps = 100
+scheme = "hundsdorfer_verwer"   # or craig_sneyd, douglas
+
+[parameters.rates]
+type = "flat"
+rate = 0.0
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_90"
+type = "put"
+strike = 90
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "down_and_out_90"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90 }
+
+[[parameters.contracts]]
+name = "up_and_out_120"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "up_and_out", level = 120 }
+
+[output]
+directory = "../../results/example-option-pricing-heston-grid"
