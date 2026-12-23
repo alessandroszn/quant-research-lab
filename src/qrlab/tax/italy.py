@@ -16,6 +16,18 @@ The rules, as checked on 14 November 2026 (design note 8.6):
   (D.L. 138/2011, art. 2; D.M. 13 December 2011; Circolare Agenzia delle Entrate 19/E of 27
   June 2014, which works the fund example 300 x 26.5 % -> base 258.72, tax 67.27). For a fund
   the share is the average share of public bonds it publishes; for a bond it is 1 or 0.
+- **Which cost** (design note 20.5, checked on 23 December 2026).
+
+  - *Amministrato*: the weighted average cost of each security (D.Lgs. 461/1997, art. 6, comma
+    4; from 2027 D.Lgs. 117/2026, art. 306, comma 5).
+  - *Dichiarativo*: for *redditi diversi* the units bought last are sold first (TUIR art. 67,
+    comma 1-bis; from 2027 D.Lgs. 117/2026, art. 76, comma 2), here account by account.
+  - Capital income on funds, in both regimes: the value sold minus the weighted average cost,
+    **without charges** (D.P.R. 600/1973, art. 26-quinquies, and L. 77/1983, art. 10-ter;
+    Circolare 21/E of 10 July 2014, pp. 17-19). The rest of the sale's result, charges included,
+    is *redditi diversi*: a fund bought at 200 with 5 of charges and sold at 250 has 50 of
+    capital income and a loss of 5. So a fund's sale can give two events.
+
 - **Regimes.** *Amministrato* (D.Lgs. 461/1997, art. 6): the intermediary taxes each sale when
   it happens and keeps the account's losses balance; a later loss does not give back tax
   already withheld. *Dichiarativo*: gains and losses of a year are netted in the tax return,
@@ -52,6 +64,7 @@ from qrlab.tax.italy_wealth import (
     parse_custody,
     wealth_taxes,
 )
+from qrlab.tax.lots import CostMethod, SaleCost, lots_table, sale_costs
 from qrlab.tax.regime import (
     ColumnKind,
     Holdings,
@@ -65,6 +78,7 @@ from qrlab.tax.regime import (
 )
 
 __all__ = [
+    "COST_RULES_CHECKED_ON",
     "ITALY",
     "PUBLIC_BOND_REDUCTION",
     "RATE",
@@ -85,6 +99,8 @@ __all__ = [
 RATE = Decimal("0.26")
 PUBLIC_BOND_REDUCTION = Decimal("0.5192")  # the public-bond share counts for 48.08 %
 RULES_CHECKED_ON = date(2026, 11, 14)
+COST_RULES_CHECKED_ON = date(2026, 12, 23)
+_ROUNDING = Decimal("1e-9")  # below it a part of a result is rounding of 28-digit decimals
 _FIRST_SALE, _LAST_SALE = date(2014, 7, 1), date(2027, 12, 31)
 _CENT = Decimal("0.01")
 _FUNDS = {InstrumentType.ETF, InstrumentType.FUND}
@@ -100,6 +116,12 @@ SOURCES = (
     "D.L. 66/2014, art. 3 (26 %)",
     "D.L. 138/2011, art. 2; D.M. 13/12/2011; Circolare AdE 19/E del 27/06/2014 (48.08 %)",
     "D.Lgs. 461/1997, art. 6 (regime amministrato)",
+    "Average cost, amministrato: D.Lgs. 461/1997, art. 6, comma 4; from 2027 D.Lgs. 117/2026, "
+    "art. 306, comma 5",
+    "Most recent units first, dichiarativo: TUIR art. 67, comma 1-bis; from 2027 D.Lgs. 117/2026, "
+    "art. 76, comma 2",
+    "Capital income of funds without charges: D.P.R. 600/1973, art. 26-quinquies; L. 77/1983, "
+    "art. 10-ter; Circolare AdE 21/E del 10/07/2014",
     "L. 111/2023, art. 5: unification of financial income not in force (checked 14/11/2026)",
 )
 SOURCES_IT = (
@@ -108,6 +130,12 @@ SOURCES_IT = (
     "D.L. 66/2014, art. 3 (26 %)",
     "D.L. 138/2011, art. 2; D.M. 13/12/2011; Circolare AdE 19/E del 27/06/2014 (48,08 %)",
     "D.Lgs. 461/1997, art. 6 (regime amministrato)",
+    "Costo medio, amministrato: D.Lgs. 461/1997, art. 6, comma 4; dal 2027 D.Lgs. 117/2026, "
+    "art. 306, comma 5",
+    "Prima le quote più recenti, dichiarativo: TUIR art. 67, comma 1-bis; dal 2027 D.Lgs. "
+    "117/2026, art. 76, comma 2",
+    "Redditi di capitale dei fondi senza oneri: D.P.R. 600/1973, art. 26-quinquies; L. 77/1983, "
+    "art. 10-ter; Circolare AdE 21/E del 10/07/2014",
     "L. 111/2023, art. 5: unificazione dei redditi finanziari non in vigore (verificato il "
     "14/11/2026)",
 )
@@ -131,9 +159,13 @@ class Category(Enum):
 
 @dataclass(frozen=True)
 class TaxEvent:
-    """One sale and its tax, in the base currency.
+    """One sale, or one part of a fund's sale, and its tax, in the base currency.
 
-    ``gain`` is the result net of fees and before any tax; ``base`` the amount that counts
+    A fund's sale has up to two events: its capital income, which no charge reduces, and the
+    rest, *redditi diversi*. The tax withheld is on the first, if there is one.
+
+    ``gain`` is the result net of fees and before any tax (before fees too, for a fund's capital
+    income); ``base`` the amount that counts
     after the public-bond reduction (a positive number for a gain, the deductible amount for
     a loss); ``offset`` the losses used against it; ``tax_due`` is ``None`` when not computed.
     """
@@ -177,7 +209,12 @@ class LossLot:
 
 @dataclass(frozen=True)
 class TaxPosition:
-    """The account's tax events, losses balance and totals on ``as_of``."""
+    """The account's tax events, losses balance and totals on ``as_of``.
+
+    ``lots`` are the sales with the units they took, in the *dichiarativo* regime;
+    ``several_accounts`` the securities sold there that more than one account bought, since the
+    most recent units are looked for account by account.
+    """
 
     as_of: date
     regime: Regime
@@ -185,6 +222,8 @@ class TaxPosition:
     losses: tuple[LossLot, ...]
     flagged: tuple[str, ...]
     sources: tuple[str, ...] = SOURCES
+    lots: tuple[SaleCost, ...] = ()
+    several_accounts: tuple[str, ...] = ()
 
     @property
     def tax_due(self) -> Decimal:
@@ -263,30 +302,25 @@ def italian_tax_position(
     as_of
         Date of the losses balance.
     to_base
-        The converter the ledger used, for the withheld taxes.
+        The converter the ledger used, for the costs and the withheld taxes.
     """
     if not isinstance(regime, Regime):
         raise ValidationError(f"regime must be a Regime, got {regime!r}")
-    sales: dict[tuple[object, ...], list[Transaction]] = {}
-    for t in transactions:
-        if t.kind is TransactionKind.SELL:
-            sales.setdefault((t.trade_date, t.account, t.isin, t.quantity), []).append(t)
+    method = CostMethod.LIFO if regime is Regime.DICHIARATIVO else CostMethod.AVERAGE
+    sales = sale_costs(transactions, method, to_base=to_base)
     events: list[TaxEvent] = []
     flagged: list[str] = []
     balance = _Balance()
     pending: dict[int, list[TaxEvent]] = {}  # dichiarativo: the year's events, netted later
-    for gain in sorted(history.realised, key=lambda g: g.trade_date):
-        sale = _sale_of(gain, sales)
-        withheld = to_base(sale.taxes, sale.trade_date).amount if sale.taxes.amount else Decimal(0)
-        event = _classify(gain, withheld, instruments, public_share)
-        if event.category is Category.NOT_COMPUTED:
-            flagged.append(event.isin)
-            events.append(event)
-            continue
-        if regime is Regime.DICHIARATIVO:
-            pending.setdefault(gain.trade_date.year, []).append(event)
-            continue
-        events.append(_settle(event, balance))
+    for gain, sale in zip(history.realised, sales, strict=True):  # both in the ledger's order
+        for event in _classify(gain, sale, instruments, public_share):
+            if event.category is Category.NOT_COMPUTED:
+                flagged.append(event.isin)
+                events.append(event)
+            elif regime is Regime.DICHIARATIVO:
+                pending.setdefault(sale.sold.year, []).append(event)
+            else:
+                events.append(_settle(event, balance))
     for year in sorted(pending):
         events += _settle_year(pending[year], balance, year)
     events.sort(key=lambda e: e.trade_date)
@@ -296,7 +330,23 @@ def italian_tax_position(
         events=tuple(events),
         losses=balance.result(as_of),
         flagged=tuple(sorted(set(flagged))),
+        lots=tuple(s for s in sales if s.lots),
+        several_accounts=_several_accounts(transactions) if method is CostMethod.LIFO else (),
     )
+
+
+def _several_accounts(transactions: Sequence[Transaction]) -> tuple[str, ...]:
+    """Return the securities sold that more than one account bought or received."""
+    holders: dict[str, set[str]] = {}
+    sold = set()
+    for t in transactions:
+        if t.isin is None:
+            continue
+        if t.kind in (TransactionKind.BUY, TransactionKind.TRANSFER_IN):
+            holders.setdefault(t.isin.code, set()).add(t.account)
+        elif t.kind is TransactionKind.SELL:
+            sold.add(t.isin.code)
+    return tuple(sorted(code for code in sold if len(holders.get(code, ())) > 1))
 
 
 # --------------------------------------------------------------------------- the common shape
@@ -345,8 +395,16 @@ def italian_tax_report(position: TaxPosition, wealth: WealthTaxes | None = None)
             ),
         ),
         Paragraph("tax_rules"),
+        Paragraph(
+            f"tax_cost_{position.regime.value}",
+            (("checked", COST_RULES_CHECKED_ON),),
+        ),
     ]
     if position.regime is Regime.DICHIARATIVO:
+        if position.several_accounts:
+            paragraphs.append(
+                Paragraph("tax_lifo_accounts", (("names", Holdings(position.several_accounts)),))
+            )
         paragraphs.append(Paragraph("tax_estimate"))
     if position.flagged:
         paragraphs.append(Paragraph("tax_flagged", (("names", Holdings(position.flagged)),)))
@@ -396,6 +454,8 @@ def italian_tax_report(position: TaxPosition, wealth: WealthTaxes | None = None)
     italian = SOURCES_IT if position.sources == SOURCES else position.sources
     english = position.sources
     tables = [events, totals, losses]
+    if position.regime is Regime.DICHIARATIVO:
+        tables.insert(1, lots_table(position.lots, taxes_deducted=False))
     scalars = {
         "tax_due": position.tax_due,
         "tax_withheld": position.tax_withheld,
@@ -552,21 +612,13 @@ ITALY = ItalianRegime()
 """Italy's :class:`~qrlab.tax.regime.TaxRegime`."""
 
 
-def _sale_of(gain: RealisedGain, sales: dict[tuple[object, ...], list[Transaction]]) -> Transaction:
-    """Return (and consume) the sale transaction a realised gain comes from."""
-    key = (gain.trade_date, gain.account, gain.isin, gain.quantity)
-    if not sales.get(key):  # pragma: no cover - every realised gain comes from a sale
-        raise ValidationError(f"no sale of {gain.isin.code} on {gain.trade_date}")
-    return sales[key].pop(0)
-
-
 def _classify(
     gain: RealisedGain,
-    withheld: Decimal,
+    sale: SaleCost,
     instruments: Mapping[Isin, Instrument],
     public_share: Mapping[Isin, Decimal],
-) -> TaxEvent:
-    """Return the event of one sale with its category and base, before any offset."""
+) -> tuple[TaxEvent, ...]:
+    """Return the events of one sale with their category and base, before any offset."""
     if not _FIRST_SALE <= gain.trade_date <= _LAST_SALE:
         raise ValidationError(
             f"sale of {gain.isin.code} on {gain.trade_date}: the rules here cover sales from "
@@ -575,13 +627,17 @@ def _classify(
     instrument = instruments.get(gain.isin)
     if instrument is None:
         raise ValidationError(f"{gain.isin.code} is sold but missing from the instruments file")
-    result = gain.gain_base + withheld  # net of fees, before tax
+    withheld = sale.taxes
+    # Net of fees, before tax; at the average cost, the ledger's own figure.
+    by_lots = sale.value - sale.fees - sale.cost
+    result = by_lots if sale.lots else gain.gain_base + withheld
     fund = instrument.instrument_type in _FUNDS
     if fund and instrument.domicile not in _EU_EEA:
-        return TaxEvent(
+        event = TaxEvent(
             gain.trade_date, gain.account, gain.isin.code, Category.NOT_COMPUTED, result,
             Decimal(0), Decimal(0), Decimal(0), None, withheld,
         )  # fmt: skip
+        return (event,)
     share = Decimal(0)
     if fund or instrument.instrument_type is InstrumentType.BOND:
         if gain.isin not in public_share:
@@ -592,11 +648,18 @@ def _classify(
         share = Decimal(public_share[gain.isin])
         if not Decimal(0) <= share <= Decimal(1):
             raise ValidationError(f"{gain.isin.code}: public-bond share must be in [0, 1]")
-    base = abs(result) * (Decimal(1) - share * PUBLIC_BOND_REDUCTION)
-    category = Category.CAPITAL_INCOME if fund and result > 0 else Category.OTHER_INCOME
-    return TaxEvent(
-        gain.trade_date, gain.account, gain.isin.code, category, result, share, base,
-        Decimal(0), None, withheld,
+    parts = [(Category.OTHER_INCOME, result)]
+    if fund and (income := sale.value - sale.average_price_cost) > 0:
+        parts = [(Category.CAPITAL_INCOME, income)]
+        if abs(result - income) > _ROUNDING:
+            parts.append((Category.OTHER_INCOME, result - income))
+    return tuple(
+        TaxEvent(
+            gain.trade_date, gain.account, gain.isin.code, category, amount, share,
+            abs(amount) * (Decimal(1) - share * PUBLIC_BOND_REDUCTION), Decimal(0), None,
+            withheld if k == 0 else Decimal(0),
+        )
+        for k, (category, amount) in enumerate(parts)
     )  # fmt: skip
 
 

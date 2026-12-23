@@ -43,6 +43,29 @@ _EN = {
         "first, until 31 December of the fourth following year. The share due to government "
         "bonds counts for 48.08 %."
     ),
+    "tax_cost_amministrato": (
+        "Cost: the average cost of each security, charges included. A fund's capital income is "
+        "the sale minus the average cost without charges; the charges are a loss under other "
+        "income, so one sale can take two rows. Checked on {checked}."
+    ),
+    "tax_cost_dichiarativo": (
+        "Cost: for other income the units bought last are sold first, charges included. A fund's "
+        "capital income is the sale minus the average cost without charges, and the rest of the "
+        "result is other income: this split is a reading of the rules, with no official example "
+        "for several purchases. Checked on {checked}. The holdings and the profit and loss "
+        "elsewhere in this report stay at average cost."
+    ),
+    "tax_lifo_accounts": (
+        "Held in more than one account: {names}. The units bought last are looked for in the "
+        "account that sells; the law looks at the owner, so the tax due may differ."
+    ),
+    "tax_lots": "Units sold, purchase by purchase",
+    "tax_lots_note": "Each sale's proceeds are spread over its purchases by units.",
+    "lots_acquired": "Bought",
+    "lots_units": "Units",
+    "lots_cost": "Cost",
+    "lots_proceeds": "Proceeds",
+    "lots_gain": "Gain",
     "tax_estimate": "Nothing is withheld in this regime: the tax shown is an estimate to declare.",
     "tax_flagged": (
         "Not computed: {names}. Funds domiciled outside the EU and EEA are taxed at progressive"
@@ -51,7 +74,8 @@ _EN = {
     "tax_sources": "Sources: {sources}.",
     "tax_events": "Sales and their tax",
     "tax_events_note": (
-        "Result: net of fees, before tax. Base: after the government-bond share. Difference: "
+        "Result: net of fees, before tax; a fund's capital income is before fees. Base: "
+        "after the government-bond share. Difference: "
         "tax withheld minus tax due; a difference is shown, never absorbed."
     ),
     "tax_category": "Category",
@@ -186,6 +210,19 @@ _EN = {
         "Per calendar year: each sale's result at average cost; the exempt part by holding "
         "period; losses; the allowance; then the rates."
     ),
+    "custom_order_lots": (
+        "Per calendar year: each sale's result by the cost of the units sold ({method}); the "
+        "exempt part by holding period; losses; the allowance; then the rates. The holdings and "
+        "the profit and loss elsewhere in this report stay at average cost."
+    ),
+    "cost_basis_fifo": "the oldest first",
+    "cost_basis_lifo": "the most recent first",
+    "cost_basis_specific": "the lots you named",
+    "custom_specific": (
+        "Sales with lots you named: {sales}; the others sell the oldest units first. Some "
+        "countries accept a named lot only if it was identified in time, which this report "
+        "cannot check."
+    ),
     "custom_losses_netted": (
         "Losses are netted with the year's gains; a net loss can be used in the {years} "
         "following year(s), oldest first."
@@ -194,6 +231,10 @@ _EN = {
     "custom_exempt": (
         "Gains on units held at least {months} months are exempt; the units sold are matched "
         "first in, first out, an approximation next to the average cost."
+    ),
+    "custom_exempt_lots": (
+        "Gains on units held at least {months} months are exempt; each lot has its own age and "
+        "its own gain."
     ),
     "custom_no_exempt": "No gain is exempt by holding period.",
     "custom_withheld": (
@@ -655,6 +696,29 @@ _IT = {
         "compensano solo redditi diversi, dalle più vecchie, fino al 31 dicembre del quarto "
         "anno successivo. La quota dovuta ai titoli di Stato conta per il 48,08 %."
     ),
+    "tax_cost_amministrato": (
+        "Costo: il costo medio di ogni titolo, oneri inclusi. Il reddito di capitale di un fondo è "
+        "la vendita meno il costo medio senza oneri; gli oneri sono una minus tra i redditi "
+        "diversi, quindi una vendita può occupare due righe. Verificato al {checked}."
+    ),
+    "tax_cost_dichiarativo": (
+        "Costo: per i redditi diversi si vendono prima le quote comprate per ultime, oneri "
+        "inclusi. Il reddito di capitale di un fondo è la vendita meno il costo medio senza "
+        "oneri, e il resto del risultato è reddito diverso: questa divisione è una lettura delle "
+        "norme, senza un esempio ufficiale con più acquisti. Verificato al {checked}. Le "
+        "posizioni e gli utili nel resto del report restano al costo medio."
+    ),
+    "tax_lifo_accounts": (
+        "In più di un conto: {names}. Le quote comprate per ultime si cercano nel conto che "
+        "vende; la legge guarda al proprietario, quindi l'imposta dovuta può essere diversa."
+    ),
+    "tax_lots": "Quote vendute, acquisto per acquisto",
+    "tax_lots_note": "Il ricavo di ogni vendita è diviso tra i suoi acquisti in base alle quote.",
+    "lots_acquired": "Comprate il",
+    "lots_units": "Quote",
+    "lots_cost": "Costo",
+    "lots_proceeds": "Ricavo",
+    "lots_gain": "Guadagno",
     "tax_estimate": (
         "In questo regime non si trattiene nulla: l'imposta mostrata è una stima da dichiarare."
     ),
@@ -665,8 +729,9 @@ _IT = {
     "tax_sources": "Fonti: {sources}.",
     "tax_events": "Vendite e imposte",
     "tax_events_note": (
-        "Risultato: al netto delle commissioni, prima delle imposte. Base: dopo la quota dei "
-        "titoli di Stato. Differenza: imposta trattenuta meno imposta dovuta; una differenza è "
+        "Risultato: al netto delle commissioni, prima delle imposte; il reddito di capitale di un "
+        "fondo è prima delle commissioni. Base: dopo la quota dei titoli di Stato. Differenza: "
+        "imposta trattenuta meno imposta dovuta; una differenza è "
         "mostrata, mai assorbita."
     ),
     "tax_category": "Categoria",
@@ -804,6 +869,19 @@ _IT = {
         "Per anno solare: il risultato di ogni vendita al costo medio; la parte esente per "
         "durata di possesso; le perdite; la franchigia; poi le aliquote."
     ),
+    "custom_order_lots": (
+        "Per anno solare: il risultato di ogni vendita al costo delle quote vendute ({method}); "
+        "la parte esente per durata di possesso; le perdite; la franchigia; poi le aliquote. Le "
+        "posizioni e gli utili nel resto del report restano al costo medio."
+    ),
+    "cost_basis_fifo": "prima le più vecchie",
+    "cost_basis_lifo": "prima le più recenti",
+    "cost_basis_specific": "i lotti che hai indicato",
+    "custom_specific": (
+        "Vendite con lotti indicati da te: {sales}; le altre vendono prima le quote più vecchie. "
+        "Alcuni paesi accettano un lotto solo se è stato indicato in tempo, cosa che questo "
+        "report non può controllare."
+    ),
     "custom_losses_netted": (
         "Le perdite si compensano con gli utili dell'anno; una perdita netta si può usare "
         "nei {years} anni successivi, dalla più vecchia."
@@ -812,6 +890,10 @@ _IT = {
     "custom_exempt": (
         "Gli utili sulle quote possedute da almeno {months} mesi sono esenti; le quote vendute "
         "seguono il primo entrato, primo uscito, un'approssimazione accanto al costo medio."
+    ),
+    "custom_exempt_lots": (
+        "Gli utili sulle quote possedute da almeno {months} mesi sono esenti; ogni lotto ha la sua "
+        "età e il suo utile."
     ),
     "custom_no_exempt": "Nessun utile è esente per durata di possesso.",
     "custom_withheld": (

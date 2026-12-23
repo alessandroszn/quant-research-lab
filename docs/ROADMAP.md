@@ -783,9 +783,10 @@ studies checked out of sample or against their own fragility.**
 - 19.1's tests and zones next to the VaR backtest.
 - No p-value for Z1 when the historical tail is too short to give one.
 
-### 20.5 Cost-basis methods (5–9 h)
-- FIFO and specific-lot cost basis for regimes that use them.
-- Average cost stays the Italian default.
+### 20.5 Cost-basis methods (5–9 h) — done
+- FIFO, LIFO and specific-lot cost basis in the configurable tax model.
+- Average cost stays for the Italian *amministrato*; *dichiarativo* follows the law, last in first
+  out. Funds' charges no longer reduce their capital income.
 
 ### 20.6 Issuer holdings (6–10 h)
 - Each issuer's terms are read first.

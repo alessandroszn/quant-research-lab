@@ -3,9 +3,14 @@
 **A simplified model you configure, not a country's law.** You state the rules, and they are
 applied per calendar year, in this order:
 
-1. each sale's result is the ledger's realised gain or loss, at average cost;
-2. the share of the units sold that were held at least ``exempt_after_months`` (matched
-   first in, first out: an approximation next to the average cost) is exempt;
+1. each sale's result, by the cost of the units sold (``cost_basis``, design note 20.5):
+   ``"average"``, also when the key is absent, is the ledger's realised gain or loss;
+   ``"fifo"`` sells the oldest units first, ``"lifo"`` the most recent, and ``"specific"`` the
+   ones named in ``lots`` (sale id = { purchase id = units }; the sales it does not name go
+   first in, first out);
+2. the units sold that were held at least ``exempt_after_months`` are exempt: with lots, each
+   lot has its own age and its own gain; at the average cost, the exempt part is the share of
+   those units, matched first in, first out (an approximation);
 3. losses: ``"ignored"``, so each taxable gain is taxed alone; or ``"netted"``, so the year's
    taxable gains and losses are netted, a net loss joins a balance usable for
    ``loss_carry_years`` following years (oldest first), and a net gain is reduced by that
@@ -23,17 +28,26 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
 from qrlab.portfolio.ledger import RealisedGain
 from qrlab.simulation.losses import LossRules
 from qrlab.simulation.plan import TaxModel
-from qrlab.tax.lots import FifoSale, fifo_sales
+from qrlab.tax.lots import (
+    CostMethod,
+    FifoSale,
+    SaleCost,
+    add_months,
+    fifo_sales,
+    lots_table,
+    sale_costs,
+)
 from qrlab.tax.regime import (
     Cell,
     ColumnKind,
+    LabelRef,
     Paragraph,
     SourcesRef,
     TaxColumn,
@@ -67,6 +81,8 @@ class CustomSettings:
     exempt_after_months: int
     gains_allowance: Decimal
     wealth_tax_rate: Decimal
+    cost_basis: CostMethod = CostMethod.AVERAGE
+    lots: Mapping[str, Mapping[str, Decimal]] = field(default_factory=dict)
 
 
 class CustomRegime:
@@ -79,7 +95,7 @@ class CustomRegime:
             "exempt_after_months", "gains_allowance", "wealth_tax_rate",
         }
     )  # fmt: skip
-    optional_keys: frozenset[str] = frozenset()
+    optional_keys: frozenset[str] = frozenset({"cost_basis", "lots"})
     base_currency: Currency | None = None
 
     def parse(self, table: Mapping[str, object]) -> CustomSettings:
@@ -96,6 +112,7 @@ class CustomRegime:
         allowance = table["gains_allowance"]
         if type(allowance) not in (int, float) or allowance < 0:  # type: ignore[operator]
             raise ValidationError(f"gains_allowance must be a number >= 0, got {allowance!r}")
+        method = _cost_basis(table)
         return CustomSettings(
             description=description.strip(),
             gains_rate=_rate(table, "gains_rate"),
@@ -105,6 +122,8 @@ class CustomRegime:
             exempt_after_months=_whole(table, "exempt_after_months"),
             gains_allowance=Decimal(repr(allowance)),
             wealth_tax_rate=_rate(table, "wealth_tax_rate"),
+            cost_basis=method,
+            lots=_lots(table, method),
         )
 
     def report(self, inputs: TaxInputs, settings: object) -> TaxReport:
@@ -123,7 +142,7 @@ def custom_tax_model(settings: CustomSettings, *, taxable_yield: float) -> TaxMo
 
     The gains and wealth-tax rates; netted losses carried as stated (every asset's losses
     count: no fund rule); the income rate on ``taxable_yield``. The exemption by holding
-    period and the allowance are not modelled in projections.
+    period and the allowance are not modelled in projections, which use the average cost.
     """
     losses = (
         LossRules(settings.loss_carry_years, frozenset()) if settings.losses == "netted" else None
@@ -253,27 +272,46 @@ class _Report:
         first = min(days).year if days else inputs.as_of.year
         self.years = range(first, inputs.as_of.year + 1)
         self.sales: dict[tuple[date, str, str, Decimal], list[FifoSale]] = {}
-        for sale in fifo_sales(inputs.transactions):
-            key = (sale.sold, sale.account, sale.isin, sale.quantity)
-            self.sales.setdefault(key, []).append(sale)
+        self.costs: tuple[SaleCost, ...] = ()
+        if settings.cost_basis is CostMethod.AVERAGE:
+            for sale in fifo_sales(inputs.transactions):
+                key = (sale.sold, sale.account, sale.isin, sale.quantity)
+                self.sales.setdefault(key, []).append(sale)
+        else:
+            self.costs = sale_costs(
+                inputs.transactions,
+                settings.cost_basis,
+                to_base=inputs.to_base,
+                picks=settings.lots,
+            )
         self.balance = _Balance(settings.loss_carry_years)
 
     def build(self) -> TaxReport:
         rows = [self._year(year) for year in self.years]
         s = self.settings
+        average = s.cost_basis is CostMethod.AVERAGE
         paragraphs = [
             Paragraph("custom_intro", (("description", s.description),)),
-            Paragraph("custom_order"),
+            Paragraph("custom_order")
+            if average
+            else Paragraph(
+                "custom_order_lots", (("method", LabelRef(f"cost_basis_{s.cost_basis.value}")),)
+            ),
             Paragraph(
                 "custom_losses_netted" if s.losses == "netted" else "custom_losses_ignored",
                 (("years", str(s.loss_carry_years)),),
             ),
-            Paragraph("custom_exempt", (("months", str(s.exempt_after_months)),))
+            Paragraph(
+                "custom_exempt" if average else "custom_exempt_lots",
+                (("months", str(s.exempt_after_months)),),
+            )
             if s.exempt_after_months
             else Paragraph("custom_no_exempt"),
             Paragraph("custom_withheld"),
             Paragraph("tax_sources", (("sources", SourcesRef()),)),
         ]
+        if s.cost_basis is CostMethod.SPECIFIC:
+            paragraphs.insert(2, Paragraph("custom_specific", (("sales", ", ".join(s.lots)),)))
         tables = [
             TaxTable(
                 "custom_settings",
@@ -294,6 +332,8 @@ class _Report:
                 note="custom_years_note",
             ),
         ]
+        if not average:
+            tables.append(lots_table(self.costs, taxes_deducted=True))
         if s.losses == "netted":
             tables.append(
                 TaxTable(
@@ -326,19 +366,37 @@ class _Report:
         sale = self.sales[key].pop(0)
         return sale.units_held(months) / sale.quantity
 
+    def _results(self, year: int) -> list[tuple[Decimal, Decimal]]:
+        """Return the result of each sale of the year, and its exempt part."""
+        as_of, months = self.inputs.as_of, self.settings.exempt_after_months
+        if self.settings.cost_basis is CostMethod.AVERAGE:
+            return [
+                (gain.gain_base, gain.gain_base * self._exempt_share(gain))
+                for gain in self.inputs.history.realised
+                if gain.trade_date.year == year and gain.trade_date <= as_of
+            ]
+        out = []
+        for sale in self.costs:
+            if sale.sold.year != year or sale.sold > as_of:
+                continue
+            net = sale.value - sale.fees - sale.taxes  # as the ledger's proceeds
+            exempt = sum(
+                (
+                    sale.part(lot, net) - lot.cost
+                    for lot in sale.lots
+                    if months and add_months(lot.acquired, months) <= sale.sold
+                ),
+                Decimal(0),
+            )
+            out.append((net - sale.cost, exempt))
+        return out
+
     def _year(self, year: int) -> _Year:
         s, inputs = self.settings, self.inputs
-        gains = [
-            g
-            for g in inputs.history.realised
-            if g.trade_date.year == year and g.trade_date <= inputs.as_of
-        ]
         result = exempt = taxable_gains = taxable_losses = Decimal(0)
-        for gain in gains:
-            share = self._exempt_share(gain)
-            part = gain.gain_base * share
-            taxable = gain.gain_base - part
-            result += gain.gain_base
+        for gain, part in self._results(year):
+            taxable = gain - part
+            result += gain
             exempt += part
             if taxable > 0:
                 taxable_gains += taxable
@@ -401,6 +459,47 @@ class _Report:
 
 
 # --------------------------------------------------------------------------- helpers
+def _cost_basis(table: Mapping[str, object]) -> CostMethod:
+    value, options = (
+        table.get("cost_basis", CostMethod.AVERAGE.value),
+        [m.value for m in CostMethod],
+    )
+    if value not in options:
+        raise ValidationError(f"cost_basis must be one of {options}, got {value!r}")
+    return CostMethod(value)
+
+
+def _lots(table: Mapping[str, object], method: CostMethod) -> dict[str, dict[str, Decimal]]:
+    """Read ``lots``: sale id = { purchase id = units }, the units as quoted decimals."""
+    if method is not CostMethod.SPECIFIC:
+        if "lots" in table:
+            raise ValidationError("lots is only for cost_basis specific")
+        return {}
+    sales = table.get("lots", {})
+    if not isinstance(sales, dict):
+        raise ValidationError("lots must be a table: sale id = { purchase id = units }")
+    if not sales:
+        raise ValidationError("cost_basis specific needs lots: sale id = { purchase id = units }")
+    out: dict[str, dict[str, Decimal]] = {}
+    for sale, named in sales.items():
+        if not isinstance(named, dict):
+            raise ValidationError(f"lots.{sale} must be a table: purchase id = units")
+        out[sale] = {lot: _units(value, f"lots.{sale}.{lot}") for lot, value in named.items()}
+    return out
+
+
+def _units(value: object, where: str) -> Decimal:
+    try:
+        units = Decimal(value) if isinstance(value, str) else Decimal("NaN")
+    except InvalidOperation:
+        units = Decimal("NaN")
+    if not units.is_finite() or units <= 0:
+        raise ValidationError(
+            f'{where} must be a quoted number above 0 such as "40", got {value!r}'
+        )
+    return units
+
+
 def _cents(amount: Decimal) -> Decimal:
     return amount.quantize(_CENT, rounding=ROUND_HALF_UP)
 

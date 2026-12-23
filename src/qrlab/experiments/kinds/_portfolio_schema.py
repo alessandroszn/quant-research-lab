@@ -32,6 +32,7 @@ from qrlab.experiments.kinds._portfolio_risk import BACKTEST_MODELS
 from qrlab.experiments.schema import Field, FieldKind, InputSpec, KindSchema
 from qrlab.tax.italy import Regime
 from qrlab.tax.italy_wealth import Statements, Where
+from qrlab.tax.lots import CostMethod
 
 __all__ = ["SCHEMA"]
 
@@ -814,6 +815,33 @@ _CUSTOM = (
         "wealth_tax_rate",
         "Wealth tax rate, in [0, 1).",
         "Aliquota dell'imposta patrimoniale, in [0, 1).",
+    ),
+    choice(
+        "cost_basis",
+        "Which units a sale takes: average (also when absent), fifo, lifo or specific.",
+        "Quali quote prende una vendita: average (anche se assente), fifo, lifo o specific.",
+        tuple(m.value for m in CostMethod),
+        required=False,
+    ),
+    mapping(
+        "lots",
+        "With cost_basis specific: per sale id, the units taken of each purchase id. The sales "
+        "left out take the oldest units.",
+        "Con cost_basis specific: per id di vendita, le quote prese da ogni id di acquisto. Le "
+        "vendite non elencate prendono le quote più vecchie.",
+        FieldKind.TEXT,
+        mapping(
+            "purchases",
+            "Per purchase id, the units taken, in units of the sale date.",
+            "Per id di acquisto, le quote prese, in quote del giorno di vendita.",
+            FieldKind.TEXT,
+            text(
+                "units",
+                'Units taken, a quoted decimal such as "40".',
+                'Quote prese, un decimale tra virgolette come "40".',
+            ),
+        ),
+        required=False,
     ),
 )
 _TAX = variant(

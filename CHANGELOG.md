@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Which units a sale takes: FIFO, LIFO and specific lots** (step 20.5, design note
+  `docs/design/20.5-cost-basis-methods.md`).
+  - **The configurable tax model** has two new optional keys: `cost_basis` (`average`, also when
+    absent, `fifo`, `lifo` or `specific`) and `lots`, the units each sale takes of each purchase.
+    With lots, the exemption by holding period is exact: each lot has its own age and gain.
+  - **A new table,** `tax_lots.csv`, lists the lots of every sale.
+  - **In the library:** `qrlab.tax.sale_costs`, `CostMethod`, `SaleCost` and `LotUsed`. The ledger
+    and the profit and loss stay at average cost.
 - **The portfolio report checks its expected shortfall** (step 20.4, design note
   `docs/design/20.4-es-backtest-in-the-report.md`).
   - **The Basel zone** of the VaR backtest, green, amber or red: always shown with the backtest, and
@@ -466,6 +474,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Two errors in the Italian tax section** (step 20.5). They change the tax shown for sales with
+  several purchases or with charges on funds.
+  - ***Dichiarativo* used the average cost.** For shares, bonds and ETCs the law sells the units
+    bought last first (TUIR art. 67, comma 1-bis; from 2027 D.Lgs. 117/2026, art. 76, comma 2).
+  - **Charges were taken off the capital income of funds.** They are now a loss under other income
+    (Circolare 21/E of 10 July 2014), so a fund's sale can take two rows in `tax_events.csv`.
 - **No small windows flash at a click in the app** (step 22.15, design note
   `docs/design/22.15-clear-app.md`): parts of a page were shown before the page took them, and
   Windows opened each as a window of its own. A test opens every page and tab and finds none.

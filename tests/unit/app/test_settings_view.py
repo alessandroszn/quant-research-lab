@@ -551,3 +551,41 @@ def test_a_period_says_its_unit_and_the_flows_their_sums(page: Page) -> None:
     assert "240.000" in view.totals[path].text()
     _type(view, "300", *path, 0, "first")  # after its last: not a plan yet
     assert view.totals[path].text() == ""
+
+
+LOTS = """
+[parameters.tax]
+country = "custom"
+description = "Example rules"
+gains_rate = 0.2
+income_rate = 0.2
+losses = "netted"
+loss_carry_years = 3
+exempt_after_months = 0
+gains_allowance = 0
+wealth_tax_rate = 0.0
+cost_basis = "specific"
+
+[parameters.tax.lots.S1]
+B1 = "40"
+B2 = "80"
+
+"""
+
+
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_the_lots_of_a_sale_on_the_page(page: Page, language: str) -> None:
+    """The units each sale takes of each purchase (design note 20.5)."""
+    name = "example_portfolio_report.toml"
+    text = (CONFIGS / name).read_text("utf-8").replace("[output]", LOTS + "[output]")
+    view = page.view(name, language)
+    view.show_model(FormModel.from_text(text, KINDS), CONFIGS / name, None)
+    assert _wrong(view) is None, view.message.text()
+    assert view.model is not None
+    assert view.model.to_config() == FormModel.from_text(text, KINDS).to_config()
+    lots = ("parameters", "tax", "lots")
+    _type(view, "50", *lots, "S1", "B1")
+    assert _value(view, *lots, "S1") == {"B1": "50", "B2": "80"}
+    assert _wrong(view) is None, view.message.text()
+    titles = {r.path: r.title for r in view.rows}
+    assert titles[lots] == {"it": "Lotti di ogni vendita", "en": "Lots of each sale"}[language]

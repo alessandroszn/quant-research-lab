@@ -207,3 +207,82 @@ def test_before_any_year_has_ended() -> None:
     assert report.scalars["losses_remaining"] == Decimal(1000)
     with pytest.raises(ValidationError, match="custom settings expected"):
         CUSTOM.report(_inputs(), object())
+
+
+# --------------------------------------------------------------------------- which units (20.5)
+# Buy 100 X at 10 on 10 Jan 2022 and 100 at 14 on 1 Mar 2024, charges 5 each; sell 120 at 15 on
+# 2 Sep 2024, charges 6. First in first out: the 100 old units gain 1,495 - 1,005 = 490, exempt
+# after 12 months; the 20 new ones 299 - 281 = 18, taxable. At the average, with ages first in
+# first out: 100/120 of 348 = 290 exempt, 58 taxable.
+TWO = [
+    tx("d", date(2022, 1, 3), K.DEPOSIT, amount=eur(9000)),
+    tx("B1", date(2022, 1, 10), K.BUY, isin=X, quantity="100", price=eur(10), fees=eur(5)),
+    tx("B2", date(2024, 3, 1), K.BUY, isin=X, quantity="100", price=eur(14), fees=eur(5)),
+    tx("S1", date(2024, 9, 2), K.SELL, isin=X, quantity="120", price=eur(15), fees=eur(6)),
+]
+NO_ALLOWANCE: dict[str, object] = {"gains_allowance": 0}
+
+
+@pytest.mark.parametrize(
+    ("rules", "result", "exempt", "taxable"),
+    [
+        ({}, 348, 290, 58),
+        ({"cost_basis": "average"}, 348, 290, 58),
+        ({"cost_basis": "fifo"}, 508, 490, 18),
+        # last in first out: 100 new 1,495 - 1,405 = 90; 20 old 299 - 201 = 98, exempt
+        ({"cost_basis": "lifo"}, 188, 98, 90),
+        # 40 old 598 - 402 = 196, exempt; 80 new 1,196 - 1,124 = 72
+        ({"cost_basis": "specific", "lots": {"S1": {"B1": "40", "B2": "80"}}}, 268, 196, 72),
+    ],
+)
+def test_the_cost_basis_by_hand(
+    rules: dict[str, object], result: int, exempt: int, taxable: int
+) -> None:
+    report = _report(TWO, **NO_ALLOWANCE, **rules)
+    row = _year(report, 2024)
+    assert (row["result"], row["exempt"], row["taxable_gains"]) == (result, exempt, taxable)
+    assert any(t.file == "tax_lots" for t in report.tables) is (result != 348)
+
+
+def test_the_lots_table() -> None:
+    report = _report(TWO, **NO_ALLOWANCE, cost_basis="fifo")
+    first, second = _rows(report, "tax_lots")
+    assert first == {
+        "date": date(2024, 9, 2), "isin": X.code, "acquired": date(2022, 1, 10), "units": 100,
+        "cost": 1005, "proceeds": 1495, "gain": 490,
+    }  # fmt: skip
+    assert (second["units"], second["cost"], second["proceeds"], second["gain"]) == (
+        20, 281, 299, 18,
+    )  # fmt: skip
+
+
+def test_ignored_losses_are_those_of_a_sale_not_of_a_lot() -> None:
+    """Buy 100 at 10 and 100 at 20, sell 200 at 16: lots of +600 and -400 make a gain of 200."""
+    rows = [
+        TWO[0],
+        tx("B1", date(2024, 1, 10), K.BUY, isin=X, quantity="100", price=eur(10)),
+        tx("B2", date(2024, 3, 1), K.BUY, isin=X, quantity="100", price=eur(20)),
+        tx("S1", date(2024, 9, 2), K.SELL, isin=X, quantity="200", price=eur(16)),
+    ]
+    rules = {"losses": "ignored", "loss_carry_years": 0, "cost_basis": "fifo"}
+    row = _year(_report(rows, **NO_ALLOWANCE, **rules), 2024)
+    assert (row["taxable_gains"], row["taxable_losses"]) == (200, 0)
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"cost_basis": "hifo"}, r"cost_basis must be one of \['average', 'fifo', 'lifo', 'spec"),
+        ({"cost_basis": "specific"}, "cost_basis specific needs lots"),
+        ({"cost_basis": "specific", "lots": {}}, "cost_basis specific needs lots"),
+        ({"lots": {"S1": {"B1": "1"}}}, "lots is only for cost_basis specific"),
+        ({"cost_basis": "specific", "lots": 3}, "lots must be a table"),
+        ({"cost_basis": "specific", "lots": {"S1": 3}}, "lots.S1 must be a table"),
+        ({"cost_basis": "specific", "lots": {"S1": {"B1": 40}}}, "lots.S1.B1 must be a quoted"),
+        ({"cost_basis": "specific", "lots": {"S1": {"B1": "x"}}}, "lots.S1.B1 must be a quoted"),
+        ({"cost_basis": "specific", "lots": {"S1": {"B1": "0"}}}, "lots.S1.B1 must be a quoted"),
+    ],
+)
+def test_the_cost_basis_settings_are_validated(changes: dict[str, object], match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        CUSTOM.parse(TABLE | changes)
