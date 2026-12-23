@@ -1006,13 +1006,13 @@ def test_var_backtest_matches_the_library(
 
 def test_the_cornish_fisher_model_is_the_library_one(rng: np.random.Generator) -> None:
     """Cornish-Fisher is often undefined on short windows (as in risk_report): checked directly."""
-    from qrlab.experiments.kinds._portfolio_risk import _var_model
+    from qrlab.experiments.kinds._portfolio_risk import _tail_model
     from qrlab.risk.var_methods import cornish_fisher
 
     index = pd.date_range("2016-01-31", periods=120, freq="ME")
     returns = pd.Series(0.005 + 0.02 * rng.standard_t(5, 120), index=index)
-    model = _var_model("cornish_fisher", 0.95)
-    assert model(returns) == cornish_fisher(returns, confidence=0.95).var
+    model = _tail_model("cornish_fisher", 0.95)
+    assert model(returns).var == cornish_fisher(returns, confidence=0.95).var
 
 
 def test_a_backtest_needs_two_forecasts(tmp_path: Path) -> None:

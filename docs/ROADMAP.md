@@ -779,8 +779,9 @@ studies checked out of sample or against their own fragility.**
 - Up and down capture in the report.
 - A *Benchmark* tab in *My funds*.
 
-### 20.4 The ES backtest in the report (3–5 h)
+### 20.4 The ES backtest in the report (3–5 h) — done
 - 19.1's tests and zones next to the VaR backtest.
+- No p-value for Z1 when the historical tail is too short to give one.
 
 ### 20.5 Cost-basis methods (5–9 h)
 - FIFO and specific-lot cost basis for regimes that use them.

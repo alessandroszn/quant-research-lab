@@ -78,6 +78,9 @@ implement them are not.
 | `risk.backtest` | table | no |  | Backtest of the VaR model on today's weights. Absent: no backtest. |
 | `risk.backtest.window` | integer | yes | periods; ≥ 2 | Returns used for each forecast. |
 | `risk.backtest.model` | choice | yes | `historical`, `normal`, `cornish_fisher` | The VaR model: historical, normal or cornish_fisher. |
+| `risk.backtest.expected_shortfall` | table | no |  | Also test the expected shortfall of the same forecasts, with Acerbi and Székely's Z1 and Z2 (optional). |
+| `risk.backtest.expected_shortfall.draws` | integer | yes | ≥ 999 | Simulated histories behind each p-value (at least 999, e.g. 10000). |
+| `risk.backtest.expected_shortfall.seed` | integer | yes | ≥ 0 | The seed of the draws: the same seed gives the same p-values. |
 | `risk.proxies` | map of map | no | keys: isin | Per ISIN without its own history, its betas to the factors, with the factors inputs. Absent: no proxies. |
 | `projection` | table | no |  | Monte Carlo projection of today's portfolio under stated assumptions. Absent: no projection. |
 | `projection.seed` | integer | yes | ≥ 0 | Seed of the random numbers, for a reproducible run. |

@@ -9,6 +9,7 @@ parsers and ``_check_inputs``.
 
 from __future__ import annotations
 
+from qrlab.experiments.kinds._es_tests import ES_FIELD
 from qrlab.experiments.kinds._fields import (
     COVARIANCE,
     boolean,
@@ -407,6 +408,7 @@ _RISK = table(
                     "Il modello VaR: historical, normal o cornish_fisher.",
                     BACKTEST_MODELS,
                 ),
+                ES_FIELD,
             ),
             required=False,
         ),

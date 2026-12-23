@@ -24,7 +24,7 @@ from qrlab.experiments.labels._words import (
     _l,
 )
 
-TABLES: Mapping[tuple[str, str], TableLabels] = {
+_RISK_REPORT: Mapping[tuple[str, str], TableLabels] = {
     ("risk_report", "var_es"): TableLabels(
         "Value at risk and expected shortfall",
         "Value at risk ed expected shortfall",
@@ -461,4 +461,13 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ),
     ("risk_report", "contributions"): TableLabels("Contributions to risk", "Contributi al rischio"),
     ("risk_report", "covariance"): TableLabels("Covariance", "Covarianza", others=N),
+}
+
+# The portfolio report writes three of the same tables (design note 20.4).
+TABLES: Mapping[tuple[str, str], TableLabels] = {
+    **_RISK_REPORT,
+    **{
+        ("portfolio_report", name): _RISK_REPORT["risk_report", name]
+        for name in ("var_backtest", "traffic_light", "es_backtest")
+    },
 }

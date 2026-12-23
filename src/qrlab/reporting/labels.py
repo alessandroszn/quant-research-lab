@@ -393,6 +393,34 @@ _EN = {
     "backtest_model_historical": "historical",
     "backtest_model_normal": "normal",
     "backtest_model_cornish_fisher": "Cornish-Fisher",
+    "zone_all": "Basel zone, all the forecasts",
+    "zone_latest_250": "Basel zone, the latest 250",
+    "zone_value": "{zone} (amber from {amber}, red from {red})",
+    "zone_green": "green",
+    "zone_amber": "amber",
+    "zone_red": "red",
+    "zone_note": (
+        "Green: as many exceedances as a right model gives; amber: more than expected; red: too "
+        "many for a right model. Basel set this scale for daily VaR at 99 %; at any other "
+        "frequency or confidence it is only a way to read their number."
+    ),
+    "es_backtest": "Backtest of the expected shortfall",
+    "question": "Question",
+    "pvalue": "p-value",
+    "es_z1_question": "Were the losses beyond the VaR as large as the ES says?",
+    "es_z2_question": "Were they as many and as large as forecast?",
+    "es_backtest_note": (
+        "Acerbi and Székely's tests on the forecasts of the VaR backtest, with simulated "
+        "p-values. Below zero means that the ES was too small; an ES that is too large is not "
+        "seen. A small p-value speaks against the model, a large one does not prove it right. The "
+        "simulated periods are independent: losses that come in bunches make the p-values too "
+        "small."
+    ),
+    "es_backtest_short_tail": (
+        "The historical ES averages the worst returns of its window. With fewer than 10 returns in "
+        "the tail that average is too small, and Z1 would raise a false alarm far too often: only "
+        "its value is given. Z2 can be used."
+    ),
     "proxies": "Factor proxies in the stress tests",
     "factor": "Factor",
     "proxies_note": (
@@ -984,6 +1012,34 @@ _IT = {
     "backtest_model_historical": "storico",
     "backtest_model_normal": "normale",
     "backtest_model_cornish_fisher": "Cornish-Fisher",
+    "zone_all": "Zona di Basilea, tutte le previsioni",
+    "zone_latest_250": "Zona di Basilea, le ultime 250",
+    "zone_value": "{zone} (ambra da {amber}, rosso da {red})",
+    "zone_green": "verde",
+    "zone_amber": "ambra",
+    "zone_red": "rosso",
+    "zone_note": (
+        "Verde: tanti superamenti quanti ne dà un modello giusto; ambra: più del previsto; rosso: "
+        "troppi per un modello giusto. Basilea ha fissato questa scala per il VaR giornaliero al "
+        "99 %; con un'altra frequenza o confidenza è solo un modo di leggere il loro numero."
+    ),
+    "es_backtest": "Backtest dell'expected shortfall",
+    "question": "Domanda",
+    "pvalue": "p-value",
+    "es_z1_question": "Le perdite oltre il VaR sono state grandi quanto dice l'ES?",
+    "es_z2_question": "Sono state tante e grandi quanto previsto?",
+    "es_backtest_note": (
+        "Test di Acerbi e Székely sulle previsioni del backtest del VaR, con p-value simulati. "
+        "Sotto zero vuol dire che l'ES era troppo piccolo; un ES troppo grande non si vede. Un "
+        "p-value piccolo parla contro il modello, uno grande non dimostra che sia giusto. I "
+        "periodi simulati sono indipendenti: perdite che arrivano a grappoli rendono i p-value "
+        "troppo piccoli."
+    ),
+    "es_backtest_short_tail": (
+        "L'ES storico è la media dei rendimenti peggiori della finestra. Con meno di 10 rendimenti "
+        "nella coda quella media è troppo piccola, e Z1 darebbe un falso allarme fin troppo "
+        "spesso: se ne riporta solo il valore. Z2 si può usare."
+    ),
     "proxies": "Proxy fattoriali negli stress test",
     "factor": "Fattore",
     "proxies_note": (

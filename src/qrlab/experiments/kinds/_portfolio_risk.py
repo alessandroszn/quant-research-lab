@@ -23,6 +23,16 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency, Money
 from qrlab.data.provenance import Dataset
 from qrlab.experiments.config import require_keys
+from qrlab.experiments.kinds._es_tests import (
+    EsTests,
+    basel_zones,
+    es_frame,
+    parse_es_tests,
+    run_es_tests,
+    short_tail,
+    without_z1_pvalue,
+    zone_frame,
+)
 from qrlab.experiments.kinds._frames import covariance_spec, estimate_covariance
 from qrlab.experiments.kinds._params import choice, number, whole
 from qrlab.experiments.registry import Tagged
@@ -31,7 +41,15 @@ from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.risk import historical_es, historical_var, parametric_es, parametric_var
 from qrlab.portfolio.valuation import PriceSeries
 from qrlab.risk.decomposition import volatility_contributions
-from qrlab.risk.var_backtest import VarBacktest, var_backtest, var_forecasts
+from qrlab.risk.es_backtest import (
+    EsBacktest,
+    TailLaw,
+    cornish_fisher_tail_law,
+    historical_tail_law,
+    normal_tail_law,
+    rolling_tail_laws,
+)
+from qrlab.risk.var_backtest import VarBacktest, var_backtest
 from qrlab.risk.var_methods import cornish_fisher
 from qrlab.scenarios.definitions import HistoricalScenario, Scenario
 from qrlab.scenarios.engine import (
@@ -68,10 +86,24 @@ BACKTEST_MODELS = ("historical", "normal", "cornish_fisher")
 
 @dataclass(frozen=True)
 class BacktestSpec:
-    """``[parameters.risk.backtest]``: returns per forecast and the VaR model (11.4)."""
+    """``[parameters.risk.backtest]``: returns per forecast and the VaR model (11.4).
+
+    ``es_tests`` asks for the tests of the expected shortfall too (20.4).
+    """
 
     window: int
     model: str
+    es_tests: EsTests | None = None
+
+
+@dataclass(frozen=True)
+class _Backtest:
+    """The VaR test, the losses beyond the VaR, the path and, when asked for, the ES tests."""
+
+    var: VarBacktest
+    hits: pd.Series
+    path: pd.DataFrame
+    es: EsBacktest | None
 
 
 @dataclass(frozen=True)
@@ -134,10 +166,15 @@ def _parse_backtest(spec: Mapping[str, object]) -> BacktestSpec | None:
     if not isinstance(table, dict):
         raise ValidationError("[parameters.risk.backtest] must be a table with window and model")
     require_keys(
-        table, required={"window", "model"}, optional=set(), where="[parameters.risk.backtest]"
+        table,
+        required={"window", "model"},
+        optional={"expected_shortfall"},
+        where="[parameters.risk.backtest]",
     )
     return BacktestSpec(
-        window=whole(table, "window", minimum=2), model=choice(table, "model", set(BACKTEST_MODELS))
+        window=whole(table, "window", minimum=2),
+        model=choice(table, "model", set(BACKTEST_MODELS)),
+        es_tests=parse_es_tests(table),
     )
 
 
@@ -271,12 +308,14 @@ def compute_risk(
         volatility=volatility,
         var_es={m: v for m, v in var_es.items() if m not in notes},
         scenarios=results,
-        backtest=None if backtest is None else backtest[0],
+        backtest=None if backtest is None else backtest.var,
         backtest_window=0 if spec.backtest is None else spec.backtest.window,
         backtest_model="" if spec.backtest is None else spec.backtest.model,
         proxies=None
         if spec.proxies is None
         else {i.code: dict(betas) for i, betas in spec.proxies.items()},
+        backtest_zones=None if backtest is None else basel_zones(backtest.hits, spec.confidence),
+        es_backtest=None if backtest is None else backtest.es,
     )
     contributions = pd.DataFrame(
         {"weight": weights, "contribution": volatility.component, "share": volatility.share}
@@ -304,8 +343,11 @@ def compute_risk(
         "volatility_annual": Tagged(volatility.total * annual, "descriptive"),
     }
     if backtest is not None:
-        test, path = backtest
-        tables["var_backtest"] = Tagged(path, "out_of_sample")
+        test = backtest.var
+        tables["var_backtest"] = Tagged(backtest.path, "out_of_sample")
+        tables["traffic_light"] = Tagged(
+            zone_frame(backtest.hits, spec.confidence), "out_of_sample"
+        )
         scalars |= {
             "backtest_exceedances": Tagged(float(test.exceedances), "out_of_sample"),
             "backtest_expected": Tagged(test.expected, "out_of_sample"),
@@ -315,6 +357,14 @@ def compute_risk(
                 test.conditional_coverage_pvalue, "out_of_sample"
             ),
         }
+        if backtest.es is not None:
+            tables["es_backtest"] = Tagged(es_frame(backtest.es), "out_of_sample")
+            pvalues = {"es_z1_pvalue": backtest.es.z1_pvalue, "es_z2_pvalue": backtest.es.z2_pvalue}
+            scalars |= {
+                name: Tagged(value, "out_of_sample")
+                for name, value in pvalues.items()
+                if math.isfinite(value)  # the table gives the reason of a missing one
+            }
     if "historical" not in notes:
         scalars["var_historical"] = Tagged(var_es["historical"][0], "descriptive")
         scalars["es_historical"] = Tagged(var_es["historical"][1], "descriptive")
@@ -345,8 +395,10 @@ def _betas(
 
 def _backtest(
     spec: RiskSpec, frame: pd.DataFrame, weights: pd.Series, as_of: date
-) -> tuple[VarBacktest, pd.DataFrame] | None:
+) -> _Backtest | None:
     """Backtest the VaR model on today's weights over the common history (design note 11.4).
+
+    One tail law per date gives the VaR and, for the tests of design note 20.4, the ES.
 
     The history is the last run of periods, up to the period of ``as_of``, in which every
     holding has a return; rows are never joined across a gap.
@@ -359,28 +411,36 @@ def _backtest(
     trailing = np.cumprod(complete[::-1])[::-1].astype(bool)  # the last run of complete rows
     history = history.loc[trailing]
     portfolio = (history * weights).sum(axis=1).rename("portfolio")
-    window, model = spec.backtest.window, _var_model(spec.backtest.model, spec.confidence)
+    window, model = spec.backtest.window, _tail_model(spec.backtest.model, spec.confidence)
     where = "[parameters.risk.backtest]"
     if len(portfolio) < window + 2:
         raise ValidationError(
             f"{where}: {len(portfolio)} {spec.name} returns at today's weights give fewer than "
             f"2 forecasts after a window of {window}; give longer price files or a shorter window"
         )
-    forecasts = var_forecasts(portfolio, window=window, model=model)
-    realised = portfolio.loc[forecasts.index]
+    laws = rolling_tail_laws(portfolio, window=window, model=model)
+    realised = portfolio.loc[laws.index]
+    forecasts = pd.Series([law.var for law in laws], index=laws.index, name="var")
     test = var_backtest(realised, forecasts, confidence=spec.confidence)
-    path = pd.DataFrame(
-        {"return": realised, "var": forecasts, "exceedance": realised < -forecasts}
-    ).rename_axis("period")
-    return test, path
+    hits = realised < -forecasts
+    path = pd.DataFrame({"return": realised, "var": forecasts, "exceedance": hits})
+    path = path.rename_axis("period")
+    es: EsBacktest | None = None
+    if spec.backtest.es_tests is not None:
+        path.insert(2, "es", [law.es for law in laws])
+        es = run_es_tests(spec.backtest.es_tests, realised, laws, spec.confidence)
+        count = short_tail(spec.backtest.model, window, spec.confidence)
+        if count is not None:
+            es = without_z1_pvalue(es, count)
+    return _Backtest(test, hits, path, es)
 
 
-def _var_model(name: str, confidence: float) -> Callable[[pd.Series], float]:
+def _tail_model(name: str, confidence: float) -> Callable[[pd.Series], TailLaw]:
     if name == "historical":
-        return lambda r: historical_var(r, confidence=confidence)
+        return lambda r: historical_tail_law(r, confidence=confidence)
     if name == "normal":
-        return lambda r: parametric_var(r, confidence=confidence)
-    return lambda r: cornish_fisher(r, confidence=confidence).var
+        return lambda r: normal_tail_law(r, confidence=confidence)
+    return lambda r: cornish_fisher_tail_law(r, confidence=confidence)
 
 
 def _window(periodic: pd.DataFrame, spec: RiskSpec, as_of: date) -> pd.DataFrame:

@@ -80,6 +80,22 @@ simulation error at 5 % is 0.7 points).
 - **Z1 is the test that sees fat tails.** It catches the normal model on Student-t data far more
   often than Z2.
 
+### On short histories
+
+A personal portfolio may have 60 monthly forecasts instead of 500 daily ones. The same test, with
+999 draws and 1,000 simulated histories, on normal returns with the historical model:
+
+| Returns | Confidence | Returns in the tail | Z1 | Z2 |
+|---|---|---|---|---|
+| 60 months, then 60 forecasts | 95 % | 3 | **31.4 %** | 4.8 % |
+| 60 months, then 120 | 95 % | 3 | **40.2 %** | 2.1 % |
+| 104 weeks, then 156 | 95 % | 5.2 | 7.1 % | 5.3 % |
+| 250 days, then 500 | 99 % | 2.5 | **23.6 %** | 6.6 % |
+
+Z2 still works, and sees a risk one and a half times the forecast 86 % of the time in 60 months. Z1
+does not. So the kind `portfolio_report` gives no p-value for Z1 when the historical model has fewer
+than 10 returns in the tail, and says why.
+
 ## How qrlab prevents it
 
 - **Only past data.** Every forecast uses the `window` returns before its date
@@ -105,6 +121,8 @@ simulation error at 5 % is 0.7 points).
   - `test_a_return_never_moves_its_own_forecast`.
 - `tests/unit/experiments/test_risk_report_es_backtest.py`: the report equals the library for all
   nine models, and the zones match a hand-calculated case.
+- `tests/unit/experiments/test_portfolio_report_es.py`: the same in the portfolio report, with a
+  hand-calculated report, two exact p-values and the rule for a short tail.
 
 ## What remains uncovered
 
