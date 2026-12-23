@@ -35,9 +35,17 @@ run's seed and the contract's name), and barriers are allowed. The run writes:
   (at least :data:`PROFILE_PATHS`) and the contract's own stream, with COS beside each
   vanilla.
 
+**American contracts on paths** (21.2, :mod:`qrlab.experiments.kinds._heston_american`) need
+``[parameters.monte_carlo.american]`` with ``exercise_dates``, ``outer_paths`` and
+``inner_paths``, and ``steps`` a multiple of the dates. They are exercised on those dates.
+``prices`` gives the low estimate as the price, and the high one beside it. ``checks`` compares
+their range with the grid on the same dates, and the same paths held to expiry with COS. They are
+left out of ``step_bias``, and their profile comes from the grid.
+
 **On a grid** (``method = "adi"``) the run is :mod:`qrlab.experiments.kinds._heston_grid`'s.
 
-American exercise, exotic payoffs, cash dividends and ``market_price`` are refused.
+Exotic payoffs, cash dividends and ``market_price`` are refused, and so are American exercise by
+the characteristic function, with a barrier or under a rate that is not flat.
 """
 
 from __future__ import annotations
@@ -51,7 +59,9 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    MIN_NESTED_PATHS,
     SCHEMES,
+    HestonLeastSquaresValue,
     HestonMonteCarloValue,
     HestonParameters,
     HestonValue,
@@ -61,6 +71,7 @@ from qrlab.derivatives import (
     Scheme,
     black76_implied_volatility,
     check_heston_contract,
+    check_heston_least_squares,
     check_settings,
     contract_seed,
     heston,
@@ -70,16 +81,19 @@ from qrlab.derivatives import (
     heston_sensitivities,
     heston_smile,
 )
+from qrlab.experiments.kinds import _heston_american as heston_american
 from qrlab.experiments.kinds import _heston_grid as heston_grid_options
 from qrlab.experiments.kinds._params import boolean, choice, number, table, whole
 
 __all__ = [
+    "AMERICAN_CHECK",
     "CHECK_LEVEL",
     "GRID_CHECK",
     "PROFILE_PATHS",
     "PROFILE_SHARE",
     "SMILE_MONEYNESS",
     "TOLERANCE",
+    "AmericanSettings",
     "Settings",
     "check_contract",
     "closed_form_tables",
@@ -92,6 +106,8 @@ __all__ = [
 
 CHECK_LEVEL = 0.9999
 """A path value passes when COS's value lies in its interval at this level."""
+AMERICAN_CHECK = "range against the grid"
+"""The check of an American contract's range on paths against the grid on the same dates (21.2)."""
 GRID_CHECK = "paths against the grid"
 """The check of a barrier on paths against the grid of 21.1."""
 PROFILE_PATHS = 1024
@@ -110,6 +126,15 @@ _COMPARISON: Scheme = "euler"
 
 
 @dataclass(frozen=True)
+class AmericanSettings:
+    """What ``[parameters.monte_carlo.american]`` states."""
+
+    exercise_dates: int
+    outer_paths: int
+    inner_paths: int
+
+
+@dataclass(frozen=True)
 class Settings:
     """What ``[parameters.monte_carlo]`` states under Heston: every choice explicit."""
 
@@ -118,6 +143,15 @@ class Settings:
     control_variate: bool
     scheme: Scheme
     steps: int
+    american: AmericanSettings | None = None  # only with American contracts (21.2)
+
+    def least_squares(self) -> heston_american.Paths:
+        """Return the settings of an American contract's paths."""
+        assert self.american is not None  # check_contract asks for the table
+        early = self.american
+        return heston_american.Paths(early.exercise_dates, self.steps // early.exercise_dates,
+                              self.paths, early.outer_paths, early.inner_paths, self.scheme,
+                              self.antithetic, self.control_variate)  # fmt: skip
 
 
 def parse_parameters(parameters: Mapping[str, object]) -> HestonParameters:
@@ -136,7 +170,7 @@ def parse_monte_carlo(parameters: Mapping[str, object]) -> Settings:
     """Return ``[parameters.monte_carlo]``'s settings for Heston's paths, checked."""
     spec = table(parameters, "monte_carlo",
                  required={"paths", "generator", "antithetic", "control_variate", "scheme",
-                           "steps"}, optional=set())  # fmt: skip
+                           "steps"}, optional={"american"})  # fmt: skip
     if choice(spec, "generator", {"pseudo", "sobol"}) == "sobol":
         raise ValidationError(
             'monte_carlo: Heston\'s paths are pseudo-random, generator = "pseudo"; Sobol points '
@@ -151,16 +185,51 @@ def parse_monte_carlo(parameters: Mapping[str, object]) -> Settings:
     settings = Settings(whole(spec, "paths", minimum=1), boolean(spec, "antithetic"),
                         boolean(spec, "control_variate"),
                         "qe_m" if scheme == "qe_m" else "qe" if scheme == "qe" else "euler",
-                        steps)  # fmt: skip
+                        steps, _parse_american(spec, steps))  # fmt: skip
     check_settings(settings.paths, "pseudo", settings.antithetic, None)
     return settings
+
+
+def _parse_american(spec: Mapping[str, object], steps: int) -> AmericanSettings | None:
+    if "american" not in spec:
+        return None
+    early = table(spec, "american", required={"exercise_dates", "outer_paths", "inner_paths"},
+                  optional=set())  # fmt: skip
+    dates = whole(early, "exercise_dates", minimum=2)
+    if steps % dates:
+        raise ValidationError(
+            f"monte_carlo: steps must be a multiple of american.exercise_dates, got {steps} steps "
+            f"and {dates} dates"
+        )
+    return AmericanSettings(dates, whole(early, "outer_paths", minimum=MIN_NESTED_PATHS),
+                            whole(early, "inner_paths", minimum=MIN_NESTED_PATHS))  # fmt: skip
+
+
+def _check_american(contract: OptionContract, market: Market, settings: Settings | None) -> None:
+    if settings is None:
+        raise ValidationError(
+            "the characteristic function values European options; American exercise under Heston "
+            'takes method = "adi" (a grid) or "monte_carlo" (paths)'
+        )
+    if settings.american is None:
+        raise ValidationError(
+            "American exercise on paths needs [parameters.monte_carlo.american] with "
+            "exercise_dates, outer_paths and inner_paths"
+        )
+    p = settings.least_squares()
+    check_heston_least_squares(contract, market, exercise_dates=p.exercise_dates,
+                               steps_per_date=p.steps_per_date, paths=p.paths,
+                               outer_paths=p.outer_paths, inner_paths=p.inner_paths,
+                               scheme=p.scheme, antithetic=p.antithetic)  # fmt: skip
 
 
 def check_contract(name: str, contract: OptionContract, market: Market,
                    parameters: HestonParameters, settings: Settings | None) -> None:  # fmt: skip
     """Refuse, naming the contract, what Heston's closed form or its paths do not value."""
     try:
-        if settings is None:
+        if heston_american.is_american(contract):
+            _check_american(contract, market, settings)
+        elif settings is None:
             heston(contract, market, parameters)
         else:
             check_heston_contract(contract, market, settings.steps)
@@ -326,10 +395,51 @@ def _value(contract: OptionContract, market: Market, parameters: HestonParameter
                               seed=contract_seed(seed, name))  # fmt: skip
 
 
+@dataclass(frozen=True)
+class _American:
+    """An American contract on paths, and on the grid with the same dates."""
+
+    paths: HestonLeastSquaresValue
+    grid: heston_american.Dated
+
+
+def _american(name: str, contract: OptionContract, market: Market, parameters: HestonParameters,
+              settings: Settings, seed: int) -> _American:  # fmt: skip
+    chosen, grid = settings.least_squares(), heston_grid_options.SECOND_ROUTE
+    return _American(
+        heston_american.on_paths(name, contract, market, parameters, chosen, seed),
+        heston_american.on_dates(contract, market, parameters, dates=chosen.exercise_dates,
+                                 spot_steps=grid.spot_steps, variance_steps=grid.variance_steps,
+                                 time_steps=grid.time_steps, scheme=grid.scheme),
+    )  # fmt: skip
+
+
+def _american_price(contract: OptionContract, value: HestonLeastSquaresValue) -> dict[str, object]:
+    """Return an American row: the low estimate is the price, a value its rule does earn."""
+    return {
+        "type": contract.option_type.value, "barrier": "", "barrier_level": math.nan,
+        "strike": contract.strike, "expiry": contract.expiry.isoformat(), "years": value.time,
+        "price": value.low.value, "standard_error": value.low.standard_error,
+        "plain": value.plain.value, "plain_standard_error": value.plain.standard_error,
+        "bias": math.nan, "bias_standard_error": math.nan, "cos_vanilla": value.vanilla,
+        "control": "martingale" if value.control_variate else "",
+        "control_correlation": math.nan, "variance_ratio": value.low.variance_ratio,
+        "scheme": value.scheme, "steps": value.steps, "paths": value.paths,
+        "style": contract.style.value, "high_estimate": value.high.value,
+        "high_standard_error": value.high.standard_error, "exercised_early": value.early,
+        "exercise_dates": value.exercise_dates, "dates_without_rule": value.dates_without_rule,
+        "outer_paths": value.outer_paths, "inner_paths": value.inner_paths,
+    }  # fmt: skip
+
+
 def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
-                 found: Mapping[str, HestonMonteCarloValue]) -> pd.DataFrame:  # fmt: skip
-    rows = {}
+                 found: Mapping[str, HestonMonteCarloValue],
+                 early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+    rows: dict[str, dict[str, object]] = {}
     for name, contract in contracts:
+        if name in early:
+            rows[name] = _american_price(contract, early[name].paths)
+            continue
         value = found[name]
         barrier = contract.barrier
         rows[name] = {
@@ -347,6 +457,8 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
             "variance_ratio": value.price.variance_ratio, "scheme": value.scheme,
             "steps": value.steps, "paths": value.paths,
         }  # fmt: skip
+        if early:
+            rows[name]["style"] = contract.style.value
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "contract"
     return frame
@@ -354,9 +466,20 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
 
 def _path_checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                  parameters: HestonParameters,
-                 found: Mapping[str, HestonMonteCarloValue]) -> pd.DataFrame:  # fmt: skip
+                 found: Mapping[str, HestonMonteCarloValue],
+                 early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
     rows = []
     for name, contract in contracts:
+        if name in early:
+            paths = early[name].paths
+            rows.append(heston_american.check_row(AMERICAN_CHECK, name, paths, early[name].grid,
+                                                  grid_first=False))  # fmt: skip
+            held = paths.european
+            rows.append(_row("paths against cos", name, held.value, paths.vanilla,
+                             held.quantile(CHECK_LEVEL) * held.standard_error,
+                             "the same paths held to expiry, against the European option by COS: "
+                             "it shows the scheme's bias"))  # fmt: skip
+            continue
         value = found[name]
         estimate = value.price
         if contract.barrier is not None:
@@ -391,9 +514,12 @@ def _ladder(settings: Settings) -> list[int]:
 def _step_bias(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                parameters: HestonParameters, settings: Settings, seed: int,
                found: Mapping[str, HestonMonteCarloValue]) -> pd.DataFrame:  # fmt: skip
+    """Return the schemes' bias for the contracts in ``found``, the European ones."""
     schemes = [settings.scheme] + ([_COMPARISON] if settings.scheme != _COMPARISON else [])
     rows = []
     for name, contract in contracts:
+        if name not in found:
+            continue
         reference = found[name].vanilla if contract.barrier is None else math.nan
         for scheme in schemes:
             for steps in _ladder(settings):
@@ -414,18 +540,29 @@ def _step_bias(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 
 def _path_profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-                   parameters: HestonParameters, settings: Settings, seed: int,
-                   points: int) -> pd.DataFrame:  # fmt: skip
+                   parameters: HestonParameters, settings: Settings, seed: int, points: int,
+                   early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
     """Return each value over the spots, on the contract's stream and fewer paths.
 
     Every spot reuses the contract's numbers, so the curve is smooth; a spot at or beyond a
-    barrier is left out, since the contract is knocked there.
+    barrier is left out, since the contract is knocked there. An American contract's values are
+    the grid's on the same dates, with no standard error.
     """
     paths = max(PROFILE_PATHS, settings.paths // PROFILE_SHARE)
     paths += paths % 2
+    spots = np.linspace(0.5 * market.spot, 1.5 * market.spot, points)
     rows = []
     for name, contract in contracts:
-        for spot in np.linspace(0.5 * market.spot, 1.5 * market.spot, points):
+        if name in early:
+            sign = 1.0 if contract.option_type is OptionType.CALL else -1.0
+            values = early[name].grid.value.grid.at(spots)[0]
+            rows += [{"spot": float(spot), "contract": name, "value": float(found),
+                      "standard_error": math.nan,
+                      "payoff_at_expiry": max(sign * (float(spot) - contract.strike), 0.0),
+                      "closed_form": math.nan}
+                     for spot, found in zip(spots, values, strict=True)]  # fmt: skip
+            continue
+        for spot in spots:
             moved = replace(market, spot=float(spot))
             try:
                 check_heston_contract(contract, moved, settings.steps)
@@ -445,15 +582,22 @@ def _path_profiles(contracts: Sequence[tuple[str, OptionContract]], market: Mark
 def monte_carlo_tables(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                        parameters: HestonParameters, settings: Settings, seed: int,
                        points: int) -> dict[str, pd.DataFrame]:  # fmt: skip
-    """Return ``prices``, ``checks``, ``step_bias`` and ``profiles`` on paths."""
+    """Return ``prices``, ``checks``, ``step_bias`` and ``profiles`` on paths.
+
+    A run of American contracts only has no ``step_bias``.
+    """
+    early = {name: _american(name, contract, market, parameters, settings, seed)
+             for name, contract in contracts if heston_american.is_american(contract)}  # fmt: skip
     found = {name: _value(contract, market, parameters, settings, seed, name)
-             for name, contract in contracts}  # fmt: skip
-    return {
-        "prices": _path_prices(contracts, found),
-        "checks": _path_checks(contracts, market, parameters, found),
-        "step_bias": _step_bias(contracts, market, parameters, settings, seed, found),
-        "profiles": _path_profiles(contracts, market, parameters, settings, seed, points),
+             for name, contract in contracts if name not in early}  # fmt: skip
+    out = {
+        "prices": _path_prices(contracts, found, early),
+        "checks": _path_checks(contracts, market, parameters, found, early),
     }
+    if found:
+        out["step_bias"] = _step_bias(contracts, market, parameters, settings, seed, found)
+    out["profiles"] = _path_profiles(contracts, market, parameters, settings, seed, points, early)
+    return out
 
 
 _SCHEME_NAMES = {"qe_m": "Andersen's QE scheme with the martingale correction",
@@ -471,10 +615,11 @@ def model_notice(parameters: HestonParameters) -> str:
 
 
 def notice(parameters: HestonParameters, settings: Settings | None, checked: int,
-           on_grid: bool = False) -> str:  # fmt: skip
+           on_grid: bool = False, early: bool = False) -> str:  # fmt: skip
     """Return the run's notice: the model, its parameters, the method and its errors.
 
-    ``on_grid`` says that a barrier was checked against the grid of 21.1.
+    ``on_grid`` says that a barrier was checked against the grid of 21.1, and ``early`` that the
+    run has American contracts.
     """
     lead = model_notice(parameters)
     if settings is None:
@@ -484,7 +629,18 @@ def notice(parameters: HestonParameters, settings: Settings | None, checked: int
     count = f"{checked} check" if checked == 1 else f"{checked} checks"
     barriers = (", and each barrier watched continuously against a grid in the spot and the "
                 "variance") if on_grid else ""  # fmt: skip
-    return (f"{lead} Values on {settings.paths:,} pseudo-random paths of {settings.steps} steps "
+    text = (f"{lead} Values on {settings.paths:,} pseudo-random paths of {settings.steps} steps "
             f"by {_SCHEME_NAMES[settings.scheme]}; every value has its standard error and its "
             "bias by halving the step. Each vanilla is checked against COS on a 99.99 % band, a "
             f"false alarm of 1 in 10,000 a check{barriers}; {count} here.")  # fmt: skip
+    if early and settings.american is not None:
+        a = settings.american
+        text += (f" American options are exercised on {a.exercise_dates} equal dates, the last at "
+                 "expiry and none today, which is worth a little less than at any time. Their "
+                 "price is the low estimate, what a rule fitted on other paths earns; the high "
+                 f"estimate takes {a.outer_paths} outer and {a.inner_paths} inner paths, and the "
+                 "value lies between the two, within their errors. Their bias by halving the step "
+                 "is not measured: the same paths held to expiry are checked against COS. The "
+                 "range is checked against the grid on the same dates, and their profiles come "
+                 "from that grid.")  # fmt: skip
+    return text

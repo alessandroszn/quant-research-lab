@@ -181,7 +181,7 @@ def test_a_run_without_barriers_does_not_speak_of_them() -> None:
     ("level = 90 }", "level = 100 }", "contract down_and_out_90: the spot"),
     ("level = 90 }", "level = 90, rebate = 1.0 }", "rebate"),
     ("level = 90 }", "level = 90, monitoring = 12 }", "continuously"),
-    ("expiry = 2027-01-02\n", 'expiry = 2027-01-02\nstyle = "american"\n', "21.2"),
+    ("expiry = 2027-01-02\n", 'expiry = 2027-01-02\nstyle = "american"\n', "seed is required"),
     ("expiry = 2027-01-02\n", "expiry = 2027-01-02\nmarket_price = 5.0\n", "market_price"),
 ])  # fmt: skip
 def test_what_the_grid_does_not_take_is_refused(tmp_path: Path, old: str, new: str,

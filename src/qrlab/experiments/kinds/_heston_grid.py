@@ -1,15 +1,22 @@
-"""Heston on a grid in ``option_pricing`` (design note 21.1).
+"""Heston on a grid in ``option_pricing`` (design notes 21.1 and 21.2).
 
 With ``model = "heston"``, ``method = "adi"`` and ``[parameters.grid]`` stating
 ``spot_steps``, ``variance_steps``, ``time_steps`` and ``scheme``, European vanilla and barrier
-contracts are valued by :func:`qrlab.derivatives.heston_pde_value`. The run writes:
+contracts, and American ones without a barrier, are valued by
+:func:`qrlab.derivatives.heston_pde_value`. The run writes:
 
 - ``prices``: each value with its Greeks from the grid, the grid's own error and range;
 - ``checks``: each vanilla against COS (17.6), within the measured error; a barrier has no
   second method here, and is marked so beside its measured error;
 - ``convergence``: each value at a quarter, half, once and twice the steps, beside COS;
 - ``profiles``: the value, the payoff at expiry, delta and gamma across the spot, all from the
-  contract's one grid.
+  contract's one grid;
+- ``exercise_boundary``, with American contracts: the spot at which each is exercised, over
+  time, at today's variance and at half and twice it.
+
+**American contracts** are exercised at any time. Each is checked twice: not below its European
+value by COS, and, exercised on dates, against least squares on paths
+(:mod:`qrlab.experiments.kinds._heston_american`). Those paths need the run's seed.
 
 **The measured error** is 17.2's rule, three times the largest change of the value from a
 quarter to twice the steps, plus the change on ranges 1.5 times wider: refining a grid does not
@@ -35,6 +42,7 @@ from qrlab.derivatives import (
     MIN_HESTON_TIME_STEPS,
     AdiScheme,
     FlatRate,
+    HestonLeastSquaresValue,
     HestonParameters,
     HestonPdeValue,
     Market,
@@ -45,6 +53,7 @@ from qrlab.derivatives import (
     heston_grid,
     heston_pde_value,
 )
+from qrlab.experiments.kinds import _heston_american as american
 from qrlab.experiments.kinds._params import choice, table, whole
 
 __all__ = [
@@ -143,6 +152,7 @@ def measured(contract: OptionContract, market: Market, parameters: HestonParamet
             spot_steps=rung.spot_steps, variance_steps=rung.variance_steps,
             time_steps=rung.time_steps, scheme=rung.scheme,
             barrier=None if barrier is None else (barrier.kind, barrier.level),
+            exercise=contract.style,
         ).price  # fmt: skip
         ladder.append((rung, price))
     return Measured(value, tuple(ladder))
@@ -165,9 +175,39 @@ def second_route(contract: OptionContract, market: Market,
     return found.value.grid.price, found.error
 
 
-def _prices(contracts: Sequence[tuple[str, OptionContract]],
-            found: Mapping[str, Measured]) -> pd.DataFrame:  # fmt: skip
-    rows = {}
+@dataclass(frozen=True)
+class _American:
+    """What a run adds for an American contract: its European value and the two on dates."""
+
+    european: float
+    dated: american.Dated
+    paths: HestonLeastSquaresValue
+
+
+def _american(contracts: Sequence[tuple[str, OptionContract]], market: Market,
+              parameters: HestonParameters, settings: Settings,
+              seed: int | None) -> dict[str, _American]:  # fmt: skip
+    out = {}
+    for name, contract in contracts:
+        if not american.is_american(contract):
+            continue
+        assert seed is not None  # the runner requires it (seed_needed)
+        dated = american.on_dates(contract, market, parameters,
+                                  dates=american.CHECK_PATHS.exercise_dates,
+                                  spot_steps=settings.spot_steps,
+                                  variance_steps=settings.variance_steps,
+                                  time_steps=settings.time_steps,
+                                  scheme=settings.scheme)  # fmt: skip
+        out[name] = _American(
+            american.european_price(contract, market, parameters), dated,
+            american.on_paths(name, contract, market, parameters, american.CHECK_PATHS, seed),
+        )  # fmt: skip
+    return out
+
+
+def _prices(contracts: Sequence[tuple[str, OptionContract]], found: Mapping[str, Measured],
+            early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+    rows: dict[str, dict[str, object]] = {}
     for name, contract in contracts:
         grid, barrier = found[name].value.grid, contract.barrier
         rows[name] = {
@@ -183,19 +223,43 @@ def _prices(contracts: Sequence[tuple[str, OptionContract]],
             "low_spot": grid.low_spot, "high_spot": grid.high_spot,
             "highest_variance": grid.highest_variance, "one_sided_rows": grid.one_sided_rows,
         }  # fmt: skip
+        if early:  # the columns of a run with American contracts (21.2)
+            extra = early.get(name)
+            rows[name] |= {
+                "style": contract.style.value,
+                "european": math.nan if extra is None else extra.european,
+                "on_dates": math.nan if extra is None else extra.dated.value.grid.price,
+                "low_estimate": math.nan if extra is None else extra.paths.low.value,
+                "low_standard_error": math.nan if extra is None
+                else extra.paths.low.standard_error,
+                "high_estimate": math.nan if extra is None else extra.paths.high.value,
+                "high_standard_error": math.nan if extra is None
+                else extra.paths.high.standard_error,
+            }  # fmt: skip
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "contract"
     return frame
 
 
 def _checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-            found: Mapping[str, Measured],
-            references: Mapping[str, float]) -> pd.DataFrame:  # fmt: skip
-    rows = []
+            found: Mapping[str, Measured], references: Mapping[str, float],
+            early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+    rows: list[dict[str, object]] = []
     for name, contract in contracts:
         price = found[name].value.grid.price
         tolerance = found[name].error + _FLOOR * max(market.spot, contract.strike)
-        if name in references:
+        if name in early:
+            extra = early[name]
+            gap = price - extra.european
+            rows.append({"check": "not below the european", "contract": name, "value": price,
+                         "second_route": extra.european, "difference": gap,
+                         "tolerance": tolerance, "passed": bool(gap >= -tolerance),
+                         "note": "the European option by COS: the right to exercise early is "
+                                 "never worth less than nothing, so only a value below it by "
+                                 "more than the tolerance fails"})  # fmt: skip
+            rows.append(american.check_row("grid on dates against paths", name, extra.paths,
+                                           extra.dated, grid_first=True))  # fmt: skip
+        elif name in references:
             gap = price - references[name]
             rows.append({"check": "grid against cos", "contract": name, "value": price,
                          "second_route": references[name], "difference": gap,
@@ -241,19 +305,28 @@ def _profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 
 def tables(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-           parameters: HestonParameters, settings: Settings,
-           points: int) -> dict[str, pd.DataFrame]:  # fmt: skip
-    """Return ``prices``, ``checks``, ``convergence`` and ``profiles`` on the grid."""
+           parameters: HestonParameters, settings: Settings, points: int,
+           seed: int | None) -> dict[str, pd.DataFrame]:  # fmt: skip
+    """Return ``prices``, ``checks``, ``convergence`` and ``profiles`` on the grid.
+
+    American contracts add ``exercise_boundary`` and need ``seed``, for the paths that check them.
+    """
     found = {name: measured(contract, market, parameters, settings)
              for name, contract in contracts}  # fmt: skip
     references = {name: heston(contract, market, parameters).price
-                  for name, contract in contracts if contract.barrier is None}  # fmt: skip
-    return {
-        "prices": _prices(contracts, found),
-        "checks": _checks(contracts, market, found, references),
+                  for name, contract in contracts
+                  if contract.barrier is None and not american.is_american(contract)}  # fmt: skip
+    early = _american(contracts, market, parameters, settings, seed)
+    out = {
+        "prices": _prices(contracts, found, early),
+        "checks": _checks(contracts, market, found, references, early),
         "convergence": _convergence(contracts, found, references),
         "profiles": _profiles(contracts, market, found, points),
     }
+    boundary = american.boundary_table({name: found[name].value for name in early})
+    if boundary is not None:
+        out["exercise_boundary"] = boundary
+    return out
 
 
 def notice(settings: Settings, contracts: Sequence[tuple[str, OptionContract]],
@@ -263,8 +336,19 @@ def notice(settings: Settings, contracts: Sequence[tuple[str, OptionContract]],
     text = (f"Values on a grid of {settings.spot_steps} spot, {settings.variance_steps} variance "
             f"and {settings.time_steps} time steps by the {_NAMES[settings.scheme]} scheme; each "
             "has a measured error, three times the largest change of the value from a quarter to "
-            "twice the steps plus the change on a wider grid. Each vanilla is checked against COS "
-            f"within that error; {count} here.")  # fmt: skip
+            "twice the steps plus the change on a wider grid.")  # fmt: skip
+    if all(american.is_american(contract) for _, contract in contracts):
+        text += f" {count} here."
+    else:
+        text += f" Each vanilla is checked against COS within that error; {count} here."
+    if american.any_american(contracts):
+        p = american.CHECK_PATHS
+        text += (" American options are exercised at any time. Each is checked to be worth no "
+                 f"less than the European one by COS; and, exercised on {p.exercise_dates} equal "
+                 "dates, against the low and the high estimate of least squares on "
+                 f"{p.paths:,} paths of {p.exercise_dates * p.steps_per_date} steps, "
+                 f"{p.outer_paths} outer and {p.inner_paths} inner ones. That range is about "
+                 "1 % of the value wide: it finds gross errors, not small ones.")  # fmt: skip
     if any(contract.barrier is not None for _, contract in contracts):
         text += (" Barriers are watched continuously, with no rebate and the rate held at its "
                  "value at expiry; no second method checks them in this run.")  # fmt: skip

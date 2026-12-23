@@ -358,7 +358,6 @@ def test_a_dated_contract_and_the_change_on_a_wider_range() -> None:
 
 
 @pytest.mark.parametrize(("bad", "message"), [
-    ({"style": ExerciseStyle.AMERICAN}, "21.2"),
     ({"payoff": Asian(Average.ARITHMETIC, 12)}, "asian payoff"),
     ({"expiry": TODAY}, "after the valuation date"),
     ({"barrier": Barrier(DOWN_OUT, 90.0, rebate=1.0)}, "rebate"),

@@ -178,9 +178,8 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
     ),
     "option_pricing": (
         Note(
-            "Model values of European options on stated inputs: not quotes, not forecasts.",
-            "Valori di modello di opzioni europee su dati indicati: non quotazioni, non "
-            "previsioni.",
+            "Model values of options on stated inputs: not quotes, not forecasts.",
+            "Valori di modello di opzioni su dati indicati: non quotazioni, non previsioni.",
         ),
         Note(
             "Values are checked a second way where one exists; the checks table shows each "

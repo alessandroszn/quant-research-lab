@@ -517,6 +517,60 @@ and 100 time steps, by Hundsdorfer-Verwer, with two barriers beside the vanillas
 - **A finer grid costs time.** Doubling every step takes about ten times longer, and the run
   itself needs twice the steps you choose.
 
+### American options under Heston
+
+A contract with `style = "american"` has two methods (design note 21.2), and each checks the other.
+Both need `[experiment] seed`, because both draw paths. The characteristic function values
+European options only.
+
+**On the grid** (`method = "adi"`), exercise is at any time. No setting changes.
+
+- **`prices`** gives the value with its measured error, and beside it:
+  - `european`: the same contract by COS. The difference is what early exercise is worth;
+  - `on_dates`, `low_estimate` and `high_estimate`: the numbers of the check on paths.
+- **`checks`** has two rows for each contract:
+  - the value is not below the European one, within the measured error;
+  - the grid, exercised on 25 dates, lies in the paths' range.
+- **`exercise_boundary`** gives the spot at which the option is exercised, over time, at today's
+  variance and at half and twice it. The higher the variance, the longer one waits.
+
+**On paths** (`method = "monte_carlo"`), exercise is on equal dates, the last at expiry and none
+today. That is worth a little less than exercise at any time.
+
+```toml
+[parameters.monte_carlo.american]
+exercise_dates = 25   # the steps must be a multiple of them
+outer_paths = 500
+inner_paths = 200
+```
+
+- **The low estimate is the `price`.** A rule fitted by regression (Longstaff and Schwartz) decides
+  when to exercise, and new paths show what it earns. No rule earns more than the best one, so
+  on average this is at or below the value.
+- **`high_estimate`** comes from the dual problem (Andersen and Broadie): on average it is at or above
+  the value. The value lies between the two, within their errors.
+- **The grid checks the range** on the same dates, and COS checks the same paths held to expiry.
+- **The profile comes from the grid,** and `step_bias` leaves these contracts out.
+
+**`example_option_pricing_heston_american.toml`** has the benchmark's parameters, a rate and a dividend
+yield of 5 %, and two options at the money:
+
+| Contract | Any time | Measured error | European | On 25 dates | Low (error) | High (error) |
+|---|---:|---:|---:|---:|---:|---:|
+| Put | 5.5690 | 0.0269 | 5.5030 | 5.5656 | 5.5339 (0.0077) | 5.5655 (0.0087) |
+| Call | 5.5340 | 0.0291 | 5.5030 | 5.5309 | 5.5156 (0.0088) | 5.5575 (0.0100) |
+
+- **The European put and call are worth the same,** because the rate equals the yield. The American
+  ones are not: the put's right to exercise early is worth 0.066, the call's 0.031.
+- **When to exercise today:** the put below about 80, the call above about 154.
+- **The check on paths is not sharp.** Its range is about 1 % of the value wide: it finds gross
+  errors, not small ones. The precise evidence is on the validation page: published values, exact
+  limits and QuantLib.
+- **It takes time:** about seven seconds for each contract, most of it on the paths.
+
+**Refused:** American options with a barrier, since nothing here could check them; cash dividends; and a
+rate curve that is not flat, since when to exercise depends on the rate's path.
+
 **In `vol_surface`,** `[parameters.heston]` calibrates Heston to the quotes the surface fits.
 
 - **The loss:**

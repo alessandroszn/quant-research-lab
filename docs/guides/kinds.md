@@ -2038,11 +2038,15 @@ Seed: required with a simulation, refused otherwise.
 | `monte_carlo.replications` | integer | no | scramblings; ≥ 8 | With sobol: independent scramblings, at least 8; their spread is the error. |
 | `monte_carlo.scheme` | choice | no | `euler`, `qe`, `qe_m` | With heston: qe_m (QE with the martingale correction), qe or euler (full truncation). |
 | `monte_carlo.steps` | integer | no | steps; ≥ 2 | With heston: equal time steps to expiry, even; the bias is measured on half. |
+| `monte_carlo.american` | table | no |  | With heston and American options: when they may be exercised, and the paths of the high estimate. 25 dates, 500 outer and 200 inner paths are a good start. |
+| `monte_carlo.american.exercise_dates` | integer | yes | ≥ 2 | Equal dates of exercise, the last at expiry; the steps must be a multiple of them. |
+| `monte_carlo.american.outer_paths` | integer | yes | paths; ≥ 50 | Paths of the high estimate; more of them make its error smaller. |
+| `monte_carlo.american.inner_paths` | integer | yes | paths; ≥ 50 | Paths started from each state of an outer one; more of them bring the high estimate closer to the value. |
 | `position` | table | no |  | Optional: the run's contracts combined: units of the underlying and a quantity per contract (above 0 bought, below 0 sold), one expiry, closed forms only. |
 | `position.underlying` | number | yes | units | Units of the underlying held; 0 for none (always 0 with black76). |
 | `position.legs` | map of number | yes | keys: text | Contract name -> quantity. |
 
-Seed: required with method = monte_carlo, refused otherwise.
+Seed: required with method = monte_carlo, or method = adi and an American option, refused otherwise.
 
 ```{eval-rst}
 .. automodule:: qrlab.experiments.kinds.option_pricing

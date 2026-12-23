@@ -158,6 +158,16 @@ def test_the_variance_and_the_scheme_are_only_hestons_grids() -> None:
     assert unused_settings("option_pricing", {"method": "crank_nicolson"}, ()) == frozenset()
 
 
+def test_the_dates_of_exercise_are_only_for_americans_under_heston() -> None:
+    key = ("monte_carlo",)
+    puts = [{"style": "european"}, {"style": "american"}]
+    heston = {"model": "heston", "contracts": puts}
+    assert unused_settings("option_pricing", heston, key) == frozenset()
+    for other in ({"model": "black_scholes", "contracts": puts}, {}, {"model": "heston"},
+                  {"model": "heston", "contracts": puts[:1]}):  # fmt: skip
+        assert unused_settings("option_pricing", other, key) == {"american"}
+
+
 def test_options_and_hedges() -> None:
     today = date(2026, 1, 2)
     contracts = [{"expiry": date(2026, 1, 12)}, {"expiry": date(2026, 2, 1)}, {"expiry": ""}]

@@ -495,8 +495,8 @@ def _carry(contract: OptionContract, market: Market) -> _Carry:
         )
     if contract.style is ExerciseStyle.AMERICAN:
         raise ValidationError(
-            "American exercise under Heston is not valued: the characteristic function values "
-            "European options"
+            "the characteristic function values European options: American exercise under Heston "
+            "is valued on a grid (heston_pde_value) or on paths (heston_least_squares)"
         )
     if isinstance(market.dividends, CashDividends):
         raise ValidationError(

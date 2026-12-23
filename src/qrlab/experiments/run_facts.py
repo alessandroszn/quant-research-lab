@@ -104,11 +104,19 @@ def unused_settings(
     """Return the settings of the table at ``keys`` that mean nothing for what is chosen.
 
     The backtest lab's grid has some, the numbers its strategy's rule does not use; and
-    ``option_pricing``'s grid, where only Heston's method takes the variance and the scheme.
+    ``option_pricing``'s grid, where only Heston's method takes the variance and the scheme, and
+    its Monte Carlo, where only Heston's American contracts take the dates of exercise.
     """
     if kind == "option_pricing" and keys == ("grid",):
         heston = parameters.get("method") != "crank_nicolson"
         return frozenset() if heston else frozenset({"variance_steps", "scheme"})
+    if kind == "option_pricing" and keys == ("monte_carlo",):
+        contracts = parameters.get("contracts")
+        early = parameters.get("model") == "heston" and any(
+            isinstance(item, Mapping) and item.get("style") == "american"
+            for item in (contracts if isinstance(contracts, list) else [])
+        )
+        return frozenset() if early else frozenset({"american"})
     if kind != "backtest_lab" or keys != ("validation", "grid"):
         return frozenset()
     strategies, validation = parameters.get("strategies"), parameters.get("validation")

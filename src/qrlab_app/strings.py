@@ -311,7 +311,7 @@ _EN = {
     "factor earns, with Fama-MacBeth and Shanken errors side by side, and what the factors "
     "leave unexplained; and the premium of a lagged characteristic, such as size, across "
     "portfolios that enter and leave.",
-    "help.nav.options": "Model values of European options and their Greeks, each checked a "
+    "help.nav.options": "Model values of options and their Greeks, each checked a "
     "second way in the run, volatility surfaces with their arbitrage checks and local "
     "volatility, delta hedging, and an explorer of strategies across the spot: model values, "
     "not quotes.",
@@ -1087,7 +1087,7 @@ _IT = {
     "ogni fattore rende, con gli errori di Fama-MacBeth e di Shanken affiancati, e quello che "
     "i fattori lasciano inspiegato; e il premio di una caratteristica ritardata, come la "
     "dimensione, tra portafogli che entrano ed escono.",
-    "help.nav.options": "Valori di modello di opzioni europee e delle loro greche, ognuno "
+    "help.nav.options": "Valori di modello di opzioni e delle loro greche, ognuno "
     "controllato in un secondo modo nel run, superfici di volatilità con i controlli "
     "dell'arbitraggio e la volatilità locale, la copertura delta e un esploratore di "
     "strategie al variare dello spot: valori di modello, non quotazioni.",

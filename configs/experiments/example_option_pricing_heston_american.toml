@@ -1,0 +1,63 @@
+# Example experiment: American options under Heston on a grid (design note 21.2).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_heston_american.toml
+# Fang and Oosterlee's benchmark parameters, with a rate of 5 % and a dividend yield of 5 %, so
+# that both the put and the call are worth exercising early. Each value is for exercise at any
+# time. It is checked to be worth no less than the European option by COS and, exercised on 25
+# dates, against a low and a high estimate on simulated paths: those paths need the seed. The
+# exercise_boundary table shows the spot at which each option is exercised, at three variances.
+# Made-up market, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-heston-american"
+kind = "option_pricing"
+hypothesis = "descriptive"
+seed = 212
+
+[inputs]
+
+[parameters]
+model = "heston"
+underlying = "Benchmark index (synthetic)"
+currency = "EUR"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+method = "adi"
+
+[parameters.heston]
+v0 = 0.0175       # today's variance: a volatility of 13.2 %
+kappa = 1.5768    # the speed of mean reversion
+theta = 0.0398    # the long-run variance: 19.9 %
+sigma = 0.5751    # the volatility of variance
+rho = -0.5711     # the correlation of the spot and its variance
+
+[parameters.grid]
+spot_steps = 200
+variance_steps = 100
+time_steps = 100
+scheme = "hundsdorfer_verwer"   # or craig_sneyd, douglas
+
+[parameters.rates]
+type = "flat"
+rate = 0.05
+
+[parameters.dividends]
+type = "yield"
+rate = 0.05
+
+[[parameters.contracts]]
+name = "put_100"
+type = "put"
+style = "american"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+style = "american"
+strike = 100
+expiry = 2027-01-02
+
+[output]
+directory = "../../results/example-option-pricing-heston-american"
