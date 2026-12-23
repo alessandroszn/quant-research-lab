@@ -279,3 +279,53 @@ def test_without_custody_the_section_is_as_before(tmp_path: Path) -> None:
     assert not (out / "wealth_tax_items.csv").exists()
     assert "stamp_duty_last_year" not in record["scalars"]  # type: ignore[operator]
     assert "IVAFE" not in (out / "report.html").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------------ which cost (20.5)
+# ETF X: 10 units at 100 (charge 5) on 2 January, 10 at 140 (charge 5) on 31 January; 10 sold at
+# 150 on 28 February (charge 6). Average without charges 120: capital income 300, tax 78.
+# Other income: average 1,500 - 6 - 1,205 = 289, so -11; most recent units first 1,500 - 6 -
+# 1,405 = 89, so -211.
+def _two_purchases(tmp: Path, regime: str, language: str = "it") -> Path:
+    config = _setup(tmp, tax=TAX.format(regime=regime, shares=SHARES))
+    (tmp / "export.csv").write_text(
+        "Riferimento;Data;Operazione;ISIN;Quantita;Prezzo;Divisa;Importo;Commissioni;Imposte;"
+        "Controvalore;Divisa controvalore;Descrizione\n"
+        "t4;28/02/2025;Vendita;IE0000000012;-10;150,00;EUR;;-6,00;;;;\n"
+        "t3;31/01/2025;Acquisto;IE0000000012;10;140,00;EUR;;-5,00;;;;\n"
+        "t2;02/01/2025;Acquisto;IE0000000012;10;100,00;EUR;;-5,00;;;;\n"
+        "t1;02/01/2025;Bonifico in entrata;;;;EUR;3.000,00;;;;;\n",
+        encoding="utf-8",
+    )
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace('language = "it"', f'language = "{language}"'), encoding="utf-8")
+    return config
+
+
+@pytest.mark.parametrize(("regime", "other"), [("amministrato", -11.0), ("dichiarativo", -211.0)])
+def test_a_fund_bought_twice(tmp_path: Path, regime: str, other: float) -> None:
+    record, out = _run(_two_purchases(tmp_path, regime))
+    assert record["status"] == "success", record["error"]
+    events = pd.read_csv(out / "tax_events.csv")
+    assert events["category"].tolist() == ["redditi_di_capitale", "redditi_diversi"]
+    assert events["result"].tolist() == pytest.approx([300.0, other])
+    assert record["scalars"]["tax_due"]["value"] == 78.0  # type: ignore[index]
+    assert record["scalars"]["losses_remaining"]["value"] == -other  # type: ignore[index]
+    html = (out / "report.html").read_text(encoding="utf-8")
+    assert "Circolare AdE 21/E" in html
+    assert (out / "tax_lots.csv").exists() is (regime == "dichiarativo")
+    assert ("si vendono prima le quote comprate per ultime" in html) is (regime == "dichiarativo")
+    assert "In più di un conto" not in html
+
+
+def test_the_lots_in_the_english_report(tmp_path: Path) -> None:
+    _, out = _run(_two_purchases(tmp_path, "dichiarativo", "en"))
+    lots = pd.read_csv(out / "tax_lots.csv")
+    assert lots["acquired"].tolist() == ["2025-01-31"]
+    assert lots["units"].tolist() == [10]
+    assert lots["cost"].tolist() == [1405]
+    assert lots["proceeds"].tolist() == [1494]
+    assert lots["gain"].tolist() == [89]
+    html = (out / "report.html").read_text(encoding="utf-8")
+    assert "Units sold, purchase by purchase" in html
+    assert "the units bought last are sold first" in html

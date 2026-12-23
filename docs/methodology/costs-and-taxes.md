@@ -73,6 +73,11 @@ and the gap between gross and net compounds.
   - It recomputes the tax of each sale under the Italian rules, with their sources and the
     date they were checked: capital income versus other income, the losses balance with its
     four-year expiry, and the 48.08 % share of government bonds.
+  - **Which cost** (phase 20.5). *Amministrato* uses the average cost. *Dichiarativo* sells the
+    units bought last first, for other income, as TUIR art. 67, comma 1-bis asks.
+  - **Funds and ETFs** pay capital income on the sale minus the average cost, with no deduction
+    of charges (Circolare 21/E of 2014). The rest of the result is other income: bought at 200
+    with 5 of charges and sold at 250, a fund has 50 of capital income and a loss of 5.
   - It then compares the result with the tax the broker withheld. A difference is shown,
     never absorbed. Its report section is titled "analytics, not tax advice".
 - **Tax regimes by country** ({py:class}`qrlab.tax.TaxRegime`, phase 9.1).
@@ -106,8 +111,15 @@ and the gap between gross and net compounds.
 - **A configurable model for other countries** ({py:mod}`qrlab.tax.custom`, phase 9.3,
   `country = "custom"`).
   - You state the rates and rules. They are applied per calendar year in a fixed, stated
-    order: average-cost results, the exempt part by holding period (first in, first out),
-    losses, the allowance, then the rates.
+    order: each sale's result, the exempt part by holding period, losses, the allowance, then
+    the rates.
+  - `cost_basis` says which units a sale takes (phase 20.5): `average` (also when absent),
+    `fifo`, `lifo`, or `specific` with the `lots` you name. Buy 100 at 10 and 100 at 14 with 5
+    of charges each, sell 120 at 15 with 6: the gain is 348, 508, 188, or 268 with 40 old units
+    and 80 new ones. Selling the other 80 brings every method to the same total. The method
+    moves the tax in time.
+  - With lots, each one has its own age and its own gain. At the average cost, the exempt part
+    is an approximation: the ages go first in, first out.
   - The section title and the run's notice call it "a simplified model you configured, not a
     country's law".
 - **A yearly income tax in projections** (`TaxModel.income_tax_rate × taxable_yield`, phase
@@ -147,6 +159,11 @@ and the gap between gross and net compounds.
   - `test_the_safe_haven_check_by_hand`;
   - `test_shortest_holding_is_first_in_first_out`;
   - `test_splits_and_transfers_out_in_the_holding_period`.
+- `tests/unit/tax/test_lots.py`: `test_the_notes_example` (348, 508, 188 and 268, 584 in all),
+  `test_a_split_between_two_purchases`, `test_every_method_spends_the_same_cost` (random trades;
+  the average equals the ledger).
+- `tests/unit/tax/test_italy.py`: `test_the_circulars_example_on_charges` (50 and −5),
+  `test_a_funds_sale_is_split_in_two`, `test_falling_prices_give_a_fund_an_other_income_gain`.
 - `tests/unit/tax/test_custom.py`:
   - `test_the_example_by_hand`: 3,000 − 1,000 carried − 1,000 allowance, so the tax is 200;
   - `test_losses_ignored` and `test_losses_netted_but_not_carried` (400);
@@ -168,6 +185,8 @@ and the gap between gross and net compounds.
   bid-ask spread that changes over time, no market impact, no minimum commission, no currency
   conversion fee and no borrowing cost for short positions.
 - Costs and tax are paid pro rata from all holdings, not from a cash account.
+- **The cost method is for the tax section only.** The ledger, the profit and loss, the
+  backtests and the projections stay at average cost.
 - In backtests and projections, tax is one flat rate on realised gains, with an average cost
   basis per asset. Tax on dividends and coupons is not modelled.
   - **Without `LossRules`,** a loss on one asset does not offset a gain on another, and
@@ -183,7 +202,11 @@ and the gap between gross and net compounds.
   - Dividends and interest are listed with their withheld tax, not recomputed.
   - Stamp duty and IVAFE cover securities, not cash and current accounts (phase 11.3).
   - Foreign currency held as *redditi diversi* is not treated.
-  - There is one account per report.
+  - There is one account per report. In *dichiarativo* the units bought last are looked for in
+    the account that sells, while the law looks at the owner; a security held in two accounts is
+    named in the report.
+  - The split of a fund's sale in *dichiarativo* is a reading of the texts: no official example
+    with several purchases was found.
   - The regime and the government-bond shares are declared by the user, not read from the
     broker.
 - The backtest ignores the wealth-tax rate of the tax model. Its net value does not deduct the

@@ -338,3 +338,116 @@ def test_bad_regime_and_share_raise() -> None:
         _position(book, regime="amministrato")  # type: ignore[arg-type]
     with pytest.raises(ValidationError, match=r"\[0, 1\]"):
         _position(book, shares={ETF_X: Decimal("1.5")})
+
+
+# ------------------------------------------------------------------------- which cost (20.5)
+# Buy 100 at 10 and 100 at 14, charges 5 each; sell 120 at 15, charges 6 (net 1,794).
+# - Average with charges 1,446: result 348. Last in first out 1,606: result 188.
+# - A fund's capital income: 1,800 - 120 x 2,400 / 200 = 360, whatever the regime. The rest is
+#   other income: 348 - 360 = -12 (amministrato), 188 - 360 = -172 (dichiarativo).
+def _two_purchases(isin: Isin, *, sale: str = "15", prices: tuple[str, str] = ("10", "14"),
+                   units: int = 120, fees: tuple[str, str] = ("5", "6"),
+                   withheld: str = "0") -> _Book:  # fmt: skip
+    book = _Book()
+    book._add(TransactionKind.DEPOSIT, date(2022, 1, 3), amount=Money.of("9000", "EUR"))
+    for day, price in zip((date(2022, 1, 10), date(2024, 3, 1)), prices, strict=True):
+        book._add(
+            TransactionKind.BUY, day, isin=isin, quantity=Decimal(100),
+            price=Money.of(price, "EUR"), fees=Money.of(fees[0], "EUR"),
+        )  # fmt: skip
+    book._add(
+        TransactionKind.SELL, date(2024, 9, 2), isin=isin, quantity=Decimal(units),
+        price=Money.of(sale, "EUR"), fees=Money.of(fees[1], "EUR"),
+        taxes=Money.of(withheld, "EUR"),
+    )  # fmt: skip
+    return book
+
+
+def test_a_share_uses_the_average_or_the_most_recent_units() -> None:
+    average = _position(_two_purchases(STOCK_A))
+    assert [(e.gain, e.tax_due) for e in average.events] == [(Decimal(348), Decimal("90.48"))]
+    assert average.lots == ()
+    recent = _position(_two_purchases(STOCK_A), regime=Regime.DICHIARATIVO)
+    assert [(e.gain, e.tax_due) for e in recent.events] == [(Decimal(188), Decimal("48.88"))]
+    (sale,) = recent.lots
+    assert [(p.acquired, p.units, p.cost) for p in sale.lots] == [
+        (date(2024, 3, 1), Decimal(100), Decimal(1405)),
+        (date(2022, 1, 10), Decimal(20), Decimal(201)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("regime", "other"), [(Regime.AMMINISTRATO, -12), (Regime.DICHIARATIVO, -172)]
+)
+def test_a_funds_sale_is_split_in_two(regime: Regime, other: int) -> None:
+    position = _position(_two_purchases(ETF_X, withheld="93.60"), regime=regime)
+    assert [(e.category, e.gain, e.tax_due) for e in position.events] == [
+        (Category.CAPITAL_INCOME, Decimal(360), Decimal("93.60")),
+        (Category.OTHER_INCOME, Decimal(other), Decimal(0)),
+    ]
+    assert [e.tax_withheld for e in position.events] == [Decimal("93.60"), Decimal(0)]
+    assert position.tax_withheld == position.tax_due == Decimal("93.60")
+    assert position.losses_remaining == -other
+
+
+def test_the_circulars_example_on_charges() -> None:
+    """Circolare 21/E of 10 July 2014, p. 18: cost 200, charge 5, sale 250 -> 50 and -5."""
+    book = _Book()
+    book._add(TransactionKind.DEPOSIT, date(2015, 1, 2), amount=Money.of("205", "EUR"))
+    book._add(TransactionKind.BUY, date(2015, 1, 2), isin=ETF_X, quantity=Decimal(1),
+              price=Money.of("200", "EUR"), fees=Money.of("5", "EUR"))  # fmt: skip
+    book._add(TransactionKind.SELL, date(2015, 6, 1), isin=ETF_X, quantity=Decimal(1),
+              price=Money.of("250", "EUR"))  # fmt: skip
+    assert [(e.category, e.gain) for e in _position(book).events] == [
+        (Category.CAPITAL_INCOME, Decimal(50)),
+        (Category.OTHER_INCOME, Decimal(-5)),
+    ]
+
+
+def test_falling_prices_give_a_fund_an_other_income_gain() -> None:
+    """100 at 14, 100 at 10, sell 100 at 12.50, no charges.
+
+    Capital income 1,250 - 1,200 = 50. Last in first out 1,250 - 1,000 = 250, so other income is
+    +200: 13.00 and 52.00 of tax.
+    """
+    book = _two_purchases(ETF_X, sale="12.50", prices=("14", "10"), units=100, fees=("0", "0"))
+    events = _position(book, regime=Regime.DICHIARATIVO).events
+    assert [(e.category, e.gain, e.tax_due) for e in events] == [
+        (Category.CAPITAL_INCOME, Decimal(50), Decimal("13.00")),
+        (Category.OTHER_INCOME, Decimal(200), Decimal("52.00")),
+    ]
+    assert [e.gain for e in _position(book).events] == [50]  # at the average there is no more
+
+
+def test_a_funds_loss_includes_its_charges() -> None:
+    """Sold at 11: 1,320 - 1,440 = -120, and 12 of charges: a loss of 132, no capital income."""
+    (event,) = _position(_two_purchases(ETF_X, sale="11")).events
+    assert (event.category, event.gain) == (Category.OTHER_INCOME, Decimal(-132))
+    # Last in first out: 1,320 - 6 - 1,606 = -292.
+    (event,) = _position(_two_purchases(ETF_X, sale="11"), regime=Regime.DICHIARATIVO).events
+    assert (event.category, event.gain) == (Category.OTHER_INCOME, Decimal(-292))
+
+
+def test_the_bond_share_counts_in_both_parts() -> None:
+    """40 % in government bonds: 360 and -12 count for 0.79232 of their amount."""
+    events = _position(_two_purchases(BOND_FUND)).events
+    assert [e.base for e in events] == [Decimal("285.2352"), Decimal("9.50784")]
+
+
+def test_a_security_in_two_accounts_is_named() -> None:
+    """Last in first out goes account by account: a security held in two is reported."""
+    book = _two_purchases(STOCK_A)
+    assert _position(book, regime=Regime.DICHIARATIVO).several_accounts == ()
+    book.items += [
+        replace(t, id=f"other-{t.id}", account="other")
+        for t in book.items
+        if t.kind in (TransactionKind.DEPOSIT, TransactionKind.BUY)
+    ]
+    assert _position(book, regime=Regime.DICHIARATIVO).several_accounts == (STOCK_A.code,)
+    assert _position(book).several_accounts == ()  # amministrato: each account on its own
+
+
+def test_the_sources_of_the_cost_are_stated() -> None:
+    sources = " ".join(_position(_five_years()).sources)
+    for text in ("comma 1-bis", "21/E", "26-quinquies", "art. 306"):
+        assert text in sources

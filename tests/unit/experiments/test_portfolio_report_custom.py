@@ -137,3 +137,42 @@ def test_the_english_section(tmp_path: Path) -> None:
         "a simplified model you configured, not a country's law" in html
     )
     assert "can be used in the 2 following year(s)" in html
+
+
+# X: 100 units bought at 100 on 2 Jan 2025 (bx), 50 sold at 80 and 50 at 150. One lot, so every
+# method gives the results above; the lots table shows it.
+def _with_lots(tmp: Path, language: str, rules: str) -> Path:
+    config = _config(tmp, language)
+    text = config.read_text(encoding="utf-8")
+    config.write_text(
+        text.replace("wealth_tax_rate = 0.0\n", "wealth_tax_rate = 0.0\n" + rules), encoding="utf-8"
+    )
+    return config
+
+
+def test_specific_lots_end_to_end(tmp_path: Path) -> None:
+    rules = 'cost_basis = "specific"\nlots = { sx1 = { bx = "50" } }\n'
+    result = run_experiment(_with_lots(tmp_path, "it", rules), kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record.get("error")
+    assert result.record["scalars"]["gains_tax_estimate"]["value"] == 200.0
+    lots = pd.read_csv(result.output_dir / "tax_lots.csv")
+    assert lots["gain"].tolist() == [-1000.0, 2500.0, 3000.0]
+    html = (result.output_dir / "report.html").read_text(encoding="utf-8")
+    for text in ("i lotti che hai indicato", "Vendite con lotti indicati da te: sx1",
+                 "ogni lotto ha la sua età"):  # fmt: skip
+        assert text in html, text
+
+
+def test_a_wrong_lot_fails_the_run(tmp_path: Path) -> None:
+    rules = 'cost_basis = "specific"\nlots = { sx1 = { by = "50" } }\n'
+    result = run_experiment(_with_lots(tmp_path, "en", rules), kinds=KINDS, overwrite=False)
+    assert not result.succeeded
+    assert "sx1: by is not an open lot of IE0000000012" in str(result.record["error"])
+
+
+def test_first_in_first_out_in_english(tmp_path: Path) -> None:
+    config = _with_lots(tmp_path, "en", 'cost_basis = "fifo"\n')
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    html = (result.output_dir / "report.html").read_text(encoding="utf-8")
+    assert "the cost of the units sold (the oldest first)" in html
+    assert "Sales with lots you named" not in html

@@ -26,6 +26,7 @@ from qrlab.tax.italy_wealth import (
     Where,
     wealth_taxes,
 )
+from qrlab.tax.lots import CostMethod, LotUsed, SaleCost, sale_costs
 from qrlab.tax.regime import (
     ColumnKind,
     Holdings,
@@ -48,6 +49,7 @@ __all__ = [
     "SWITZERLAND",
     "Category",
     "ColumnKind",
+    "CostMethod",
     "Custody",
     "CustomRegime",
     "CustomSettings",
@@ -56,8 +58,10 @@ __all__ = [
     "ItalianSettings",
     "LabelRef",
     "LossLot",
+    "LotUsed",
     "Paragraph",
     "Regime",
+    "SaleCost",
     "SourcesRef",
     "Statements",
     "SwissRegime",
@@ -77,6 +81,7 @@ __all__ = [
     "italian_tax_position",
     "italian_tax_report",
     "regime_for",
+    "sale_costs",
     "swiss_tax_model",
     "wealth_taxes",
 ]

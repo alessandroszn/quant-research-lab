@@ -141,6 +141,8 @@ implement them are not.
 | `tax(country = custom).exempt_after_months` | integer | yes | months; ≥ 0 | Months after which a gain is exempt; 0 for never. |
 | `tax(country = custom).gains_allowance` | number | yes | currency units; ≥ 0 | Yearly gains exempt from tax. |
 | `tax(country = custom).wealth_tax_rate` | number | yes | fraction; ≥ 0 and < 1 | Wealth tax rate, in [0, 1). |
+| `tax(country = custom).cost_basis` | choice | no | `average`, `fifo`, `lifo`, `specific` | Which units a sale takes: average (also when absent), fifo, lifo or specific. |
+| `tax(country = custom).lots` | map of map | no | keys: text | With cost_basis specific: per sale id, the units taken of each purchase id. The sales left out take the oldest units. |
 | `distributions` | map of records | no | keys: isin | Per fund ISIN, the distributions that adjust its prices for returns. Absent: prices are used as they are. |
 | `distributions.<key>[].ex_date` | date | yes |  | Ex-dividend date. |
 | `distributions.<key>[].per_unit` | number | yes | currency units; > 0 | Gross amount per unit, in the price file's currency. |

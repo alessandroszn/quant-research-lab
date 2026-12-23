@@ -94,7 +94,8 @@ and scalars (:class:`qrlab.tax.TaxReport`). Italy (``country = "it"``): ``regime
 (``amministrato``/``dichiarativo``) and ``public_share`` (a table: ISIN -> share of Italian and
 white-list government bonds, required for every fund and bond sold; 0 for an equity fund);
 it writes ``tax_events.csv``, ``losses_balance.csv`` and the scalars ``tax_due``,
-``tax_withheld`` and ``losses_remaining``. See :mod:`qrlab.tax.italy`. Its optional
+``tax_withheld`` and ``losses_remaining`` and, for ``dichiarativo``, where the units bought last
+are sold first (design note 20.5), ``tax_lots.csv``. See :mod:`qrlab.tax.italy`. Its optional
 ``custody`` (phase 11.3) says where each account is held: ``{ where = "italy", statements =
 "year" | "quarter" | "month" }`` for the stamp duty, ``{ where = "abroad" |
 "abroad_privileged", share }`` for the IVAFE; it adds ``wealth_tax_items.csv``,
@@ -108,7 +109,10 @@ configurable model (``country = "custom"``, phase 9.3, any base currency): ``des
 ``gains_rate``, ``income_rate``, ``losses`` (``ignored``/``netted``), ``loss_carry_years``,
 ``exempt_after_months``, ``gains_allowance`` and ``wealth_tax_rate``; it writes
 ``custom_years.csv`` and, with netted losses, ``custom_losses.csv``, and adds a sentence to
-the notice. See :mod:`qrlab.tax.custom`.
+the notice. Its optional ``cost_basis`` (``average``, also when absent, ``fifo``, ``lifo`` or
+``specific``) says which units a sale takes; ``lots`` (sale id = ``{ purchase id = "units" }``)
+names them for ``specific``; all but ``average`` write ``tax_lots.csv``. See
+:mod:`qrlab.tax.custom`.
 
 The projection may add ``losses = { carry_years }`` (phase 11.5: the held ETFs and funds of
 the instruments file are the fund assets) and ``income_tax_rate`` and ``taxable_yield`` (both
