@@ -248,6 +248,15 @@ _HOLDINGS = mapping(
                 "The sector classification used, or none.",
                 "La classificazione settoriale usata, oppure none.",
             ),
+            choice(
+                "describes",
+                "Whose holdings they are: fund (also when absent), the fund's own, or index, its "
+                "index's. A swap fund needs index: its own file lists collateral.",
+                "Di chi sono: fund (anche se assente), del fondo, oppure index, del suo indice. Un "
+                "fondo a swap richiede index: il suo file elenca le garanzie.",
+                ("fund", "index"),
+                required=False,
+            ),
         ),
     ),
     required=False,

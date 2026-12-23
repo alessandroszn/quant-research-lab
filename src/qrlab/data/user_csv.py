@@ -50,6 +50,7 @@ __all__ = [
     "PriceType",
     "import_local_file",
     "load_csv_mapping",
+    "parse_date",
     "parse_decimal",
     "parse_number",
     "parse_price_csv",
@@ -470,10 +471,11 @@ def _row_date(value: object, fmt: str, line: int) -> pd.Timestamp:
     """Read a date cell: a date of an xlsx sheet as it is, text with the declared format."""
     if isinstance(value, date):
         return pd.Timestamp(value).normalize()
-    return _parse_date(_cell(value).strip(), fmt, line)
+    return parse_date(_cell(value).strip(), fmt, line)
 
 
-def _parse_date(text: str, fmt: str, line: int) -> pd.Timestamp:
+def parse_date(text: str, fmt: str, line: int) -> pd.Timestamp:
+    """Read a date with the declared format; ``%b`` is an English month, on every machine."""
     shown = text
     if "%b" in fmt:  # English month abbreviations, whatever the machine's language
         match = _WORD.search(text)

@@ -65,6 +65,7 @@ implement them are not.
 | `holdings.<key>.as_of` | date | yes |  | Date of the holdings, never after the report date. |
 | `holdings.<key>.weight_basis` | text | yes |  | How the weights are stated, e.g. market value, % of NAV. |
 | `holdings.<key>.sector_taxonomy` | text | yes |  | The sector classification used, or none. |
+| `holdings.<key>.describes` | choice | no | `fund`, `index` | Whose holdings they are: fund (also when absent), the fund's own, or index, its index's. A swap fund needs index: its own file lists collateral. |
 | `tracking` | map of table | no | keys: isin | Per fund ISIN with a tracking file: the index's hedge currency. Absent: no tracking. |
 | `tracking.<key>.index_hedged_to` | text | yes |  | Currency code the index is hedged to, or none. |
 | `risk` | table | no |  | Risk and stress tests of today's weights on past returns. Absent: no risk section. |

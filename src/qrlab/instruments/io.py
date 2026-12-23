@@ -29,9 +29,9 @@ from qrlab.data.errors import ParseError
 from qrlab.data.hand_sources import HandSource, hand_source
 from qrlab.data.provenance import Provenance
 from qrlab.data.sheets import check_affixes, read_spreadsheetml_rows, read_xlsx_rows
-from qrlab.data.user_csv import parse_number
+from qrlab.data.user_csv import parse_date, parse_number
 from qrlab.instruments.countries import country_code, country_code_it
-from qrlab.instruments.holdings import HOLDING_COLUMNS, HoldingsSnapshot
+from qrlab.instruments.holdings import HOLDING_COLUMNS, HoldingsOf, HoldingsSnapshot
 from qrlab.instruments.identifiers import COUNTRIES, Isin, validate_country
 from qrlab.instruments.master import (
     AssetClass,
@@ -45,8 +45,10 @@ __all__ = [
     "INSTRUMENT_FIELDS",
     "CountryFormat",
     "HoldingsCsvMapping",
+    "HoldingsDateCell",
     "HoldingsFileFormat",
     "WeightUnit",
+    "holdings_mapping_of",
     "instrument_fields",
     "instrument_from_fields",
     "load_holdings_mapping",
@@ -54,6 +56,8 @@ __all__ = [
     "load_issuer_map",
     "parse_holdings_csv",
     "parse_holdings_file",
+    "read_holdings_date",
+    "read_holdings_table",
     "write_instruments_toml",
 ]
 
@@ -66,6 +70,7 @@ _INSTRUMENT_KEYS = frozenset(
         "source",
     }
 )  # fmt: skip
+_DATE_KEYS = ("date_row", "date_column", "date_prefix", "date_format")
 _DELIMITERS = frozenset({",", ";", "\t", "|"})
 INSTRUMENT_FIELDS = (
     "isin", "name", "instrument_type", "asset_class", "currency", "as_of", "domicile",
@@ -223,8 +228,38 @@ class CountryFormat(Enum):
 
 
 @dataclass(frozen=True)
+class HoldingsDateCell:
+    """Where a file states the date of its holdings (design note 20.6).
+
+    ``row`` and ``column`` count from 1, as a spreadsheet shows them; ``prefix`` is the text
+    before the date (``"As at "``, or ``""``) and ``date_format`` as in
+    :class:`qrlab.data.user_csv.CsvMapping`.
+    """
+
+    row: int
+    column: int
+    prefix: str
+    date_format: str
+
+    def __post_init__(self) -> None:
+        """Check the place and the format."""
+        for name, value in (("date_row", self.row), ("date_column", self.column)):
+            if type(value) is not int or value < 1:
+                raise ValidationError(f"{name} must be a whole number from 1, got {value!r}")
+        if not isinstance(self.prefix, str):
+            raise ValidationError(f"date_prefix must be text, got {self.prefix!r}")
+        if not all(
+            any(code in str(self.date_format) for code in codes)
+            for codes in (("%d",), ("%m", "%b"), ("%Y", "%y"))
+        ):
+            raise ValidationError(
+                f"date_format {self.date_format!r} needs %d, %m or %b, and %Y or %y"
+            )
+
+
+@dataclass(frozen=True)
 class HoldingsCsvMapping:
-    """How to read a holdings file (CSV or Excel). Every field but ``source`` is required.
+    """How to read a holdings file (CSV or Excel); ``source`` and ``date_cell`` are optional.
 
     Parameters
     ----------
@@ -263,6 +298,9 @@ class HoldingsCsvMapping:
     source
         Where the files come from (:class:`~qrlab.data.hand_sources.HandSource`), or
         ``None`` for a file of your own (design note 15.3); recorded in the provenance.
+    date_cell
+        Where the file states its date (:class:`HoldingsDateCell`), or ``None``. With it, a file
+        read as of another date raises.
 
     Notes
     -----
@@ -286,10 +324,13 @@ class HoldingsCsvMapping:
     country_values: Mapping[str, str | None]
     value_affixes: tuple[str, ...]
     source: HandSource | None = None
+    date_cell: HoldingsDateCell | None = None
 
     def __post_init__(self) -> None:
         """Validate the mapping as a whole."""
         check_affixes(self.value_affixes)
+        if self.date_cell is not None and self.date_cell.row > self.skip_rows:
+            raise ValidationError("date_row must be one of the rows before the header (skip_rows)")
         if not isinstance(self.file_format, HoldingsFileFormat):
             raise ValidationError(
                 f"file_format must be a HoldingsFileFormat, got {self.file_format!r}"
@@ -362,11 +403,69 @@ def parse_holdings_file(
     as_of: date,
     weight_basis: str,
     sector_taxonomy: str | None,
+    describes: HoldingsOf = HoldingsOf.FUND,
 ) -> HoldingsSnapshot:
     """Read a holdings file, CSV or xlsx as its mapping declares, into a snapshot.
 
-    Weights in percent are divided by 100. A holding without a weight raises. Weights are not
-    rescaled; see :func:`~qrlab.instruments.holdings.holdings_issues`. Country names are
+    The table is read by :func:`read_holdings_table`. When the mapping says where the file states
+    its date, an ``as_of`` that differs raises (design note 20.6). Weights are not rescaled; see
+    :func:`~qrlab.instruments.holdings.holdings_issues`.
+    """
+    stated = read_holdings_date(content, mapping)
+    if stated is not None and stated != as_of:
+        raise ValidationError(
+            f"the holdings file of {fund.code} is dated {stated}, not {as_of} (as_of)"
+        )
+    table, notes = read_holdings_table(content, mapping)
+    return HoldingsSnapshot(
+        fund=fund,
+        as_of=as_of,
+        holdings=table,
+        provenance=provenance,
+        weight_basis=weight_basis,
+        sector_taxonomy=sector_taxonomy,
+        notes=notes,
+        describes=describes,
+    )
+
+
+def read_holdings_date(content: bytes, mapping: HoldingsCsvMapping) -> date | None:
+    """Return the date the file states, or ``None`` when the mapping does not say where it is.
+
+    Raises
+    ------
+    ParseError
+        When the place the mapping gives holds no such date.
+    """
+    cell = mapping.date_cell
+    if cell is None:
+        return None
+    if mapping.file_format is HoldingsFileFormat.XLSX:
+        rows = read_xlsx_rows(content, sheet=str(mapping.sheet), skip_rows=0, last_row=cell.row)
+    elif mapping.file_format is HoldingsFileFormat.SPREADSHEETML:
+        rows = read_spreadsheetml_rows(content, sheet=str(mapping.sheet), skip_rows=0)
+    else:
+        rows = _csv_lines(content, mapping)[: cell.row]
+    row = rows[cell.row - 1] if len(rows) >= cell.row else []
+    value = row[cell.column - 1] if len(row) >= cell.column else None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = _text(value).strip()
+    if not text.startswith(cell.prefix):
+        raise ParseError(
+            f"line {cell.row}: expected the holdings' date after {cell.prefix!r}, got {text!r}"
+        )
+    return parse_date(text[len(cell.prefix) :].strip(), cell.date_format, cell.row).date()
+
+
+def read_holdings_table(
+    content: bytes, mapping: HoldingsCsvMapping
+) -> tuple[pd.DataFrame, tuple[str, ...]]:
+    """Return the holdings of a file, with :data:`HOLDING_COLUMNS`, and the notes on the reading.
+
+    Weights in percent are divided by 100. A holding without a weight raises. Country names are
     converted with :func:`qrlab.instruments.countries.country_code` when the mapping declares
     names; an unknown name raises with its line.
     """
@@ -422,15 +521,7 @@ def parse_holdings_file(
     notes.append(f"Cells equal to {list(mapping.missing_tokens)} treated as unknown.")
     if mapping.value_affixes:
         notes.append(f"Symbols removed from numbers: {list(mapping.value_affixes)}.")
-    return HoldingsSnapshot(
-        fund=fund,
-        as_of=as_of,
-        holdings=pd.DataFrame(records, columns=list(HOLDING_COLUMNS)),
-        provenance=provenance,
-        weight_basis=weight_basis,
-        sector_taxonomy=sector_taxonomy,
-        notes=tuple(notes),
-    )
+    return pd.DataFrame(records, columns=list(HOLDING_COLUMNS)), tuple(notes)
 
 
 def parse_holdings_csv(
@@ -442,6 +533,7 @@ def parse_holdings_csv(
     as_of: date,
     weight_basis: str,
     sector_taxonomy: str | None,
+    describes: HoldingsOf = HoldingsOf.FUND,
 ) -> HoldingsSnapshot:
     """Read a CSV holdings file; see :func:`parse_holdings_file`, which also reads xlsx."""
     if mapping.file_format is not HoldingsFileFormat.CSV:
@@ -456,18 +548,31 @@ def parse_holdings_csv(
         as_of=as_of,
         weight_basis=weight_basis,
         sector_taxonomy=sector_taxonomy,
+        describes=describes,
     )
 
 
-def _csv_rows(content: bytes, mapping: HoldingsCsvMapping) -> list[list[object]]:
-    """Return the header and the rows after the preamble of a CSV file."""
+def _csv_text(content: bytes, mapping: HoldingsCsvMapping) -> list[str]:
+    """Return the lines of a CSV file, decoded."""
     assert mapping.encoding is not None  # checked by the mapping
-    assert mapping.delimiter is not None
     try:
         text = content.decode(mapping.encoding)
     except UnicodeDecodeError as exc:
         raise ParseError(f"cannot decode the file with encoding {mapping.encoding!r}") from exc
-    lines = text.splitlines()
+    return text.splitlines()
+
+
+def _csv_lines(content: bytes, mapping: HoldingsCsvMapping) -> list[list[object]]:
+    """Return the cells of each preamble line of a CSV file, line by line."""
+    assert mapping.delimiter is not None  # checked by the mapping
+    lines = _csv_text(content, mapping)[: mapping.skip_rows]
+    return [list(next(csv.reader([line], delimiter=mapping.delimiter), [])) for line in lines]
+
+
+def _csv_rows(content: bytes, mapping: HoldingsCsvMapping) -> list[list[object]]:
+    """Return the header and the rows after the preamble of a CSV file."""
+    assert mapping.delimiter is not None  # checked by the mapping
+    lines = _csv_text(content, mapping)
     if len(lines) <= mapping.skip_rows:
         raise ParseError(f"file has no header after skipping {mapping.skip_rows} line(s)")
     reader = csv.reader(
@@ -549,11 +654,15 @@ def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
     """Load a :class:`HoldingsCsvMapping` from TOML (see ``configs/csv_mappings/``).
 
     The optional ``source`` names a source of :data:`~qrlab.data.hand_sources.HAND_SOURCES`
-    (design note 15.3).
+    (design note 15.3). The optional ``date_row``, ``date_column``, ``date_prefix`` and
+    ``date_format``, all four or none, say where the file states its date (design note 20.6).
     """
-    with Path(path).open("rb") as handle:
-        raw = tomllib.load(handle)
-    where = Path(path).name
+    return holdings_mapping_of(Path(path).read_text(encoding="utf-8"), Path(path).name)
+
+
+def holdings_mapping_of(text: str, where: str) -> HoldingsCsvMapping:
+    """Read a mapping from the text of its TOML file; ``where`` names it in the errors."""
+    raw = tomllib.loads(text)
     if "file_format" not in raw:
         raise ValidationError(f"{where}: missing keys ['file_format']")
     file_format = _enum(HoldingsFileFormat, raw["file_format"], "file_format", where)
@@ -562,8 +671,11 @@ def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
         "missing_tokens", "asset_class", "columns", "country_format", "value_affixes",
     }  # fmt: skip
     expected |= {"delimiter", "encoding"} if file_format is HoldingsFileFormat.CSV else {"sheet"}
-    optional = {"asset_class_values", "country_values", "source"}
+    optional = {"asset_class_values", "country_values", "source", *_DATE_KEYS}
     _check_keys({k: v for k, v in raw.items() if k not in optional}, expected, where)
+    dated = [key for key in _DATE_KEYS if key in raw]
+    if dated and len(dated) != len(_DATE_KEYS):
+        raise ValidationError(f"{where}: {', '.join(_DATE_KEYS)} go together, got only {dated}")
     fixed = raw["asset_class"]
     values = {
         text: _enum(AssetClass, value, f"asset_class_values[{text!r}]", where)
@@ -590,6 +702,7 @@ def load_holdings_mapping(path: Path) -> HoldingsCsvMapping:
         country_values=countries,
         value_affixes=check_affixes(raw["value_affixes"]),
         source=hand_source(raw["source"]) if "source" in raw else None,
+        date_cell=HoldingsDateCell(*(raw[key] for key in _DATE_KEYS)) if dated else None,
     )
 
 

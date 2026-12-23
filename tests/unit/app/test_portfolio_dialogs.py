@@ -9,6 +9,7 @@ import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QLineEdit
 
+from qrlab.experiments.holdings_files import read_holdings_choices, write_holdings_choices
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.portfolios import INSTRUMENT_FIELDS, NATIVE_COLUMNS
 from qrlab_app.block_picker import BlockDialog
@@ -17,6 +18,7 @@ from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_screen import PortfolioScreen
 from qrlab_app.viewmodels import WorkspaceViewModel
 from qrlab_app.widgets import Dialogs
+from support.issuer_files import vanguard_file
 from table_helpers import column_headers
 
 TODAY = date(2026, 11, 19)
@@ -198,6 +200,101 @@ def test_the_benchmark_tab(qapp: QApplication, tmp_path: Path) -> None:
     screen._show_problem(Problem("benchmark", None, "portfolio.library", {"error": "0.375"}))
     assert screen.tabs.currentWidget() is tab
     assert "0.375" in screen.message.text()
+
+
+def test_the_tab_of_what_the_funds_hold(qapp: QApplication, tmp_path: Path) -> None:
+    """Design note 20.6, E: choose a file, see what it says, remove it."""
+    workspace = WorkspaceViewModel()
+    workspace.create(tmp_path / "ws")
+    model = PortfolioViewModel(
+        workspace, kinds=KINDS, now=lambda: datetime(2026, 11, 19, tzinfo=UTC)
+    )
+    asked: list[str] = []
+    answers: list[Path | None] = []
+
+    def pick(title: str) -> Path | None:
+        asked.append(title)
+        return answers.pop(0)
+
+    dialogs = Dialogs(
+        pick_folder=lambda t: None, ask_text=lambda p: "mine", ask_choice=lambda p, o: None,
+        confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
+        open_path=lambda p: None, pick_file=pick, pick_save_file=lambda t, n: None,
+    )  # fmt: skip
+    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda path: None)
+    tab = screen.holdings_page
+    assert not tab.isEnabled()  # no portfolio yet
+    screen.new_button.click()
+    assert tab.isEnabled()
+    screen.tabs.setCurrentWidget(tab)
+    assert "Aggiungi prima un fondo" in tab.details.text()
+    assert not tab.choose_button.isEnabled()
+    tab.choose()
+    assert "Scegli prima un fondo" in screen.message.text()
+    screen.remove_button.click()  # nothing to remove
+    for isin, name, replication in (
+        ("IE0000000012", "Mondo", "physical_full"), ("IE0000000020", "Swap", "synthetic"),
+    ):  # fmt: skip
+        model.add_instrument_with({"isin": isin, "name": name, "instrument_type": "etf",
+                                   "replication": replication})  # fmt: skip
+    screen._render()
+
+    def cells(row: int) -> list[str]:
+        return [tab.funds.item(row, c).text() for c in range(tab.funds.columnCount())]  # type: ignore[union-attr]
+
+    assert cells(0) == ["Mondo", "nessun file", "", "", ""]
+    good = tmp_path / "Holdings details.xlsx"
+    good.write_bytes(vanguard_file())
+    bad = tmp_path / "bad.csv"
+    bad.write_text("a,b\n", encoding="utf-8")
+    answers += [None, bad, good]
+    tab.choose_button.click()  # cancelled
+    tab.choose_button.click()
+    assert "non è un file di titoli che so leggere" in screen.message.text()
+    assert cells(0)[1] == "nessun file"
+    tab.choose_button.click()
+    assert cells(0) == ["Mondo", "Vanguard (Europe)", "31/10/2026", "2", "99,50 %"]
+    assert "Alpha Corp (70,00 %), Beta KK (29,50 %)" in tab.details.text()
+    assert "File riconosciuto" in screen.message.text()
+
+    tab.funds.setCurrentCell(1, 0)
+    assert "con gli swap" in tab.details.text()
+    answers.append(good)
+    tab.funds.doubleClicked.emit(tab.funds.model().index(1, 0))
+    assert "indice di Swap" in asked[-1]
+    assert "il report usa i titoli dell'indice" in tab.details.text()
+    current = tab.current()
+    assert current is not None
+    assert current.isin == "IE0000000020"  # the row stays chosen
+    assert model.holdings["IE0000000020"].describes.value == "index"
+    screen.remove_button.click()
+    assert cells(1)[1] == "nessun file"
+    assert screen.message.text() == ""  # never saved: nothing stays on the disk
+
+    screen.tabs.setCurrentWidget(screen.instruments)
+    screen._show_problem(
+        Problem("holdings", None, "holdings.problem_missing", {"isin": "IE0000000012"})
+    )
+    assert screen.tabs.currentWidget() is tab
+    current = tab.current()
+    assert current is not None
+    assert current.isin == "IE0000000012"
+    assert "non è più nella cartella" in screen.message.text()
+
+    folder = tmp_path / "ws" / "portfolios" / "mine"
+    write_holdings_choices(folder, model.holdings)  # as a saved file: it stays when removed
+    model.holdings = read_holdings_choices(folder)
+    model.remove_instrument(0)
+    screen._render()
+    tab.funds.setCurrentCell(1, 0)
+    assert "non è tra i fondi" in tab.details.text()
+    assert not tab.choose_button.isEnabled()
+    asked.clear()
+    tab.choose()
+    assert asked == []
+    screen.remove_button.click()
+    assert "Resta in" in screen.message.text()
+    assert tab.funds.rowCount() == 1
 
 
 def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> None:

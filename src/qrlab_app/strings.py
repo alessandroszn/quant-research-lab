@@ -522,6 +522,51 @@ _EN = {
         "The benchmark needs data this working folder does not have: {datasets}. Get them on the "
         "Data page, then create the report."
     ),
+    "portfolio.holdings": "What the funds hold",
+    "holdings.hint": (
+        "For each fund, the file with its holdings, downloaded by you from the issuer's website. "
+        "Files recognised: {issuers}. A new report then shows countries, sectors, currencies and "
+        "largest companies. The file is copied, unchanged, when you save."
+    ),
+    "holdings.fund": "Fund",
+    "holdings.issuer": "File from",
+    "holdings.date": "Holdings as of",
+    "holdings.count": "Holdings",
+    "holdings.total": "Total weight",
+    "holdings.none": "no file",
+    "holdings.choose": "Choose file…",
+    "holdings.pick": "Holdings file of {fund}",
+    "holdings.pick_index": "Holdings of the index of {fund} (a physical fund's file)",
+    "holdings.pick_fund": "Choose a fund in the list first.",
+    "holdings.empty": "Add a fund first, in the Instruments tab.",
+    "holdings.chosen": (
+        "File recognised. Look at the largest holdings: the file may not name its fund, so only "
+        "you can tell whether it is the right one. Then save."
+    ),
+    "holdings.largest": "Largest: {holdings}.",
+    "holdings.swap": (
+        "This fund follows its index with swaps: its own file lists collateral, not what you are "
+        "exposed to. Choose the file of a physical fund on the same index."
+    ),
+    "holdings.swap_index": (
+        "This fund follows its index with swaps: the report uses the index's holdings, from this "
+        "file."
+    ),
+    "holdings.unlisted": "{isin} is not among the instruments. Remove this row or add the fund.",
+    "holdings.kept": "The report will not use this file any more. It stays in {path}",
+    "holdings.not_recognised": (
+        "This is not a holdings file I can read (I know: {issuers}). Nothing was changed. "
+        "Details: {error}"
+    ),
+    "holdings.problem_missing": "The file of {isin} is no longer in the folder: choose it again.",
+    "holdings.problem_changed": (
+        "The file of {isin} in the folder has changed since you chose it: choose it again."
+    ),
+    "holdings.problem_layout": "This version does not read the file of {isin}: choose another.",
+    "holdings.problem_swap": (
+        "{isin} follows its index with swaps: choose the file of a physical fund on the same index."
+    ),
+    "holdings.problem_no_fund": "{isin} has a file but is not among the instruments.",
     "portfolio.add_row": "Add transaction…",
     "portfolio.edit_hint": "Double-click a row to change it.",
     "portfolio.new_fund": "New fund",
@@ -1258,6 +1303,51 @@ _IT = {
         "Al benchmark servono dati che questa cartella non ha: {datasets}. Scaricali nella pagina "
         "Dati, poi crea il report."
     ),
+    "portfolio.holdings": "Cosa contengono i fondi",
+    "holdings.hint": (
+        "Per ogni fondo, il file con i titoli che contiene, scaricato da te dal sito "
+        "dell'emittente. File riconosciuti: {issuers}. Un nuovo report mostra così paesi, "
+        "settori, valute e società più grandi. Il file è copiato, senza modifiche, quando salvi."
+    ),
+    "holdings.fund": "Fondo",
+    "holdings.issuer": "File di",
+    "holdings.date": "Titoli al",
+    "holdings.count": "Titoli",
+    "holdings.total": "Peso totale",
+    "holdings.none": "nessun file",
+    "holdings.choose": "Scegli il file…",
+    "holdings.pick": "File dei titoli di {fund}",
+    "holdings.pick_index": "Titoli dell'indice di {fund} (il file di un fondo fisico)",
+    "holdings.pick_fund": "Scegli prima un fondo nell'elenco.",
+    "holdings.empty": "Aggiungi prima un fondo, nella scheda Fondi e titoli.",
+    "holdings.chosen": (
+        "File riconosciuto. Guarda i titoli più grandi: il file può non dire di quale fondo è, "
+        "quindi solo tu puoi capire se è quello giusto. Poi salva."
+    ),
+    "holdings.largest": "I più grandi: {holdings}.",
+    "holdings.swap": (
+        "Questo fondo segue l'indice con gli swap: il suo file elenca le garanzie, non ciò a cui "
+        "sei esposto. Scegli il file di un fondo fisico sullo stesso indice."
+    ),
+    "holdings.swap_index": (
+        "Questo fondo segue l'indice con gli swap: il report usa i titoli dell'indice, da questo "
+        "file."
+    ),
+    "holdings.unlisted": "{isin} non è tra i fondi. Rimuovi questa riga o aggiungi il fondo.",
+    "holdings.kept": "Il report non userà più questo file. Resta in {path}",
+    "holdings.not_recognised": (
+        "Questo non è un file di titoli che so leggere (conosco: {issuers}). Non è cambiato "
+        "niente. Dettagli: {error}"
+    ),
+    "holdings.problem_missing": "Il file di {isin} non è più nella cartella: sceglilo di nuovo.",
+    "holdings.problem_changed": (
+        "Il file di {isin} nella cartella è cambiato da quando l'hai scelto: sceglilo di nuovo."
+    ),
+    "holdings.problem_layout": "Questa versione non legge il file di {isin}: scegline un altro.",
+    "holdings.problem_swap": (
+        "{isin} segue l'indice con gli swap: scegli il file di un fondo fisico sullo stesso indice."
+    ),
+    "holdings.problem_no_fund": "{isin} ha un file ma non è tra i fondi.",
     "portfolio.add_row": "Aggiungi movimento…",
     "portfolio.edit_hint": "Fai doppio clic su una riga per modificarla.",
     "portfolio.new_fund": "Nuovo fondo",

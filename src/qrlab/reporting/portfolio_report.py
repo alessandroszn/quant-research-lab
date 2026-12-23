@@ -28,8 +28,9 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency, Money
 from qrlab.data.errors import DataNotFoundError
 from qrlab.data.provenance import Provenance
+from qrlab.instruments.holdings import HoldingsOf
 from qrlab.instruments.identifiers import Isin
-from qrlab.instruments.master import Instrument
+from qrlab.instruments.master import FUND_TYPES, Instrument
 from qrlab.lookthrough.exposures import (
     CASH,
     NOT_LOOKED_THROUGH,
@@ -1322,6 +1323,23 @@ class _Builder:
             return format_number(cell, decimals, style=self.style)
         return str(cell)
 
+    def _holdings_described(self, inputs: LookThroughInputs) -> list[str]:
+        """Say whose holdings were used, and where that could not be checked (note 20.6)."""
+        index, unknown = [], []
+        for isin, snapshot in sorted(inputs.snapshots.items(), key=lambda i: i[0].code):
+            instrument = self.instruments.get(isin)
+            if snapshot.describes is HoldingsOf.INDEX:
+                index.append(isin.code)
+            elif instrument is None or (
+                instrument.instrument_type in FUND_TYPES and instrument.replication is None
+            ):
+                unknown.append(isin.code)
+        return [
+            self.t(key).format(funds=", ".join(codes))
+            for key, codes in (("lt_index_holdings", index), ("lt_replication_unknown", unknown))
+            if codes
+        ]
+
     def _lookthrough(self) -> Section:
         if self.lookthrough is None:
             return Section(self.t("lookthrough"), (self.t("lookthrough_not_done"),), (), ())
@@ -1337,6 +1355,7 @@ class _Builder:
         ]
         if not exposures.issuer_mapped:
             paragraphs.append(self.t("lt_no_issuer_map"))
+        paragraphs += self._holdings_described(inputs)
         tables = []
         dates = tuple(
             (

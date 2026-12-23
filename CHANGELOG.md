@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **What the funds hold: the issuers' files in the app** (step 20.6, design note
+  `docs/design/20.6-issuer-holdings.md`).
+  - **In the app:** a tab *What the funds hold* in *My funds*. You choose the file you downloaded;
+    the app recognises the issuer, shows its date, the number of holdings, their total weight and
+    the five largest, and a new report looks through the fund. The file is copied unchanged.
+  - **In the library:** `qrlab.instruments.recognise_holdings` finds the issuer (Vanguard or iShares
+    today) and accepts a file only when one layout reads all of it. The layouts are now part of the
+    package.
+  - **The date comes from the file.** A holdings mapping can say where the file states it
+    (`date_row`, `date_column`, `date_prefix`, `date_format`), as Vanguard's and iShares' now do.
+    A different `as_of` stops the report.
+  - **Whose holdings they are:** `describes = "fund"` or `"index"` in
+    `[parameters.holdings.<ISIN>]`. The report says when they are the index's, and when it could not
+    check how a fund follows its index.
+  - **The issuers' terms were read again** on 2026-12-23 (`docs/guides/data-sources.md`). None allows
+    automatic downloads: `qrlab fetch` does not change. Xtrackers and SPDR stay out.
+
 - **Which units a sale takes: FIFO, LIFO and specific lots** (step 20.5, design note
   `docs/design/20.5-cost-basis-methods.md`).
   - **The configurable tax model** has two new optional keys: `cost_basis` (`average`, also when
@@ -474,6 +491,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **A swap fund's collateral was read as its exposure** (step 20.6). The file such a fund publishes
+  lists the shares its bank left as a guarantee, not what you are exposed to. The look-through now
+  refuses it for a fund marked `synthetic` and asks for its index's holdings, for example from a
+  physical fund on the same index. A report that used such a file now stops.
 - **Two errors in the Italian tax section** (step 20.5). They change the tax shown for sales with
   several purchases or with charges on funds.
   - ***Dichiarativo* used the average cost.** For shares, bonds and ETCs the law sells the units

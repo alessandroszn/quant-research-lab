@@ -1,7 +1,9 @@
 """The sources whose hand-downloaded files qrlab reads (design note 15.3).
 
 The list is the one the note records: two issuers read on 2026-11-15 (8.2b, 8.2c) and two
-issuers and two exchanges read on 2026-11-22. Excluded sources are recorded in the guide only.
+issuers and two exchanges read on 2026-11-22; the issuers' terms were read again on 2026-12-23
+(20.6; Vanguard's website refuses automated reading, so its reading of November stands).
+Excluded sources are recorded in the guide only.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from qrlab.data import HAND_SOURCES, Decision, HandSource, hand_source
 GUIDE = Path(__file__).parents[3] / "docs/guides/data-sources.md"
 READ_15 = date(2026, 11, 15)
 READ_22 = date(2026, 11, 22)
+READ_23 = date(2026, 12, 23)  # design note 20.6
 
 
 def test_the_list_is_the_one_recorded_in_the_note() -> None:
@@ -31,9 +34,9 @@ def test_the_list_is_the_one_recorded_in_the_note() -> None:
     ]
     assert {key: s.terms_read for key, s in HAND_SOURCES.items()} == {
         "vanguard": READ_15,
-        "ishares": READ_15,
-        "amundi": READ_22,
-        "invesco": READ_22,
+        "ishares": READ_23,
+        "amundi": READ_23,
+        "invesco": READ_23,
         "euronext": date(2026, 12, 19),  # read again for design note 22.5
         "deutsche_boerse": READ_22,
     }
@@ -43,12 +46,13 @@ def test_the_list_is_the_one_recorded_in_the_note() -> None:
 
 def test_the_line_of_terms_is_the_recorded_one() -> None:
     assert HAND_SOURCES["amundi"].terms == (
-        "Amundi ETF website, terms of 2025-12-01 read 2026-11-22: strictly personal use; "
+        "Amundi ETF website, terms of 2025-12-01 read 2026-12-23: strictly personal use; "
         "downloaded by hand; never redistributed"
     )
     assert HAND_SOURCES["ishares"].terms == (
-        "iShares Italian website, terms read 2026-11-15: copies need BlackRock's prior "
-        "approval; used by the owner's decision of 2026-11-16; downloaded by hand; never "
+        "iShares Italian website, terms read 2026-12-23: the private investors' page allows "
+        "private, non-commercial downloads, the entrance text wants BlackRock's prior approval "
+        "for copies; used by the owner's decision of 2026-11-16; downloaded by hand; never "
         "redistributed"
     )
 

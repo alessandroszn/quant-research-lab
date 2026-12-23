@@ -7,7 +7,9 @@ the library's problems into messages. Nothing here computes a number.
 Since 15.2b the folder may hold ``blocks.toml``, the owner's mapping of funds and cash to
 building blocks, edited as rows ``holding, block, share`` next to the library's suggestions.
 Since 20.3 it may hold ``benchmark.toml``, a benchmark of building blocks
-(:mod:`qrlab.experiments.benchmark_files`) that a new report's config takes over.
+(:mod:`qrlab.experiments.benchmark_files`) that a new report's config takes over. Since 20.6 it
+may hold ``holdings.toml``, the issuers' files of what the funds hold
+(:mod:`qrlab.experiments.holdings_files`), taken over in the same way.
 """
 
 from __future__ import annotations
@@ -28,6 +30,18 @@ from qrlab.experiments.benchmark_files import (
     write_benchmark,
 )
 from qrlab.experiments.dataset_names import dataset_name
+from qrlab.experiments.holdings_files import (
+    HOLDINGS_FILE,
+    FundHoldings,
+    HoldingsChoice,
+    check_holdings_choices,
+    choose_holdings,
+    fund_holdings,
+    holdings_inputs,
+    known_issuers,
+    read_holdings_choices,
+    write_holdings_choices,
+)
 from qrlab.experiments.portfolios import (
     BLOCK_COLUMNS,
     BLOCKS_FILE,
@@ -75,7 +89,7 @@ Row = dict[str, str]
 
 def _is_portfolio(path: Path) -> bool:
     """Whether an entry of ``portfolios/`` is a portfolio's folder (see ``refresh``)."""
-    files = (TRANSACTIONS_FILE, INSTRUMENTS_FILE, BLOCKS_FILE, BENCHMARK_FILE)
+    files = (TRANSACTIONS_FILE, INSTRUMENTS_FILE, BLOCKS_FILE, BENCHMARK_FILE, HOLDINGS_FILE)
     return path.is_dir() and (
         path.name not in _STRAY or any((path / name).is_file() for name in files)
     )
@@ -85,7 +99,7 @@ def _is_portfolio(path: Path) -> bool:
 class Problem:
     """Why a portfolio cannot be saved: the table, the row (0-based) and the message key."""
 
-    table: str  # "transactions", "instruments", "blocks" or "benchmark"
+    table: str  # "transactions", "instruments", "blocks", "benchmark" or "holdings"
     row: int | None
     key: str
     values: Mapping[str, object] = field(default_factory=dict)
@@ -119,6 +133,8 @@ class PortfolioViewModel:
         self.benchmark = BenchmarkTyped()
         self._saved: tuple[list[Row], list[Row], list[Row]] = ([], [], [])
         self._saved_benchmark = self.benchmark
+        self.holdings: dict[str, HoldingsChoice] = {}
+        self._saved_holdings: dict[str, HoldingsChoice] = {}
 
     # ----------------------------------------------------------------------- portfolios
     def folder(self) -> Path:
@@ -154,6 +170,7 @@ class PortfolioViewModel:
             transactions, instruments = read_portfolio(self.folder() / name)
             blocks = read_block_rows(self.folder() / name)
             benchmark = read_benchmark(self.folder() / name)
+            holdings = read_holdings_choices(self.folder() / name)
         except Exception as exc:  # the readers raise QrlabError, OSError or ValueError
             raise AppError("portfolio.bad_file", name=name, error=str(exc)) from exc
         self.selected = name
@@ -164,6 +181,7 @@ class PortfolioViewModel:
             [dict(r) for r in blocks],
         )
         self.benchmark = self._saved_benchmark = benchmark
+        self.holdings, self._saved_holdings = holdings, dict(holdings)
 
     def clear(self) -> None:
         """Forget the selection (another workspace was opened)."""
@@ -172,13 +190,16 @@ class PortfolioViewModel:
         self.transactions, self.instruments, self.blocks = [], [], []
         self._saved = ([], [], [])
         self.benchmark = self._saved_benchmark = BenchmarkTyped()
+        self.holdings, self._saved_holdings = {}, {}
 
     @property
     def dirty(self) -> bool:
         """Whether the tables differ from the files last loaded or saved."""
         tables = (self.transactions, self.instruments, self.blocks)
         return self.selected is not None and (
-            tables != self._saved or self.benchmark != self._saved_benchmark
+            tables != self._saved
+            or self.benchmark != self._saved_benchmark
+            or self.holdings != self._saved_holdings
         )
 
     def revert(self) -> None:
@@ -187,6 +208,7 @@ class PortfolioViewModel:
         self.instruments = [dict(r) for r in self._saved[1]]
         self.blocks = [dict(r) for r in self._saved[2]]
         self.benchmark = self._saved_benchmark
+        self.holdings = dict(self._saved_holdings)
 
     # -------------------------------------------------------------------------- editing
     def draft_transaction(self, kind: str) -> Row:
@@ -302,6 +324,26 @@ class PortfolioViewModel:
         """Return the sum of the benchmark's weights in per cent (``None``: one is no number)."""
         return benchmark_total(self.benchmark)
 
+    def holdings_rows(self) -> list[FundHoldings]:
+        """Return the funds with the files that list their holdings."""
+        return fund_holdings(self.instruments, self.holdings)
+
+    def choose_holdings(self, isin: str, path: Path) -> None:
+        """Take a downloaded file as ``isin``'s holdings; it is copied when the user saves."""
+        self._require()
+        fund = next(row for row in self.instruments if row["isin"] == isin)
+        try:
+            self.holdings[isin] = choose_holdings(path, fund)
+        except Exception as exc:  # QrlabError or OSError
+            raise AppError(
+                "holdings.not_recognised", issuers=", ".join(known_issuers()), error=str(exc)
+            ) from exc
+
+    def remove_holdings(self, isin: str) -> Path | None:
+        """Forget a fund's file; return where a saved one stays, ``None`` if never saved."""
+        choice = self.holdings.pop(isin)
+        return None if choice.content is not None else self.folder() / self._require() / choice.file
+
     def suggestions(self) -> dict[str, tuple[str, str]]:
         """Return each fund's suggested blocks and the reason, from the library."""
         return block_suggestions(self.instruments)
@@ -347,6 +389,12 @@ class PortfolioViewModel:
         benchmark = check_benchmark(self.benchmark)
         if benchmark is not None:
             return Problem("benchmark", None, "portfolio.library", {"error": benchmark})
+        if self.holdings:
+            folder = self.folder() / self._require()
+            holdings = check_holdings_choices(folder, self.instruments, self.holdings)
+            if holdings is not None:
+                key = f"holdings.problem_{holdings.reason}"
+                return Problem("holdings", None, key, {"isin": holdings.isin})
         return None
 
     def row_problem(self, table: str, row: int) -> Problem | None:
@@ -368,6 +416,7 @@ class PortfolioViewModel:
         write_portfolio(self.folder() / name, self.transactions, self.instruments, now=self.now)
         write_block_rows(self.folder() / name, self.blocks)
         write_benchmark(self.folder() / name, self.benchmark)
+        write_holdings_choices(self.folder() / name, self.holdings)
         self.select(name)
         return None
 
@@ -377,7 +426,7 @@ class PortfolioViewModel:
         The portfolio must be saved and valid. The price file, its mapping, the checks and the
         parameters stay to be filled in, as in any new config. A benchmark is written with the
         newest stored file of each of its sources; when one is missing nothing is created, and
-        the message names it in ``language``.
+        the message names it in ``language``. The funds with a holdings file are looked through.
         """
         name = self._require()
         if self.dirty or self.check() is not None:
@@ -397,6 +446,15 @@ class PortfolioViewModel:
                 key: Path(os.path.relpath(file, path.parent)).as_posix()
                 for key, file in found.files.items()
             }
+        if self.holdings:
+            given = holdings_inputs(self.folder() / name, self.holdings)
+            parameters["holdings"] = given.parameter
+            parameters["lookthrough_treatment"] = '"as_reported"'
+            for group, files in (("holdings", given.files), ("holdings_mapping", given.mappings)):
+                groups[group] = {
+                    isin: Path(os.path.relpath(file, path.parent)).as_posix()
+                    for isin, file in files.items()
+                }
         text = config_template(
             self.report_kind,
             inputs={
