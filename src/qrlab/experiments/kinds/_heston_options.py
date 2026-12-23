@@ -24,14 +24,18 @@ run's seed and the contract's name), and barriers are allowed. The run writes:
 
 - ``prices``: the estimate with and without the control, its standard error, the bias by
   halving the step, and the vanilla's value by COS;
-- ``checks``: each vanilla against COS on the 99.99 % band; a barrier has no closed form
-  under Heston, and is marked not checked;
+- ``checks``: each vanilla against COS on the 99.99 % band; a barrier watched continuously
+  against the grid of 21.1 (:mod:`qrlab.experiments.kinds._heston_grid`), within that band, the
+  paths' measured bias and the grid's error; a barrier on dates, or under a rate that is not
+  flat, has no second method and is marked not checked;
 - ``step_bias``: each contract without the control at an eighth, a quarter, half and all of
   the steps, by the chosen scheme and by full-truncation Euler, on the same stream: the
   schemes' bias shown, not quoted;
 - ``profiles``: the value with its standard error over 41 spots, on an eighth of the paths
   (at least :data:`PROFILE_PATHS`) and the contract's own stream, with COS beside each
   vanilla.
+
+**On a grid** (``method = "adi"``) the run is :mod:`qrlab.experiments.kinds._heston_grid`'s.
 
 American exercise, exotic payoffs, cash dividends and ``market_price`` are refused.
 """
@@ -66,10 +70,12 @@ from qrlab.derivatives import (
     heston_sensitivities,
     heston_smile,
 )
+from qrlab.experiments.kinds import _heston_grid as heston_grid_options
 from qrlab.experiments.kinds._params import boolean, choice, number, table, whole
 
 __all__ = [
     "CHECK_LEVEL",
+    "GRID_CHECK",
     "PROFILE_PATHS",
     "PROFILE_SHARE",
     "SMILE_MONEYNESS",
@@ -77,6 +83,7 @@ __all__ = [
     "Settings",
     "check_contract",
     "closed_form_tables",
+    "model_notice",
     "monte_carlo_tables",
     "notice",
     "parse_monte_carlo",
@@ -85,6 +92,8 @@ __all__ = [
 
 CHECK_LEVEL = 0.9999
 """A path value passes when COS's value lies in its interval at this level."""
+GRID_CHECK = "paths against the grid"
+"""The check of a barrier on paths against the grid of 21.1."""
 PROFILE_PATHS = 1024
 """The fewest paths at each spot of a profile on paths."""
 PROFILE_SHARE = 8
@@ -343,13 +352,23 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
     return frame
 
 
-def _path_checks(contracts: Sequence[tuple[str, OptionContract]],
+def _path_checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
+                 parameters: HestonParameters,
                  found: Mapping[str, HestonMonteCarloValue]) -> pd.DataFrame:  # fmt: skip
     rows = []
     for name, contract in contracts:
         value = found[name]
         estimate = value.price
         if contract.barrier is not None:
+            grid = heston_grid_options.second_route(contract, market, parameters)
+            if grid is not None:
+                other, error = grid
+                band = estimate.quantile(CHECK_LEVEL) * estimate.standard_error
+                rows.append(_row(GRID_CHECK, name, estimate.value, other,
+                                 band + abs(value.bias.value) + error,
+                                 "a grid in the spot and the variance (21.1), within the 99.99 % "
+                                 "interval, the paths' bias and the grid's error"))  # fmt: skip
+                continue
             rows.append({"check": "paths against cos", "contract": name,
                          "value": estimate.value, "second_route": math.nan,
                          "difference": math.nan, "tolerance": math.nan, "passed": None,
@@ -431,7 +450,7 @@ def monte_carlo_tables(contracts: Sequence[tuple[str, OptionContract]], market: 
              for name, contract in contracts}  # fmt: skip
     return {
         "prices": _path_prices(contracts, found),
-        "checks": _path_checks(contracts, found),
+        "checks": _path_checks(contracts, market, parameters, found),
         "step_bias": _step_bias(contracts, market, parameters, settings, seed, found),
         "profiles": _path_profiles(contracts, market, parameters, settings, seed, points),
     }
@@ -442,19 +461,30 @@ _SCHEME_NAMES = {"qe_m": "Andersen's QE scheme with the martingale correction",
                  "euler": "full-truncation Euler"}  # fmt: skip
 
 
-def notice(parameters: HestonParameters, settings: Settings | None, checked: int) -> str:
-    """Return the run's notice: the model, its parameters, the method and its errors."""
+def model_notice(parameters: HestonParameters) -> str:
+    """Return the notice's sentence on the model and its parameters."""
     p = parameters
-    lead = (f"Heston's stochastic volatility with v0 = {p.v0:g}, kappa = {p.kappa:g}, theta = "
+    return (f"Heston's stochastic volatility with v0 = {p.v0:g}, kappa = {p.kappa:g}, theta = "
             f"{p.theta:g}, sigma = {p.sigma:g} and rho = {p.rho:g}, stated, not estimated; the "
             f"Feller gap 2 kappa theta - sigma^2 is {p.feller_gap:.4g}, reported, not "
             "required.")  # fmt: skip
+
+
+def notice(parameters: HestonParameters, settings: Settings | None, checked: int,
+           on_grid: bool = False) -> str:  # fmt: skip
+    """Return the run's notice: the model, its parameters, the method and its errors.
+
+    ``on_grid`` says that a barrier was checked against the grid of 21.1.
+    """
+    lead = model_notice(parameters)
     if settings is None:
         return (f"{lead} Values by the COS method, each with its series and range errors, and "
                 "checked by Lewis's integral; delta and gamma are COS's, the parameters' "
                 "derivatives central differences.")  # fmt: skip
     count = f"{checked} check" if checked == 1 else f"{checked} checks"
+    barriers = (", and each barrier watched continuously against a grid in the spot and the "
+                "variance") if on_grid else ""  # fmt: skip
     return (f"{lead} Values on {settings.paths:,} pseudo-random paths of {settings.steps} steps "
             f"by {_SCHEME_NAMES[settings.scheme]}; every value has its standard error and its "
             "bias by halving the step. Each vanilla is checked against COS on a 99.99 % band, a "
-            f"false alarm of 1 in 10,000 a check; {count} here.")  # fmt: skip
+            f"false alarm of 1 in 10,000 a check{barriers}; {count} here.")  # fmt: skip

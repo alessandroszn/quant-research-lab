@@ -72,6 +72,10 @@ def test_off_windows_a_figure_is_compared_by_its_pixels() -> None:
 def test_the_committed_page_is_the_generated_one() -> None:
     committed = derivatives_validation.OUTPUT.read_bytes().decode("utf-8")
     assert committed == derivatives_validation.page(ql)
+    # 21.1: the page's own random options, cached, so that they are valued once
+    trials = derivatives_validation.heston_grid_trials()
+    assert trials["trials"] == trials["covered"] == derivatives_validation.HESTON_GRID_TRIALS
+    assert trials["largest_share"] < 0.5
 
 
 def test_every_published_case_agrees() -> None:
@@ -196,6 +200,25 @@ def test_the_heston_path_rows() -> None:
     assert abs(last) < abs(first)
 
 
+def test_the_heston_grid_rows() -> None:
+    cases = derivatives_validation.heston_grid_rows()
+    assert len(cases) == len(derivatives_validation.HESTON_GRID_CASES) == 5
+    exact, others = derivatives_validation.heston_grid_barrier_rows(ql)
+    assert (len(exact), len(others)) == (4, 2)
+    for row in (*cases, *exact):
+        coarse, middle, fine = (abs(e) for e in row["errors"])  # type: ignore[attr-defined]
+        assert coarse > 2.5 * middle > 2.5 * 2.5 * fine, row
+        assert fine < 8e-3, row
+    for row in others:
+        ours, theirs = row["ours"][-1], row["quantlib"][-1]  # type: ignore[index]
+        assert ours == pytest.approx(theirs, abs=3e-2), row
+    by_scheme = {row["scheme"]: row["errors"] for row in
+                 derivatives_validation.heston_grid_time_rows()}  # fmt: skip
+    assert by_scheme["douglas"][0] / by_scheme["douglas"][1] == pytest.approx(2, abs=0.2)  # type: ignore[index]
+    for scheme in ("craig_sneyd", "hundsdorfer_verwer"):
+        assert by_scheme[scheme][0] / by_scheme[scheme][1] > 2.8  # type: ignore[index]
+
+
 def test_the_hedging_rows() -> None:
     widths, identity = derivatives_validation.hedging_rows()
     assert [row["steps"] for row in widths] == [12, 52, 252]
@@ -214,6 +237,10 @@ def test_the_hedging_rows() -> None:
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)
+    trials = {"trials": 1.0, "covered": 1.0, "largest_share": 0.1, "median_error": 0.1,
+              "largest_error": 0.1}  # fmt: skip
+    # the committed page's test runs the 300; this one checks the command
+    monkeypatch.setattr(derivatives_validation, "heston_grid_trials", lambda: trials)
     (tmp_path / "docs").mkdir()
     assert derivatives_validation.main([]) == 0
     assert (tmp_path / "docs" / "page.md").read_text(encoding="utf-8").startswith("# Deriv")

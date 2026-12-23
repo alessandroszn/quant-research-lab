@@ -286,6 +286,62 @@ each step, and which falls as the step does. The plain values, three times noisi
 cannot see it beyond 4 steps. The bias by halving at 4 steps, -0.033 (0.013), is the
 change from 2 steps; at 16 and 64 it is within its noise.
 
+## Heston on a grid
+
+Heston's equation on a grid in the logarithm of the spot and the variance (21.1), by the
+ADI schemes of In 't Hout and Foulon (ADI finite difference schemes for option pricing
+in the Heston model with correlation, 2010), started with two implicit half steps. A
+grid of n has n steps in the spot, n/2 in the variance and n/2 in time.
+
+Calls at the money, spot 100, no rate and no dividends, by Hundsdorfer-Verwer: the
+grid's value less Lewis's.
+
+| Case | Years | Lewis | n = 50 | n = 100 | n = 200 |
+|---|---:|---:|---:|---:|---:|
+| Fang and Oosterlee | 1 | 5.785155 | -1.2e-02 | -3.1e-03 | -7.6e-04 |
+| Andersen, case I | 10 | 13.084670 | -1.1e-01 | -2.6e-02 | -7.3e-03 |
+| Andersen, case II | 15 | 16.649223 | -1.0e-01 | -1.8e-02 | -4.4e-03 |
+| Andersen, case III | 5 | 21.795288 | -3.4e-02 | -8.2e-03 | -2.0e-03 |
+| Feller holds | 1 | 9.028457 | -1.6e-02 | -3.9e-03 | -9.9e-04 |
+
+The error in time alone, on the first case at 200 x 100 steps in space, against 800 time
+steps:
+
+| Scheme | 25 steps | 50 | 100 |
+|---|---:|---:|---:|
+| douglas | 5.6e-03 | 2.8e-03 | 1.3e-03 |
+| craig_sneyd | 3.5e-05 | 1.1e-05 | 3.6e-06 |
+| hundsdorfer_verwer | 2.3e-04 | 5.6e-05 | 1.5e-05 |
+
+Knock-outs watched continuously, the first case with a correlation of zero. The spot is
+then symmetric given the variance's path, and the reflection principle gives an exact
+value from vanillas:
+
+| Contract | Strike | Barrier | Exact | n = 50 | n = 100 | n = 200 |
+|---|---:|---:|---:|---:|---:|---:|
+| Down-and-out call | 100 | 90 | 5.017135 | -1.1e-03 | -2.8e-04 | -5.6e-05 |
+| Up-and-out put | 100 | 120 | 5.714802 | -3.4e-03 | -8.2e-04 | -2.0e-04 |
+| Up-and-out call | 100 | 120 | 1.906095 | +1.0e-03 | +3.9e-04 | +1.2e-04 |
+| Down-and-out put | 105 | 85 | 3.368081 | +4.4e-03 | +1.2e-03 | +3.2e-04 |
+
+With the case's own correlation, a rate of 3 % and a yield of 1 % there is no exact
+value. Beside QuantLib's `FdHestonBarrierEngine` on as many steps, strike 100:
+
+| Contract | Barrier | Ours, n = 100 | Ours, 200 | QuantLib, 100 | QuantLib, 200 |
+|---|---:|---:|---:|---:|---:|
+| Down-and-out call | 90 | 5.8070 | 5.8080 | 5.8077 | 5.8082 |
+| Up-and-out call | 120 | 3.9191 | 3.9316 | 3.9622 | 3.9566 |
+
+The errors fall about four times as the grid doubles; the up-and-out call's, whose payoff
+jumps at its barrier, fall more slowly on both libraries' grids. In time, Douglas halves
+its error with the step, and the other two divide it by three to four.
+
+**The measured error against the true one.** The lab states an error for each value,
+three times its largest change from a quarter to twice the steps. On 300 random European
+options (18 days to 10 years, the volatility of variance from 0.02 to 1.5, 100 x 50 x 50
+steps) it covers the true error in 300, and the error is at most 20% of it. The
+median error is 3.1e-03, the largest 1.3e-01.
+
 ## Heston calibrated
 
 The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the

@@ -441,6 +441,18 @@ contracts under the model. There is no Black-Scholes volatility, so `volatility`
   - barriers are allowed here, watched on dates or continuously with the Brownian bridge;
   - `step_bias` shows each contract at an eighth, a quarter, half and all of the steps, by the
     chosen scheme and by Euler.
+- **On a grid** (`method = "adi"`, with `spot_steps`, `variance_steps`, `time_steps` and `scheme`
+  in `[parameters.grid]`; design note 21.1):
+  - Heston's equation is solved in the spot and the variance by an alternating-direction
+    scheme: Hundsdorfer-Verwer or Craig-Sneyd, of second order in time, or Douglas, of first;
+  - barriers are allowed, watched continuously and with no rebate, under one constant rate; a
+    knock-out ends the grid exactly at its barrier, and a knock-in is the vanilla less the
+    knock-out;
+  - `prices` also gives delta, gamma, theta, ∂V/∂v₀, the grid's range and its **measured error**:
+    three times the largest change from a quarter to twice the steps, plus the change on a grid
+    1.5 times wider;
+  - `convergence` shows each value on those four grids, and `profiles` reads the value, delta
+    and gamma across the spot from the one grid.
 
 **COS needs a range wide enough.** COS sums a cosine series on a truncated range of the log
 return. The range here is set from the second and fourth cumulants. With the second alone, as
@@ -477,14 +489,33 @@ by valuing again on a range 1.5 times wider.
   - full-truncation Euler is 6.6 above at a step of a year and still 1.1 above at an eighth.
     This is Andersen's finding, which the validation page reproduces from his Table 2.
 - **The vanillas pass their checks** against COS.
-- **The down-and-out call at 70 has no closed form under Heston,** so it is not checked. Its
-  bias by halving is still −0.24 (0.04) at 80 steps.
+- **The down-and-out call at 70 has no closed form under Heston,** so the grid checks it: 12.026
+  on paths, 11.830 on the grid. The gap of 0.196 is within the check's tolerance of 0.468, which
+  counts the paths' noise, their bias and the grid's own error.
+- **Most of that gap is the paths' bias,** still −0.24 (0.04) by halving at 80 steps.
   - The bridge takes the variance as constant within a step, and with σ = 1 over ten years
     that leaves a visible bias.
   - Measured for this step on QuantLib's two-dimensional grid, at about 11.84, the value
     falls towards it as the steps grow, and is about two standard errors above it at 640
     steps.
   - The guide says so rather than tuning it away.
+
+**`example_option_pricing_heston_grid.toml` is the benchmark on a grid** of 200 spot, 100 variance
+and 100 time steps, by Hundsdorfer-Verwer, with two barriers beside the vanillas:
+
+| Contract | Value | Measured error | COS | True error |
+|---|---:|---:|---:|---:|
+| Call, strike 100 | 5.7844 | 0.0281 | 5.7852 | −0.0008 |
+| Put, strike 90 | 2.7090 | 0.0185 | 2.7095 | −0.0005 |
+| Down-and-out call at 90, strike 100 | 4.7974 | 0.0087 | none | not known |
+| Up-and-out call at 120, strike 100 | 3.5224 | 0.0711 | none | not known |
+
+- **The measured error is cautious:** here about 35 times the true one. On the validation page's
+  300 random options it covers the true error every time.
+- **The up-and-out call has the largest error,** because its payoff jumps from 20 to nothing at
+  the barrier. A finer grid is the answer: its last doubling moves the value by 0.004.
+- **A finer grid costs time.** Doubling every step takes about ten times longer, and the run
+  itself needs twice the steps you choose.
 
 **In `vol_surface`,** `[parameters.heston]` calibrates Heston to the quotes the surface fits.
 
@@ -815,7 +846,10 @@ Under Heston:
 
 - **by COS:** each value against Lewis's integral, put-call parity, and delta and gamma
   against differences of Lewis's value;
-- **on paths:** each vanilla against COS in the same 99.99 % band; a barrier has no closed
+- **on paths:** each vanilla against COS in the same 99.99 % band; a barrier watched
+  continuously, under a flat rate, against a grid of 200 × 100 × 100 steps, within that band, the
+  paths' bias and the grid's measured error; other barriers are marked not checked;
+- **on a grid:** each vanilla against COS within the grid's measured error; a barrier has no closed
   form under Heston, and is marked not checked.
 
 By chance alone, one check in 10,000 fails. Over the examples' 36 checks that is 0.4 %, and

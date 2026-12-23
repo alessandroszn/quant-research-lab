@@ -2023,11 +2023,13 @@ Seed: required with a simulation, refused otherwise.
 | `contracts[].payoff(kind = compound).underlying_strike` | number | yes | currency units; > 0 | The underlying option's strike. |
 | `contracts[].payoff(kind = compound).underlying_expiry` | date | yes |  | The underlying option's expiry, after the contract's. |
 | `contracts[].market_price` | number | no | currency units; > 0 | Optional: a price to invert into a volatility. |
-| `method` | choice | no | `binomial`, `closed_form`, `crank_nicolson`, `monte_carlo`, `trinomial` | Optional: closed_form (the default), binomial, trinomial, crank_nicolson or monte_carlo. |
+| `method` | choice | no | `adi`, `binomial`, `closed_form`, `crank_nicolson`, `monte_carlo`, `trinomial` | Optional: closed_form (the default), binomial, trinomial, crank_nicolson, monte_carlo or, with heston, adi (a grid in the price and the variance). |
 | `steps` | integer | no | steps; ≥ 2 | With a tree: its steps. |
-| `grid` | table | no |  | With crank_nicolson: the grid's steps in the spot and in time. |
+| `grid` | table | no |  | With a grid (crank_nicolson or adi): its steps in the spot and in time, and with adi also in the variance and the scheme. With adi, 200 steps in the spot, 100 in time, 100 in the variance and hundsdorfer_verwer are a good start. |
 | `grid.spot_steps` | integer | yes | steps; ≥ 4 | Steps in the spot. |
 | `grid.time_steps` | integer | yes | steps; ≥ 2 | Steps in time. |
+| `grid.variance_steps` | integer | no | steps; ≥ 10 | With adi: steps in the variance; half the steps in the spot is a good start. Doubling every step takes about ten times longer. |
+| `grid.scheme` | choice | no | `craig_sneyd`, `douglas`, `hundsdorfer_verwer` | With adi: hundsdorfer_verwer or craig_sneyd (second order in time), or douglas (first order). |
 | `monte_carlo` | table | no |  | With monte_carlo: the paths, the numbers and the variance reduction, all stated. |
 | `monte_carlo.paths` | integer | yes | paths; ≥ 1024 | Paths per value (per scrambling with Sobol, a power of two). |
 | `monte_carlo.generator` | choice | yes | `pseudo`, `sobol` | pseudo (random numbers) or sobol (scrambled Sobol points). |

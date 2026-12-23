@@ -194,6 +194,45 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "A parallel shift of the zero rates, per 1.00.",
                 "Uno spostamento parallelo dei tassi zero, per 1,00.",
             ),
+            # Heston on a grid (21.1)
+            "grid_error": _l(
+                "Measured error of the grid",
+                "Errore misurato della griglia",
+                M,
+                "Three times the largest change of the value from a quarter to twice the steps, "
+                "plus the change on a wider grid.",
+                "Tre volte la variazione più grande del valore da un quarto al doppio dei passi, "
+                "più la variazione su una griglia più ampia.",
+            ),
+            "wider_grid": _l(
+                "Change on a wider grid",
+                "Variazione su una griglia più ampia",
+                M,
+                "Prices and variances 1.5 times further out, with the same steps.",
+                "Prezzi e varianze 1,5 volte più lontani, con gli stessi passi.",
+            ),
+            "adi_scheme": _l(
+                "Scheme",
+                "Schema",
+                T,
+                "hundsdorfer_verwer and craig_sneyd are of second order in time, douglas of first.",
+                "hundsdorfer_verwer e craig_sneyd sono del secondo ordine nel tempo, douglas del "
+                "primo.",
+            ),
+            "spot_steps": _l("Steps in the spot", "Passi nello spot", K),
+            "variance_steps": _l("Steps in the variance", "Passi nella varianza", K),
+            "low_spot": _l("Lowest spot of the grid", "Spot più basso della griglia", M),
+            "high_spot": _l("Highest spot of the grid", "Spot più alto della griglia", M),
+            "highest_variance": _l(
+                "Highest variance of the grid", "Varianza più alta della griglia", N
+            ),
+            "one_sided_rows": _l(
+                "Variances with one-sided differences",
+                "Varianze con differenze da un solo lato",
+                K,
+                "Where the variance's drift dominates its noise.",
+                "Dove la deriva della varianza domina il suo rumore.",
+            ),
             "standard_error": _l("Standard error", "Errore standard", M),
             "plain": _l(
                 "Value without the control",
@@ -473,13 +512,16 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "upper": _l("95 % interval, high", "Intervallo al 95 %, alto", M),
             "contract": _l("Contract", "Contratto", T),
             "time_steps": _l("Time steps", "Passi nel tempo", K),
+            "variance_steps": _l("Steps in the variance", "Passi nella varianza", K),
             "value": _l("Value at these steps", "Valore a questi passi", M),
             "reference": _l(
                 "Closed form",
                 "Formula chiusa",
                 M,
-                "Black-Scholes or the barrier formula; none for American options.",
-                "Black-Scholes o la formula delle barriere; nessuna per le americane.",
+                "Black-Scholes, the barrier formula or, under Heston, COS; none for American "
+                "options, nor for a barrier under Heston.",
+                "Black-Scholes, la formula delle barriere o, con Heston, COS; nessuna per le "
+                "americane, né per una barriera con Heston.",
             ),
             "difference": _l("Difference from the closed form", "Differenza dalla formula", M),
         },

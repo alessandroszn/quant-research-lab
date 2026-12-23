@@ -113,6 +113,7 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Greeks on Heston's paths | 17.6 Heston | Pathwise and likelihood-ratio deltas and vegas on QE's paths, as 17.3 has for Black-Scholes; 17.6 gives delta and gamma by COS for vanillas, and none for barriers. |
 | Exotic payoffs under Heston | 17.6 Heston | Asians, lookbacks and digitals on QE's paths; 17.6 values vanillas and barriers. |
 | Carr-Madan by the fast Fourier transform | 17.6 Heston | Many strikes on a grid at once; COS does that already, and Lewis's integral is the check, with no damping exponent to choose. |
+| The Modified Craig-Sneyd scheme | 21.1 | In 't Hout and Foulon prefer it, with θ = 1/3 and the same damped start, and call Craig-Sneyd and Hundsdorfer-Verwer good alternatives. A fourth entry in `ADI_SCHEMES`, to be measured against the three on the validation page. |
 | Weights in Heston's calibration | 17.6 Heston | 17.6c weighs every quote's implied-volatility error equally. Weights by the spread or by vega, or a loss in prices, would change which quotes the fit serves; each needs its own stated reason. |
 | Quotes redrawn in price within the spread | 17.6 Heston | 17.6c redraws each quote's volatility uniformly between its bid and ask volatilities. Drawing the price uniformly is another, equally arbitrary, reading of "any price in the spread"; the two could be set side by side. |
 | Jumps in the hedging world | 17.7 Hedging | A world with jumps (Merton, or Bates on Heston) leaves a width that no delta hedge removes, of another kind than Heston's. |
@@ -183,7 +184,7 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Capture ratios in the lab's comparisons | 20.3 | — | The portfolio report shows them; the lab's candidates have no benchmark of their own. |
 | FIFO and specific-lot cost basis | 2.1 `portfolio` | 20.5 | Done for the tax section: the configurable model takes FIFO, LIFO or named lots, and the Italian *dichiarativo* sells the units bought last first. |
 | Issuer holdings adapters (iShares, Xtrackers, Vanguard, Amundi, SPDR, Invesco) | 1.3 `instruments` | 20.6 | Terms read on 2026-12-23: no issuer allows automatic downloads. Vanguard's and iShares' files are read and recognised in the app; Amundi and Invesco wait for one real file each; Xtrackers and SPDR stay out. |
-| A two-dimensional grid for Heston | 17.6 Heston | 21.1 | ADI schemes (Craig-Sneyd, Hundsdorfer-Verwer) in the spot and the variance; 17.6 has the characteristic function and paths, and QuantLib's grid serves as a check. |
+| A two-dimensional grid for Heston | 17.6 Heston | 21.1 | Done: Douglas, Craig-Sneyd and Hundsdorfer-Verwer in the spot and the variance, with barriers, as `method = "adi"`. |
 | American exercise under Heston | 17.6 Heston | 21.2 | A two-dimensional grid with policy iteration, or least-squares Monte Carlo on QE's paths; 17.6 values European options and barriers. |
 | Jumps: Bates | 17.6 Heston | 21.3 | Merton's log-normal jumps on top of Heston, in the characteristic function and the paths; split from the row on time-dependent parameters and rough volatility. |
 | Double and partial-time barriers | 17.4 exotics | 21.4 | Two barriers at once (Ikeda-Kunitomo), or a barrier watched over part of the life (Heynen-Kat); QuantLib has engines for both to check against. |

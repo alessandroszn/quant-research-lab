@@ -42,6 +42,8 @@ continuous barriers and digitals. A run values exotic contracts or vanilla ones,
 by the characteristic function (COS, checked by Lewis's integral) or, with ``method =
 "monte_carlo"``, on paths, where barriers are allowed. The model has no Black-Scholes
 volatility, so ``volatility`` is left out (:mod:`qrlab.experiments.kinds._heston_options`).
+With ``method = "adi"`` and ``[parameters.grid]`` they are valued on a grid in the spot and the
+variance, barriers included (21.1, :mod:`qrlab.experiments.kinds._heston_grid`).
 
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
@@ -62,6 +64,8 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    ADI_SCHEMES,
+    MIN_HESTON_SPACE_STEPS,
     SCHEMES,
     BarrierKind,
     CashDividends,
@@ -81,6 +85,7 @@ from qrlab.derivatives import (
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _exotic_options as exotic
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _heston_grid as heston_grid_options
 from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
 from qrlab.experiments.kinds import _numerical_options as numerical
@@ -95,7 +100,7 @@ __all__ = ["KIND", "SCHEMA"]
 
 _NAME = "option_pricing"
 _MODELS = {"black_scholes", "black76", "heston"}
-_METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson", "monte_carlo"}
+_METHODS = {"closed_form", "binomial", "trinomial", "crank_nicolson", "monte_carlo", "adi"}
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
 _GRID = 41  # spots in a profile, from half to one and a half times the spot
 _TOLERANCE = {
@@ -151,6 +156,7 @@ class _Parameters:
     # with method = "monte_carlo": Black-Scholes's (17.3b) or Heston's paths (17.6c)
     monte_carlo: monte_carlo.Settings | heston_options.Settings | None = None
     heston: HestonParameters | None = None  # with model = "heston" (17.6c)
+    heston_grid: heston_grid_options.Settings | None = None  # and method = "adi" (21.1)
     position: positions.Position | None = None  # legs combined, closed forms only (17.7c)
 
 
@@ -214,6 +220,10 @@ def _contracts(value: object, underlying: str, currency: str) -> tuple[_Contract
 
 def _method(parameters: Mapping[str, object]) -> numerical.Method | None:
     name = choice(parameters, "method", _METHODS) if "method" in parameters else "closed_form"
+    if name == "adi":
+        raise ValidationError(
+            'method = "adi" is a grid in the spot and the variance: it needs model = "heston"'
+        )
     has_steps, has_grid = "steps" in parameters, "grid" in parameters
     if name in ("binomial", "trinomial"):
         if not has_steps or has_grid:
@@ -270,16 +280,23 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
                               "theta, sigma and rho")  # fmt: skip
     model = heston_options.parse_parameters(parameters)
     name = choice(parameters, "method", _METHODS) if "method" in parameters else "closed_form"
-    if name not in ("closed_form", "monte_carlo") or "steps" in parameters or "grid" in parameters:
+    if name not in ("closed_form", "monte_carlo", "adi") or "steps" in parameters:
         raise ValidationError(
-            'under Heston, method is "closed_form" (COS, checked by Lewis\'s integral) or '
-            '"monte_carlo" (paths); the trees and the grid value Black-Scholes'
+            'under Heston, method is "closed_form" (COS, checked by Lewis\'s integral), '
+            '"monte_carlo" (paths) or "adi" (a grid in the spot and the variance); the trees and '
+            "the grid of crank_nicolson value Black-Scholes"
+        )
+    if (name == "adi") != ("grid" in parameters):
+        raise ValidationError(
+            'under Heston, method = "adi" needs [parameters.grid] with spot_steps, '
+            "variance_steps, time_steps and scheme, and the table needs that method"
         )
     if (name == "monte_carlo") != ("monte_carlo" in parameters):
         raise ValidationError(
             'method = "monte_carlo" needs [parameters.monte_carlo], and the table needs that method'
         )
     settings = heston_options.parse_monte_carlo(parameters) if name == "monte_carlo" else None
+    grid = heston_grid_options.parse_grid(parameters) if name == "adi" else None
     positions.parse_position(parameters, {}, closed_form=False, futures=False)  # refused
     # The market's volatility is not used under Heston; it holds today's, the square root of v0
     market = _market(parameters, math.sqrt(model.v0 if model.v0 > 0 else model.theta),
@@ -293,8 +310,12 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
                 f"contract {item.name}: market_price is inverted with black_scholes and black76 "
                 "only"
             )
-        heston_options.check_contract(item.name, item.contract, market, model, settings)
-    return _Parameters("heston", market, contracts, None, settings, model)
+        if grid is not None:
+            heston_grid_options.check_contract(item.name, item.contract, market)
+        else:
+            heston_options.check_contract(item.name, item.contract, market, model, settings)
+    return _Parameters("heston", market, contracts, monte_carlo=settings, heston=model,
+                       heston_grid=grid)  # fmt: skip
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -660,10 +681,12 @@ def _implied_table(p: _Parameters) -> pd.DataFrame | None:
 
 def _heston_run(p: _Parameters, parameters: HestonParameters,
                 seed: int | None) -> ExperimentOutput:  # fmt: skip
-    """Run under Heston (17.6c), by the characteristic function or on paths."""
+    """Run under Heston: by the characteristic function, on paths (17.6c) or a grid (21.1)."""
     contracts = [(c.name, c.contract) for c in p.contracts]
-    settings = p.monte_carlo
-    if settings is None:
+    settings, grid = p.monte_carlo, p.heston_grid
+    if grid is not None:
+        frames = heston_grid_options.tables(contracts, p.market, parameters, grid, _GRID)
+    elif settings is None:
         frames = heston_options.closed_form_tables(contracts, p.market, parameters, _GRID)
     else:
         assert isinstance(settings, heston_options.Settings)
@@ -674,7 +697,14 @@ def _heston_run(p: _Parameters, parameters: HestonParameters,
     tables = {name: Tagged(frame, tag) for name, frame in frames.items()}
     checks = frames["checks"]
     scalars, failed = _summary(checks, len(contracts))
-    notice = [heston_options.notice(parameters, settings, int(checks["passed"].notna().sum()))]
+    checked = int(checks["passed"].notna().sum())
+    if grid is None:
+        assert not isinstance(settings, monte_carlo.Settings)
+        on_grid = bool((checks["check"] == heston_options.GRID_CHECK).any())
+        notice = [heston_options.notice(parameters, settings, checked, on_grid)]
+    else:
+        notice = [heston_options.model_notice(parameters),
+                  heston_grid_options.notice(grid, contracts, checked)]  # fmt: skip
     if failed:
         notice.append(f"{failed} checks failed: see the checks table before using these values.")
     notice.extend((_QUOTE_NOTICE, ADVICE))
@@ -1134,10 +1164,10 @@ SCHEMA = KindSchema(
         ),
         s.choice(
             "method",
-            "Optional: closed_form (the default), binomial, trinomial, crank_nicolson or "
-            "monte_carlo.",
-            "Facoltativo: closed_form (predefinito), binomial, trinomial, crank_nicolson o "
-            "monte_carlo.",
+            "Optional: closed_form (the default), binomial, trinomial, crank_nicolson, "
+            "monte_carlo or, with heston, adi (a grid in the price and the variance).",
+            "Facoltativo: closed_form (predefinito), binomial, trinomial, crank_nicolson, "
+            "monte_carlo o, con heston, adi (una griglia nel prezzo e nella varianza).",
             tuple(sorted(_METHODS)),
             required=False,
         ),
@@ -1151,14 +1181,37 @@ SCHEMA = KindSchema(
         ),
         s.table(
             "grid",
-            "With crank_nicolson: the grid's steps in the spot and in time.",
-            "Con crank_nicolson: i passi della griglia nello spot e nel tempo.",
+            "With a grid (crank_nicolson or adi): its steps in the spot and in time, and with adi "
+            "also in the variance and the scheme. With adi, 200 steps in the spot, 100 in time, "
+            "100 in the variance and hundsdorfer_verwer are a good start.",
+            "Con una griglia (crank_nicolson o adi): i suoi passi nello spot e nel tempo, e con "
+            "adi anche nella varianza e lo schema. Con adi, 200 passi nello spot, 100 nel tempo, "
+            "100 nella varianza e hundsdorfer_verwer sono un buon inizio.",
             (
                 s.integer(
                     "spot_steps", "Steps in the spot.", "Passi nello spot.", minimum=4, unit="steps"
                 ),
                 s.integer(
                     "time_steps", "Steps in time.", "Passi nel tempo.", minimum=2, unit="steps"
+                ),
+                s.integer(
+                    "variance_steps",
+                    "With adi: steps in the variance; half the steps in the spot is a good start. "
+                    "Doubling every step takes about ten times longer.",
+                    "Con adi: passi nella varianza; la metà di quelli nello spot è un buon inizio. "
+                    "Raddoppiare tutti i passi richiede circa dieci volte più tempo.",
+                    minimum=MIN_HESTON_SPACE_STEPS,
+                    unit="steps",
+                    required=False,
+                ),
+                s.choice(
+                    "scheme",
+                    "With adi: hundsdorfer_verwer or craig_sneyd (second order in time), or "
+                    "douglas (first order).",
+                    "Con adi: hundsdorfer_verwer o craig_sneyd (secondo ordine nel tempo), o "
+                    "douglas (primo ordine).",
+                    tuple(sorted(ADI_SCHEMES)),
+                    required=False,
                 ),
             ),
             required=False,

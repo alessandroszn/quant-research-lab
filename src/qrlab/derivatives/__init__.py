@@ -16,8 +16,9 @@ implied-volatility surfaces, SVI and SSVI with their arbitrage checks and fits, 
 Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, priced by its
 characteristic function, by COS and by Lewis's integral, and calibrated to quotes, and
 :mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
-full-truncation Euler (17.6); :mod:`qrlab.derivatives.hedging` delta hedging simulated on
-discrete dates with costs, in a GBM or a Heston world, and
+full-truncation Euler (17.6), and :mod:`qrlab.derivatives.heston_pde` on a grid in the
+spot and the variance, by ADI schemes (21.1); :mod:`qrlab.derivatives.hedging` delta hedging
+simulated on discrete dates with costs, in a GBM or a Heston world, and
 :mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
 stated rule, and :mod:`qrlab.derivatives.positions` the payoff of a position of options at
 expiry, its bounds and its break-evens (17.7); :mod:`qrlab.derivatives.strategies` options of
@@ -139,6 +140,18 @@ from qrlab.derivatives.heston_monte_carlo import (
     heston_paths,
     heston_step,
 )
+from qrlab.derivatives.heston_pde import (
+    ADI_SCHEMES,
+    HESTON_RANGE_CHECK,
+    MIN_HESTON_SPACE_STEPS,
+    MIN_HESTON_TIME_STEPS,
+    AdiScheme,
+    HestonGridValue,
+    HestonPdeValue,
+    check_heston_pde,
+    heston_grid,
+    heston_pde_value,
+)
 from qrlab.derivatives.lattice import (
     MIN_STEPS,
     NumericalValue,
@@ -253,6 +266,7 @@ from qrlab.derivatives.swaps import (
 )
 
 __all__ = [
+    "ADI_SCHEMES",
     "BGK_BETA",
     "CALIBRATION_LOWER",
     "CALIBRATION_UPPER",
@@ -260,11 +274,14 @@ __all__ = [
     "COS_TERMS",
     "COS_TOLERANCE",
     "COS_WIDTH",
+    "HESTON_RANGE_CHECK",
     "MAX_CELLS",
     "MAX_COS_TERMS",
     "MAX_POLICY_ITERATIONS",
     "MAX_VOLATILITY",
     "MIN_CALIBRATION_QUOTES",
+    "MIN_HESTON_SPACE_STEPS",
+    "MIN_HESTON_TIME_STEPS",
     "MIN_PATHS",
     "MIN_REPLICATIONS",
     "MIN_SPOT_STEPS",
@@ -280,6 +297,7 @@ __all__ = [
     "STRATEGIES",
     "VEGA_SHIFT",
     "VOLATILITY_FLOOR",
+    "AdiScheme",
     "Asian",
     "Average",
     "Barrier",
@@ -308,9 +326,11 @@ __all__ = [
     "HestonCumulants",
     "HestonFit",
     "HestonForm",
+    "HestonGridValue",
     "HestonMonteCarloValue",
     "HestonParameters",
     "HestonPaths",
+    "HestonPdeValue",
     "HestonQuotes",
     "HestonStep",
     "HestonValue",
@@ -377,6 +397,7 @@ __all__ = [
     "cash_or_nothing_value",
     "cash_rate",
     "check_heston_contract",
+    "check_heston_pde",
     "check_settings",
     "check_surface",
     "compound_critical_spot",
@@ -401,10 +422,12 @@ __all__ = [
     "heston_characteristic_function",
     "heston_cos",
     "heston_cumulants",
+    "heston_grid",
     "heston_lewis",
     "heston_model_volatility",
     "heston_monte_carlo",
     "heston_paths",
+    "heston_pde_value",
     "heston_sensitivities",
     "heston_smile",
     "heston_starts",

@@ -150,6 +150,14 @@ def test_the_grid_settings_a_rule_does_not_use() -> None:
     assert unused_settings("backtest", parameters, grid) == frozenset()
 
 
+def test_the_variance_and_the_scheme_are_only_hestons_grids() -> None:
+    """Without a method, or with Heston's (21.1), the form shows them."""
+    for method, unused in (("crank_nicolson", {"variance_steps", "scheme"}), ("adi", set())):
+        assert unused_settings("option_pricing", {"method": method}, ("grid",)) == unused
+    assert unused_settings("option_pricing", {}, ("grid",)) == frozenset()
+    assert unused_settings("option_pricing", {"method": "crank_nicolson"}, ()) == frozenset()
+
+
 def test_options_and_hedges() -> None:
     today = date(2026, 1, 2)
     contracts = [{"expiry": date(2026, 1, 12)}, {"expiry": date(2026, 2, 1)}, {"expiry": ""}]

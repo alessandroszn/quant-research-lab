@@ -17,7 +17,9 @@ with each slice's butterfly check. Local volatility (17.5b) is set beside QuantL
 log-Euler Monte Carlo. Heston's values (17.6a), by COS and by Lewis's integral, are set beside
 the printed benchmark and QuantLib's ``AnalyticHestonEngine`` and ``COSHestonEngine``.
 Heston's paths (17.6b) reproduce Andersen's Table 2, and are set beside QuantLib's
-``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``. Delta hedging (17.7a) has no
+``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``. Heston's grid (21.1) is set beside
+Lewis's integral, the barriers' reflection formula and QuantLib's grid, and its measured error is
+tried on 300 random options. Delta hedging (17.7a) has no
 QuantLib counterpart: its simulated width is set beside the leading order and Derman and
 Kamal's formula, and its means beside the identity they must meet.
 """
@@ -25,6 +27,7 @@ Kamal's formula, and its means beside the identity they must meet.
 from __future__ import annotations
 
 import functools
+import itertools
 import math
 import sys
 from collections.abc import Callable, Sequence
@@ -36,6 +39,8 @@ from typing import Any
 import numpy as np
 
 from qrlab.derivatives import (
+    ADI_SCHEMES,
+    AdiScheme,
     Barrier,
     BarrierKind,
     DayCount,
@@ -67,6 +72,7 @@ from qrlab.derivatives import (
     exotic_value,
     geometric_asian_value,
     heston_cos,
+    heston_grid,
     heston_lewis,
     heston_model_volatility,
     heston_monte_carlo,
@@ -94,6 +100,8 @@ __all__ = [
     "ANDERSEN_TABLE_2",
     "CASES",
     "HESTON_CASES",
+    "HESTON_GRID_CASES",
+    "HESTON_GRID_TRIALS",
     "LOCAL_CONTRACTS",
     "LOCAL_POINTS",
     "MONTE_CARLO_CASES",
@@ -103,6 +111,10 @@ __all__ = [
     "MonteCarloCase",
     "andersen_rows",
     "discrete_barrier_rows",
+    "heston_grid_barrier_rows",
+    "heston_grid_rows",
+    "heston_grid_time_rows",
+    "heston_grid_trials",
     "heston_path_rows",
     "heston_rows",
     "local_model",
@@ -846,6 +858,150 @@ def heston_path_rows(ql: Any) -> tuple[list[dict[str, object]], list[dict[str, o
     return vanillas, barriers
 
 
+_CASE_II = HestonParameters(v0=0.04, kappa=0.3, theta=0.04, sigma=0.9, rho=-0.5)
+HESTON_GRID_CASES = (
+    ("Fang and Oosterlee", _FO, 1.0),
+    ("Andersen, case I", _CASE_I, 10.0),
+    ("Andersen, case II", _CASE_II, 15.0),
+    ("Andersen, case III", _CASE_III, 5.0),
+    ("Feller holds", HestonParameters(v0=0.04, kappa=3.0, theta=0.06, sigma=0.3, rho=-0.5), 1.0),
+)
+HESTON_GRID_TRIALS = 300
+_KNOCK_OUTS = (
+    ("Down-and-out call", CALL, BarrierKind.DOWN_AND_OUT, 100.0, 90.0),
+    ("Up-and-out put", PUT, BarrierKind.UP_AND_OUT, 100.0, 120.0),
+    ("Up-and-out call", CALL, BarrierKind.UP_AND_OUT, 100.0, 120.0),
+    ("Down-and-out put", PUT, BarrierKind.DOWN_AND_OUT, 105.0, 85.0),
+)
+
+
+def _on_grid(parameters: HestonParameters, n: int, kind: OptionType = CALL,
+             strike: float = 100.0, time: float = 1.0, rate: float = 0.0, dividend: float = 0.0,
+             barrier: tuple[BarrierKind, float] | None = None, time_steps: int | None = None,
+             scheme: AdiScheme = "hundsdorfer_verwer") -> float:  # fmt: skip
+    """Return Heston's value on n steps in the spot, half as many in the variance and in time."""
+    return heston_grid(kind, spot=100.0, strike=strike, time=time, rate=rate,
+                       dividend_yield=dividend, parameters=parameters, spot_steps=n,
+                       variance_steps=n // 2, time_steps=time_steps or n // 2, scheme=scheme,
+                       barrier=barrier).price  # fmt: skip
+
+
+def _lewis(parameters: HestonParameters, kind: OptionType, strike: float, time: float = 1.0,
+           rate: float = 0.0, dividend: float = 0.0) -> float:  # fmt: skip
+    return heston_lewis(kind, forward=100.0 * math.exp((rate - dividend) * time), strike=strike,
+                        time=time, discount=math.exp(-rate * time),
+                        parameters=parameters).price  # fmt: skip
+
+
+def _reflected(parameters: HestonParameters, kind: OptionType, down: bool, strike: float,
+               level: float) -> float:  # fmt: skip
+    """Return a knock-out's exact value at rho = 0 and r = q = 0, one year, spot 100.
+
+    Given the variance's path the spot is symmetric, so V = E[f(S)] - E[(S/H) f(H^2/S)].
+    """
+    k, h, image = strike, level, level**2 / strike
+
+    def value(option: OptionType, at: float) -> float:
+        return _lewis(parameters, option, at)
+
+    if (kind is CALL) == down:  # out of the money at the barrier: no jump in the payoff
+        return value(kind, k) - k / h * value(PUT if kind is CALL else CALL, image)
+    step = 1e-3
+    above = -(value(CALL, h + step) - value(CALL, h - step)) / (2 * step)  # P(S_T > H)
+    beyond, sign = (above, 1.0) if kind is CALL else (1 - above, -1.0)
+    return (value(kind, k) - (1 - k / h) * value(kind, h) - 2 * sign * (h - k) * beyond
+            - k / h * value(kind, image))  # fmt: skip
+
+
+def heston_grid_rows() -> list[dict[str, object]]:
+    """Return an at-the-money call's error on three grids, for five sets of parameters."""
+    out = []
+    for name, parameters, time in HESTON_GRID_CASES:
+        exact = _lewis(parameters, CALL, 100.0, time)
+        errors = [_on_grid(parameters, n, time=time) - exact for n in (50, 100, 200)]
+        out.append({"case": name, "time": time, "exact": exact, "errors": errors})
+    return out
+
+
+def heston_grid_time_rows() -> list[dict[str, object]]:
+    """Return each scheme's error in time alone: 200 x 100 in space, against 800 time steps."""
+    out: list[dict[str, object]] = []
+    for scheme in ADI_SCHEMES:
+        finest = _on_grid(_FO, 200, time_steps=800, scheme=scheme)
+        errors = [abs(_on_grid(_FO, 200, time_steps=steps, scheme=scheme) - finest)
+                  for steps in (25, 50, 100)]  # fmt: skip
+        out.append({"scheme": scheme, "errors": errors})
+    return out
+
+
+def heston_grid_barrier_rows(ql: Any) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Return knock-outs beside their exact values, and two beside QuantLib's grid.
+
+    The exact values need rho = 0 and r = q; the two others have Fang and Oosterlee's
+    correlation, a rate of 3 % and a yield of 1 %, and no exact value.
+    """
+    flat = replace(_FO, rho=0.0)
+    exact_rows = []
+    for name, kind, barrier, strike, level in _KNOCK_OUTS:
+        exact = _reflected(flat, kind, barrier is BarrierKind.DOWN_AND_OUT, strike, level)
+        errors = [_on_grid(flat, n, kind, strike, barrier=(barrier, level)) - exact
+                  for n in (50, 100, 200)]  # fmt: skip
+        exact_rows.append({"contract": name, "strike": strike, "level": level, "exact": exact,
+                           "errors": errors})  # fmt: skip
+    process, today = _ql_heston_process(ql, _FO, 0.03, 0.01)
+    engine_kinds = {BarrierKind.DOWN_AND_OUT: ql.Barrier.DownOut,
+                    BarrierKind.UP_AND_OUT: ql.Barrier.UpOut}  # fmt: skip
+    others = []
+    for name, kind, barrier, strike, level in (_KNOCK_OUTS[0], _KNOCK_OUTS[2]):
+        option = ql.BarrierOption(engine_kinds[barrier], level, 0.0,
+                                  ql.PlainVanillaPayoff(ql.Option.Call, strike),
+                                  ql.EuropeanExercise(today + 365))  # fmt: skip
+        theirs = []
+        for n in (100, 200):
+            option.setPricingEngine(
+                ql.FdHestonBarrierEngine(ql.HestonModel(process), n // 2, n, n // 2)
+            )
+            theirs.append(option.NPV())
+        ours = [_on_grid(_FO, n, kind, strike, 1.0, 0.03, 0.01, (barrier, level))
+                for n in (100, 200)]  # fmt: skip
+        others.append({"contract": name, "level": level, "ours": ours, "quantlib": theirs})
+    return exact_rows, others
+
+
+@functools.cache
+def heston_grid_trials() -> dict[str, float]:
+    """Return how often the measured error covers the true one, on random European options.
+
+    Each is valued on 100 x 50 x 50 steps. The tolerance is the one of 17.2, three times the
+    largest change of the value from a quarter to twice the steps, without the change on a wider
+    grid, which can only enlarge it.
+    """
+    rng = np.random.default_rng(211)
+    shares, errors = [], []
+    for _ in range(HESTON_GRID_TRIALS):
+        parameters = HestonParameters(
+            v0=rng.uniform(0.005, 0.25),
+            kappa=math.exp(rng.uniform(math.log(0.2), math.log(8))),
+            theta=rng.uniform(0.01, 0.16),
+            sigma=math.exp(rng.uniform(math.log(0.02), math.log(1.5))),
+            rho=rng.uniform(-0.95, 0.5),
+        )
+        time = math.exp(rng.uniform(math.log(0.05), math.log(10)))
+        rate, dividend = rng.uniform(-0.01, 0.06), rng.uniform(0, 0.04)
+        width = 1.5 * math.sqrt(parameters.theta * time)
+        strike = 100.0 * math.exp(rng.uniform(-1, 1) * width)
+        kind = CALL if rng.integers(2) else PUT
+        exact = _lewis(parameters, kind, strike, time, rate, dividend)
+        values = [_on_grid(parameters, n, kind, strike, time, rate, dividend)
+                  for n in (25, 50, 100, 200)]  # fmt: skip
+        tolerance = 3 * max(abs(b - a) for a, b in itertools.pairwise(values)) + 1e-6
+        errors.append(abs(values[2] - exact))
+        shares.append(errors[-1] / tolerance)
+    return {"trials": float(len(shares)), "covered": float(sum(share <= 1 for share in shares)),
+            "largest_share": max(shares), "median_error": float(np.median(errors)),
+            "largest_error": max(errors)}  # fmt: skip
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -1190,6 +1346,7 @@ def page(ql: Any) -> str:
         "change from 2 steps; at 16 and 64 it is within its noise.",
         "",
     ]
+    lines += _heston_grid_section(ql)
     recovered, compared = calibration_rows(ql)
     lines += [
         "## Heston calibrated",
@@ -1287,6 +1444,80 @@ def page(ql: Any) -> str:
 HEDGING_SEED = 1707
 HEDGING_PATHS = 20_000
 HEDGING_STEPS = (12, 52, 252)
+
+
+def _heston_grid_section(ql: Any) -> list[str]:
+    """Return the page's section on the grid of 21.1."""
+
+    def cells(errors: object, spec: str) -> str:
+        return " | ".join(format(value, spec) for value in errors)  # type: ignore[attr-defined]
+
+    lines = [
+        "## Heston on a grid",
+        "",
+        "Heston's equation on a grid in the logarithm of the spot and the variance (21.1), by the",
+        "ADI schemes of In 't Hout and Foulon (ADI finite difference schemes for option pricing",
+        "in the Heston model with correlation, 2010), started with two implicit half steps. A",
+        "grid of n has n steps in the spot, n/2 in the variance and n/2 in time.",
+        "",
+        "Calls at the money, spot 100, no rate and no dividends, by Hundsdorfer-Verwer: the",
+        "grid's value less Lewis's.",
+        "",
+        "| Case | Years | Lewis | n = 50 | n = 100 | n = 200 |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    lines += [f"| {row['case']} | {row['time']:g} | {row['exact']:.6f} | "
+              f"{cells(row['errors'], '+.1e')} |" for row in heston_grid_rows()]  # fmt: skip
+    lines += [
+        "",
+        "The error in time alone, on the first case at 200 x 100 steps in space, against 800 time",
+        "steps:",
+        "",
+        "| Scheme | 25 steps | 50 | 100 |",
+        "|---|---:|---:|---:|",
+    ]
+    lines += [f"| {row['scheme']} | {cells(row['errors'], '.1e')} |"
+              for row in heston_grid_time_rows()]  # fmt: skip
+    exact, others = heston_grid_barrier_rows(ql)
+    lines += [
+        "",
+        "Knock-outs watched continuously, the first case with a correlation of zero. The spot is",
+        "then symmetric given the variance's path, and the reflection principle gives an exact",
+        "value from vanillas:",
+        "",
+        "| Contract | Strike | Barrier | Exact | n = 50 | n = 100 | n = 200 |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    lines += [f"| {row['contract']} | {row['strike']:g} | {row['level']:g} | "
+              f"{row['exact']:.6f} | {cells(row['errors'], '+.1e')} |"
+              for row in exact]  # fmt: skip
+    lines += [
+        "",
+        "With the case's own correlation, a rate of 3 % and a yield of 1 % there is no exact",
+        "value. Beside QuantLib's `FdHestonBarrierEngine` on as many steps, strike 100:",
+        "",
+        "| Contract | Barrier | Ours, n = 100 | Ours, 200 | QuantLib, 100 | QuantLib, 200 |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    lines += [f"| {row['contract']} | {row['level']:g} | {cells(row['ours'], '.4f')} | "
+              f"{cells(row['quantlib'], '.4f')} |" for row in others]  # fmt: skip
+    trials = heston_grid_trials()
+    lines += [
+        "",
+        "The errors fall about four times as the grid doubles; the up-and-out call's, whose payoff",
+        "jumps at its barrier, fall more slowly on both libraries' grids. In time, Douglas halves",
+        "its error with the step, and the other two divide it by three to four.",
+        "",
+        "**The measured error against the true one.** The lab states an error for each value,",
+        "three times its largest change from a quarter to twice the steps. On "
+        f"{trials['trials']:.0f} random European",
+        "options (18 days to 10 years, the volatility of variance from 0.02 to 1.5, 100 x 50 x 50",
+        f"steps) it covers the true error in {trials['covered']:.0f}, and the error is at most "
+        f"{trials['largest_share']:.0%} of it. The",
+        f"median error is {trials['median_error']:.1e}, the largest {trials['largest_error']:.1e}.",
+        "",
+    ]
+    return lines
 
 
 def _hedge_paths(volatility: float, steps: int) -> tuple[np.ndarray, np.ndarray]:

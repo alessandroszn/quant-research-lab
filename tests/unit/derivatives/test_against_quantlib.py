@@ -42,6 +42,7 @@ from qrlab.derivatives import (
     compound_value,
     geometric_asian_value,
     heston,
+    heston_grid,
     heston_model_volatility,
     heston_monte_carlo,
     heston_starts,
@@ -739,6 +740,57 @@ def test_a_barrier_on_the_bridge_agrees_with_quantlibs_grid() -> None:
     grid = option.NPV()
     assert ours.price.covers(grid, 0.9995)
     assert ours.plain.covers(grid, 0.9995)
+
+
+# --- 21.1: Heston on a grid -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("parameters", "expiry", "rate", "q", "error"), [
+    (*_HESTON_CASES[0], 3e-3), (*_HESTON_CASES[1], 3e-3), (*_HESTON_CASES[5], 1e-3),
+])  # fmt: skip
+def test_the_heston_grid_agrees_with_quantlibs_grid(
+    parameters: HestonParameters, expiry: date, rate: float, q: float, error: float
+) -> None:
+    """Both of 200 spot, 100 variance and 100 time steps, by Hundsdorfer-Verwer.
+
+    The two discretise differently (QuantLib's far edges and spacing are its own).
+    """
+    engine = ql.FdHestonVanillaEngine(
+        ql.HestonModel(_heston_process(parameters, rate, q)), 100, 200, 100, 0,
+        ql.FdmSchemeDesc.Hundsdorfer())  # fmt: skip
+    for kind, strike in ((OptionType.CALL, 100.0), (OptionType.PUT, 90.0)):
+        option = _heston_option(kind, strike, parameters, expiry, rate, q)
+        option.setPricingEngine(engine)
+        ours = heston_grid(kind, spot=100.0, strike=strike,
+                           time=(expiry - TODAY).days / 365, rate=rate, dividend_yield=q,
+                           parameters=parameters, spot_steps=200, variance_steps=100,
+                           time_steps=100, scheme="hundsdorfer_verwer")  # fmt: skip
+        assert ours.price == pytest.approx(option.NPV(), abs=error)
+
+
+@pytest.mark.parametrize(("kind", "barrier", "engine_kind", "level", "error"), [
+    (OptionType.CALL, BarrierKind.DOWN_AND_OUT, "DownOut", 90.0, 1e-3),
+    (OptionType.CALL, BarrierKind.DOWN_AND_IN, "DownIn", 90.0, 2e-3),
+    (OptionType.PUT, BarrierKind.UP_AND_OUT, "UpOut", 115.0, 2e-3),
+    # the payoff jumps at the barrier: QuantLib's value is still falling towards ours, by
+    # 0.006 and 0.007 on its last two doublings (design note 21.1, section D)
+    (OptionType.CALL, BarrierKind.UP_AND_OUT, "UpOut", 120.0, 3e-2),
+])  # fmt: skip
+def test_barriers_on_the_heston_grid_agree_with_quantlibs(
+    kind: OptionType, barrier: BarrierKind, engine_kind: str, level: float, error: float
+) -> None:
+    expiry = date(2027, 1, 2)
+    option = ql.BarrierOption(
+        getattr(ql.Barrier, engine_kind), level, 0.0,
+        ql.PlainVanillaPayoff(
+            ql.Option.Call if kind is OptionType.CALL else ql.Option.Put, 100.0),
+        ql.EuropeanExercise(_ql_date(expiry)))  # fmt: skip
+    option.setPricingEngine(ql.FdHestonBarrierEngine(
+        ql.HestonModel(_heston_process(_FO, 0.03, 0.01)), 100, 200, 100))  # fmt: skip
+    ours = heston_grid(kind, spot=100.0, strike=100.0, time=1.0, rate=0.03, dividend_yield=0.01,
+                       parameters=_FO, spot_steps=200, variance_steps=100, time_steps=100,
+                       scheme="hundsdorfer_verwer", barrier=(barrier, level))  # fmt: skip
+    assert ours.price == pytest.approx(option.NPV(), abs=error)
 
 
 # --- 17.6c: calibration -----------------------------------------------------------------------
