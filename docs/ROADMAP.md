@@ -805,8 +805,10 @@ in the owner's report.**
 - Knock-in and knock-out barriers, which also check the barriers valued on paths.
 - Checked against the characteristic function, an exact barrier formula and QuantLib.
 
-### 21.2 American options under Heston (8–12 h)
-- On the grid and by least-squares Monte Carlo, each checked against the other.
+### 21.2 American options under Heston (8–12 h) — done
+- On the grid, by a splitting, with the critical spot; and by least-squares Monte Carlo, between a
+  low and a high estimate. Each is checked against the other.
+- Checked against published values, exact limits, policy iteration and QuantLib.
 
 ### 21.3 Jumps: Bates (6–10 h)
 - Merton jumps on Heston, in the characteristic function and in the paths.

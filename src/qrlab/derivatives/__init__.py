@@ -17,7 +17,9 @@ Carlo (17.5); :mod:`qrlab.derivatives.heston` Heston's stochastic volatility, pr
 characteristic function, by COS and by Lewis's integral, and calibrated to quotes, and
 :mod:`qrlab.derivatives.heston_monte_carlo` on paths, by Andersen's QE scheme and
 full-truncation Euler (17.6), and :mod:`qrlab.derivatives.heston_pde` on a grid in the
-spot and the variance, by ADI schemes (21.1); :mod:`qrlab.derivatives.hedging` delta hedging
+spot and the variance, by ADI schemes (21.1), with American exercise there and, by
+:mod:`qrlab.derivatives.heston_least_squares`, on paths between a low and a high estimate
+(21.2); :mod:`qrlab.derivatives.hedging` delta hedging
 simulated on discrete dates with costs, in a GBM or a Heston world, and
 :mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
 stated rule, and :mod:`qrlab.derivatives.positions` the payoff of a position of options at
@@ -127,6 +129,19 @@ from qrlab.derivatives.heston import (
     heston_sensitivities,
     heston_smile,
     heston_starts,
+)
+from qrlab.derivatives.heston_least_squares import (
+    CONTROL_DEGREE,
+    FEWEST_IN_THE_MONEY,
+    MAX_INNER_PATHS,
+    MIN_NESTED_PATHS,
+    RULE_DEGREE,
+    ExerciseRule,
+    HestonLeastSquaresValue,
+    check_heston_least_squares,
+    dual_payoffs,
+    fit_exercise_rule,
+    heston_least_squares,
 )
 from qrlab.derivatives.heston_monte_carlo import (
     PSI_CRITICAL,
@@ -270,18 +285,22 @@ __all__ = [
     "BGK_BETA",
     "CALIBRATION_LOWER",
     "CALIBRATION_UPPER",
+    "CONTROL_DEGREE",
     "COS_RANGE_CHECK",
     "COS_TERMS",
     "COS_TOLERANCE",
     "COS_WIDTH",
+    "FEWEST_IN_THE_MONEY",
     "HESTON_RANGE_CHECK",
     "MAX_CELLS",
     "MAX_COS_TERMS",
+    "MAX_INNER_PATHS",
     "MAX_POLICY_ITERATIONS",
     "MAX_VOLATILITY",
     "MIN_CALIBRATION_QUOTES",
     "MIN_HESTON_SPACE_STEPS",
     "MIN_HESTON_TIME_STEPS",
+    "MIN_NESTED_PATHS",
     "MIN_PATHS",
     "MIN_REPLICATIONS",
     "MIN_SPOT_STEPS",
@@ -292,6 +311,7 @@ __all__ = [
     "POSITIONS",
     "PSI_CRITICAL",
     "REACH",
+    "RULE_DEGREE",
     "SCHEMES",
     "SENSITIVITY_STEP",
     "STRATEGIES",
@@ -313,6 +333,7 @@ __all__ = [
     "DigitalKind",
     "DividendYield",
     "Estimate",
+    "ExerciseRule",
     "ExerciseStyle",
     "ExoticMonteCarloValue",
     "ExoticValue",
@@ -327,6 +348,7 @@ __all__ = [
     "HestonFit",
     "HestonForm",
     "HestonGridValue",
+    "HestonLeastSquaresValue",
     "HestonMonteCarloValue",
     "HestonParameters",
     "HestonPaths",
@@ -397,6 +419,7 @@ __all__ = [
     "cash_or_nothing_value",
     "cash_rate",
     "check_heston_contract",
+    "check_heston_least_squares",
     "check_heston_pde",
     "check_settings",
     "check_surface",
@@ -408,11 +431,13 @@ __all__ = [
     "crr_value",
     "delta_hedge",
     "density_factor",
+    "dual_payoffs",
     "dv01",
     "european_estimators",
     "exotic_monte_carlo_value",
     "exotic_value",
     "expiry_profile",
+    "fit_exercise_rule",
     "fit_ssvi",
     "fit_svi",
     "gbm_paths",
@@ -423,6 +448,7 @@ __all__ = [
     "heston_cos",
     "heston_cumulants",
     "heston_grid",
+    "heston_least_squares",
     "heston_lewis",
     "heston_model_volatility",
     "heston_monte_carlo",

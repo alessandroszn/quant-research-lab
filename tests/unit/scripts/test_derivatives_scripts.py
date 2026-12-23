@@ -76,6 +76,9 @@ def test_the_committed_page_is_the_generated_one() -> None:
     trials = derivatives_validation.heston_grid_trials()
     assert trials["trials"] == trials["covered"] == derivatives_validation.HESTON_GRID_TRIALS
     assert trials["largest_share"] < 0.5
+    early = derivatives_validation.heston_american_trials()  # 21.2, cached too
+    assert early["trials"] == early["covered"] == derivatives_validation.HESTON_AMERICAN_TRIALS
+    assert early["largest_share"] < 0.5
 
 
 def test_every_published_case_agrees() -> None:
@@ -219,6 +222,25 @@ def test_the_heston_grid_rows() -> None:
         assert by_scheme[scheme][0] / by_scheme[scheme][1] > 2.8  # type: ignore[index]
 
 
+def test_the_heston_american_rows() -> None:
+    puts = derivatives_validation.heston_american_puts()
+    for v0, printed in derivatives_validation.AMERICAN_PUTS.items():
+        for row in printed:
+            assert puts[v0] == pytest.approx(row, abs=4e-4)
+    for case in derivatives_validation.heston_american_limits():
+        assert case["ours"][-1] == pytest.approx(case["other"], abs=2e-3), case  # type: ignore[index]
+    for case in derivatives_validation.heston_american_printed(ql):
+        assert case["ours"] == pytest.approx(case["quantlib"], abs=2.5e-3), case
+
+
+def test_the_heston_american_paths_hold_the_grid() -> None:
+    for row in derivatives_validation.heston_american_paths():
+        value = {k: float(v) for k, v in row.items() if k != "contract"}  # type: ignore[arg-type]
+        assert value["european"] < value["low"] < value["high"]
+        assert value["low"] - 4 * value["low_error"] < value["grid"], row
+        assert value["grid"] < value["high"] + 4 * value["high_error"], row
+
+
 def test_the_hedging_rows() -> None:
     widths, identity = derivatives_validation.hedging_rows()
     assert [row["steps"] for row in widths] == [12, 52, 252]
@@ -241,6 +263,8 @@ def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
               "largest_error": 0.1}  # fmt: skip
     # the committed page's test runs the 300; this one checks the command
     monkeypatch.setattr(derivatives_validation, "heston_grid_trials", lambda: trials)
+    monkeypatch.setattr(derivatives_validation, "heston_american_trials", lambda: trials)
+    monkeypatch.setattr(derivatives_validation, "heston_american_paths", list)
     (tmp_path / "docs").mkdir()
     assert derivatives_validation.main([]) == 0
     assert (tmp_path / "docs" / "page.md").read_text(encoding="utf-8").startswith("# Deriv")

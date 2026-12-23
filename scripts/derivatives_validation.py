@@ -67,12 +67,14 @@ from qrlab.derivatives import (
     calibrate_heston,
     cash_or_nothing_value,
     compound_value,
+    crank_nicolson,
     crr_value,
     exotic_monte_carlo_value,
     exotic_value,
     geometric_asian_value,
     heston_cos,
     heston_grid,
+    heston_least_squares,
     heston_lewis,
     heston_model_volatility,
     heston_monte_carlo,
@@ -97,8 +99,10 @@ from qrlab.derivatives.monte_carlo import Generator
 from qrlab.derivatives.surface import VolSurface
 
 __all__ = [
+    "AMERICAN_PUTS",
     "ANDERSEN_TABLE_2",
     "CASES",
+    "HESTON_AMERICAN_TRIALS",
     "HESTON_CASES",
     "HESTON_GRID_CASES",
     "HESTON_GRID_TRIALS",
@@ -111,6 +115,11 @@ __all__ = [
     "MonteCarloCase",
     "andersen_rows",
     "discrete_barrier_rows",
+    "heston_american_limits",
+    "heston_american_paths",
+    "heston_american_printed",
+    "heston_american_puts",
+    "heston_american_trials",
     "heston_grid_barrier_rows",
     "heston_grid_rows",
     "heston_grid_time_rows",
@@ -1002,6 +1011,149 @@ def heston_grid_trials() -> dict[str, float]:
             "largest_error": max(errors)}  # fmt: skip
 
 
+AMERICAN_PUTS = {  # v0: the values at spots 8 to 12, Ikonen-Toivanen's and Zvan-Forsyth-Vetzal's
+    0.0625: ((2.0000, 1.1076, 0.5199, 0.2135, 0.0820), (2.0000, 1.1076, 0.5202, 0.2138, 0.0821)),
+    0.25: ((2.0785, 1.3336, 0.7959, 0.4482, 0.2427), (2.0784, 1.3337, 0.7961, 0.4483, 0.2428)),
+}
+_TABLE_5 = (  # Haentjens and in 't Hout: parameters, rate, days, the put printed at S = K = 100
+    ("A: 1 year", HestonParameters(v0=0.05, kappa=3.0, theta=0.12, sigma=0.04, rho=0.6),
+     0.01, 365, 11.9442),
+    ("B: 3 years", HestonParameters(v0=0.05, kappa=0.6067, theta=0.0707, sigma=0.2928,
+                                    rho=-0.7571), 0.03, 1095, 12.4326),
+    ("C: a quarter", HestonParameters(v0=0.05, kappa=2.5, theta=0.06, sigma=0.5, rho=-0.1),
+     0.0507, 91, 3.9235),
+    ("F: 5 years", HestonParameters(v0=0.05, kappa=1.0, theta=0.09, sigma=1.0, rho=-0.3),
+     0.03, 1825, 15.6696),
+)  # fmt: skip
+HESTON_AMERICAN_TRIALS = 100
+
+
+def _american(parameters: HestonParameters, n: int, kind: OptionType, spot: float, strike: float,
+              time: float, rate: float, dividend: float,
+              dates: int | None = None) -> float:  # fmt: skip
+    """Return an American value on n steps in the spot, half as many in the variance and time.
+
+    The variance takes at least 10 steps, as in the lab.
+    """
+    return heston_grid(kind, spot=spot, strike=strike, time=time, rate=rate,
+                       dividend_yield=dividend, parameters=parameters, spot_steps=n,
+                       variance_steps=max(n // 2, 10),
+                       time_steps=n // 2 if dates is None else 8 * dates,
+                       scheme="hundsdorfer_verwer", exercise=ExerciseStyle.AMERICAN,
+                       exercise_dates=dates).price  # fmt: skip
+
+
+def heston_american_puts() -> dict[float, tuple[float, ...]]:
+    """Return our values of the ten standard puts."""
+    return {v0: tuple(_american(HestonParameters(v0=v0, kappa=5.0, theta=0.16, sigma=0.9, rho=0.1),
+                                200, PUT, spot, 10.0, 0.25, 0.10, 0.0)
+                      for spot in (8.0, 9.0, 10.0, 11.0, 12.0))
+            for v0 in AMERICAN_PUTS}  # fmt: skip
+
+
+def _mirrored(p: HestonParameters) -> HestonParameters:
+    kappa = p.kappa - p.rho * p.sigma
+    return HestonParameters(v0=p.v0, kappa=kappa, theta=p.kappa * p.theta / kappa, sigma=p.sigma,
+                            rho=-p.rho)  # fmt: skip
+
+
+def heston_american_limits() -> list[dict[str, object]]:
+    """Return the cases whose value another method gives."""
+    still = HestonParameters(v0=0.16, kappa=2.0, theta=0.16, sigma=0.0, rho=0.0)
+    hull = crank_nicolson(PUT, ExerciseStyle.AMERICAN, spot=50.0, strike=50.0, time=5 / 12,
+                          rate=0.1, dividend_yield=0.0, volatility=0.4, spot_steps=800,
+                          time_steps=800).price  # fmt: skip
+    swapped = _mirrored(_FO)
+    ladder = (50, 100, 200)
+    return [
+        {"contract": "Put, sigma = 0, S = K = 50",
+         "ours": [_american(still, n, PUT, 50.0, 50.0, 5 / 12, 0.1, 0.0) for n in ladder],
+         "other": hull, "source": "17.2's grid in one dimension"},
+        {"contract": "Call, r = 5 %, q = 0",
+         "ours": [_american(_FO, n, CALL, 100.0, 100.0, 1.0, 0.05, 0.0) for n in ladder],
+         "other": _lewis(_FO, CALL, 100.0, 1.0, 0.05), "source": "Lewis: never exercised early"},
+        {"contract": "Put, K = 105, r = 5 %, q = 2 %",
+         "ours": [_american(_FO, n, PUT, 100.0, 105.0, 1.0, 0.05, 0.02) for n in ladder],
+         "other": _american(swapped, 200, CALL, 105.0, 100.0, 1.0, 0.02, 0.05),
+         "source": "the mirrored call"},
+        {"contract": "Call, K = 100, r = 2 %, q = 6 %",
+         "ours": [_american(_FO, n, CALL, 100.0, 100.0, 1.0, 0.02, 0.06) for n in ladder],
+         "other": _american(swapped, 200, PUT, 100.0, 100.0, 1.0, 0.06, 0.02),
+         "source": "the mirrored put"},
+    ]  # fmt: skip
+
+
+def heston_american_printed(ql: Any) -> list[dict[str, object]]:
+    """Return four printed puts beside ours and the limit in time of QuantLib's grid."""
+    out: list[dict[str, object]] = []
+    for name, parameters, rate, days, printed in _TABLE_5:
+        process, today = _ql_heston_process(ql, parameters, rate, 0.0)
+        option = ql.VanillaOption(ql.PlainVanillaPayoff(ql.Option.Put, 100.0),
+                                  ql.AmericanExercise(today, today + days))  # fmt: skip
+        theirs = []
+        for steps in (200, 400):
+            option.setPricingEngine(ql.FdHestonVanillaEngine(
+                ql.HestonModel(process), steps, 200, 100, 0,
+                ql.FdmSchemeDesc.Hundsdorfer()))  # fmt: skip
+            theirs.append(option.NPV())
+        ours = _american(parameters, 200, PUT, 100.0, 100.0, days / 365, rate, 0.0)
+        out.append({"case": name, "printed": printed, "ours": ours,
+                    "quantlib": 2 * theirs[1] - theirs[0]})  # fmt: skip
+    return out
+
+
+def heston_american_paths() -> list[dict[str, object]]:
+    """Return the low and the high estimate on paths beside the grid with the same dates."""
+    standard = HestonParameters(v0=0.0625, kappa=5.0, theta=0.16, sigma=0.9, rho=0.1)
+    cases = (("Put, r = 5 %, q = 0", _FO, PUT, 0.05, 0.0),
+             ("Call, r = 2 %, q = 6 %", _FO, CALL, 0.02, 0.06),
+             ("Put, the standard parameters, r = 10 %", standard, PUT, 0.10, 0.0))  # fmt: skip
+    out: list[dict[str, object]] = []
+    for name, parameters, kind, rate, dividend in cases:
+        contract = replace(_heston_contract(1, kind), style=ExerciseStyle.AMERICAN)
+        found = heston_least_squares(
+            contract, _heston_market(rate, dividend), parameters, exercise_dates=25,
+            steps_per_date=2, paths=HESTON_PATHS, outer_paths=500, inner_paths=200, scheme="qe_m",
+            antithetic=True, control_variate=True, seed=HESTON_SEED,
+        )  # fmt: skip
+        out.append({"contract": name, "european": found.vanilla, "low": found.low.value,
+                    "low_error": found.low.standard_error, "high": found.high.value,
+                    "high_error": found.high.standard_error,
+                    "grid": _american(parameters, 200, kind, 100.0, 100.0, found.time, rate,
+                                      dividend, 25)})  # fmt: skip
+    return out
+
+
+@functools.cache
+def heston_american_trials() -> dict[str, float]:
+    """Return how often the measured error covers the true one, on random American options.
+
+    Each is valued on 50 x 25 x 25 steps, and the true value is the one on 200 x 100 x 100.
+    """
+    rng = np.random.default_rng(212)
+    shares, errors = [], []
+    for _ in range(HESTON_AMERICAN_TRIALS):
+        parameters = HestonParameters(
+            v0=rng.uniform(0.01, 0.2), kappa=math.exp(rng.uniform(math.log(0.3), math.log(6))),
+            theta=rng.uniform(0.01, 0.16), sigma=math.exp(rng.uniform(math.log(0.05),
+                                                                      math.log(1.2))),
+            rho=rng.uniform(-0.9, 0.4),
+        )  # fmt: skip
+        time = math.exp(rng.uniform(math.log(0.05), math.log(5)))
+        rate, dividend = rng.uniform(0, 0.08), rng.uniform(0, 0.08)
+        strike = 100.0 * math.exp(rng.uniform(-1, 1) * math.sqrt(parameters.theta * time))
+        kind = CALL if rng.integers(2) else PUT
+        values = [_american(parameters, n, kind, 100.0, strike, time, rate, dividend)
+                  for n in (12, 25, 50, 100)]  # fmt: skip
+        exact = _american(parameters, 200, kind, 100.0, strike, time, rate, dividend)
+        tolerance = 3 * max(abs(b - a) for a, b in itertools.pairwise(values)) + 1e-6
+        errors.append(abs(values[2] - exact))
+        shares.append(errors[-1] / tolerance)
+    return {"trials": float(len(shares)), "covered": float(sum(share <= 1 for share in shares)),
+            "largest_share": max(shares), "median_error": float(np.median(errors)),
+            "largest_error": max(errors)}  # fmt: skip
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -1347,6 +1499,7 @@ def page(ql: Any) -> str:
         "",
     ]
     lines += _heston_grid_section(ql)
+    lines += _heston_american_section(ql)
     recovered, compared = calibration_rows(ql)
     lines += [
         "## Heston calibrated",
@@ -1444,6 +1597,81 @@ def page(ql: Any) -> str:
 HEDGING_SEED = 1707
 HEDGING_PATHS = 20_000
 HEDGING_STEPS = (12, 52, 252)
+
+
+def _heston_american_section(ql: Any) -> list[str]:
+    """Return the page's section on American options under Heston (21.2)."""
+    lines = [
+        "## American options under Heston",
+        "",
+        "On the same grid, exercise at any time is Ikonen and Toivanen's splitting, as Haentjens",
+        "and in 't Hout adapt it to these schemes (arXiv:1309.0110v1). The ten standard puts:",
+        "strike 10, a quarter of a year, a rate of 10 %, kappa = 5, theta = 0.16, sigma = 0.9 and",
+        "rho = 0.1. The two printed rows are as reprinted there; ours has n = 200.",
+        "",
+        "| v0 | Row | S = 8 | 9 | 10 | 11 | 12 |",
+        "|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for v0, ours in heston_american_puts().items():
+        named = (*zip(("Ikonen-Toivanen", "Zvan-Forsyth-Vetzal"), AMERICAN_PUTS[v0], strict=True),
+                 ("ours", ours))  # fmt: skip
+        lines += [f"| {v0:g} | {name} | {' | '.join(f'{x:.4f}' for x in row)} |"
+                  for name, row in named]  # fmt: skip
+    lines += [
+        "",
+        "Cases with another exact or independent value, spot 100 unless stated. The last two use",
+        "the symmetry that turns a call into a put with the spot and the strike, and the two",
+        "rates, exchanged.",
+        "",
+        "| Contract | n = 50 | n = 100 | n = 200 | Other value | From |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for row in heston_american_limits():
+        values = " | ".join(f"{x:.4f}" for x in row["ours"])  # type: ignore[attr-defined]
+        lines.append(f"| {row['contract']} | {values} | {row['other']:.4f} | {row['source']} |")
+    lines += [
+        "",
+        "Haentjens and in 't Hout also print one grid's values for six other sets of parameters",
+        "(their Table 5). At the strike, for the four on which QuantLib's own grid settles:",
+        "",
+        "| Set | Printed | Ours | QuantLib |",
+        "|---|---:|---:|---:|",
+    ]
+    lines += [f"| {row['case']} | {row['printed']:.4f} | {row['ours']:.4f} | "
+              f"{row['quantlib']:.4f} |" for row in heston_american_printed(ql)]  # fmt: skip
+    lines += [
+        "",
+        "Where the printed value differs, QuantLib agrees with ours. Its American option is",
+        "exercised at the end of each time step, an error of first order in time, so its column is",
+        "twice the value at 400 steps less the one at 200. The third set takes 91 days for our",
+        "value and for QuantLib's, against the printed quarter of a year: that explains 0.005 of",
+        "its gap. The other two sets, of 10 and 15 years, are left out: QuantLib's value had not",
+        "settled at those steps.",
+        "",
+        "**On paths,** exercise is on 25 equal dates in a year, strike 100: Longstaff and",
+        "Schwartz's rule gives a low estimate on new paths, and Andersen and Broadie's dual a high",
+        "one. The grid takes the same dates. 65,536 paths of 50 steps by QE, 500 outer and 200",
+        "inner; standard errors in brackets.",
+        "",
+        "| Contract | European | Low | High | Grid |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    lines += [f"| {row['contract']} | {row['european']:.4f} | {row['low']:.4f} "
+              f"({row['low_error']:.4f}) | {row['high']:.4f} ({row['high_error']:.4f}) | "
+              f"{row['grid']:.4f} |" for row in heston_american_paths()]  # fmt: skip
+    trials = heston_american_trials()
+    lines += [
+        "",
+        "**The measured error against the true one,** the same rule as above on "
+        f"{trials['trials']:.0f} random",
+        "American options (18 days to 5 years, 50 x 25 x 25 steps), the true value taken from a",
+        f"grid four times finer: it covers the error in {trials['covered']:.0f}, and the error is "
+        f"at most {trials['largest_share']:.0%}",
+        f"of it. The median error is {trials['median_error']:.1e}, the largest "
+        f"{trials['largest_error']:.1e}.",
+        "",
+    ]
+    return lines
 
 
 def _heston_grid_section(ql: Any) -> list[str]:

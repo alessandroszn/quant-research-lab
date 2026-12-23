@@ -226,6 +226,58 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "highest_variance": _l(
                 "Highest variance of the grid", "Varianza più alta della griglia", N
             ),
+            # American options under Heston (21.2)
+            "european": _l(
+                "The European option, by COS",
+                "L'opzione europea, con COS",
+                M,
+                "The same contract exercised at expiry only; the difference is what the right to "
+                "exercise early is worth.",
+                "Lo stesso contratto esercitato solo alla scadenza; la differenza è quanto vale il "
+                "diritto di esercitare prima.",
+            ),
+            "on_dates": _l(
+                "Value exercised on dates only",
+                "Valore se esercitata solo su date",
+                M,
+                "The grid's value with the same dates as the paths that check it.",
+                "Il valore della griglia con le stesse date dei percorsi che la controllano.",
+            ),
+            "low_estimate": _l(
+                "Low estimate on paths",
+                "Stima bassa sui percorsi",
+                M,
+                "What a rule of exercise fitted on other paths earns: on average at or below the "
+                "value.",
+                "Quanto rende una regola di esercizio stimata su altri percorsi: in media non "
+                "supera il valore.",
+            ),
+            "low_standard_error": _l(
+                "Standard error of the low estimate", "Errore standard della stima bassa", M
+            ),
+            "high_estimate": _l(
+                "High estimate on paths",
+                "Stima alta sui percorsi",
+                M,
+                "From the dual problem: on average at or above the value.",
+                "Dal problema duale: in media non sta sotto il valore.",
+            ),
+            "high_standard_error": _l(
+                "Standard error of the high estimate", "Errore standard della stima alta", M
+            ),
+            "exercised_early": _l(
+                "Paths exercised before expiry", "Percorsi esercitati prima della scadenza", P
+            ),
+            "exercise_dates": _l("Exercise dates", "Date di esercizio", K),
+            "dates_without_rule": _l(
+                "Dates never used to exercise",
+                "Date mai usate per esercitare",
+                K,
+                "Too few paths in the money to fit the rule there.",
+                "Troppo pochi percorsi in the money per stimare lì la regola.",
+            ),
+            "outer_paths": _l("Outer paths", "Percorsi esterni", K),
+            "inner_paths": _l("Inner paths", "Percorsi interni", K),
             "one_sided_rows": _l(
                 "Variances with one-sided differences",
                 "Varianze con differenze da un solo lato",
@@ -532,6 +584,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         {
             "years": _l("Years from today", "Anni da oggi", Y),
             "contract": _l("Contract", "Contratto", T),
+            "variance": _l("Variance today", "Varianza di partenza", N),
             "critical_spot": _l(
                 "Critical spot",
                 "Spot critico",

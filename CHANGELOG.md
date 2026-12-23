@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **American options under Heston** (step 21.2, design note `docs/design/21.2-heston-american.md`).
+  - **On the grid:** `heston_grid` and `heston_pde_value` take American calls and puts, exercised at any
+    time or on equal dates (`exercise_dates`), and give the critical spot over time.
+  - **On paths:** `qrlab.derivatives.heston_least_squares` gives a low and a high estimate, each with
+    its standard error. Its parts, `fit_exercise_rule` and `dual_payoffs`, can be used on their own.
+  - **In `option_pricing`:** `style = "american"` with `model = "heston"`, by `method = "adi"` or, with
+    `[parameters.monte_carlo.american]`, `method = "monte_carlo"`. Each method checks the other, so a
+    grid with an American option now needs a seed. New example:
+    `example_option_pricing_heston_american.toml`.
+  - **Refused:** with a barrier, with cash dividends, or under a rate curve that is not flat.
 - **Heston on a grid, with barriers** (step 21.1, design note `docs/design/21.1-heston-grid.md`).
   - **In the library:** `qrlab.derivatives.heston_grid` and its dated version `heston_pde_value` solve
     Heston's equation in the spot and the variance by the Douglas, Craig-Sneyd or

@@ -454,7 +454,8 @@ def _payoff(contract: OptionContract, watch: _Watch, log_spot: Array, factors: A
 def _check(contract: OptionContract, market: Market, steps: object) -> float:
     if contract.style is ExerciseStyle.AMERICAN:
         raise ValidationError(
-            "American exercise under Heston is not valued: paths value European options"
+            "heston_monte_carlo values European options: American exercise under Heston is valued "
+            "by heston_least_squares on paths, or by heston_pde_value on a grid"
         )
     require_vanilla(contract, "heston_monte_carlo")
     if isinstance(market.dividends, CashDividends):

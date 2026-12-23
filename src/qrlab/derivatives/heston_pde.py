@@ -1,4 +1,4 @@
-r"""Heston's equation on a grid in the spot and the variance, by ADI schemes (note 21.1).
+r"""Heston's equation on a grid in the spot and the variance, by ADI schemes (notes 21.1, 21.2).
 
 In log-spot :math:`x = \ln S`, variance :math:`v` and time to expiry :math:`\tau`, the value
 solves
@@ -9,7 +9,8 @@ solves
         + (r - q - \tfrac12 v)V_x + \kappa(\theta - v)V_v - rV,
 
 from the payoff at :math:`\tau = 0`. European options have a characteristic function
-(:mod:`qrlab.derivatives.heston`); the grid is for what that cannot value, barriers first.
+(:mod:`qrlab.derivatives.heston`); the grid is for what that cannot value: barriers
+and early exercise.
 
 **The edges:**
 
@@ -61,6 +62,29 @@ which is **Douglas** (:math:`\theta = \tfrac12`), of first order in time when
 The first time step is two half steps of Douglas with :math:`\theta = 1`, which damp the
 payoff's kink (the paper takes two implicit Euler steps, after Rannacher).
 
+**American exercise** (note 21.2) asks for :math:`V \ge g`, the payoff,
+:math:`V_\tau - LV \ge 0`, and one of the two an equality. It follows the splitting of Ikonen and
+Toivanen, carried to these schemes by Haentjens and in 't Hout (*ADI schemes for pricing
+American options under the Heston model*, arXiv:1309.0110v1, eqs. (3.5) and (4.1)-(4.4)). One
+number for each node, :math:`\lambda \ge 0`, zero at the start, says how hard exercise pushes
+the value up. The scheme's prediction :math:`Y_0` gains :math:`h\lambda`; from what the scheme
+reaches, :math:`\bar U`,
+
+.. math::
+
+    U' = \max(\bar U - h\lambda, g), \qquad
+    \lambda' = \max\big(0, \lambda + (g - \bar U)/h\big),
+
+so that :math:`U' \ge g` always, and :math:`\lambda' = 0` wherever :math:`U' > g`.
+
+- *The edges in x* take the most that any wait gives: now, or until expiry.
+- *The critical spot* is read off the nodes in the money where :math:`\lambda > 0` and exercise
+  earns more than it costs, :math:`rK > qS` for a put and :math:`qS > rK` for a call. Exercise is
+  never right elsewhere before expiry, and the test keeps the differences' own error from
+  looking like it.
+- *On given dates only* (``exercise_dates``) the steps are the European ones, the value is
+  :math:`\max(V, g)` on each date, and a damped step follows. Today is not one of the dates.
+
 Delta, gamma and the derivative in :math:`v_0` come from the three nodes around the point, and
 theta from the equation itself, per year.
 """
@@ -85,7 +109,7 @@ from qrlab.derivatives.contracts import (
     require_vanilla,
 )
 from qrlab.derivatives.heston import HestonParameters, heston_cumulants
-from qrlab.derivatives.market import CashDividends, DividendYield, Market, finite
+from qrlab.derivatives.market import CashDividends, DividendYield, FlatRate, Market, finite
 
 __all__ = [
     "ADI_SCHEMES",
@@ -327,11 +351,11 @@ def _solve_variance(solver: _Solver, right: Array, edges: Edges) -> Array:
 
 
 def _advance(operators: _Operators, solver: _Solver, u: Array, edges: Edges, step: float,
-             scheme: AdiScheme, theta: float) -> Array:  # fmt: skip
-    """Return the values one time step further from expiry (the module note's schemes).
+             scheme: AdiScheme, theta: float, push: Array | None = None) -> Array:  # fmt: skip
+    r"""Return the values one time step further from expiry (the module note's schemes).
 
-    ``edges`` are the values at the lowest and highest x at the new time, and ``solver`` the
-    factors for ``theta * step``.
+    ``edges`` are the values at the lowest and highest x at the new time, ``solver`` the
+    factors for ``theta * step``, and ``push`` the exercise's :math:`\lambda`, if any.
     """
     w = theta * step
 
@@ -341,6 +365,8 @@ def _advance(operators: _Operators, solver: _Solver, u: Array, edges: Edges, ste
 
     f0, f1, f2 = operators.mixed(u), operators.in_spot(u), operators.in_variance(u)
     predicted = u + step * (f0 + f1 + f2)
+    if push is not None:
+        predicted += step * push
     y = corrected(predicted, f1, f2)
     if scheme == "douglas":
         return y
@@ -348,6 +374,12 @@ def _advance(operators: _Operators, solver: _Solver, u: Array, edges: Edges, ste
         return corrected(predicted + 0.5 * step * (operators.mixed(y) - f0), f1, f2)
     g0, g1, g2 = operators.mixed(y), operators.in_spot(y), operators.in_variance(y)
     return corrected(predicted + 0.5 * step * (g0 - f0 + g1 - f1 + g2 - f2), g1, g2)
+
+
+def _exercise(reached: Array, push: Array, step: float, payoff: Array) -> tuple[Array, Array]:
+    """Return the values and the push after one step with exercise at any time."""
+    return (np.maximum(reached - step * push, payoff),
+            np.maximum(push + (payoff - reached) / step, 0.0))  # fmt: skip
 
 
 # --- the solution -----------------------------------------------------------------------------
@@ -363,18 +395,41 @@ class _Problem:
     rate: float
     dividend_yield: float
     barrier: tuple[BarrierKind, float] | None
+    exercise: ExerciseStyle = ExerciseStyle.EUROPEAN
+    dates: int | None = None
+
+    @property
+    def any_time(self) -> bool:
+        return self.exercise is ExerciseStyle.AMERICAN and self.dates is None
+
+    def waits(self, tau: float) -> tuple[float, ...]:
+        """Return the waits before exercise that matter far in the money, ``tau`` from expiry."""
+        if self.any_time:
+            return 0.0, tau
+        if self.dates is None:
+            return (tau,)
+        between = self.time / self.dates
+        passed = min(math.floor(tau / between + 1e-9), self.dates - 1)  # today is no date
+        return max(tau - passed * between, 0.0), tau
 
     def payoff(self, spots: Array) -> Array:
         gap = spots - self.strike if self.option_type is OptionType.CALL else self.strike - spots
         return np.maximum(gap, 0.0)
 
     def far(self, spots: ArrayLike, tau: float) -> tuple[Array, Array]:
-        """Return the asymptote's value and delta: a forward in the money, nothing out of it."""
+        """Return the asymptote's value and delta: a forward in the money, nothing out of it.
+
+        With early exercise, the best of the forwards for each wait.
+        """
         s = np.asarray(spots, dtype=np.float64)
         sign = 1.0 if self.option_type is OptionType.CALL else -1.0
-        carry = math.exp(-self.dividend_yield * tau)
-        value = sign * (s * carry - self.strike * math.exp(-self.rate * tau))
-        return np.maximum(value, 0.0), np.where(value > 0, sign * carry, 0.0)
+        value, delta = np.zeros_like(s), np.zeros_like(s)
+        for wait in self.waits(tau):
+            carry = math.exp(-self.dividend_yield * wait)
+            forward = sign * (s * carry - self.strike * math.exp(-self.rate * wait))
+            delta = np.where(forward > value, sign * carry, delta)
+            value = np.maximum(forward, value)
+        return value, delta
 
     def edges(self, x: Array, tau: float) -> Edges:
         low, high = (float(e) for e in self.far(np.exp(x[[0, -1]]), tau)[0])
@@ -401,6 +456,8 @@ class _Slice:
         price = np.where(outside, far, price)
         delta = np.where(outside, far_delta, delta)
         gamma = np.where(outside, 0.0, gamma)
+        if self.problem.any_time:  # the spline may dip between nodes, the option may not
+            price = np.maximum(price, self.problem.payoff(spots))
         if self.problem.barrier is not None:
             kind, level = self.problem.barrier
             knocked = spots <= level if kind.down else spots >= level
@@ -416,6 +473,11 @@ class HestonGridValue:
     ``high_spot`` and ``highest_variance`` are the grid's range, and ``one_sided_rows`` the
     number of variances where the drift took one-sided differences. A knock-in's range is its
     vanilla's. :meth:`at` gives the values across the spot.
+
+    ``boundary`` is, for exercise at any time, (years from today, variance, critical spot) at
+    every time step, at today's variance and at half and twice it: a put is exercised at and
+    below the critical spot, a call at and above it. A time at which no node is exercised is
+    left out.
     """
 
     price: float
@@ -432,6 +494,7 @@ class HestonGridValue:
     highest_variance: float
     one_sided_rows: int
     slices: tuple[tuple[float, _Slice], ...]
+    boundary: tuple[tuple[float, float, float], ...] = ()
 
     def at(self, spots: ArrayLike) -> tuple[Array, Array, Array]:
         """Return the value, delta and gamma at each of ``spots``, today's variance unchanged.
@@ -489,6 +552,27 @@ def _initial(problem: _Problem, x: Array) -> Array:
     return values
 
 
+def _critical(problem: _Problem, spots: Array, v: Array, push: Array,
+              variances: tuple[float, ...]) -> list[tuple[float, float]]:  # fmt: skip
+    """Return (variance, critical spot) at each of ``variances`` where a node is exercised."""
+    gain = problem.rate * problem.strike - problem.dividend_yield * spots
+    put = problem.option_type is OptionType.PUT
+    exercised = (push > 0) & (problem.payoff(spots) > 0) & ((gain if put else -gain) > 0)
+    if put:
+        found = np.where(exercised, spots, -np.inf).max(axis=1)
+    else:
+        found = np.where(exercised, spots, np.inf).min(axis=1)
+    out = []
+    for variance in variances:
+        above = min(int(np.searchsorted(v, variance)), v.size - 1)
+        below = above if v[above] <= variance else above - 1
+        low, high = float(found[below]), float(found[above])
+        if math.isfinite(low) and math.isfinite(high):
+            share = 0.0 if above == below else (variance - v[below]) / (v[above] - v[below])
+            out.append((variance, float(low + share * (high - low))))
+    return out
+
+
 def _solve(problem: _Problem, spot: float, p: HestonParameters, spot_steps: int,
            variance_steps: int, time_steps: int, scheme: AdiScheme,
            range_scale: float) -> HestonGridValue:  # fmt: skip
@@ -499,13 +583,30 @@ def _solve(problem: _Problem, spot: float, p: HestonParameters, spot_steps: int,
     u = np.tile(_initial(problem, x), (v.size, 1))
     u[:, 0], u[:, -1] = problem.edges(x, 0.0)
     step, theta = problem.time / time_steps, ADI_SCHEMES[scheme]
-    damping = _solver(operators, step / 2)
-    for half in (1, 2):
-        u = _advance(operators, damping, u, problem.edges(x, half * step / 2), step / 2,
-                     "douglas", 1.0)  # fmt: skip
-    solver = _solver(operators, theta * step)
-    for i in range(2, time_steps + 1):
-        u = _advance(operators, solver, u, problem.edges(x, i * step), step, scheme, theta)
+    damping, solver = _solver(operators, step / 2), _solver(operators, theta * step)
+    spots = np.exp(x)
+    payoff = problem.payoff(spots)
+    push = np.zeros_like(u) if problem.any_time else None
+    every = time_steps if problem.dates is None else time_steps // problem.dates
+    variances = tuple(sorted({0.5 * p.v0, p.v0, min(2.0 * p.v0, top)}))
+    boundary: list[tuple[float, float, float]] = []
+
+    def advanced(tau: float, h: float, by: _Solver, with_: AdiScheme,
+                 at: float) -> tuple[Array, Array | None]:  # fmt: skip
+        reached = _advance(operators, by, u, problem.edges(x, tau), h, with_, at, push)
+        return (reached, None) if push is None else _exercise(reached, push, h, payoff)
+
+    for i in range(1, time_steps + 1):
+        if (i - 1) % every == 0:  # after the payoff's kink, and after every exercise date
+            for half in (1, 2):
+                u, push = advanced((i - 1 + half / 2) * step, step / 2, damping, "douglas", 1.0)
+        else:
+            u, push = advanced(i * step, step, solver, scheme, theta)
+        if push is not None:
+            years = max(round(problem.time - i * step, 12), 0.0)
+            boundary += [(years, *found) for found in _critical(problem, spots, v, push, variances)]
+        elif problem.dates is not None and i % every == 0 and i < time_steps:
+            u = np.maximum(u, payoff)
     if not np.all(np.isfinite(u)):
         raise ValidationError("the grid's values are not finite: use more steps")
     j, across = _around(v, p.v0)
@@ -515,6 +616,8 @@ def _solve(problem: _Problem, spot: float, p: HestonParameters, spot_steps: int,
     near = line[i : i + 3]
     price, slope, bend = (float(w @ near) for w in along)
     change = operators.mixed(u) + operators.in_spot(u) + operators.in_variance(u)
+    if push is not None:
+        change += push
     return HestonGridValue(
         price=price, delta=slope / spot, gamma=(bend - slope) / spot**2,
         theta=-float(across[0] @ change[j : j + 3, i : i + 3] @ along[0]),
@@ -522,8 +625,14 @@ def _solve(problem: _Problem, spot: float, p: HestonParameters, spot_steps: int,
         spot_steps=spot_steps, variance_steps=variance_steps, time_steps=time_steps,
         scheme=scheme, low_spot=math.exp(x[0]), high_spot=math.exp(x[-1]),
         highest_variance=float(v[-1]), one_sided_rows=operators.one_sided_rows,
-        slices=((1.0, _Slice(x, np.asarray(line), problem)),),
+        slices=((1.0, _Slice(x, np.asarray(line), problem)),), boundary=tuple(sorted(boundary)),
     )  # fmt: skip
+
+
+_AMERICAN_BARRIER = (
+    "an American option with a barrier is not valued under Heston: no second method here could "
+    "check it"
+)
 
 
 def _check_barrier(barrier: tuple[BarrierKind, float], spot: float) -> None:
@@ -552,8 +661,10 @@ def heston_grid(
     scheme: AdiScheme,
     barrier: tuple[BarrierKind, float] | None = None,
     range_scale: float = 1.0,
+    exercise: ExerciseStyle = ExerciseStyle.EUROPEAN,
+    exercise_dates: int | None = None,
 ) -> HestonGridValue:
-    """Return a European option's Heston value on a grid (see the module note).
+    """Return an option's Heston value on a grid (see the module note).
 
     Parameters
     ----------
@@ -575,6 +686,11 @@ def heston_grid(
         minus the knock-out, each on its own grid with the same steps.
     range_scale
         The ranges in the log-spot and the variance, times this: 1 is the module's rule.
+    exercise
+        European, or American for calls and puts without a barrier.
+    exercise_dates
+        With American exercise, None is at any time, today included. A number is on that many
+        equal dates only, the last at expiry and none today; ``time_steps`` is a multiple of it.
     """
     for name, value in (("spot", spot), ("strike", strike), ("time", time),
                         ("range_scale", range_scale)):  # fmt: skip
@@ -588,9 +704,21 @@ def heston_grid(
             raise ValidationError(f"Heston's grid needs at least {fewest} {name} steps")
     if scheme not in ADI_SCHEMES:
         raise ValidationError(f"scheme must be one of {', '.join(ADI_SCHEMES)}, got {scheme!r}")
+    if exercise is ExerciseStyle.AMERICAN and barrier is not None:
+        raise ValidationError(_AMERICAN_BARRIER)
+    if exercise_dates is not None:
+        if exercise is not ExerciseStyle.AMERICAN:
+            raise ValidationError("exercise_dates belong to an American option")
+        if exercise_dates < 1:
+            raise ValidationError(f"exercise_dates must be at least 1, got {exercise_dates}")
+        if time_steps % exercise_dates:
+            raise ValidationError(
+                f"the time steps must be a multiple of the exercise dates ({exercise_dates}), "
+                f"got {time_steps}"
+            )
 
     def solved(at: tuple[BarrierKind, float] | None) -> HestonGridValue:
-        problem = _Problem(option_type, strike, time, r, q, at)
+        problem = _Problem(option_type, strike, time, r, q, at, exercise, exercise_dates)
         return _solve(problem, spot, parameters, spot_steps, variance_steps, time_steps, scheme,
                       range_scale)  # fmt: skip
 
@@ -634,9 +762,13 @@ def check_heston_pde(contract: OptionContract, market: Market) -> None:
     """Refuse, with its reason, a contract :func:`heston_pde_value` does not value."""
     require_vanilla(contract, "Heston's grid")
     if contract.style is ExerciseStyle.AMERICAN:
-        raise ValidationError(
-            "American exercise under Heston is not valued yet: it is step 21.2 of the roadmap"
-        )
+        if contract.barrier is not None:
+            raise ValidationError(_AMERICAN_BARRIER)
+        if not isinstance(market.rates, FlatRate):
+            raise ValidationError(
+                "American exercise under Heston needs a flat rate: when to exercise depends on "
+                "the rate's path, and the grid holds it constant"
+            )
     if isinstance(market.dividends, CashDividends):
         raise ValidationError(
             "cash dividends are refused under Heston: give a dividend yield, so that the "
@@ -667,12 +799,14 @@ def heston_pde_value(
     variance_steps: int,
     time_steps: int,
     scheme: AdiScheme,
+    exercise_dates: int | None = None,
 ) -> HestonPdeValue:
-    """Return a dated European contract's Heston value on the grid, and its range's error.
+    """Return a dated contract's Heston value on the grid, and its range's error.
 
-    The rate is the curve's zero rate at expiry, held constant: exact for a vanilla option, an
-    assumption for a barrier under a curve that is not flat. The market's Black-Scholes
-    volatility is not used.
+    ``exercise_dates`` limits an American contract to that many equal dates, as in
+    :func:`heston_grid`. The rate is the curve's zero rate at expiry, held constant: exact for a
+    vanilla option, an assumption for a barrier under a curve that is not flat; an American
+    option needs a flat rate. The market's Black-Scholes volatility is not used.
     """
     check_heston_pde(contract, market)
     t = market.time_to(contract.expiry)
@@ -686,7 +820,7 @@ def heston_pde_value(
             dividend_yield=q, parameters=parameters, spot_steps=spot_steps,
             variance_steps=variance_steps, time_steps=time_steps, scheme=scheme,
             barrier=None if barrier is None else (barrier.kind, barrier.level),
-            range_scale=scale,
+            range_scale=scale, exercise=contract.style, exercise_dates=exercise_dates,
         )  # fmt: skip
 
     grid = value(1.0)

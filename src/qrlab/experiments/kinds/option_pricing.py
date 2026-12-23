@@ -43,7 +43,10 @@ by the characteristic function (COS, checked by Lewis's integral) or, with ``met
 "monte_carlo"``, on paths, where barriers are allowed. The model has no Black-Scholes
 volatility, so ``volatility`` is left out (:mod:`qrlab.experiments.kinds._heston_options`).
 With ``method = "adi"`` and ``[parameters.grid]`` they are valued on a grid in the spot and the
-variance, barriers included (21.1, :mod:`qrlab.experiments.kinds._heston_grid`).
+variance, barriers included (21.1, :mod:`qrlab.experiments.kinds._heston_grid`). American
+contracts without a barrier are valued on that grid, or on paths between a low and a high estimate
+(21.2, :mod:`qrlab.experiments.kinds._heston_american`); either method checks the other, so both
+need the seed.
 
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
@@ -66,6 +69,7 @@ from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
     ADI_SCHEMES,
     MIN_HESTON_SPACE_STEPS,
+    MIN_NESTED_PATHS,
     SCHEMES,
     BarrierKind,
     CashDividends,
@@ -85,6 +89,7 @@ from qrlab.derivatives import (
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _exotic_options as exotic
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _heston_american as heston_american
 from qrlab.experiments.kinds import _heston_grid as heston_grid_options
 from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds import _monte_carlo_options as monte_carlo
@@ -268,6 +273,10 @@ def _market(parameters: Mapping[str, object], volatility: float,
     )
 
 
+def _has_american(contracts: tuple[_Contract, ...]) -> bool:
+    return any(heston_american.is_american(item.contract) for item in contracts)
+
+
 def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
     """Parse ``model = "heston"`` (17.6c): its parameters, and paths if the method says so."""
     if "volatility" in parameters:
@@ -314,6 +323,11 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
             heston_grid_options.check_contract(item.name, item.contract, market)
         else:
             heston_options.check_contract(item.name, item.contract, market, model, settings)
+    if settings is not None and settings.american is not None and not _has_american(contracts):
+        raise ValidationError(
+            '[parameters.monte_carlo.american] belongs to contracts with style = "american", and '
+            "there are none"
+        )
     return _Parameters("heston", market, contracts, monte_carlo=settings, heston=model,
                        heston_grid=grid)  # fmt: skip
 
@@ -685,7 +699,7 @@ def _heston_run(p: _Parameters, parameters: HestonParameters,
     contracts = [(c.name, c.contract) for c in p.contracts]
     settings, grid = p.monte_carlo, p.heston_grid
     if grid is not None:
-        frames = heston_grid_options.tables(contracts, p.market, parameters, grid, _GRID)
+        frames = heston_grid_options.tables(contracts, p.market, parameters, grid, _GRID, seed)
     elif settings is None:
         frames = heston_options.closed_form_tables(contracts, p.market, parameters, _GRID)
     else:
@@ -701,7 +715,8 @@ def _heston_run(p: _Parameters, parameters: HestonParameters,
     if grid is None:
         assert not isinstance(settings, monte_carlo.Settings)
         on_grid = bool((checks["check"] == heston_options.GRID_CHECK).any())
-        notice = [heston_options.notice(parameters, settings, checked, on_grid)]
+        notice = [heston_options.notice(parameters, settings, checked, on_grid,
+                                        _has_american(p.contracts))]  # fmt: skip
     else:
         notice = [heston_options.model_notice(parameters),
                   heston_grid_options.notice(grid, contracts, checked)]  # fmt: skip
@@ -1269,12 +1284,58 @@ SCHEMA = KindSchema(
                     unit="steps",
                     required=False,
                 ),
+                s.table(
+                    "american",
+                    "With heston and American options: when they may be exercised, and the paths "
+                    "of the high estimate. 25 dates, 500 outer and 200 inner paths are a good "
+                    "start.",
+                    "Con heston e opzioni americane: quando si possono esercitare, e i percorsi "
+                    "della stima alta. 25 date, 500 percorsi esterni e 200 interni sono un buon "
+                    "inizio.",
+                    (
+                        s.integer(
+                            "exercise_dates",
+                            "Equal dates of exercise, the last at expiry; the steps must be a "
+                            "multiple of them.",
+                            "Date di esercizio a distanza uguale, l'ultima alla scadenza; i passi "
+                            "devono esserne un multiplo.",
+                            minimum=2,
+                        ),
+                        s.integer(
+                            "outer_paths",
+                            "Paths of the high estimate; more of them make its error smaller.",
+                            "Percorsi della stima alta; averne di più riduce il suo errore.",
+                            minimum=MIN_NESTED_PATHS,
+                            unit="paths",
+                        ),
+                        s.integer(
+                            "inner_paths",
+                            "Paths started from each state of an outer one; more of them bring "
+                            "the high estimate closer to the value.",
+                            "Percorsi che partono da ogni stato di uno esterno; averne di più "
+                            "avvicina la stima alta al valore.",
+                            minimum=MIN_NESTED_PATHS,
+                            unit="paths",
+                        ),
+                    ),
+                    required=False,
+                ),
             ),
             required=False,
         ),
         positions.FIELD,
     ),
 )
+
+
+def _seed_needed(parameters: object) -> bool:
+    """Return whether a run draws paths: Monte Carlo, or the check of an American grid (21.2)."""
+    if not isinstance(parameters, _Parameters):
+        return False
+    return parameters.monte_carlo is not None or (
+        parameters.heston_grid is not None and _has_american(parameters.contracts)
+    )
+
 
 KIND = ExperimentKind(
     name=_NAME,
@@ -1307,6 +1368,6 @@ KIND = ExperimentKind(
         "position",
     ),
     schema=SCHEMA,
-    seed_needed=lambda parameters: getattr(parameters, "monte_carlo", None) is not None,
-    seed_when="with method = monte_carlo",
+    seed_needed=_seed_needed,
+    seed_when="with method = monte_carlo, or method = adi and an American option",
 )

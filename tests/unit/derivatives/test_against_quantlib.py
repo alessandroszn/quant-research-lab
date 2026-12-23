@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
@@ -791,6 +791,51 @@ def test_barriers_on_the_heston_grid_agree_with_quantlibs(
                        parameters=_FO, spot_steps=200, variance_steps=100, time_steps=100,
                        scheme="hundsdorfer_verwer", barrier=(barrier, level))  # fmt: skip
     assert ours.price == pytest.approx(option.NPV(), abs=error)
+
+
+# --- 21.2: American options under Heston ------------------------------------------------------
+
+
+@pytest.mark.parametrize("dates", [None, 10])
+@pytest.mark.parametrize(("kind", "spot", "rate", "q"), [
+    (OptionType.PUT, 100.0, 0.05, 0.0), (OptionType.PUT, 90.0, 0.05, 0.0),
+    (OptionType.CALL, 100.0, 0.02, 0.06), (OptionType.CALL, 115.0, 0.02, 0.06),
+])  # fmt: skip
+def test_the_american_heston_grid_agrees_with_quantlibs(
+    kind: OptionType, spot: float, rate: float, q: float, dates: int | None
+) -> None:
+    """At any time and on ten dates, both of 200 spot, 100 variance and 200 time steps.
+
+    A Bermudan option of QuantLib takes calendar dates, up to half a day from equal ones. Its
+    American option is exercised at the end of each time step only, so its value rises by half as
+    much at every doubling of the steps (first order, measured up to 1,600): the comparison is
+    with its limit, twice the value at 400 steps less the one at 200.
+    """
+    process = ql.HestonProcess(
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), rate, ql.Actual365Fixed())),
+        ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), q, ql.Actual365Fixed())),
+        ql.QuoteHandle(ql.SimpleQuote(spot)), _FO.v0, _FO.kappa, _FO.theta, _FO.sigma, _FO.rho,
+    )  # fmt: skip
+    if dates is None:
+        exercise = ql.AmericanExercise(_ql_date(TODAY), _ql_date(date(2027, 1, 2)))
+    else:
+        exercise = ql.BermudanExercise([_ql_date(TODAY + timedelta(days=round(365 * i / dates)))
+                                        for i in range(1, dates + 1)])  # fmt: skip
+    ql_kind = ql.Option.Call if kind is OptionType.CALL else ql.Option.Put
+    option = ql.VanillaOption(ql.PlainVanillaPayoff(ql_kind, 100.0), exercise)
+
+    def theirs(steps: int) -> float:
+        option.setPricingEngine(ql.FdHestonVanillaEngine(
+            ql.HestonModel(process), steps, 200, 100, 0,
+            ql.FdmSchemeDesc.Hundsdorfer()))  # fmt: skip
+        return float(option.NPV())
+
+    expected = theirs(200) if dates else 2 * theirs(400) - theirs(200)
+    ours = heston_grid(kind, spot=spot, strike=100.0, time=1.0, rate=rate, dividend_yield=q,
+                       parameters=_FO, spot_steps=200, variance_steps=100, time_steps=200,
+                       scheme="hundsdorfer_verwer", exercise=ExerciseStyle.AMERICAN,
+                       exercise_dates=dates)  # fmt: skip
+    assert ours.price == pytest.approx(expected, abs=4e-3)
 
 
 # --- 17.6c: calibration -----------------------------------------------------------------------

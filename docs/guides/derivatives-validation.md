@@ -342,6 +342,66 @@ options (18 days to 10 years, the volatility of variance from 0.02 to 1.5, 100 x
 steps) it covers the true error in 300, and the error is at most 20% of it. The
 median error is 3.1e-03, the largest 1.3e-01.
 
+## American options under Heston
+
+On the same grid, exercise at any time is Ikonen and Toivanen's splitting, as Haentjens
+and in 't Hout adapt it to these schemes (arXiv:1309.0110v1). The ten standard puts:
+strike 10, a quarter of a year, a rate of 10 %, kappa = 5, theta = 0.16, sigma = 0.9 and
+rho = 0.1. The two printed rows are as reprinted there; ours has n = 200.
+
+| v0 | Row | S = 8 | 9 | 10 | 11 | 12 |
+|---:|---|---:|---:|---:|---:|---:|
+| 0.0625 | Ikonen-Toivanen | 2.0000 | 1.1076 | 0.5199 | 0.2135 | 0.0820 |
+| 0.0625 | Zvan-Forsyth-Vetzal | 2.0000 | 1.1076 | 0.5202 | 0.2138 | 0.0821 |
+| 0.0625 | ours | 2.0000 | 1.1076 | 0.5200 | 0.2136 | 0.0820 |
+| 0.25 | Ikonen-Toivanen | 2.0785 | 1.3336 | 0.7959 | 0.4482 | 0.2427 |
+| 0.25 | Zvan-Forsyth-Vetzal | 2.0784 | 1.3337 | 0.7961 | 0.4483 | 0.2428 |
+| 0.25 | ours | 2.0783 | 1.3336 | 0.7959 | 0.4482 | 0.2427 |
+
+Cases with another exact or independent value, spot 100 unless stated. The last two use
+the symmetry that turns a call into a put with the spot and the strike, and the two
+rates, exchanged.
+
+| Contract | n = 50 | n = 100 | n = 200 | Other value | From |
+|---|---:|---:|---:|---:|---|
+| Put, sigma = 0, S = K = 50 | 4.2747 | 4.2819 | 4.2837 | 4.2841 | 17.2's grid in one dimension |
+| Call, r = 5 %, q = 0 | 8.8702 | 8.8791 | 8.8813 | 8.8820 | Lewis: never exercised early |
+| Put, K = 105, r = 5 %, q = 2 % | 7.0329 | 7.0523 | 7.0578 | 7.0581 | the mirrored call |
+| Call, K = 100, r = 2 %, q = 6 % | 3.8536 | 3.8596 | 3.8603 | 3.8605 | the mirrored put |
+
+Haentjens and in 't Hout also print one grid's values for six other sets of parameters
+(their Table 5). At the strike, for the four on which QuantLib's own grid settles:
+
+| Set | Printed | Ours | QuantLib |
+|---|---:|---:|---:|
+| A: 1 year | 11.9442 | 11.9432 | 11.9441 |
+| B: 3 years | 12.4326 | 12.4205 | 12.4196 |
+| C: a quarter | 3.9235 | 3.9159 | 3.9161 |
+| F: 5 years | 15.6696 | 15.6566 | 15.6551 |
+
+Where the printed value differs, QuantLib agrees with ours. Its American option is
+exercised at the end of each time step, an error of first order in time, so its column is
+twice the value at 400 steps less the one at 200. The third set takes 91 days for our
+value and for QuantLib's, against the printed quarter of a year: that explains 0.005 of
+its gap. The other two sets, of 10 and 15 years, are left out: QuantLib's value had not
+settled at those steps.
+
+**On paths,** exercise is on 25 equal dates in a year, strike 100: Longstaff and
+Schwartz's rule gives a low estimate on new paths, and Andersen and Broadie's dual a high
+one. The grid takes the same dates. 65,536 paths of 50 steps by QE, 500 outer and 200
+inner; standard errors in brackets.
+
+| Contract | European | Low | High | Grid |
+|---|---:|---:|---:|---:|
+| Put, r = 5 %, q = 0 | 4.0050 | 4.3733 (0.0073) | 4.4146 (0.0099) | 4.3900 |
+| Call, r = 2 %, q = 6 % | 3.5231 | 3.8188 (0.0072) | 3.8676 (0.0103) | 3.8405 |
+| Put, the standard parameters, r = 10 % | 9.6490 | 10.5185 (0.0131) | 10.5431 (0.0134) | 10.5246 |
+
+**The measured error against the true one,** the same rule as above on 100 random
+American options (18 days to 5 years, 50 x 25 x 25 steps), the true value taken from a
+grid four times finer: it covers the error in 100, and the error is at most 10%
+of it. The median error is 1.1e-02, the largest 6.5e-02.
+
 ## Heston calibrated
 
 The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the

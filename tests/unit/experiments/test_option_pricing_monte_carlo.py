@@ -275,7 +275,7 @@ def test_settings() -> None:
 @pytest.mark.parametrize(
     ("replace", "message"),
     [
-        ({"seed = 17\n": ""}, "with method = monte_carlo uses random numbers"),
+        ({"seed = 17\n": ""}, "with method = monte_carlo, .* uses random numbers"),
         ({'method = "monte_carlo"\n': ""}, "needs that method"),
         (
             {"[parameters.monte_carlo]\n": "steps = 50\n\n[parameters.monte_carlo]\n"},
@@ -312,8 +312,9 @@ def test_a_seed_is_refused_without_monte_carlo(tmp_path: Path) -> None:
     closed = ROOT / "configs" / "experiments" / "example_option_pricing.toml"
     seeded = {'kind = "option_pricing"': 'kind = "option_pricing"\nseed = 1'}
     config = _config(tmp_path, closed, "closed", **seeded)
-    with pytest.raises(ValidationError, match="only with method = monte_carlo: remove"):
+    with pytest.raises(ValidationError, match=r"only with method = monte_carlo, .*: remove"):
         validate_experiment(config, kinds=KINDS)
     assert KINDS["option_pricing"].seed_words == (
-        "required with method = monte_carlo, refused otherwise"
+        "required with method = monte_carlo, or method = adi and an American option, "
+        "refused otherwise"
     )
