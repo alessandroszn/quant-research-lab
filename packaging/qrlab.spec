@@ -25,6 +25,10 @@ datas.append((str(ROOT / "src" / "qrlab_app" / "resources" / "qrlab.png"), "qrla
 datas.append(
     (str(ROOT / "src" / "qrlab_app" / "resources" / "icons"), "qrlab_app/resources/icons")
 )
+# The layouts of the issuers' holdings files, read by qrlab.instruments.layouts (note 20.6).
+datas.append(
+    (str(ROOT / "src" / "qrlab" / "instruments" / "issuer_files"), "qrlab/instruments/issuer_files")
+)
 # The examples, in the repository's layout under examples/ (design note 14.6b, step R5): Home's
 # "Open the examples" makes a workspace from them (qrlab_app.examples). All synthetic.
 for config in sorted((ROOT / "configs" / "experiments").glob("example_*.toml")):

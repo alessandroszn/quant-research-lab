@@ -47,6 +47,9 @@ is six months old. The opposite error is to analyse 30 September with a holdings
 - **Dates must agree.** {py:class}`qrlab.lookthrough.LookThroughInputs` raises unless its
   snapshots are exactly the ones the exposures were built from. The health checks and the
   report raise if the look-through is dated differently from them.
+- **The date typed is compared with the file's.** When a holdings mapping says where the file
+  states its date, {py:func}`qrlab.instruments.parse_holdings_file` raises for a different
+  `as_of`, showing both. The mappings for Vanguard and iShares say it.
 - **The experiment kind declares every date.** In the `portfolio_report` kind, each holdings
   file needs `[parameters.holdings.<ISIN>] as_of`; nothing is read from the file name or
   guessed. Holdings dated after the last valuation date make the run fail, and so does a
@@ -54,13 +57,31 @@ is six months old. The opposite error is to analyse 30 September with a holdings
 - **Missing holdings are visible.** A fund without a snapshot goes to a "not looked through"
   bucket instead of being dropped or redistributed.
 
+## The wrong list: a swap fund's collateral
+
+A swap fund receives its index's return from a bank and holds other shares as a guarantee. Its
+page publishes that basket as the fund's composition. Take 60 % in a physical world fund (United
+States 70 %, Japan 30 %) and 40 % in a swap fund on the same index with an all-French basket:
+
+```python
+basket = {"US": 0.60 * 0.70, "JP": 0.60 * 0.30, "FR": 0.40}  # 0.42, 0.18, 0.40: wrong
+index = {"US": 1.00 * 0.70, "JP": 1.00 * 0.30}  # 0.70, 0.30: the true exposure
+```
+
+{py:func}`qrlab.lookthrough.look_through` raises for a fund whose replication is synthetic unless
+its holdings are declared as the index's ({py:class}`qrlab.instruments.HoldingsOf`), for example
+from a physical fund on the same index. The report says so. When the instruments file does not
+give the replication, the report says that it could not check.
+
 ## What guards it
 
 - `tests/unit/instruments/test_holdings.py`: `test_stale_and_future_snapshots`.
 - `tests/unit/instruments/test_master.py`: `test_staleness_uses_the_callers_threshold`,
   `test_future_as_of_is_reported`.
 - `tests/unit/lookthrough/test_exposures_overlap.py`: `test_snapshot_checks` (future snapshot
-  raises; only funds held are recorded).
+  raises; only funds held are recorded),
+  `test_a_swap_fund_takes_its_index_by_hand` (the three cases above).
+- `tests/unit/instruments/test_layouts.py`: `test_a_typed_date_must_be_the_files`.
 - `tests/unit/checks/test_checks_holdings.py`: `test_stale_holdings_boundary` (30 days old is
   stale with a 29-day limit, not with a 30-day limit), `test_lookthrough_inputs_are_validated`.
 - `tests/unit/checks/test_checks_concentration_costs_data.py`: `test_missing_and_stale_master_data`.

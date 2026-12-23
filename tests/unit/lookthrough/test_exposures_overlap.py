@@ -14,15 +14,16 @@ Hand values (design note 2.5):
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
-from qrlab.instruments.holdings import HoldingsSnapshot
+from qrlab.instruments.holdings import HoldingsOf, HoldingsSnapshot
 from qrlab.instruments.identifiers import Isin
-from qrlab.instruments.master import Instrument, InstrumentType
+from qrlab.instruments.master import Instrument, InstrumentType, Replication
 from qrlab.lookthrough import (
     CASH,
     NOT_LOOKED_THROUGH,
@@ -245,3 +246,48 @@ def test_duplicated_exposure_includes_direct_positions() -> None:
     assert weight == pytest.approx(0.25 + 0.5)
     assert isins == (X,)
     assert duplicated_exposure(_look({A: 1.0}, {A: snapshot(A, F_ROWS)})) == (0.0, ())
+
+
+# --------------------------------------------------------------- swap funds (design note 20.6)
+WORLD = {"US": 0.7, "JP": 0.3}
+_SWAP = {A: fund(A), B: fund(B, replication=Replication.SYNTHETIC)}
+
+
+def test_a_swap_fund_takes_its_index_by_hand() -> None:
+    """60 % physical world (US 70 / JP 30), 40 % in a swap fund on the same index.
+
+    Its index gives US 70 / JP 30; no file gives US 42 / JP 18 and 40 not looked through; its
+    basket, all French, would give FR 40 and is refused.
+    """
+    weights = {A: 0.6, B: 0.4}
+    world = countries(A, WORLD)
+    index = replace(countries(B, WORLD), describes=HoldingsOf.INDEX)
+    lt = _look(weights, {A: world, B: index}, instruments=_SWAP)
+    assert lt.exposure(Dimension.COUNTRY).to_dict() == pytest.approx({"US": 0.70, "JP": 0.30})
+    lt = _look(weights, {A: world}, instruments=_SWAP)
+    assert lt.exposure(Dimension.COUNTRY).to_dict() == pytest.approx(
+        {"US": 0.42, "JP": 0.18, NOT_LOOKED_THROUGH: 0.40}
+    )
+    basket = countries(B, {"FR": 1.0})
+    with pytest.raises(ValidationError, match=r"swap fund.*collateral.*index"):
+        _look(weights, {A: world, B: basket}, instruments=_SWAP)
+
+
+@pytest.mark.parametrize("describes", list(HoldingsOf))
+@pytest.mark.parametrize("replication", [None, *Replication])
+def test_only_a_swap_funds_own_holdings_are_refused(
+    replication: Replication | None, describes: HoldingsOf
+) -> None:
+    given = {A: replace(countries(A, WORLD), describes=describes)}
+    funds = {A: fund(A, replication=replication)}
+    if replication is Replication.SYNTHETIC and describes is HoldingsOf.FUND:
+        with pytest.raises(ValidationError, match="swap fund"):
+            _look({A: 1.0}, given, instruments=funds)
+        return
+    lt = _look({A: 1.0}, given, instruments=funds)
+    assert lt.bucket(Dimension.COUNTRY, "US") == pytest.approx(0.7)
+
+
+def test_describes_must_be_a_holdings_of() -> None:
+    with pytest.raises(ValidationError, match="HoldingsOf"):
+        replace(countries(A, WORLD), describes="index")  # type: ignore[arg-type]

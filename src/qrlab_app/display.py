@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime, tzinfo
 from qrlab.reporting.formatting import (
     Language,
     format_date,
+    format_percent,
     format_significant,
     readable_name,
     readable_names,
@@ -32,6 +33,7 @@ __all__ = [
     "run_time_text",
     "set_significant_digits",
     "set_time_zone",
+    "share_text",
     "significant_digits",
     "timestamp_text",
     "utc_text",
@@ -80,6 +82,11 @@ def cell_text(value: object, language: str) -> str:
 def date_text(day: date, language: str) -> str:
     """Return a date in the language's format (``12/11/2026`` or ``2026-11-12``)."""
     return format_date(day, language=_language(language))
+
+
+def share_text(share: float, language: str) -> str:
+    """Return a fraction as a percentage with two decimals (``98.77%`` or ``98,77 %``)."""
+    return format_percent(share, 2, style=style_for(_language(language)))
 
 
 def set_time_zone(zone: tzinfo | None) -> None:

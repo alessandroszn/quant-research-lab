@@ -12,6 +12,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import date
+from enum import Enum
 
 import numpy as np
 import pandas as pd
@@ -21,7 +22,14 @@ from qrlab.data.provenance import Provenance
 from qrlab.instruments.identifiers import Isin, is_valid_isin, validate_country
 from qrlab.instruments.master import AssetClass, Issue, IssueKind
 
-__all__ = ["HOLDING_COLUMNS", "HoldingsSnapshot", "holdings_issues", "normalised_weights"]
+__all__ = [
+    "HOLDING_COLUMNS",
+    "HoldingsOf",
+    "HoldingsSnapshot",
+    "holdings_issues",
+    "normalised_weights",
+    "validated_holdings",
+]
 
 HOLDING_COLUMNS: tuple[str, ...] = (
     "name",
@@ -37,6 +45,13 @@ HOLDING_COLUMNS: tuple[str, ...] = (
 _OPTIONAL_TEXT = ("isin", "country", "sector", "currency")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _ASSET_CLASSES = frozenset(member.value for member in AssetClass)
+
+
+class HoldingsOf(Enum):
+    """What a list of holdings describes (design note 20.6)."""
+
+    FUND = "fund"  # the fund's own assets
+    INDEX = "index"  # the index it follows, for example from a physical fund on the same index
 
 
 @dataclass(frozen=True)
@@ -70,6 +85,9 @@ class HoldingsSnapshot:
         Name of the sector classification (e.g. "GICS"); required when any sector is present.
     notes
         Transformations and caveats from loading.
+    describes
+        Whose holdings they are. A swap fund's own assets are its collateral, so the look-through
+        takes only its index (:class:`HoldingsOf`).
     """
 
     fund: Isin
@@ -79,10 +97,13 @@ class HoldingsSnapshot:
     weight_basis: str
     sector_taxonomy: str | None
     notes: tuple[str, ...]
+    describes: HoldingsOf = HoldingsOf.FUND
 
     def __post_init__(self) -> None:
         """Validate and store a canonical copy of the holdings table."""
-        object.__setattr__(self, "holdings", _validated(self.holdings))
+        object.__setattr__(self, "holdings", validated_holdings(self.holdings))
+        if not isinstance(self.describes, HoldingsOf):
+            raise ValidationError(f"describes must be a HoldingsOf, got {self.describes!r}")
         if not self.weight_basis.strip():
             raise ValidationError("weight_basis must describe what the weights measure")
         if self.sector_taxonomy is None and self.holdings["sector"].notna().any():
@@ -183,7 +204,8 @@ def normalised_weights(snapshot: HoldingsSnapshot) -> pd.Series:
 
 
 # --------------------------------------------------------------------------- validation
-def _validated(frame: object) -> pd.DataFrame:
+def validated_holdings(frame: object) -> pd.DataFrame:
+    """Return a checked copy of a holdings table, as :class:`HoldingsSnapshot` stores it."""
     if not isinstance(frame, pd.DataFrame):
         raise ValidationError("holdings must be a pandas DataFrame")
     if set(frame.columns) != set(HOLDING_COLUMNS) or len(frame.columns) != len(HOLDING_COLUMNS):

@@ -45,7 +45,7 @@ Statistics, Office for National Statistics), 2026-12-18 (the Swiss National Bank
 again, for gold), 2026-12-19 (National Bank of Belgium, Ministry of Finance Japan, Banco de España;
 the Bank of Italy, the Italian Treasury and the Belgian Debt Agency, below), 2026-12-22 (US
 Treasury, SARON, Bank of Japan, Bank of Canada), and the sources of files downloaded
-by hand on 2026-11-15 and 2026-11-22 (below). Terms change: check them again before
+by hand on 2026-11-15 and 2026-11-22, and the issuers' again on 2026-12-23 (below). Terms change: check them again before
 relying on a source for something new.
 
 **Automated downloads.** `qrlab fetch` (phase 14.1) downloads into the raw store, with
@@ -286,7 +286,8 @@ Your files are read only through explicit mappings, so nothing about their forma
 - price files, through {py:func}`qrlab.data.load_csv_mapping`;
 - fund holdings, through {py:func}`qrlab.instruments.load_holdings_mapping`, as CSV or Excel
   (xlsx), with country codes or country names
-  ({py:func}`qrlab.instruments.parse_holdings_file`);
+  ({py:func}`qrlab.instruments.parse_holdings_file`). The files of the issuers with a mapping are
+  recognised by {py:func}`qrlab.instruments.recognise_holdings`, which the app's *My funds* uses;
 - issuer maps (`isin,issuer`), through {py:func}`qrlab.instruments.load_issuer_map`;
 - your mapping of funds to building blocks (phase 15.2), a TOML file typed by you, read by
   {py:func}`qrlab.blocks.parse_block_mapping`: one table per fund ISIN of `block = share`,
@@ -313,19 +314,19 @@ The sources whose files qrlab may read:
 | Source | Key | Read | Terms | Decision |
 |---|---|---|---|---|
 | Vanguard (Europe) | `vanguard` | 2026-11-15 | The Irish/Dutch and Swiss websites give a licence "to view, store, download and print" pages for personal, informational and non-commercial use; repeated automated access is forbidden. | **Allowed.** Mappings for the holdings and price-history exports (phase 8.2b): `vanguard_holdings.toml`, `vanguard_prices_market_eur.toml`, `vanguard_prices_nav_usd.toml`. |
-| iShares (BlackRock) | `ishares` | 2026-11-15 | The Italian website is for "personal and internal use", but any copy of information or data needs BlackRock's prior approval, and copying and distribution are forbidden. Downloading for personal use is not expressly allowed. | **Your decision of 2026-11-16:** go ahead anyway, with files downloaded by hand for personal analysis (phase 8.2c). Mappings: `ishares_holdings_it.toml`, `ishares_nav.toml`. Whether the terms allow your use is your call. |
-| Amundi ETF | `amundi` | 2026-11-22 | amundietf.it, "Note legali" of 01/12/2025: pages and sections may be downloaded or printed "per usi strettamente personali", keeping the copyright notices; reproduction, redistribution and public or commercial use need written consent; Morningstar's data may not be copied or redistributed. | **Allowed.** Mappings `amundi_nav.toml` (official NAV) and `amundi_nav_reinvested.toml` (NAV with distributions reinvested), step 22.5c, for the xlsx that a fund page's *Performance passate* chart exports (series *NAV ufficiale*, period *TUTTO*). The export holds at most ten years; before a fund's merger date the NAV is the absorbed fund's. |
-| Invesco | `invesco` | 2026-11-22 | invesco.com/it, terms of 29 June 2022: single sections may be downloaded or printed "solo per uso personale e a scopo informativo", keeping the copyright notices; any public or commercial use needs written permission; MSCI ESG data is for internal use only. | **Allowed.** No mapping yet. No NAV-history file was found on the fund pages, only a holdings export and a performance report. |
+| iShares (BlackRock) | `ishares` | 2026-12-23 | The Italian website has two texts, neither dated, and they disagree. The *Termini e condizioni* page for private investors allows downloads for private, non-commercial use. The text shown at the entrance wants BlackRock's prior approval for any copy. | **Your decision of 2026-11-16,** which stands: go ahead, with files downloaded by hand for personal analysis (phase 8.2c). Mappings: `ishares_holdings_it.toml`, `ishares_nav.toml`. Whether the terms allow your use is your call. |
+| Amundi ETF | `amundi` | 2026-12-23 | amundietf.it, "Note legali" of 01/12/2025: pages and sections may be downloaded or printed "per usi strettamente personali", keeping the copyright notices; reproduction, redistribution and public or commercial use need written consent; Morningstar's data may not be copied or redistributed. | **Allowed.** Mappings `amundi_nav.toml` (official NAV) and `amundi_nav_reinvested.toml` (NAV with distributions reinvested), step 22.5c, for the xlsx that a fund page's *Performance passate* chart exports (series *NAV ufficiale*, period *TUTTO*). The export holds at most ten years; before a fund's merger date the NAV is the absorbed fund's. |
+| Invesco | `invesco` | 2026-12-23 | invesco.com/it, terms of 29 June 2022: single sections may be downloaded or printed "solo per uso personale e a scopo informativo", keeping the copyright notices; any public or commercial use needs written permission; MSCI ESG data is for internal use only. | **Allowed.** No mapping yet. No NAV-history file was found on the fund pages, only a holdings export and a performance report. |
 | Euronext (Borsa Italiana) | `euronext` | 2026-12-19 | Euronext's terms of 29 April 2021, which cover borsaitaliana.it and live.euronext.com, allow "a single, unaltered, permanent copy" for personal, non-commercial use, and forbid robots and systematic retrieval. Borsa Italiana's own conditions (version of 9/10/2026) allow use for personal needs (research, study, processing), forbid automatic download software, and forbid copying, recording or reproducing their data, wholly or in part (3g); an earlier reading here called that "occasional downloads allowed", which was too generous (corrected 2026-12-19, design note 22.5). | **Allowed.** From live.euronext.com only, by hand only. The ETFplus page of a fund on live.euronext.com offers its historical prices as csv, xls or txt; a file saved from borsaitaliana.it is not used. Keep one copy: the one the Data screen stores in the workspace. Mapping `euronext_prices.toml` (step 22.5c) for the xlsx of the page's *Historical data* window, closing price; the window's calendar went back only to January 2025 when tried on 2026-12-19. |
 | Deutsche Börse (Xetra, Frankfurt) | `deutsche_boerse` | 2026-11-22 | live.deutsche-boerse.com, "Download Price History: Terms of Use": a free, non-transferable right for non-commercial use; a paid licence for commercial use. Automated access is neither allowed nor forbidden. | **Allowed.** By hand only, if the download is offered: none was seen while logged out. No mapping yet. |
 
-**Not used (read on 2026-11-22).** Each is recorded, not worked around, and may be revisited
+**Not used (read on 2026-11-22; Xtrackers and SPDR again on 2026-12-23).** Each is recorded, not worked around, and may be revisited
 when its terms change.
 
 | Source | Why not |
 |---|---|
-| Xtrackers (DWS), etf.deutsche-am.com | The footer terms allow a permanent copy for personal use, but the binding conditions a private investor accepts to see the data need DWS's prior written permission to copy or use the content, with no personal-use exception. robots.txt disallows the export paths. Not added unless you decide otherwise, as for iShares. |
-| SPDR (State Street), ssga.com/it | The Italian website is for qualified investors only and asks a private investor to leave; its content is for the user's business purposes. |
+| Xtrackers (DWS), etf.deutsche-am.com | The footer terms allow a permanent copy for personal use, but the conditions a private investor accepts to see the data need DWS's prior written permission to copy or use the content, with no personal-use exception, and the footer says that the more specific conditions prevail. robots.txt disallows the export paths. Not added unless you decide otherwise, as for iShares. |
+| SPDR (State Street), ssga.com/it | There is now a section for private investors, but its page forbids any reproduction without consent, and the general terms are still for qualified investors only. |
 | justETF | Its terms (18/05/2026) forbid automated price inquiries, and it offers no price-history file. |
 | Morningstar | Its Italian terms (26/08/2024) allow viewing and printing only; systematic copying, including saving to disk, and scraping are forbidden. |
 | Yahoo Finance | No commercial use; robots, spiders and scrapers are forbidden "for any purpose", which includes the `yfinance` library. The csv download needs a paid plan and its terms of use are not stated. |

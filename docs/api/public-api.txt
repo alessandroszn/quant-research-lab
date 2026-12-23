@@ -331,7 +331,7 @@ qrlab.data.parse_us_curve  function(content: 'bytes', provenance: 'Provenance') 
 qrlab.data.parse_us_real_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_yield_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.read_spreadsheetml_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
-qrlab.data.read_xlsx_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
+qrlab.data.read_xlsx_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int', last_row: 'int | None' = None) -> 'list[list[object]]'
 qrlab.data.read_xlsx_values_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
 qrlab.derivatives.Asian  class(average: 'Average', fixings: 'int') -> None
 qrlab.derivatives.Average  enum
@@ -730,12 +730,19 @@ qrlab.instruments.Distribution.ACCUMULATING  member = 'accumulating'
 qrlab.instruments.Distribution.DISTRIBUTING  member = 'distributing'
 qrlab.instruments.FUND_TYPES  constant frozenset
 qrlab.instruments.HOLDING_COLUMNS  constant tuple = ['name', 'isin', 'weight', 'country', 'sector', 'currency', 'asset_class']
-qrlab.instruments.HoldingsCsvMapping  class(skip_rows: 'int', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', weight_unit: 'WeightUnit', missing_tokens: 'tuple[str, ...]', columns: 'Mapping[str, str]', asset_class: 'AssetClass | None', asset_class_values: 'Mapping[str, AssetClass]', file_format: 'HoldingsFileFormat', sheet: 'str | None', country_format: 'CountryFormat', country_values: 'Mapping[str, str | None]', value_affixes: 'tuple[str, ...]', source: 'HandSource | None' = None) -> None
+qrlab.instruments.HoldingsCsvMapping  class(skip_rows: 'int', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', weight_unit: 'WeightUnit', missing_tokens: 'tuple[str, ...]', columns: 'Mapping[str, str]', asset_class: 'AssetClass | None', asset_class_values: 'Mapping[str, AssetClass]', file_format: 'HoldingsFileFormat', sheet: 'str | None', country_format: 'CountryFormat', country_values: 'Mapping[str, str | None]', value_affixes: 'tuple[str, ...]', source: 'HandSource | None' = None, date_cell: 'HoldingsDateCell | None' = None) -> None
+qrlab.instruments.HoldingsDateCell  class(row: 'int', column: 'int', prefix: 'str', date_format: 'str') -> None
 qrlab.instruments.HoldingsFileFormat  enum
 qrlab.instruments.HoldingsFileFormat.CSV  member = 'csv'
 qrlab.instruments.HoldingsFileFormat.XLSX  member = 'xlsx'
 qrlab.instruments.HoldingsFileFormat.SPREADSHEETML  member = 'spreadsheetml'
-qrlab.instruments.HoldingsSnapshot  class(fund: 'Isin', as_of: 'date', holdings: 'pd.DataFrame', provenance: 'Provenance', weight_basis: 'str', sector_taxonomy: 'str | None', notes: 'tuple[str, ...]') -> None
+qrlab.instruments.HoldingsLayout  class(key: 'str', mapping: 'HoldingsCsvMapping', text: 'str') -> None
+qrlab.instruments.HoldingsLayout.issuer  property
+qrlab.instruments.HoldingsOf  enum
+qrlab.instruments.HoldingsOf.FUND  member = 'fund'
+qrlab.instruments.HoldingsOf.INDEX  member = 'index'
+qrlab.instruments.HoldingsSnapshot  class(fund: 'Isin', as_of: 'date', holdings: 'pd.DataFrame', provenance: 'Provenance', weight_basis: 'str', sector_taxonomy: 'str | None', notes: 'tuple[str, ...]', describes: 'HoldingsOf' = <HoldingsOf.FUND: 'fund'>) -> None
+qrlab.instruments.HoldingsSnapshot.describes  attribute HoldingsOf.FUND
 qrlab.instruments.INSTRUMENT_FIELDS  constant tuple = ['isin', 'name', 'instrument_type', 'asset_class', 'currency', 'as_of', 'domicile', 'replication', 'distribution', 'ter', 'benchmark', 'hedged_to', 'inception', 'fund_size', 'source']
 qrlab.instruments.Instrument  class(isin: 'Isin', name: 'str', instrument_type: 'InstrumentType', asset_class: 'AssetClass', currency: 'Currency', as_of: 'date', domicile: 'str | None', replication: 'Replication | None', distribution: 'Distribution | None', ter: 'Decimal | None', benchmark: 'str | None', hedged_to: 'Currency | None', inception: 'date | None', fund_size: 'Money | None', source: 'str') -> None
 qrlab.instruments.Instrument.is_fund  property
@@ -758,6 +765,7 @@ qrlab.instruments.IssueKind.DUPLICATE  member = 'duplicate'
 qrlab.instruments.IssueKind.WEIGHTS  member = 'weights'
 qrlab.instruments.IssueKind.UNKNOWN_SHARE  member = 'unknown_share'
 qrlab.instruments.MAX_TER  constant Decimal
+qrlab.instruments.RecognisedHoldings  class(layout: 'HoldingsLayout', as_of: 'date', holdings: 'pd.DataFrame') -> None
 qrlab.instruments.Replication  enum
 qrlab.instruments.Replication.PHYSICAL_FULL  member = 'physical_full'
 qrlab.instruments.Replication.PHYSICAL_SAMPLING  member = 'physical_sampling'
@@ -768,6 +776,7 @@ qrlab.instruments.WeightUnit.DECIMAL  member = 'decimal'
 qrlab.instruments.country_code  function(name: 'str') -> 'str'
 qrlab.instruments.country_code_it  function(name: 'str') -> 'str'
 qrlab.instruments.holdings_issues  function(snapshot: 'HoldingsSnapshot', *, on: 'date', max_age_days: 'int', weight_tolerance: 'float') -> 'list[Issue]'
+qrlab.instruments.holdings_layouts  function() -> 'tuple[HoldingsLayout, ...]'
 qrlab.instruments.instrument_fields  function(instrument: 'Instrument') -> 'dict[str, str]'
 qrlab.instruments.instrument_from_fields  function(fields: 'Mapping[str, str]') -> 'Instrument'
 qrlab.instruments.is_valid_isin  function(code: 'str') -> 'bool'
@@ -776,8 +785,9 @@ qrlab.instruments.load_instruments  function(path: 'Path') -> 'list[Instrument]'
 qrlab.instruments.load_issuer_map  function(path: 'Path') -> 'dict[Isin, str]'
 qrlab.instruments.master_data_issues  function(instruments: 'Iterable[Instrument]', *, on: 'date', max_age_days: 'int') -> 'list[Issue]'
 qrlab.instruments.normalised_weights  function(snapshot: 'HoldingsSnapshot') -> 'pd.Series'
-qrlab.instruments.parse_holdings_csv  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None') -> 'HoldingsSnapshot'
-qrlab.instruments.parse_holdings_file  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None') -> 'HoldingsSnapshot'
+qrlab.instruments.parse_holdings_csv  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None', describes: 'HoldingsOf' = <HoldingsOf.FUND: 'fund'>) -> 'HoldingsSnapshot'
+qrlab.instruments.parse_holdings_file  function(content: 'bytes', provenance: 'Provenance', mapping: 'HoldingsCsvMapping', *, fund: 'Isin', as_of: 'date', weight_basis: 'str', sector_taxonomy: 'str | None', describes: 'HoldingsOf' = <HoldingsOf.FUND: 'fund'>) -> 'HoldingsSnapshot'
+qrlab.instruments.recognise_holdings  function(content: 'bytes', *, layouts: 'tuple[HoldingsLayout, ...] | None' = None) -> 'RecognisedHoldings'
 qrlab.instruments.validate_country  function(code: 'object') -> 'str'
 qrlab.instruments.write_instruments_toml  function(instruments: 'Sequence[Instrument]') -> 'str'
 qrlab.lab.BlackLittermanReturns  class(prior: 'pd.Series', posterior: 'pd.Series') -> None

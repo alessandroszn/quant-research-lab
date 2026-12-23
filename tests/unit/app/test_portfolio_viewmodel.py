@@ -25,6 +25,7 @@ from qrlab.experiments.kinds.portfolio_report import DECLARED_COST
 from qrlab.portfolio import NATIVE_COLUMNS
 from qrlab_app.portfolio import INSTRUMENTS_FILE, TRANSACTIONS_FILE, PortfolioViewModel, Problem
 from qrlab_app.viewmodels import AppError, DataViewModel, WorkspaceViewModel
+from support.issuer_files import ishares_file, vanguard_file
 
 ROOT = Path(__file__).parents[3]
 NOW = datetime(2026, 2, 1, 9, 0, tzinfo=UTC)
@@ -416,6 +417,96 @@ def test_the_benchmark_is_saved_read_back_and_given_to_the_report(tmp_path: Path
         model.remove_benchmark_block(block)
     assert model.save() is None
     assert not (folder / "benchmark.toml").exists()
+
+
+# ------------------------------------------------------------- what the funds hold (20.6)
+def _download(tmp: Path, content: bytes, name: str = "Holdings details.xlsx") -> Path:
+    path = tmp / name
+    path.write_bytes(content)
+    return path
+
+
+def test_a_holdings_file_is_saved_and_given_to_the_report(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    assert model.save() is None
+    source = _download(tmp_path, vanguard_file())
+    model.choose_holdings(X, source)
+    assert model.dirty
+    folder = model.workspace.require() / "portfolios" / "mine"
+    assert not (folder / "holdings").exists()  # copied when saved
+    assert model.save() is None
+    assert not _dirty(model)
+    copy = folder / "holdings" / f"{X}-2026-10-31.xlsx"
+    assert copy.read_bytes() == source.read_bytes()
+
+    config = tomllib.loads(model.create_report("report").read_text(encoding="utf-8"))
+    assert config["parameters"]["lookthrough_treatment"] == "as_reported"
+    assert config["parameters"]["holdings"][X]["as_of"] == date(2026, 10, 31)
+    assert config["parameters"]["holdings"][X]["describes"] == "fund"
+    configs = model.workspace.require() / "configs"
+    assert (configs / config["inputs"]["holdings"][X]).resolve() == copy.resolve()
+    assert (configs / config["inputs"]["holdings_mapping"][X]).is_file()
+
+    assert model.remove_holdings(X) == copy
+    assert model.dirty
+    model.revert()
+    assert set(model.holdings) == {X}
+    model.remove_holdings(X)
+    assert model.save() is None
+    assert copy.is_file()  # out of the report, still on the disk
+    assert not (folder / "holdings.toml").exists()
+    text = model.create_report("without").read_text(encoding="utf-8")
+    assert "[inputs.holdings]" not in [line.strip() for line in text.splitlines()]
+
+
+def test_the_report_from_the_app_looks_through_the_fund(tmp_path: Path) -> None:
+    """The saved portfolio with a file dated before the report: Alpha 70 %, Beta 29.5 % of X.
+
+    After the sale 50 units at 55 are 2,750 and the cash is 1,000 + 2,750 = 3,750: X is
+    2,750 / 6,500 of the portfolio.
+    """
+    model = _filled(tmp_path)
+    model.choose_holdings(X, _download(tmp_path, vanguard_file(stated="As at 31 Dec 2025")))
+    assert model.save() is None
+    config = model.create_report("report")
+    _fill_in(model, config, "2026-01-02,50\n2026-01-30,55\n")
+    result = run_experiment(config, kinds=KINDS, overwrite=False)
+    assert result.record["status"] == "success", result.record["error"]
+    with (result.output_dir / "exposures.csv").open(encoding="utf-8", newline="") as handle:
+        rows = {row["name"] or row["kind"]: float(row["weight"]) for row in csv.DictReader(handle)}
+    fund = 2750 / 6500
+    assert rows["Alpha Corp"] == pytest.approx(0.70 * fund)
+    assert rows["Beta KK"] == pytest.approx(0.295 * fund)
+    assert rows["unexplained"] == pytest.approx(0.005 * fund)
+
+
+def test_a_file_that_is_not_recognised_changes_nothing(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    for path in (_download(tmp_path, b"a,b\n1,2\n", "x.csv"), tmp_path / "gone.csv"):
+        with pytest.raises(AppError) as refused:
+            model.choose_holdings(X, path)
+        assert refused.value.key == "holdings.not_recognised"
+        assert "Vanguard (Europe)" in refused.value.text("en")
+    assert model.holdings == {}
+
+
+def test_a_swap_fund_marked_later_needs_the_indexs_file(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    model.choose_holdings(X, _download(tmp_path, ishares_file(), "world.csv"))
+    model.set_instrument(0, "replication", "synthetic")
+    problem = model.save()
+    assert problem == Problem("holdings", None, "holdings.problem_swap", {"isin": X})
+    model.choose_holdings(X, _download(tmp_path, ishares_file(), "world.csv"))
+    assert model.save() is None
+    text = model.create_report("report").read_text(encoding="utf-8")
+    assert 'describes = "index"' in text
+    model.set_instrument(0, "isin", "IE0000000020")
+    assert [(r.isin, r.listed) for r in model.holdings_rows()] == [
+        ("IE0000000020", True), (X, False),
+    ]  # fmt: skip
+    assert model.remove_holdings(X) is not None
+    model.choose_holdings("IE0000000020", _download(tmp_path, ishares_file(), "world.csv"))
+    assert model.remove_holdings("IE0000000020") is None  # never saved: nothing on the disk
 
 
 def _zip(folder: Path, member: str, text: str) -> bytes:

@@ -7,7 +7,8 @@
 # never committed or redistributed.
 #
 # Layout seen on 2026-11-16 (iShares Core MSCI World, SWDA): UTF-8 with a byte-order mark;
-# line 1 'Al,"13/11/2026"' (the date of the holdings: state it as as_of in the report config),
+# line 1 'Al,"13/11/2026"' (the date of the holdings: state it as as_of in the report config; a
+# different date stops the run, design note 20.6),
 # line 2 a non-breaking space, line 3 the header; one row per holding; a non-breaking space at
 # the end. Italian numbers ("5,82", "8.737.131.990,62"). Weights have TWO decimals: holdings
 # below 0.005 % read as 0, and the weights sum to about 100 % give or take rounding. There is
@@ -20,6 +21,10 @@
 source = "ishares"           # the source whose terms were read (design note 15.3)
 file_format = "csv"
 skip_rows = 2
+date_row = 1                  # Al,"13/11/2026"
+date_column = 2
+date_prefix = ""
+date_format = "%d/%m/%Y"
 delimiter = ","
 encoding = "utf-8-sig"
 decimal_separator = ","

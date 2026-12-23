@@ -7,8 +7,8 @@ provenance, so every result says whose data it is and on what terms.
 
 qrlab never downloads from these sources: you do, by hand, for your own analysis, and the files
 are never redistributed. Sources whose terms forbid this use (justETF, Morningstar, Yahoo
-Finance, Investing.com, SPDR's Italian website) and Xtrackers, whose terms conflict, are not
-listed, so no mapping can name them. They are recorded in ``docs/guides/data-sources.md``.
+Finance, Investing.com, SPDR's Italian website) and Xtrackers, whose stricter terms prevail, are
+not listed, so no mapping can name them. They are recorded in ``docs/guides/data-sources.md``.
 """
 
 from __future__ import annotations
@@ -95,21 +95,22 @@ _SOURCES = (
         key="ishares",
         name="iShares (BlackRock)",
         website="https://www.ishares.com/it",
-        terms_read=date(2026, 11, 15),
+        terms_read=date(2026, 12, 23),
         decision=Decision.OWNER_DECISION,
         terms=(
-            "iShares Italian website, terms read 2026-11-15: copies need BlackRock's prior "
-            "approval; used by the owner's decision of 2026-11-16; " + _BY_HAND
+            "iShares Italian website, terms read 2026-12-23: the private investors' page allows "
+            "private, non-commercial downloads, the entrance text wants BlackRock's prior "
+            "approval for copies; used by the owner's decision of 2026-11-16; " + _BY_HAND
         ),
     ),
     HandSource(
         key="amundi",
         name="Amundi ETF",
         website="https://www.amundietf.it",
-        terms_read=date(2026, 11, 22),
+        terms_read=date(2026, 12, 23),
         decision=Decision.ALLOWED,
         terms=(
-            "Amundi ETF website, terms of 2025-12-01 read 2026-11-22: strictly personal use; "
+            "Amundi ETF website, terms of 2025-12-01 read 2026-12-23: strictly personal use; "
             + _BY_HAND
         ),
     ),
@@ -117,10 +118,10 @@ _SOURCES = (
         key="invesco",
         name="Invesco",
         website="https://www.invesco.com/it",
-        terms_read=date(2026, 11, 22),
+        terms_read=date(2026, 12, 23),
         decision=Decision.ALLOWED,
         terms=(
-            "Invesco website, terms of 2022-06-29 read 2026-11-22: personal, informational "
+            "Invesco website, terms of 2022-06-29 read 2026-12-23: personal, informational "
             "use; " + _BY_HAND
         ),
     ),

@@ -5,7 +5,8 @@ changed in a form that shows only its fields (design note 14.6b, step R6). The w
 show :class:`qrlab_app.portfolio.PortfolioViewModel` and forward edits to it; every check and
 every file is the library's. The building blocks (15.2b) are a table edited in place, with the
 library's suggestion beside each fund, never applied. The benchmark (20.3) has its own tab,
-:class:`qrlab_app.benchmark_tab.BenchmarkTab`.
+:class:`qrlab_app.benchmark_tab.BenchmarkTab`, and so do the funds' holdings files (20.6),
+:class:`qrlab_app.holdings_tab.HoldingsTab`.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from qrlab_app.benchmark_tab import BenchmarkTab
 from qrlab_app.controls import Flow
+from qrlab_app.holdings_tab import HoldingsTab
 from qrlab_app.portfolio import PortfolioViewModel, Problem
 from qrlab_app.portfolio_dialogs import InstrumentDialog, TransactionDialog
 from qrlab_app.portfolio_forms import (
@@ -121,6 +123,10 @@ class PortfolioScreen(QWidget):
             model, language, open_dialog=lambda dialog: self.open_dialog(dialog)
         )
         self.tabs.addTab(self.benchmark_page, tr("portfolio.benchmark", language))
+        self.holdings_page = HoldingsTab(
+            model, dialogs, language, on_message=lambda text: self.message.setText(text)
+        )
+        self.tabs.addTab(self.holdings_page, tr("portfolio.holdings", language))
         self.add_button = QPushButton(tr("portfolio.add_row", language))
         self.add_instrument_button = QPushButton(tr("portfolio.add_instrument", language))
         self.add_block_button = QPushButton(tr("portfolio.add_block", language))
@@ -315,6 +321,9 @@ class PortfolioScreen(QWidget):
         if self.tabs.currentWidget() is self.benchmark_page:
             self.benchmark_page.remove_current()
             return
+        if self.tabs.currentWidget() is self.holdings_page:
+            self.holdings_page.remove_current()
+            return
         if self.tabs.currentWidget() is self.blocks_page:
             if self.blocks.currentRow() >= 0:
                 self.model.remove_block_row(self.blocks.currentRow())
@@ -390,8 +399,11 @@ class PortfolioScreen(QWidget):
         pages: dict[str, QWidget] = {
             "blocks": self.blocks_page,
             "benchmark": self.benchmark_page,
+            "holdings": self.holdings_page,
         }
         self.tabs.setCurrentWidget(pages.get(problem.table, table))
+        if problem.table == "holdings":
+            self.holdings_page.select(str(problem.values["isin"]))
         name = tr(f"portfolio.{problem.table}", self.language)
         error = tr(problem.key, self.language, **problem.values)
         if problem.row is None:
@@ -425,6 +437,7 @@ class PortfolioScreen(QWidget):
             table.resizeColumnsToContents()
         self._render_blocks()
         self.benchmark_page.render_model()
+        self.holdings_page.render_model()
         self._enable()
 
     def _render_blocks(self) -> None:
@@ -464,3 +477,4 @@ class PortfolioScreen(QWidget):
         ):
             button.setEnabled(selected)
         self.benchmark_page.setEnabled(selected)
+        self.holdings_page.setEnabled(selected)

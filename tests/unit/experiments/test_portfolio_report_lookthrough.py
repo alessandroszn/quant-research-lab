@@ -389,3 +389,93 @@ def test_tracking_needs_the_fund_in_the_instruments_file(tmp_path: Path) -> None
     record, _ = _run(config)
     assert record["status"] == "failure"
     assert "not in the instruments file" in str(record["error"])
+
+
+# --------------------------------------------------- whose holdings, and their date (note 20.6)
+def _replication(tmp: Path, config: Path, value: str) -> None:
+    """Give the fund another replication, in a copy of the instruments file."""
+    source = ROOT / "examples/data/instruments.toml"
+    text = source.read_text(encoding="utf-8")
+    assert text.count('replication = "physical_sampling"') == 1
+    other = tmp / "instruments.toml"
+    other.write_text(text.replace('"physical_sampling"', f'"{value}"'), encoding="utf-8")
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(source.as_posix(), other.as_posix()),
+        encoding="utf-8",
+    )
+
+
+def _describes(config: Path, value: str) -> None:
+    text = config.read_text(encoding="utf-8")
+    line = 'sector_taxonomy = "Synthetic sectors"\n'
+    assert text.count(line) == 1
+    config.write_text(text.replace(line, f'{line}describes = "{value}"\n'), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("replication", "describes", "said"),
+    [
+        ("physical_sampling", None, ""),
+        ("physical_sampling", "fund", ""),
+        ("physical_sampling", "index", "Holdings of the index, not of the fund: IE0000000012."),
+        ("synthetic", "index", "Holdings of the index, not of the fund: IE0000000012."),
+        ("unknown", None, "Not checked: the instruments file does not say how"),
+        ("unknown", "index", "Holdings of the index, not of the fund: IE0000000012."),
+        ("synthetic", None, None),
+        ("synthetic", "fund", None),
+    ],
+)
+def test_the_report_says_whose_holdings_they_are(
+    tmp_path: Path, replication: str, describes: str | None, said: str | None
+) -> None:
+    config = _setup(tmp_path)
+    _replication(tmp_path, config, replication)
+    if describes is not None:
+        _describes(config, describes)
+    record, out = _run(config)
+    if said is None:
+        assert record["status"] == "failure"
+        assert "IE0000000012 is a swap fund" in str(record["error"])
+        return
+    assert record["status"] == "success", record["error"]
+    text = (out / "report.html").read_text(encoding="utf-8")
+    sentences = [
+        s for s in ("Holdings of the index, not", "Not checked: the instruments") if s in text
+    ]
+    assert len(sentences) == (1 if said else 0)
+    assert said in text
+    assert _weights(out)["US0000000119"] == pytest.approx(0.24)  # the numbers do not change
+
+
+def test_describes_is_checked_with_the_config(tmp_path: Path) -> None:
+    config = _setup(tmp_path)
+    _describes(config, "basket")
+    with pytest.raises(ValidationError, match="describes"):
+        validate_experiment(config, kinds=KINDS)
+
+
+def test_a_date_that_is_not_the_files_stops_the_run(tmp_path: Path) -> None:
+    """The file says 31/03/2026: 30 March typed in the config is an error, 31 March is not."""
+    for number, (as_of, status) in enumerate(
+        (("2026-03-31", "success"), ("2026-03-30", "failure"))
+    ):
+        folder = tmp_path / str(number)
+        config = _setup(folder, holdings_as_of=as_of)
+        shipped = ROOT / "configs/csv_mappings/example_holdings.toml"
+        dated = folder / "dated.toml"
+        dated.write_text(
+            shipped.read_text(encoding="utf-8").replace(
+                "skip_rows = 2",
+                'skip_rows = 2\ndate_row = 2\ndate_column = 1\ndate_prefix = "Holdings as of "\n'
+                'date_format = "%d/%m/%Y"',
+            ),
+            encoding="utf-8",
+        )
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(shipped.as_posix(), dated.as_posix()),
+            encoding="utf-8",
+        )
+        record, _ = _run(config)
+        assert record["status"] == status, record["error"]
+        if status == "failure":
+            assert "is dated 2026-03-31, not 2026-03-30" in str(record["error"])

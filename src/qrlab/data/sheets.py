@@ -52,13 +52,16 @@ MAX_PART_BYTES = 100 * 1024 * 1024
 """Largest part of a workbook, once unpacked, that :func:`read_xlsx_values_rows` reads."""
 
 
-def read_xlsx_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[object]]:
+def read_xlsx_rows(
+    content: bytes, *, sheet: str, skip_rows: int, last_row: int | None = None
+) -> list[list[object]]:
     """Return the header and the rows after the preamble of one sheet of an xlsx workbook.
 
     Rows are trimmed to the header's width (the first non-empty row after the preamble) when the
     cells beyond it are empty; a non-empty cell beyond it keeps the row longer, so that a
     field-count check reports it. Blank rows are kept, so positions still give line numbers.
-    Cell values are as openpyxl reads them (text, numbers, dates or ``None``).
+    Cell values are as openpyxl reads them (text, numbers, dates or ``None``). With
+    ``last_row`` the rows after it are not read (a date in the preamble, design note 20.6).
     """
     try:
         import openpyxl  # here, not at the top: it is slow to load (design note 22.13)
@@ -69,7 +72,9 @@ def read_xlsx_rows(content: bytes, *, sheet: str, skip_rows: int) -> list[list[o
     try:
         if sheet not in book.sheetnames:
             raise ParseError(f"no sheet {sheet!r} in the workbook: {book.sheetnames}")
-        rows = [list[object](row) for row in book[sheet].iter_rows(values_only=True)]
+        rows = [
+            list[object](row) for row in book[sheet].iter_rows(max_row=last_row, values_only=True)
+        ]
     finally:
         book.close()
     if len(rows) <= skip_rows:

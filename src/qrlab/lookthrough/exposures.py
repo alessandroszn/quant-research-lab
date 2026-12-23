@@ -27,9 +27,9 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency
-from qrlab.instruments.holdings import HoldingsSnapshot, normalised_weights
+from qrlab.instruments.holdings import HoldingsOf, HoldingsSnapshot, normalised_weights
 from qrlab.instruments.identifiers import Isin
-from qrlab.instruments.master import FUND_TYPES, Instrument
+from qrlab.instruments.master import FUND_TYPES, Instrument, Replication
 
 __all__ = [
     "CASH",
@@ -154,7 +154,9 @@ def look_through(
         Master data; non-fund instruments are direct positions.
     snapshots
         Holdings by fund ISIN. Each snapshot's ``fund`` must match its key. Snapshots dated
-        after ``as_of`` raise (look-ahead). Snapshots of funds not held are ignored.
+        after ``as_of`` raise (look-ahead). Snapshots of funds not held are ignored. A swap fund
+        (synthetic replication) needs the holdings of its index: its own are collateral, and
+        raise (design note 20.6).
     treatment
         How reported holding weights are used.
     issuers
@@ -173,6 +175,16 @@ def look_through(
     for isin, weight in sorted(position_weights.items(), key=lambda item: item[0].code):
         instrument = instruments.get(isin)
         if isin in snapshots:
+            if (
+                instrument is not None
+                and instrument.replication is Replication.SYNTHETIC
+                and snapshots[isin].describes is not HoldingsOf.INDEX
+            ):
+                raise ValidationError(
+                    f"{isin.code} is a swap fund (synthetic replication): its own holdings are "
+                    "collateral, not its exposure. Give the holdings of its index, for example "
+                    'from a physical fund on the same index, with describes = "index"'
+                )
             dates[isin] = snapshots[isin].as_of
             rows += _fund_rows(isin, weight, snapshots[isin], instrument, treatment, issuer_map)
         elif instrument is not None and instrument.instrument_type not in FUND_TYPES:

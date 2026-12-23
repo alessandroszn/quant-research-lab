@@ -11,12 +11,17 @@
 # The weights add up to a little under 100 %: cash and derivatives are omitted.
 #
 # In the report config, the fund's [parameters.holdings.<ISIN>] states the date of the file
-# ("As at ..." in its preamble), weight_basis = "market value" and the sector taxonomy.
+# ("As at ..." in its preamble), weight_basis = "market value" and the sector taxonomy. A date
+# that differs from the file's stops the run (design note 20.6).
 
 source = "vanguard"           # the source whose terms were read (design note 15.3)
 file_format = "xlsx"
 sheet = "Holdings details"
 skip_rows = 6
+date_row = 5                  # "As at 31 Oct 2026"
+date_column = 1
+date_prefix = "As at "
+date_format = "%d %b %Y"
 decimal_separator = "."
 thousands_separator = ","
 value_affixes = ["%"]

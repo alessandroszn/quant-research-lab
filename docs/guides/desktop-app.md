@@ -199,8 +199,9 @@ The *Settings* page, beside the language:
 ## Describing a portfolio (My funds)
 
 A portfolio is a folder `portfolios/<name>/` with `transactions.csv`, the native qrlab file,
-and `instruments.toml`, `blocks.toml` once building blocks are typed and `benchmark.toml` once a
-benchmark is chosen. No broker export is needed. The screen has four tabs:
+and `instruments.toml`, `blocks.toml` once building blocks are typed, `benchmark.toml` once a
+benchmark is chosen and `holdings.toml` once a fund has its holdings file. No broker export is
+needed. The screen has five tabs:
 
 - **Instruments:** one row per fund, with ISIN, name, type, asset class, currency, the date of
   the facts and, where known, domicile, replication, distribution, TER, benchmark, hedging,
@@ -222,6 +223,18 @@ benchmark is chosen. No broker export is needed. The screen has four tabs:
     stored yet is named, with the Data page as the place to get it;
   - a benchmark from your own files, or with new weights from a date, is set in the report's
     settings instead.
+- **What the funds hold** (step 20.6):
+  - one row per fund. *Choose file…* takes the holdings file you downloaded from the issuer's
+    website, Vanguard's or iShares' today ({doc}`data-sources`);
+  - the app recognises the issuer and shows the file's date, how many holdings it has, their total
+    weight and the five largest. Look at them: iShares' file does not name its fund, so the app
+    cannot tell a wrong one. A file that is not recognised is refused, with the reason;
+  - *Validate and save* copies the file, unchanged, into `portfolios/<name>/holdings/`, and a new
+    report then shows countries, sectors, currencies, the largest companies and the overlap
+    between funds;
+  - a **swap fund** (replication *synthetic*) needs the file of a physical fund on the same index:
+    its own file lists collateral, not what you are exposed to;
+  - *Remove selected row* takes the file out of the next reports. It stays on the disk.
 - **Starting position:** for what you hold today without its history. It adds a deposit and
   one transfer in per instrument on a start date. You fill in:
   - the units;
@@ -281,9 +294,10 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
 2. **Copy the price mappings** `configs/csv_mappings/vanguard_prices_market_eur.toml` (and,
    if you want the NAV, `vanguard_prices_nav_usd.toml`) into your workspace. Replace the
    made-up ISIN with your fund's.
-3. **In the report config,** use `vanguard_holdings.toml` as the fund's `holdings_mapping`,
-   with `as_of` set to the date in the file's preamble ("As at …"). The price mapping goes in
-   `prices_mapping`.
+3. **Choose the holdings file** in *My funds*, tab *What the funds hold*. In a config written by
+   hand, use `vanguard_holdings.toml` as the fund's `holdings_mapping`, with `as_of` set to the
+   date in the file's preamble ("As at …"): another date stops the run.
+4. **In the report config,** the price mapping goes in `prices_mapping`.
 
 **An iShares fund, step by step** (Italian website; see {doc}`data-sources` about its terms).
 
@@ -294,8 +308,9 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
 2. **Copy `configs/csv_mappings/ishares_nav.toml`** into your workspace. Replace the made-up
    ISIN with your fund's, and the currency with your share class's.
 3. **In the report config:**
-   - `ishares_holdings_it.toml` is the fund's `holdings_mapping`, with `as_of` set to the date
-     on the CSV's first line;
+   - the holdings CSV is chosen in *My funds*, tab *What the funds hold*. In a config written by
+     hand, `ishares_holdings_it.toml` is the fund's `holdings_mapping`, with `as_of` set to the
+     date on the CSV's first line: another date stops the run;
    - the NAV mapping goes in `prices_mapping`.
 
    A country name the mapping does not list stops the run with its line: add it to the

@@ -788,9 +788,11 @@ studies checked out of sample or against their own fragility.**
 - Average cost stays for the Italian *amministrato*; *dichiarativo* follows the law, last in first
   out. Funds' charges no longer reduce their capital income.
 
-### 20.6 Issuer holdings (6–10 h)
-- Each issuer's terms are read first.
-- Adapters only where the terms allow.
+### 20.6 Issuer holdings (6–10 h) — done
+- Each issuer's terms are read first: Vanguard, iShares, Amundi and Invesco by hand, Xtrackers and
+  SPDR out, no automatic download.
+- A tab in *My funds* that recognises the issuer's file; a swap fund takes its index's holdings.
+- Vanguard and iShares are read. Amundi and Invesco wait for one real file each.
 
 **M20 — the 2027 wealth-tax rules, the IVAFE's details, a composite benchmark and an ES backtest
 in the owner's report.**

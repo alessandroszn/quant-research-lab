@@ -37,7 +37,11 @@ Look-through and tracking (phase 7.4b), all optional, keyed by fund ISIN:
   mapping (phase 1.3), with ``[parameters.holdings.<ISIN>]`` giving ``as_of`` (the holdings
   date), ``weight_basis`` and ``sector_taxonomy`` (text, or ``"none"``). ``lookthrough_treatment``
   (``as_reported``/``normalised``) is required with holdings and refused without them. A fund
-  not held on the last valuation date, or holdings dated after it, raise.
+  not held on the last valuation date, or holdings dated after it, raise. So does an ``as_of``
+  that differs from the date the file states, when its mapping says where that is.
+- ``describes`` in the same table (design note 20.6), optional: ``fund`` (also when absent) for
+  the fund's own holdings, ``index`` for its index's, for example from a physical fund on the
+  same index. A swap fund (synthetic replication) needs ``index``: its own file lists collateral.
 - ``issuers`` (phase 8.2): a CSV ``isin,issuer`` (:func:`qrlab.instruments.load_issuer_map`)
   that groups the securities of one issuer in the issuer exposure and its check; only with
   holdings files. Holdings may be CSV or xlsx, with country codes or names, as their mapping
@@ -227,6 +231,7 @@ from qrlab.experiments.kinds._return_sources import (
 from qrlab.experiments.kinds._studies import raw_provenance
 from qrlab.experiments.kinds.projection import SCENARIOS
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
+from qrlab.instruments.holdings import HoldingsOf
 from qrlab.instruments.identifiers import Isin
 from qrlab.instruments.io import (
     load_holdings_mapping,
@@ -329,6 +334,7 @@ class _Holdings:
     as_of: date
     weight_basis: str
     sector_taxonomy: str | None
+    describes: HoldingsOf
 
 
 @dataclass(frozen=True)
@@ -354,7 +360,10 @@ class _Parameters:
 
 
 def _per_fund(
-    parameters: Mapping[str, object], key: str, required: set[str]
+    parameters: Mapping[str, object],
+    key: str,
+    required: set[str],
+    optional: frozenset[str] = frozenset(),
 ) -> dict[Isin, Mapping[str, object]]:
     """Read ``[parameters.<key>.<ISIN>]`` tables (absent: empty)."""
     if key not in parameters:
@@ -366,7 +375,9 @@ def _per_fund(
     for code, spec in value.items():
         if not isinstance(spec, dict):
             raise ValidationError(f"[parameters.{key}.{code}] must be a table")
-        require_keys(spec, required=required, optional=set(), where=f"[parameters.{key}.{code}]")
+        require_keys(
+            spec, required=required, optional=set(optional), where=f"[parameters.{key}.{code}]"
+        )
         out[Isin(code)] = spec
     return out
 
@@ -419,9 +430,15 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
                 sector_taxonomy=None
                 if text(spec, "sector_taxonomy") == "none"
                 else text(spec, "sector_taxonomy"),
+                describes=HoldingsOf(choice(spec, "describes", {"fund", "index"}))
+                if "describes" in spec
+                else HoldingsOf.FUND,
             )
             for isin, spec in _per_fund(
-                parameters, "holdings", {"as_of", "weight_basis", "sector_taxonomy"}
+                parameters,
+                "holdings",
+                {"as_of", "weight_basis", "sector_taxonomy"},
+                frozenset({"describes"}),
             ).items()
         },
         index_hedged_to={
@@ -604,6 +621,7 @@ def _lookthrough(
             as_of=spec.as_of,
             weight_basis=spec.weight_basis,
             sector_taxonomy=spec.sector_taxonomy,
+            describes=spec.describes,
         )
         provenance.append(source)
     tracking = {}

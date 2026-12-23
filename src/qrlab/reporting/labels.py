@@ -596,6 +596,14 @@ _EN = {
         "Unknown values, funds without holdings data and cash are separate buckets; they are "
         "never counted as one country, sector or security."
     ),
+    "lt_index_holdings": (
+        "Holdings of the index, not of the fund: {funds}. The exposure shown is the index's; what "
+        "the fund itself owns, such as a swap's collateral, is not analysed."
+    ),
+    "lt_replication_unknown": (
+        "Not checked: the instruments file does not say how these funds follow their index: "
+        "{funds}. If one uses swaps, its own file lists collateral and not its exposure."
+    ),
     "lt_no_issuer_map": ("No issuer map was given: concentration is per security, not per issuer."),
     "holdings_dates": "Holdings dates",
     "holdings_date": "Holdings as of",
@@ -1261,6 +1269,14 @@ _IT = {
     "lt_buckets": (
         "Valori ignoti, fondi senza dati sulle partecipazioni e liquidità sono voci separate; "
         "non sono mai contati come un paese, un settore o un titolo."
+    ),
+    "lt_index_holdings": (
+        "Partecipazioni dell'indice, non del fondo: {funds}. L'esposizione mostrata è quella "
+        "dell'indice; ciò che il fondo possiede, come le garanzie di uno swap, non è analizzato."
+    ),
+    "lt_replication_unknown": (
+        "Non verificato: l'anagrafica non dice come questi fondi replicano l'indice: {funds}. Se "
+        "uno usa swap, il suo file elenca le garanzie e non la sua esposizione."
     ),
     "lt_no_issuer_map": (
         "Nessuna mappa degli emittenti: la concentrazione è per titolo, non per emittente."
