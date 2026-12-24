@@ -18,6 +18,17 @@ real-world drift. It writes:
   costs less the P&L with them is each path's costs), and, in a Heston world, COS against
   Lewis's integral for the world's value.
 
+With ``[parameters.compare]`` (design note 21.5, :mod:`qrlab.experiments.kinds._hedgers`) it also
+hedges with a band around the delta, at Leland's volatility, with Heston's deltas or with a
+second option, on the same paths, and writes:
+
+- ``hedgers``: a row per hedger, the fixed dates at the first hedge volatility included,
+  indexed by the mean cost: the P&L's mean, width and tails, the trades, and the width that
+  fixed dates have at the same cost, interpolated in the logarithm of the cost between the
+  run's frequencies and empty outside them.
+
+The checks then cover every hedger. A run without that table writes what it always did.
+
 Every table is tagged ``descriptive``: a model simulated on stated inputs, nothing estimated
 from data. A simulated P&L is not a trading result; the notice says which world and which
 assumptions, and that this is not investment advice.
@@ -56,14 +67,25 @@ from qrlab.derivatives import (
     delta_hedge,
     hedge_times,
     heston,
+    heston_surface,
     leading_cost,
     leading_width,
-    world_paths,
+    simulate_world,
 )
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds import _heston_options as heston_options
 from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._hedgers import (
+    COMPARE_FIELD,
+    FIXED_DATES,
+    Compare,
+    Hedger,
+    HedgerSetting,
+    compare_hedgers,
+    parse_compare,
+    positive_numbers,
+)
 from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import KindSchema
@@ -76,6 +98,8 @@ _BINS = 100  # the distribution's bins, between the 0.5th and 99.5th percentiles
 _IDENTITY_BAND = 4.0  # standard errors
 _COST_TOLERANCE = 1e-9  # times the premium
 _LEWIS_TOLERANCE = heston_options.TOLERANCE["cos against lewis"]  # times the spot
+_SECOND_TOLERANCE = 1e-5  # times the spot: the grid's value of the second option
+_WEEK = 5  # the days between dates whose cost the narrowest hedge may not exceed, or the nearest
 _STREAM = "world"  # the paths' stream: contract_seed(seed, "world")
 
 
@@ -91,6 +115,7 @@ class _Parameters:
     paths: int
     cost: float
     world: World
+    compare: Compare | None
 
     @property
     def rate(self) -> float:
@@ -106,19 +131,6 @@ class _Parameters:
     @property
     def time(self) -> float:
         return self.market.time_to(self.contract.expiry)
-
-
-def _numbers(parent: Mapping[str, object], key: str) -> tuple[float, ...]:
-    value = parent[key]
-    if (not isinstance(value, list) or not value
-            or not all(type(v) in (int, float) for v in value)):  # fmt: skip
-        raise ValidationError(f"{key} must be a non-empty list of numbers")
-    out = tuple(float(v) for v in value)
-    if any(not (math.isfinite(v) and v > 0) for v in out):
-        raise ValidationError(f"every value of {key} must be above zero")
-    if len(set(out)) != len(out):
-        raise ValidationError(f"{key} gives a value twice")
-    return out
 
 
 def _days(parent: Mapping[str, object], key: str) -> tuple[int, ...]:
@@ -170,7 +182,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "days_per_year", "rebalance_every", "paths", "proportional_cost", "contract",
             "world",
         },
-        optional=set(),
+        optional={"compare"},
         where="[parameters]",
     )  # fmt: skip
     q = number(parameters, "dividend_yield")
@@ -212,17 +224,23 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         )
     position = choice(parameters, "position", set(POSITIONS))
     world = _world(parameters)
+    volatilities = positive_numbers(parameters, "hedge_volatilities")
+    compare = parse_compare(parameters, contract=contract, world=world,
+                            position=position,  # type: ignore[arg-type]
+                            volatility=volatilities[0], cost=cost, step=time / days,
+                            every=every)  # fmt: skip
     return _Parameters(
         market=market,
         contract=contract,
         position=position,  # type: ignore[arg-type]
         implied_volatility=implied,
-        hedge_volatilities=_numbers(parameters, "hedge_volatilities"),
+        hedge_volatilities=volatilities,
         days_per_year=days_per_year,
         rebalance_every=every,
         paths=paths,
         cost=cost,
         world=world,
+        compare=compare,
     )
 
 
@@ -297,6 +315,16 @@ class _Run:
     free: HedgeOutcome
 
 
+def _tails(pnl: np.ndarray) -> dict[str, float]:
+    return {
+        "p1": float(np.percentile(pnl, 1)),
+        "p5": float(np.percentile(pnl, 5)),
+        "p50": float(np.percentile(pnl, 50)),
+        "p95": float(np.percentile(pnl, 95)),
+        "expected_shortfall_5": _shortfall(pnl),
+    }
+
+
 def _frontier(p: _Parameters, runs: Sequence[_Run], step: float) -> pd.DataFrame:
     rows = []
     for run in runs:
@@ -312,11 +340,7 @@ def _frontier(p: _Parameters, runs: Sequence[_Run], step: float) -> pd.DataFrame
             "mean_pnl": mean,
             "mean_pnl_standard_error": error,
             "sd_pnl": float(pnl.std(ddof=1)),
-            "p1": float(np.percentile(pnl, 1)),
-            "p5": float(np.percentile(pnl, 5)),
-            "p50": float(np.percentile(pnl, 50)),
-            "p95": float(np.percentile(pnl, 95)),
-            "expected_shortfall_5": _shortfall(pnl),
+            **_tails(pnl),
             "mean_cost": cost,
             "mean_cost_standard_error": cost_error,
             "mean_turnover": float(run.paid.turnover.mean()),
@@ -347,17 +371,107 @@ def _distribution(runs: Sequence[_Run]) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("pnl")
 
 
-def _checks(p: _Parameters, runs: Sequence[_Run], premium: float, world: _Value) -> pd.DataFrame:
+def _width_error(pnl: np.ndarray, width: float) -> float:
+    """Return the standard error of a standard deviation, from the sample's fourth moment."""
+    if width == 0:
+        return 0.0
+    fourth = float(np.mean((pnl - pnl.mean()) ** 4))
+    return math.sqrt(max(fourth - width**4, 0.0) / pnl.size) / (2.0 * width)
+
+
+def _hedgers(fixed: Sequence[Hedger], others: Sequence[Hedger]) -> pd.DataFrame:
+    """Return a row per hedger, each beside the fixed dates at the same cost."""
+    points = sorted((float(h.paid.costs.mean()), float(h.paid.pnl.std(ddof=1))) for h in fixed)
+    logs = [math.log(cost) for cost, _ in points if cost > 0]
+    rows = []
+    for number_, hedger in enumerate((*fixed, *others)):
+        setting, pnl = hedger.setting, hedger.paid.pnl
+        mean, error = _mean_and_error(pnl)
+        cost, cost_error = _mean_and_error(hedger.paid.costs)
+        width = float(pnl.std(ddof=1))
+        same = math.nan
+        if number_ >= len(fixed) and len(logs) > 1 and logs[0] <= math.log(cost) <= logs[-1]:
+            same = float(np.interp(math.log(cost), logs, [w for _, w in points]))
+        rows.append({
+            "mean_cost": cost,
+            "hedger": setting.name,
+            "detail": setting.detail,
+            "every_days": setting.every,
+            "risk_aversion": setting.risk_aversion,
+            "half_width": setting.half_width,
+            "sd_pnl": width,
+            "sd_pnl_standard_error": _width_error(pnl, width),
+            "fixed_dates_sd": same,
+            "ratio": width / same,
+            "mean_pnl": mean,
+            "mean_pnl_standard_error": error,
+            **_tails(pnl),
+            "mean_cost_standard_error": cost_error,
+            "mean_trades": float(hedger.paid.trades.mean()),
+            "units_limited": hedger.limited,
+        })  # fmt: skip
+    frame = pd.DataFrame(rows)
+    order = {name: i for i, name in enumerate(dict.fromkeys(frame["hedger"]))}
+    frame["order"] = frame["hedger"].map(order)
+    frame = frame.sort_values(["order", "mean_cost"], kind="stable").drop(columns="order")
+    return frame.set_index("mean_cost")
+
+
+def _narrowest(hedgers: pd.DataFrame, every: Sequence[int]) -> dict[str, float | str]:
+    """Return the narrowest hedge that costs no more than weekly dates (or the nearest to them)."""
+    week = min(every, key=lambda k: (abs(k - _WEEK), k))
+    table_ = hedgers.reset_index()
+    fixed = table_[(table_["hedger"] == FIXED_DATES) & (table_["every_days"] == week)].iloc[0]
+    within = table_[table_["mean_cost"] <= float(fixed["mean_cost"])]
+    best = within.iloc[int(np.argmin(within["sd_pnl"].to_numpy(dtype=float)))]
+    return {
+        "reference_every_days": float(week),
+        "reference_mean_cost": float(fixed["mean_cost"]),
+        "reference_sd_pnl": float(fixed["sd_pnl"]),
+        "narrowest_hedger": str(best["hedger"]),
+        "narrowest_detail": str(best["detail"]),
+        "narrowest_mean_cost": float(best["mean_cost"]),
+        "narrowest_sd_pnl": float(best["sd_pnl"]),
+    }
+
+
+def _second_check(p: _Parameters) -> dict[str, object] | None:
+    """Return the second option's value today on the grid against Lewis's integral."""
+    if p.compare is None or p.compare.second is None:
+        return None
+    contract, world = p.compare.second.contract, p.world
+    assert isinstance(world, HestonWorld)  # the configuration refuses it elsewhere
+    grid = heston_surface(contract.option_type, [p.market.spot], [world.parameters.v0],
+                          strike=contract.strike, time=p.market.time_to(contract.expiry),
+                          rate=p.rate, dividend_yield=p.dividend_yield,
+                          parameters=world.parameters)  # fmt: skip
+    value, lewis = float(grid.value[0]), heston(contract, p.market, world.parameters).lewis
+    tolerance = _SECOND_TOLERANCE * p.market.spot
+    return {
+        "check": "the second option's value today on the grid against Lewis's integral",
+        "series": "",
+        "value": value,
+        "second_route": lewis,
+        "difference": value - lewis,
+        "tolerance": tolerance,
+        "passed": bool(abs(value - lewis) <= tolerance),
+        "note": "",
+    }
+
+
+def _checks(p: _Parameters, runs: Sequence[tuple[str, HedgeOutcome, HedgeOutcome]],
+            premium: float, world: _Value) -> pd.DataFrame:  # fmt: skip
+    """Return the checks of every hedge: its name, its outcome with the costs and without."""
     sign = 1.0 if p.position == "short" else -1.0
     expected = sign * (premium - world.price)
     identity = p.world.drift == p.rate
-    rows = []
-    for run in runs:
-        mean, error = _mean_and_error(run.free.pnl)
+    rows: list[dict[str, object]] = []
+    for series, paid, free in runs:
+        mean, error = _mean_and_error(free.pnl)
         band = _IDENTITY_BAND * error
         rows.append({
             "check": "mean P&L without costs against the premium less the world's value",
-            "series": _series(run.volatility, run.every),
+            "series": series,
             "value": mean,
             "second_route": expected,
             "difference": mean - expected,
@@ -368,13 +482,13 @@ def _checks(p: _Parameters, runs: Sequence[_Run], premium: float, world: _Value)
                 "equal"
             ),
         })  # fmt: skip
-        gap = float(np.max(np.abs(run.free.pnl - run.paid.pnl - run.paid.costs)))
+        gap = float(np.max(np.abs(free.pnl - paid.pnl - paid.costs)))
         tolerance = _COST_TOLERANCE * max(abs(premium), 1.0)
         rows.append({
             "check": "P&L without costs less P&L with costs against each path's costs",
-            "series": _series(run.volatility, run.every),
-            "value": float(np.mean(run.free.pnl - run.paid.pnl)),
-            "second_route": float(np.mean(run.paid.costs)),
+            "series": series,
+            "value": float(np.mean(free.pnl - paid.pnl)),
+            "second_route": float(np.mean(paid.costs)),
             "difference": gap,
             "tolerance": tolerance,
             "passed": bool(gap <= tolerance),
@@ -392,10 +506,24 @@ def _checks(p: _Parameters, runs: Sequence[_Run], premium: float, world: _Value)
             "passed": bool(abs(world.price - world.lewis) <= tolerance),
             "note": "",
         })  # fmt: skip
+    second = _second_check(p)
+    if second is not None:
+        rows.append(second)
     frame = pd.DataFrame(rows)
     frame.index = pd.Index(range(1, len(frame) + 1), name="id")
     frame["passed"] = frame["passed"].astype(object)
     return frame
+
+
+def _compare_notice(compare: Compare) -> str:
+    text_ = "Other hedges are compared on the same paths: see the hedgers table."
+    if compare.heston_deltas or compare.second or compare.bands_around == "minimum_variance":
+        text_ += (" Heston's hedgers know the world's true parameters and each day's variance: a "
+                  "best case, since a real one estimates both.")  # fmt: skip
+    if compare.second is not None:
+        text_ += (" The second option trades at the model's value, with no premium for the risk "
+                  "of the volatility.")  # fmt: skip
+    return text_
 
 
 def _notice(p: _Parameters, failed: int, checks: int) -> str:
@@ -417,6 +545,8 @@ def _notice(p: _Parameters, failed: int, checks: int) -> str:
         "A simulated P&L is not a trading result.",
         ADVICE,
     ]
+    if p.compare is not None:
+        parts.insert(1, _compare_notice(p.compare))
     return " ".join(parts)
 
 
@@ -426,8 +556,9 @@ def _run(context: RunContext) -> ExperimentOutput:
     assert context.seed is not None  # the runner requires it (needs_seed)
     times = hedge_times(p.time, p.days_per_year)
     rng = np.random.default_rng(contract_seed(context.seed, _STREAM))
-    spots = world_paths(p.world, spot=p.market.spot, times=times,
-                        dividend_yield=p.dividend_yield, paths=p.paths, rng=rng)  # fmt: skip
+    paths = simulate_world(p.world, spot=p.market.spot, times=times,
+                           dividend_yield=p.dividend_yield, paths=p.paths, rng=rng)  # fmt: skip
+    spots = paths.spot
     premium = _premium(p)
     world = _world_value(p)
     runs = []
@@ -440,7 +571,19 @@ def _run(context: RunContext) -> ExperimentOutput:
             runs.append(_Run(volatility, every, paid, free))
     step = float(times[1] - times[0])
     frontier = _frontier(p, runs, step)
-    checks = _checks(p, runs, premium, world)
+    checked = [(_series(r.volatility, r.every), r.paid, r.free) for r in runs]
+    hedgers: pd.DataFrame | None = None
+    if p.compare is not None:
+        fixed = [Hedger(HedgerSetting(FIXED_DATES, r.every), r.paid, r.free)
+                 for r in runs if r.volatility == p.hedge_volatilities[0]]  # fmt: skip
+        others = compare_hedgers(
+            p.compare, market=p.market, contract=p.contract, world=p.world, paths=paths,
+            times=times, hedge=_hedge(p, premium, p.hedge_volatilities[0], 1, p.cost),
+            every=p.rebalance_every,
+        )  # fmt: skip
+        hedgers = _hedgers(fixed, others)
+        checked += [(f"{h.setting.name}, {h.setting.detail}", h.paid, h.free) for h in others]
+    checks = _checks(p, checked, premium, world)
     done = checks["passed"].dropna()
     failed = int((~done.astype(bool)).sum())
     finest = frontier[frontier["hedge_volatility"] == p.hedge_volatilities[0]].iloc[-1]
@@ -471,6 +614,10 @@ def _run(context: RunContext) -> ExperimentOutput:
         "distribution": Tagged(_distribution(runs), tag),
         "checks": Tagged(checks, tag),
     }
+    if hedgers is not None:
+        tables["hedgers"] = Tagged(hedgers, tag)
+        found = _narrowest(hedgers, p.rebalance_every)
+        scalars |= {name: Tagged(value, tag) for name, value in found.items()}
     return ExperimentOutput(tables=tables, scalars=scalars,
                             notice=_notice(p, failed, len(done)))  # fmt: skip
 
@@ -569,6 +716,7 @@ SCHEMA = KindSchema(
                 _HESTON,
             ),
         }),
+        COMPARE_FIELD,
     ),
 )  # fmt: skip
 
@@ -582,6 +730,7 @@ KIND = ExperimentKind(
         "day_count", "position", "implied_volatility", "hedge_volatilities", "days_per_year",
         "rebalance_every", "paths", "proportional_cost", "contract", "world",
     ),
+    optional_parameters=("compare",),
     parse=_parse,
     run=_run,
     schema=SCHEMA,

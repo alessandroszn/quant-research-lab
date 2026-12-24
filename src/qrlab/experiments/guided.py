@@ -334,6 +334,7 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("hedge_volatilities", F, "Volatilities of the hedge", "Volatilità della copertura"),
         _q("rebalance_every", F, "Days between rebalancing", "Giorni tra i ribilanciamenti"),
         _q("proportional_cost", PCT, "Trading cost of each trade", "Costo di ogni operazione"),
+        _q("compare", F, "Other ways to hedge", "Altri modi di coprire"),
         _q("world", F, "How the spot moves", "Come si muove lo spot"),
     ),
     "projection": (

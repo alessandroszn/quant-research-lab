@@ -2164,6 +2164,18 @@ Seed: required.
 | `world(model = heston).heston.theta` | number | yes | fraction; > 0 | The long-run variance, above 0. |
 | `world(model = heston).heston.sigma` | number | yes | ≥ 0 | The volatility of variance, at least 0. |
 | `world(model = heston).heston.rho` | number | yes | > -1 and < 1 | The correlation of the spot and the variance, between -1 and 1. |
+| `compare` | table | no |  | Optional: other ways to hedge, compared with the fixed dates on the same paths. The Black-Scholes ones use the first hedge volatility. |
+| `compare.leland` | boolean | no |  | Hedge at Leland's volatility, which takes the trading costs into account, at every frequency. |
+| `compare.risk_aversions` | list of number | no |  | Trade only when the hedge drifts out of Whalley and Wilmott's band: one band for each risk aversion. A higher one gives a narrower band; it is per unit of currency, so it depends on the position's size. |
+| `compare.fixed_bands` | list of number | no |  | Trade only when the hedge drifts by more than this many shares from the delta: one band for each. |
+| `compare.heston_deltas` | list of choice | no |  | In a Heston world: hedge with the model's own delta or with the minimum-variance one, at every frequency. The hedger knows the world's parameters and the day's variance, a best case. |
+| `compare.bands_around` | choice | no | `black_scholes`, `minimum_variance` | The delta the bands are drawn around; Black-Scholes's when left out. |
+| `compare.second_option` | table | no |  | In a Heston world: hold another option too, on the same underlying, that takes away the risk of the volatility. |
+| `compare.second_option.type` | choice | yes | `call`, `put` | Call or put. |
+| `compare.second_option.strike` | number | yes | currency units; > 0 | The strike. |
+| `compare.second_option.expiry` | date | yes |  | The expiry date, after the hedged option's. |
+| `compare.second_option.proportional_cost` | number | yes | fraction; ≥ 0 and < 1 | Its trading cost: a share of its value, each way. Options cost more to trade than shares. |
+| `compare.second_option.max_units` | number | yes | > 0 | The most units held, either way, for one option hedged. Without a limit they explode where this option hardly reacts to the volatility. |
 
 Seed: required.
 

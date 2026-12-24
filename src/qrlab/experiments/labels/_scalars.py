@@ -105,6 +105,27 @@ SCALARS: Mapping[str, Label] = {
     "finest_mean_cost": _l(
         "Mean cost, finest rebalancing", "Costo medio, ribilanciamento più frequente", M
     ),
+    "reference_every_days": _l(
+        "Fixed dates compared with (days)", "Date fisse di confronto (giorni)", K
+    ),
+    "reference_mean_cost": _l("Mean cost of those dates", "Costo medio di quelle date", M),
+    "reference_sd_pnl": _l(
+        "Standard deviation of the P&L on those dates",
+        "Deviazione standard del P&L in quelle date",
+        M,
+    ),
+    "narrowest_hedger": _l(
+        "Narrowest hedge at that cost",
+        "Copertura più stretta a quel costo",
+        T,
+        "The hedge with the smallest standard deviation among those that cost no more.",
+        "La copertura con la deviazione standard minore tra quelle che non costano di più.",
+    ),
+    "narrowest_detail": _l("Its setting", "La sua impostazione", T),
+    "narrowest_mean_cost": _l("Its mean cost", "Il suo costo medio", M),
+    "narrowest_sd_pnl": _l(
+        "Its standard deviation of the P&L", "La sua deviazione standard del P&L", M
+    ),
     "configurations_tried": _l("Configurations tried", "Configurazioni provate", K),
     "dsr_best_variant": _l("Best variant", "Variante migliore", T),
     "dsr_probability": _l("Deflated Sharpe: probability", "Sharpe deflazionato: probabilità", P),

@@ -10,7 +10,8 @@ results/example-option-pricing-exotics-mc results/example-vol-surface
 results/example-vol-surface-svi results/example-option-pricing-heston-mc
 results/example-vol-surface-heston results/example-hedging-lab
 results/example-hedging-lab-heston results/example-history-lab-protection
-results/example-option-pricing-position``
+results/example-option-pricing-position results/example-hedging-lab-costs
+results/example-hedging-lab-heston-hedgers``
 
 The last folders are optional: with the next two, the three figures of the numerical methods
 (17.2c) are drawn too; with the two after, the three of Monte Carlo (17.3b); with the next,
@@ -18,8 +19,8 @@ the three of the exotic options (17.4c); with the next two, the three of the vol
 surfaces (17.5c), from the SSVI and the raw SVI example; with the last two, the three of
 Heston (17.6c), from the paths example and the surface example with Heston; with the
 two after, the two of delta hedging (17.7a), from the GBM and the Heston examples; with the
-next, the protected sleeve through history (17.7b); with the last, a collar as one position
-across the spot (17.7c).
+next, the protected sleeve through history (17.7b); with the next, a collar as one position
+across the spot (17.7c); with the last two, the hedgers' width against their cost (21.5).
 
 The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
 the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds, and Heston's
@@ -97,6 +98,7 @@ HESTON_FIGURES = ("cos-range.png", "scheme-bias.png", "heston-and-surface.png")
 HEDGING_FIGURES = ("hedging-frontier.png", "hedging-distributions.png")
 PROTECTION_FIGURES = ("protection-history.png",)
 POSITION_FIGURES = ("position-collar.png",)
+HEDGER_FIGURES = ("hedgers-compared.png",)
 _SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
@@ -654,6 +656,35 @@ def hedging_distribution_figure(gbm_run: Path) -> bytes:
     return _png(figure)
 
 
+def hedgers_figure(costs_run: Path, heston_run: Path) -> bytes:
+    """Draw each hedger's width against its mean cost, in a GBM and in a Heston world (21.5)."""
+    figure, axes = plt.subplots(1, 2, figsize=(12.0, 4.6))
+    titles = (
+        "Constant volatility: the bands are below the fixed dates at every cost",
+        "Heston world: only a second option takes away the risk of the volatility",
+    )
+    for axis, run, title in zip(axes, (costs_run, heston_run), titles, strict=True):
+        # Rounded: the last digits depend on the NumPy version, and would move a few pixels.
+        table = pd.read_csv(run / "hedgers.csv").round({"mean_cost": 9, "sd_pnl": 9})
+        for name, rows in table.groupby("hedger", sort=False):
+            fixed = name == "Fixed dates"
+            axis.plot(rows["mean_cost"], rows["sd_pnl"], marker="o", linewidth=1.5,
+                      color="0.35" if fixed else None, linestyle="--" if fixed else "-",
+                      label="Fixed dates, Black-Scholes" if fixed else str(name))  # fmt: skip
+        axis.set_xscale("log")
+        axis.xaxis.set_major_locator(mpl.ticker.FixedLocator([0.08, 0.1, 0.15, 0.2, 0.3, 0.5]))
+        axis.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        axis.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+        axis.set_ylim(bottom=0.0)
+        axis.set_xlabel("Mean cost (discounted)")
+        axis.set_ylabel("Standard deviation of the P&L")
+        axis.set_title(title, fontsize=9)
+        axis.grid(alpha=0.3)
+        axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def protection_figure(history_run: Path) -> bytes:
     """Draw a protected sleeve against its block through history, with its rolls marked."""
     path = pd.read_csv(history_run / "path.csv", index_col=0, parse_dates=True)
@@ -725,11 +756,11 @@ def position_figure(position_run: Path) -> bytes:
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7, 9, 11, 13, 14, 15):
+    if len(args) not in (2, 4, 6, 7, 9, 11, 13, 14, 15, 17):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
               "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN "
               "[HESTON_PATHS_RUN HESTON_SURFACE_RUN [HEDGING_RUN HEDGING_HESTON_RUN "
-              "[PROTECTION_RUN [POSITION_RUN]]]]]]]]",
+              "[PROTECTION_RUN [POSITION_RUN [HEDGERS_RUN HEDGERS_HESTON_RUN]]]]]]]]]",
               file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
@@ -767,8 +798,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / HEDGING_FIGURES[1]).write_bytes(hedging_distribution_figure(gbm))
     if len(args) >= 14:
         (out / PROTECTION_FIGURES[0]).write_bytes(protection_figure(Path(args[13])))
-    if len(args) == 15:
+    if len(args) >= 15:
         (out / POSITION_FIGURES[0]).write_bytes(position_figure(Path(args[14])))
+    if len(args) == 17:
+        (out / HEDGER_FIGURES[0]).write_bytes(hedgers_figure(Path(args[15]), Path(args[16])))
     return 0
 
 

@@ -218,6 +218,12 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Con la deriva uguale al tasso, il P&L medio senza costi deve essere il premio meno "
             "il valore nel mondo: la tabella dei controlli lo verifica in ogni copertura.",
         ),
+        Note(
+            "A hedge that uses Heston's model knows the world's true parameters and each day's "
+            "variance: a best case, since a real hedger estimates both.",
+            "Una copertura che usa il modello di Heston conosce i parametri veri del mondo e la "
+            "varianza di ogni giorno: è il caso migliore, perché nella realtà si stimano.",
+        ),
     ),
     "vol_surface": (
         Note(

@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Other ways to hedge, compared at the same cost** (step 21.5, design note
+  `docs/design/21.5-hedging-with-costs.md`).
+  - **In the library:** `leland_volatility`, `whalley_wilmott_band` and `hedge_paths`, which hedges
+    with any target, a band around it and a `SecondOption`; `delta_hedge` now calls it, with the
+    same results. For Heston, `heston_surface` (value, delta and slope in the variance at many
+    points at once), `minimum_variance_delta` and `vega_neutral_hedge`. `simulate_world` also
+    returns the variance of each path, and `HedgeOutcome` the number of trades.
+  - **In `hedging_lab`:** the optional table `[parameters.compare]`. The run adds the table
+    `hedgers`, with each hedge beside the fixed dates that cost the same, a chart of the width
+    against the cost, and the checks for every hedge. New examples:
+    `example_hedging_lab_costs.toml` and `example_hedging_lab_heston_hedgers.toml`.
+  - **Refused:** Heston's hedges in a world without Heston, a second option that does not expire
+    later, a band by risk aversion with no costs, and Leland's volatility below zero.
 - **Double and partial-time barriers** (step 21.4, design note
   `docs/design/21.4-double-partial-barriers.md`).
   - **In the library:** `DoubleBarrier` (a level on each side of the spot) and `BarrierWindow` (a

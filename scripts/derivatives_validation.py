@@ -23,7 +23,9 @@ tried on 300 random options. Jumps on Heston (21.3) are set beside published pri
 ``BatesEngine`` and an exact simulation of barriers. Double and partial-time barriers (21.4) are
 set beside Haug's table, a second formula, the grid, the paths and QuantLib. Delta hedging (17.7a)
 has no QuantLib counterpart: its simulated width is set beside the leading order and Derman and
-Kamal's formula, and its means beside the identity they must meet.
+Kamal's formula, and its means beside the identity they must meet. So have the other hedgers
+(21.5): their means are set beside the same identity, Heston's deltas beside the direct formula,
+and the widths beside the first row of a published table.
 """
 
 from __future__ import annotations
@@ -102,11 +104,26 @@ from qrlab.derivatives import (
 from qrlab.derivatives.hedging import (
     GbmWorld,
     Hedge,
+    HedgeOutcome,
+    HestonWorld,
+    SecondOption,
+    bs_delta,
+    bs_gamma,
     delta_hedge,
+    hedge_paths,
     hedge_times,
     leading_cost,
     leading_width,
+    leland_volatility,
+    simulate_world,
+    whalley_wilmott_band,
     world_paths,
+)
+from qrlab.derivatives.heston_hedge import (
+    HestonGreeks,
+    heston_surface,
+    minimum_variance_delta,
+    vega_neutral_hedge,
 )
 from qrlab.derivatives.monte_carlo import Generator
 from qrlab.derivatives.surface import VolSurface
@@ -1739,8 +1756,87 @@ def page(ql: Any) -> str:
         "Hedged at the world's volatility the width falls with the step; hedged at the",
         "implied one it stays: the P&L then depends on each path's gamma.",
         "",
+        *_hedger_lines(),
     ]
     return "\n".join(lines)
+
+
+def _hedger_lines() -> list[str]:
+    """Return the page's section on the other hedgers (21.5)."""
+    lines = [
+        "### With a band, with Heston's deltas and with a second option",
+        "",
+        "A call sold at the world's own value, S = K = 100, one year, a rate and a drift of 2 %,",
+        f"on {HEDGING_PATHS:,} paths of 252 days. The identity holds for each of these hedges:",
+        "without costs the mean P&L is zero.",
+        "",
+        "In a GBM world at 20 %, with costs of 0.05 % each way (the mean P&L is the same hedge's",
+        "without them). The last column is the width of fixed dates at the same cost, read between",
+        "a trade every 63, 21, 5 and 1 days:",
+        "",
+        "| Hedge | Mean P&L (s.e.) | Within 4 s.e. | Mean cost | Width | Dates at that cost |",
+        "|---|---:|---|---:|---:|---:|",
+    ]
+    lines += [
+        f"| {row['hedge']} | {row['mean']:+.4f} ({row['standard_error']:.4f}) | "
+        f"{_YES_NO[row['within']]} | {row['cost']:.4f} | {row['width']:.4f} | "
+        f"{row['same']:.4f} |"
+        for row in band_rows()
+    ]
+    worlds = heston_hedge_rows()
+    lines += [
+        "",
+        "In a Heston world (today's and long-run variance 0.04, kappa 2, sigma 0.5, rho -0.7), a",
+        "trade every 5 days and no costs. The second option is a call at 110 for 1.25 years, at",
+        "most 3 units:",
+        "",
+        "| Hedge | Mean P&L (s.e.) | Within 4 s.e. | Width |",
+        "|---|---:|---|---:|",
+    ]
+    lines += [
+        f"| {row['hedge']} | {row['mean']:+.4f} ({row['standard_error']:.4f}) | "
+        f"{_YES_NO[row['within']]} | {row['width']:.4f} |"
+        for row in worlds
+    ]
+    lines += [
+        "",
+        "Heston's own delta is wider than Black-Scholes's: it assumes that the variance stays",
+        "still when the price moves, and here it does not. The minimum-variance delta takes that",
+        "in.",
+        "",
+        "**The deltas on the grid** against the direct formula, the largest gaps over 60 random",
+        "spots (50 to 180, half of them within 3 of the strike) and variances (0.005 to 0.4):",
+        "",
+        "| Days left | Value | Delta | Slope in the variance |",
+        "|---:|---:|---:|---:|",
+    ]
+    lines += [
+        f"| {row['days']:.0f} | {row['value']:.1e} | {row['delta']:.1e} | {row['slope']:.1e} |"
+        for row in surface_gaps()
+    ]
+    lines += [
+        "",
+        "**A published table, only partly reproduced.** Daglish and Neely (*Optimal discrete",
+        "hedging in the Heston Stochastic Volatility Model*, Table 2) print the widths of a hedge",
+        "on a one-year call at 49 with a spot of 50, and a second call at 47.5:",
+        "",
+        "| Years between trades | Hedge | Ours (s.e.) | Printed |",
+        "|---:|---|---:|---:|",
+    ]
+    lines += [
+        f"| {row['years']:g} | {row['hedge']} | {row['width']:.3f} ({row['error']:.3f}) | "
+        f"{row['printed']:.3f} |"
+        for row in published_hedge_rows()
+    ]
+    lines += [
+        "",
+        "The shortest interval agrees within 5 %. At longer ones their widths grow much faster",
+        "than ours, and at 0.1 years a delta hedge is wider than no hedge at all, which they print",
+        "as 6.83. The paper does not explain it. So only the first interval is tested, as a",
+        "comparison and not as a proof.",
+        "",
+    ]
+    return lines
 
 
 HEDGING_SEED = 1707
@@ -2212,6 +2308,170 @@ def hedging_rows() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
                      "gap": closed, "sd": None,
                      "within": abs(quadrature - closed) <= 1e-9 * closed})  # fmt: skip
     return widths, identity
+
+
+_HEDGE_WORLD = HestonParameters(v0=0.04, kappa=2.0, theta=0.04, sigma=0.5, rho=-0.7)
+
+
+def _hedge_row(name: str, free: HedgeOutcome, paid: HedgeOutcome) -> dict[str, Any]:
+    mean = float(free.pnl.mean())
+    error = float(free.pnl.std(ddof=1)) / math.sqrt(free.pnl.size)
+    return {"hedge": name, "mean": mean, "standard_error": error, "within": abs(mean) <= 4 * error,
+            "cost": float(paid.costs.mean()), "width": float(paid.pnl.std(ddof=1))}  # fmt: skip
+
+
+def band_rows() -> list[dict[str, Any]]:
+    """Return Leland's hedge and the bands beside fixed dates at the same cost (note 21.5)."""
+    times = hedge_times(1.0, 252)
+    rng = np.random.default_rng([HEDGING_SEED, 215])
+    spots = world_paths(GbmWorld(drift=0.02, volatility=0.20), spot=100.0, times=times,
+                        dividend_yield=0.0, paths=HEDGING_PATHS, rng=rng)  # fmt: skip
+    premium = bsm_value(CALL, spot=100.0, strike=100.0, time=1.0, rate=0.02, dividend_yield=0.0,
+                        volatility=0.20).price  # fmt: skip
+    common = {"strike": 100.0, "rate": 0.02, "dividend_yield": 0.0, "volatility": 0.20}
+    left = [1.0 - float(t) for t in times[:-1]]
+    deltas = [bs_delta(CALL, spots[:, i], time=t, **common) for i, t in enumerate(left)]
+    gammas = [bs_gamma(spots[:, i], time=t, **common) for i, t in enumerate(left)]
+
+    def hedge(cost: float, every: int, volatility: float = 0.20) -> Hedge:
+        return Hedge(CALL, 100.0, rate=0.02, dividend_yield=0.0, premium=premium,
+                     volatility=volatility, every=every, cost=cost)  # fmt: skip
+
+    fixed = [delta_hedge(spots, times, hedge(0.0005, k)) for k in (63, 21, 5, 1)]
+    logs = [math.log(float(out.costs.mean())) for out in fixed]
+    widths = [float(out.pnl.std(ddof=1)) for out in fixed]
+    rows = []
+    leland = leland_volatility(0.20, cost=0.0005, interval=1 / 252, position="short")
+    rows.append(_hedge_row("Leland's volatility, every day",
+                           delta_hedge(spots, times, hedge(0.0, 1, leland)),
+                           delta_hedge(spots, times, hedge(0.0005, 1, leland))))  # fmt: skip
+    for risk in (0.1, 1.0, 10.0):
+        band = [whalley_wilmott_band(spots[:, i], gammas[i], cost=0.0005, risk_aversion=risk,
+                                     time=t, rate=0.02) for i, t in enumerate(left)]  # fmt: skip
+        free, paid = (hedge_paths(spots, times, hedge(c, 1), deltas.__getitem__,
+                                  band=band.__getitem__) for c in (0.0, 0.0005))  # fmt: skip
+        rows.append(_hedge_row(f"Band, risk aversion {risk:g}", free, paid))
+    for row in rows:
+        row["same"] = float(np.interp(math.log(row["cost"]), logs, widths))
+    return rows
+
+
+def heston_hedge_rows() -> list[dict[str, Any]]:
+    """Return four hedges every 5 days in a Heston world, without costs (note 21.5)."""
+    p, times = _HEDGE_WORLD, hedge_times(1.0, 252)
+    rng = np.random.default_rng([HEDGING_SEED, 216])
+    world = simulate_world(HestonWorld(drift=0.02, parameters=p), spot=100.0, times=times,
+                           dividend_yield=0.0, paths=HEDGING_PATHS, rng=rng)  # fmt: skip
+    spots, variance = world.spot, world.variance
+    assert variance is not None
+
+    def greeks(i: int, strike: float, expiry: float) -> HestonGreeks:
+        return heston_surface(CALL, spots[:, i], variance[:, i], strike=strike,
+                              time=expiry - float(times[i]), rate=0.02, dividend_yield=0.0,
+                              parameters=p)  # fmt: skip
+
+    dates = range(0, 252, 5)
+    first = {i: greeks(i, 100.0, 1.0) for i in dates}
+    second = {i: greeks(i, 110.0, 1.25) for i in (*dates, 252)}
+    pair = {i: vega_neutral_hedge(first[i], second[i], max_units=3.0) for i in dates}
+    premium = heston_lewis(CALL, forward=100.0 * math.exp(0.02), strike=100.0, time=1.0,
+                           discount=math.exp(-0.02), parameters=p).price  # fmt: skip
+    volatility = bsm_implied_volatility(premium, CALL, spot=100.0, strike=100.0, time=1.0,
+                                        rate=0.02, dividend_yield=0.0)  # fmt: skip
+    hedge = Hedge(CALL, 100.0, rate=0.02, dividend_yield=0.0, premium=premium,
+                  volatility=volatility, every=5, cost=0.0)  # fmt: skip
+    outcomes = {
+        "Black-Scholes delta": delta_hedge(spots, times, hedge),
+        "Heston's delta": hedge_paths(spots, times, hedge, lambda i: first[i].delta),
+        "Minimum-variance delta": hedge_paths(
+            spots, times, hedge, lambda i: minimum_variance_delta(first[i], spots[:, i], p)),
+        "With a second option": hedge_paths(
+            spots, times, hedge, lambda i: pair[i].shares,
+            second=SecondOption(lambda i: second[i].value, lambda i: pair[i].units, 0.0)),
+    }  # fmt: skip
+    return [_hedge_row(name, out, out) for name, out in outcomes.items()]
+
+
+def surface_gaps() -> list[dict[str, float]]:
+    """Return Heston's surface against COS, the largest gaps with 252, 20 and 1 days left."""
+    p, rng = _HEDGE_WORLD, np.random.default_rng([HEDGING_SEED, 217])
+    rows = []
+    for days in (252, 20, 1):
+        time = days / 252
+        spot = np.concatenate([rng.uniform(50, 180, 30), rng.uniform(97, 103, 30)])
+        variance = rng.uniform(0.005, 0.4, 60)
+        grid = heston_surface(CALL, spot, variance, strike=100.0, time=time, rate=0.02,
+                              dividend_yield=0.0, parameters=p)  # fmt: skip
+        gaps = np.zeros(3)
+        for i in range(spot.size):
+
+            def at(v: float, s: float = float(spot[i]), t: float = time) -> tuple[float, float]:
+                out = heston_cos(CALL, forward=s * math.exp(0.02 * t), strikes=[100.0], time=t,
+                                 discount=math.exp(-0.02 * t),
+                                 parameters=replace(p, v0=v))  # fmt: skip
+                return float(out.price[0]), float(out.delta[0]) * math.exp(0.02 * t)
+
+            v = float(variance[i])
+            value, delta = at(v)
+            slope = (at(1.001 * v)[0] - at(0.999 * v)[0]) / (0.002 * v)
+            gaps = np.maximum(gaps, np.abs([grid.value[i] - value, grid.delta[i] - delta,
+                                            grid.variance_slope[i] - slope]))  # fmt: skip
+        rows.append({"days": float(days), "value": float(gaps[0]), "delta": float(gaps[1]),
+                     "slope": float(gaps[2])})  # fmt: skip
+    return rows
+
+
+def published_hedge_rows() -> list[dict[str, Any]]:
+    """Return three intervals of Daglish and Neely's Table 2 beside ours (note 21.5).
+
+    As in their paper, the gains earn no interest and are not discounted, and the second option
+    is not held where either slope in the variance is below 0.1.
+    """
+    p = HestonParameters(v0=0.04, kappa=2.0, theta=0.04, sigma=0.2, rho=0.1)
+    times = hedge_times(1.0, 1000)
+    rng = np.random.default_rng([HEDGING_SEED, 218])
+    world = simulate_world(HestonWorld(drift=-0.01, parameters=p, scheme="euler"), spot=50.0,
+                           times=times, dividend_yield=0.03, paths=PUBLISHED_HEDGE_PATHS,
+                           rng=rng)  # fmt: skip
+    spots, variance = world.spot, world.variance
+    assert variance is not None
+
+    def greeks(i: int, strike: float) -> HestonGreeks:
+        return heston_surface(CALL, spots[:, i], variance[:, i], strike=strike,
+                              time=1.0 - float(times[i]), rate=0.02, dividend_yield=0.03,
+                              parameters=p)  # fmt: skip
+
+    dates = range(0, 1000, 5)
+    first = {i: greeks(i, 49.0) for i in dates}
+    second = {i: greeks(i, 47.5) for i in dates}
+    units = {i: np.where((first[i].variance_slope < 0.1) | (second[i].variance_slope < 0.1), 0.0,
+                         vega_neutral_hedge(first[i], second[i], max_units=1e9).units)
+             for i in dates}  # fmt: skip
+    values = {i: g.value for i, g in second.items()}
+    values[1000] = np.maximum(spots[:, 1000] - 47.5, 0.0)  # it expires with the first
+    pair = SecondOption(values.__getitem__, units.__getitem__, 0.0)
+    rows = []
+    for every, delta_printed, pair_printed in PUBLISHED_WIDTHS:
+        hedge = Hedge(CALL, 49.0, rate=0.0, dividend_yield=0.03, premium=0.0, volatility=0.2,
+                      every=every, cost=0.0)  # fmt: skip
+        outcomes = (
+            ("Heston's delta", delta_printed,
+             hedge_paths(spots, times, hedge, lambda i: first[i].delta)),
+            ("With a second option", pair_printed,
+             hedge_paths(spots, times, hedge,
+                         lambda i: first[i].delta - units[i] * second[i].delta, second=pair)),
+        )  # fmt: skip
+        for name, printed, out in outcomes:
+            width = float(out.pnl.std(ddof=1))
+            fourth = float(np.mean((out.pnl - out.pnl.mean()) ** 4))
+            error = math.sqrt((fourth - width**4) / out.pnl.size) / (2 * width)
+            rows.append({"years": every / 1000, "hedge": name, "width": width, "error": error,
+                         "printed": printed})  # fmt: skip
+    return rows
+
+
+PUBLISHED_WIDTHS = ((5, 0.6957, 0.1840), (10, 0.9535, 0.4838), (100, 8.1001, 5.6697))
+PUBLISHED_HEDGE_PATHS = 6_000
 
 
 _SURFACE_DAYS = (31, 90, 181, 365, 731)  # the 17.5 example's expiries, from 2026-01-02

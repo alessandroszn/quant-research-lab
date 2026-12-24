@@ -148,6 +148,12 @@ DATED_LONG_CHARTS: Mapping[tuple[str, str], str] = {
 """(kind, table) -> the grouping column of a long table over dates: one line per group and
 numeric column, the groups sharing their dates."""
 
+CURVE_CHARTS: Mapping[tuple[str, str], tuple[str, str]] = {
+    ("hedging_lab", "hedgers"): ("hedger", "sd_pnl"),  # 21.5: width against mean cost
+}
+"""(kind, table) -> the grouping column of a long table and the column drawn, for groups that
+each have their own values of the numeric index: one line per group through its own points."""
+
 WIDE_CHARTS: Mapping[tuple[str, str], tuple[str, ...]] = {
     ("option_pricing", "position"): ("value", "payoff_at_expiry", "profit_at_expiry"),  # 17.7c
     ("options_lab", "profile"): (  # 22.10c

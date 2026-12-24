@@ -1,0 +1,64 @@
+# Example experiment: hedgers who know that the volatility moves (design note 21.5).
+# Run with: uv run qrlab run configs/experiments/example_hedging_lab_heston_hedgers.toml
+# The call and the Heston world of example_hedging_lab_heston.toml, with costs of 0.05 % on the
+# shares. Black-Scholes on fixed dates is compared with Heston's own delta, with the
+# minimum-variance delta and bands around it, and with a second option that expires later and
+# costs 1 % to trade. Heston's hedgers know the true parameters and each day's variance: a best
+# case. Made-up inputs: a model simulated, not a trading result.
+
+[experiment]
+name = "example-hedging-lab-heston-hedgers"
+kind = "hedging_lab"
+hypothesis = "descriptive"
+seed = 177
+
+[inputs]
+
+[parameters]
+valuation_date = 2026-12-31
+spot = 100
+underlying = "INDEX"
+currency = "EUR"
+rate = 0.02
+dividend_yield = 0.0
+day_count = "ACT/365F"
+position = "short"
+implied_volatility = 0.185161
+hedge_volatilities = [0.185161]
+days_per_year = 252
+rebalance_every = [63, 21, 5, 1]
+paths = 20000
+proportional_cost = 0.0005
+
+[parameters.contract]
+type = "call"
+strike = 100
+expiry = 2027-12-31
+
+
+[parameters.compare]
+risk_aversions = [0.1, 1, 10]          # one band each, per unit of currency
+heston_deltas = ["model", "minimum_variance"]
+bands_around = "minimum_variance"      # or "black_scholes"
+
+[parameters.compare.second_option]
+type = "call"
+strike = 110
+expiry = 2028-03-31
+proportional_cost = 0.01               # options cost more to trade than shares
+max_units = 3
+
+[parameters.world]
+model = "heston"
+drift = 0.02
+scheme = "qe_m"
+
+[parameters.world.heston]
+v0 = 0.04
+kappa = 2.0
+theta = 0.04
+sigma = 0.5
+rho = -0.7
+
+[output]
+directory = "../../results/example-hedging-lab-heston-hedgers"

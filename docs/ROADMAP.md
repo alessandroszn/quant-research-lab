@@ -821,10 +821,11 @@ in the owner's report.**
   `watched_until` and `watched_from`.
 - Checked against Haug's table, a second formula for each, and QuantLib where it is right.
 
-### 21.5 Hedging with costs, and with a better model (8–12 h)
-- Leland's volatility.
-- A no-trade band.
-- A Heston-aware hedger and a vega hedge.
+### 21.5 Hedging with costs, and with a better model (8–12 h) — done
+- Leland's volatility, a no-trade band, Heston's two deltas and a second option, compared with fixed
+  dates on the same paths. In `hedging_lab`, the table `[parameters.compare]`.
+- Checked against hand examples, the mean every hedge must have, the direct formula for Heston's
+  deltas, and the shortest interval of a published table (the paper does not explain the others).
 
 ### 21.6 Stochastic local volatility (12–18 h)
 - Heston with a leverage function, by the particle method.

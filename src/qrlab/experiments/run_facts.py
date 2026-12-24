@@ -322,7 +322,13 @@ def _days_to_expiry(days: list[int]) -> list[RunFact]:
 
 
 def _hedges(p: Mapping[str, object], _files: Mapping[str, FileFacts]) -> list[RunFact]:
-    hedges = _size(p.get("hedge_volatilities")) * _size(p.get("rebalance_every"))
+    dates = _size(p.get("rebalance_every"))
+    hedges = _size(p.get("hedge_volatilities")) * dates
+    compare = p.get("compare")
+    if isinstance(compare, Mapping):  # 21.5: the other hedgers, at every frequency or one each
+        every = bool(compare.get("leland")) + bool(compare.get("second_option"))
+        hedges += dates * (every + _size(compare.get("heston_deltas")))
+        hedges += _size(compare.get("risk_aversions")) + _size(compare.get("fixed_bands"))
     return [_count("Hedges compared", "Coperture a confronto", hedges)] if hedges else []
 
 

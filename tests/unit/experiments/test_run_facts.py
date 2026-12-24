@@ -179,6 +179,14 @@ def test_options_and_hedges() -> None:
     assert (last.value("en"), last.warning) == ("0", True)
     hedges = {"hedge_volatilities": [0.2, 0.3], "rebalance_every": [1, 5, 21]}
     assert _told(run_facts("hedging_lab", hedges)) == {"Hedges compared": "6"}
+    others = {
+        "leland": True,
+        "risk_aversions": [1],
+        "heston_deltas": ["model"],
+        "second_option": {"strike": 110},
+    }
+    more = run_facts("hedging_lab", {**hedges, "compare": others})
+    assert _told(more) == {"Hedges compared": "16"}  # 6, three hedgers at 3 frequencies, a band
 
 
 @pytest.mark.parametrize(

@@ -543,6 +543,14 @@ NAMES: Names = {
     # --- hedging
     "hedging_lab:position": ("You sell or buy the option", "Vendi o compri l'opzione"),
     "implied_volatility": ("Volatility in the price", "Volatilità nel prezzo"),
+    "compare": ("Other ways to hedge", "Altri modi di coprire"),
+    "leland": ("Leland's volatility", "Volatilità di Leland"),
+    "risk_aversions": ("Bands by risk aversion", "Bande per avversione al rischio"),
+    "fixed_bands": ("Bands of fixed width", "Bande di larghezza fissa"),
+    "heston_deltas": ("Heston's deltas", "Delta di Heston"),
+    "bands_around": ("Bands drawn around", "Bande attorno a"),
+    "second_option": ("A second option", "Una seconda opzione"),
+    "max_units": ("Most units held", "Unità massime tenute"),
     "hedge_volatilities": ("Volatilities used to hedge", "Volatilità usate per coprire"),
     "days_per_year": ("Trading days in a year", "Giorni di borsa in un anno"),
     "proportional_cost": ("Cost of each trade", "Costo di ogni operazione"),
@@ -918,6 +926,16 @@ CHOICES: Names = {
     "ssvi": ("One surface (SSVI)", "Una superficie (SSVI)"),
     "synthetic": ("Made up from a surface", "Inventate da una superficie"),
     "file": ("From a file", "Da un file"),
+    "heston_deltas=model": ("the model's delta", "il delta del modello"),
+    "heston_deltas=minimum_variance": (
+        "the minimum-variance delta",
+        "il delta a varianza minima",
+    ),
+    "bands_around=minimum_variance": (
+        "Heston's minimum-variance delta",
+        "il delta a varianza minima di Heston",
+    ),
+    "bands_around=black_scholes": ("Black-Scholes's delta", "il delta di Black-Scholes"),
     "short": ("sell", "vendi"),
     "long": ("buy", "compri"),
     # --- portfolio report
@@ -1258,7 +1276,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
     """),
     "hedging_lab": _layout("""
         contracts: contract position implied_volatility
-        strategy: hedge_volatilities rebalance_every proportional_cost
+        strategy: hedge_volatilities rebalance_every proportional_cost compare
         market: spot rate dividend_yield valuation_date currency underlying day_count
         method: world
         simulation: paths days_per_year
