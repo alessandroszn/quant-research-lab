@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Jumps in the price on Heston, the model of Bates** (step 21.3, design note `docs/design/21.3-bates.md`).
+  - **In the library:** `qrlab.derivatives.PriceJumps` (jumps a year, the average jump as a share of the
+    price, the deviation of its logarithm), taken by every Heston function of the characteristic
+    function and by `heston_monte_carlo`. A barrier watched continuously has its bridge cut at every
+    jump's time.
+  - **In `option_pricing`:** the optional table `[parameters.jumps]` with `model = "heston"`, by formula
+    or on paths. The run adds the value and the smile without the jumps, the derivatives in the
+    three parameters and a table of the jumps by expiry. New example:
+    `example_option_pricing_bates.toml`.
+  - **Refused:** jumps on the grid, with American options, or more than 200 expected on paths.
 - **American options under Heston** (step 21.2, design note `docs/design/21.2-heston-american.md`).
   - **On the grid:** `heston_grid` and `heston_pde_value` take American calls and puts, exercised at any
     time or on equal dates (`exercise_dates`), and give the critical spot over time.
@@ -512,6 +522,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **The far end of Heston's smile could show rounding** (step 21.3). Where an option is worth less than a
+  hundred-millionth on a forward of 100, its implied volatility came from COS's last digits: 7.9 %
+  in a case where the smile was near 7.2 %. Those points are now left empty.
 - **A swap fund's collateral was read as its exposure** (step 20.6). The file such a fund publishes
   lists the shares its bank left as a guarantee, not what you are exposed to. The look-through now
   refuses it for a fund marked `synthetic` and asks for its index's holdings, for example from a

@@ -19,8 +19,10 @@ characteristic function, by COS and by Lewis's integral, and calibrated to quote
 full-truncation Euler (17.6), and :mod:`qrlab.derivatives.heston_pde` on a grid in the
 spot and the variance, by ADI schemes (21.1), with American exercise there and, by
 :mod:`qrlab.derivatives.heston_least_squares`, on paths between a low and a high estimate
-(21.2); :mod:`qrlab.derivatives.hedging` delta hedging
-simulated on discrete dates with costs, in a GBM or a Heston world, and
+(21.2); :mod:`qrlab.derivatives.jumps` Merton's jumps in the price, which make Heston's model
+Bates's, by the characteristic function and on paths (21.3);
+:mod:`qrlab.derivatives.hedging` delta hedging simulated on discrete dates with costs, in
+a GBM or a Heston world, and
 :mod:`qrlab.derivatives.protection` puts and collars rolled on a building block, priced by a
 stated rule, and :mod:`qrlab.derivatives.positions` the payoff of a position of options at
 expiry, its bounds and its break-evens (17.7); :mod:`qrlab.derivatives.strategies` options of
@@ -144,6 +146,7 @@ from qrlab.derivatives.heston_least_squares import (
     heston_least_squares,
 )
 from qrlab.derivatives.heston_monte_carlo import (
+    MAX_EXPECTED_JUMPS,
     PSI_CRITICAL,
     SCHEMES,
     HestonMonteCarloValue,
@@ -167,6 +170,7 @@ from qrlab.derivatives.heston_pde import (
     heston_grid,
     heston_pde_value,
 )
+from qrlab.derivatives.jumps import JUMP_TAIL, PriceJumps
 from qrlab.derivatives.lattice import (
     MIN_STEPS,
     NumericalValue,
@@ -292,8 +296,10 @@ __all__ = [
     "COS_WIDTH",
     "FEWEST_IN_THE_MONEY",
     "HESTON_RANGE_CHECK",
+    "JUMP_TAIL",
     "MAX_CELLS",
     "MAX_COS_TERMS",
+    "MAX_EXPECTED_JUMPS",
     "MAX_INNER_PATHS",
     "MAX_POLICY_ITERATIONS",
     "MAX_VOLATILITY",
@@ -377,6 +383,7 @@ __all__ = [
     "ParityForward",
     "Payoff",
     "Position",
+    "PriceJumps",
     "Pricing",
     "Scheme",
     "Sleeve",

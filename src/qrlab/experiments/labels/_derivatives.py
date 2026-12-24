@@ -226,6 +226,44 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "highest_variance": _l(
                 "Highest variance of the grid", "Varianza più alta della griglia", N
             ),
+            # jumps in the price (21.3)
+            "d_jump_intensity": _l(
+                "Derivative in the jumps a year",
+                "Derivata nei salti all'anno",
+                M,
+                "Central differences, per one more jump a year.",
+                "Differenze centrate, per un salto in più all'anno.",
+            ),
+            "d_jump_average": _l(
+                "Derivative in the average jump",
+                "Derivata nel salto medio",
+                M,
+                "Central differences, per 1.00 of the average jump, which is 100 % of the price.",
+                "Differenze centrate, per 1,00 di salto medio, cioè il 100 % del prezzo.",
+            ),
+            "d_jump_volatility": _l(
+                "Derivative in the spread of the jumps",
+                "Derivata nella dispersione dei salti",
+                M,
+                "Central differences, per 1.00 of the logarithm's standard deviation.",
+                "Differenze centrate, per 1,00 di deviazione standard del logaritmo.",
+            ),
+            "without_jumps": _l(
+                "Value without the jumps",
+                "Valore senza i salti",
+                M,
+                "The same model with its other parameters unchanged; the difference mixes the "
+                "jumps' shape with the variance they add.",
+                "Lo stesso modello, con gli altri parametri invariati; la differenza unisce la "
+                "forma dei salti e la varianza che aggiungono.",
+            ),
+            "without_jumps_error": _l(
+                "Standard error without the jumps",
+                "Errore standard senza i salti",
+                M,
+                "Empty where that value is a formula's.",
+                "Vuoto dove quel valore viene da una formula.",
+            ),
             # American options under Heston (21.2)
             "european": _l(
                 "The European option, by COS",
@@ -444,9 +482,58 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
                 "Implied volatility",
                 "Volatilità implicita",
                 P,
-                "Black-76's, of Heston's out-of-the-money value; empty where none gives it.",
+                "Black-76's, of Heston's out-of-the-money value; empty where none gives it or "
+                "where the value is too small to read.",
                 "Quella di Black-76, del valore out-of-the-money di Heston; vuota dove nessuna lo "
-                "dà.",
+                "dà o dove il valore è troppo piccolo per leggerla.",
+            ),
+            "without_jumps": _l(  # 21.3
+                "Implied volatility without the jumps",
+                "Volatilità implicita senza i salti",
+                P,
+                "The same model with its other parameters unchanged.",
+                "Lo stesso modello, con gli altri parametri invariati.",
+            ),
+        },
+    ),
+    ("option_pricing", "jumps"): TableLabels(  # 21.3
+        "The jumps by each expiry",
+        "I salti entro ogni scadenza",
+        {
+            "expiry": _l("Expiry", "Scadenza", T),
+            "years": _l("Years to expiry", "Anni alla scadenza", Y),
+            "intensity": _l("Jumps a year, on average", "Salti all'anno, in media", N),
+            "average": _l(
+                "Average jump",
+                "Salto medio",
+                P,
+                "As a share of the price: below zero, a fall.",
+                "Come quota del prezzo: sotto zero, un calo.",
+            ),
+            "volatility": _l(
+                "Spread of the jumps",
+                "Dispersione dei salti",
+                P,
+                "The standard deviation of a jump's logarithm.",
+                "La deviazione standard del logaritmo di un salto.",
+            ),
+            "log_mean": _l(
+                "Mean of a jump's logarithm",
+                "Media del logaritmo di un salto",
+                N,
+                "The number many papers state instead of the average jump.",
+                "Il numero che molti articoli danno al posto del salto medio.",
+            ),
+            "yearly_variance": _l(
+                "Variance the jumps add in a year",
+                "Varianza che i salti aggiungono in un anno",
+                N,
+                "To compare with the model's own variance.",
+                "Da confrontare con la varianza del modello.",
+            ),
+            "expected_jumps": _l("Jumps expected by expiry", "Salti attesi entro la scadenza", N),
+            "no_jump": _l(
+                "Chance of no jump by expiry", "Probabilità di nessun salto entro la scadenza", P
             ),
         },
     ),

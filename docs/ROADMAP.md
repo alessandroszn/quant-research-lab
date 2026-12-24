@@ -810,8 +810,10 @@ in the owner's report.**
   low and a high estimate. Each is checked against the other.
 - Checked against published values, exact limits, policy iteration and QuantLib.
 
-### 21.3 Jumps: Bates (6–10 h)
-- Merton jumps on Heston, in the characteristic function and in the paths.
+### 21.3 Jumps: Bates (6–10 h) — done
+- Merton jumps on Heston, in the characteristic function and in the paths, with barriers whose
+  bridge is cut at every jump. In `option_pricing`, the table `[parameters.jumps]`.
+- Checked against published values, Merton's series, an exact simulation and QuantLib.
 
 ### 21.4 Double and partial-time barriers (8–12 h)
 - Ikeda-Kunitomo and Heynen-Kat, against QuantLib.

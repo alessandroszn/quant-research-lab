@@ -80,6 +80,17 @@ variance as constant within the step is an approximation, measured by the bias a
 QuantLib's two-dimensional grid. A knock-out's rebate watched continuously is refused, as in
 17.4's Monte Carlo.
 
+**Jumps** (note 21.3) are drawn exactly, for the whole path at once: how many to expiry
+(Poisson), when (uniform) and how large (log-normal). A step adds its own to the log-spot, and
+its drift loses :math:`\lambda k\Delta`. They are independent of the diffusion, so they add no
+discretisation error to a vanilla or to a barrier on dates. For a barrier watched continuously
+the step's bridge is cut at each jump: from the last point to the jump's time, across the jump,
+and on to the next, the survival being the product of the pieces' (after Metwally and Atiya
+2002). With a deterministic variance that is exact at any step. The fine and the coarse run share
+the jumps and their times. Antithetic pairs share the number and the times, and take opposite
+noise in the sizes. The jumps have streams of their own, so the diffusion's numbers are the same
+with them and without.
+
 **Controls:** a vanilla's control is the discounted terminal spot, of mean
 :math:`S e^{-qT}`; a barrier's is the vanilla on the same paths, of mean its COS value. The
 estimate with the control is reported beside the plain one: a control's mean is the model's,
@@ -106,6 +117,7 @@ from qrlab.derivatives.contracts import (
     require_vanilla,
 )
 from qrlab.derivatives.heston import HestonParameters, heston
+from qrlab.derivatives.jumps import PriceJumps
 from qrlab.derivatives.market import CashDividends, DividendYield, Market, finite
 from qrlab.derivatives.monte_carlo import (
     Estimate,
@@ -116,6 +128,7 @@ from qrlab.derivatives.monte_carlo import (
 )
 
 __all__ = [
+    "MAX_EXPECTED_JUMPS",
     "PSI_CRITICAL",
     "SCHEMES",
     "HestonMonteCarloValue",
@@ -133,6 +146,8 @@ SCHEMES: tuple[Scheme, ...] = ("qe_m", "qe", "euler")
 """QE with the martingale correction, QE without it, and full-truncation Euler."""
 PSI_CRITICAL = 1.5
 """QE's switch between its quadratic and exponential branches (Andersen's value)."""
+MAX_EXPECTED_JUMPS = 200
+"""The most jumps a path may expect to expiry."""
 Array = NDArray[np.float64]
 
 
@@ -409,6 +424,78 @@ def _survival(start: Array, end: Array, level: float, variance: Array, down: boo
     return np.asarray(np.where(product > 0, alive, 0.0), dtype=float)
 
 
+@dataclass(frozen=True)
+class _Landed:
+    """One step's jumps: the path, the fraction of the step, the log-size, and the rank on it."""
+
+    path: NDArray[np.int64]
+    fraction: Array
+    size: Array
+    rank: NDArray[np.int64]
+
+    def total(self, paths: int) -> Array:
+        """Return each path's sum of the step's jumps, in logarithms."""
+        found = np.bincount(self.path, weights=self.size, minlength=paths)
+        return np.asarray(found, dtype=np.float64)
+
+
+class _Steps:
+    """A run's jumps on ``steps`` equal steps: each jump in the step its time falls in."""
+
+    def __init__(self, path: NDArray[np.int64], time: Array, size: Array, steps: int) -> None:
+        """Sort the jumps by step, then path, then time; ``time`` is a fraction of the expiry."""
+        cell = np.minimum((time * steps).astype(np.int64), steps - 1)
+        order = np.lexsort((time, path, cell))
+        self.path, self.size, cell = path[order], size[order], cell[order]
+        self.fraction = np.clip(time[order] * steps - cell, 0.0, 1.0)
+        self.cut = np.searchsorted(cell, np.arange(steps + 1))
+        new = np.ones(cell.size, dtype=bool)
+        new[1:] = (cell[1:] != cell[:-1]) | (self.path[1:] != self.path[:-1])
+        first = np.flatnonzero(new)
+        self.rank = np.arange(cell.size) - np.repeat(first, np.diff(np.append(first, cell.size)))
+
+    def on(self, step: int) -> _Landed:
+        """Return the jumps of one step."""
+        at = slice(int(self.cut[step]), int(self.cut[step + 1]))
+        return _Landed(self.path[at], self.fraction[at], self.size[at], self.rank[at])
+
+
+def _draw_jumps(jumps: PriceJumps, time: float, paths: int, antithetic: bool, steps: int,
+                rng: np.random.Generator) -> tuple[_Steps, _Steps]:  # fmt: skip
+    """Return every jump of every path to expiry, on the fine steps and on the coarse ones."""
+    drawn = paths // 2 if antithetic else paths
+    path = np.repeat(np.arange(drawn), rng.poisson(jumps.intensity * time, drawn))
+    when, noise = rng.random(path.size), rng.standard_normal(path.size)
+    if antithetic:
+        path = np.concatenate([path, path + drawn])
+        when, noise = np.concatenate([when, when]), np.concatenate([noise, -noise])
+    size = jumps.log_mean + jumps.volatility * noise
+    return _Steps(path, when, size, steps), _Steps(path, when, size, steps // 2)
+
+
+def _survival_with_jumps(start: Array, step: HestonStep, landed: _Landed, level: float,
+                         down: bool, normals: Array) -> Array:  # fmt: skip
+    """Return each path's chance of not touching ``level`` in a step whose bridge the jumps cut.
+
+    ``step`` is the diffusion's, without the jumps; ``normals`` are one per jump, and draw the
+    bridge just before it.
+    """
+    at, end = start.copy(), step.log_spot.copy()  # where the path is, and where it would end
+    done, alive = np.zeros(start.size), np.ones(start.size)
+    for rank in range(int(np.max(landed.rank, initial=-1)) + 1):
+        chosen = landed.rank == rank
+        path, fraction, size = landed.path[chosen], landed.fraction[chosen], landed.size[chosen]
+        piece = fraction - done[path]
+        share = np.divide(piece, 1.0 - done[path], out=np.zeros(piece.size),
+                          where=done[path] < 1.0)  # fmt: skip
+        variance = step.integrated[path]
+        before = (at[path] + share * (end[path] - at[path])
+                  + np.sqrt(piece * (1.0 - share) * variance) * normals[chosen])  # fmt: skip
+        alive[path] *= _survival(at[path], before, level, piece * variance, down)
+        at[path], end[path], done[path] = before + size, end[path] + size, fraction
+    return alive * _survival(at, end, level, (1.0 - done) * step.integrated, down)
+
+
 class _Watch:
     """One run's barrier: survival on the bridge, or the first date of a hit."""
 
@@ -417,6 +504,19 @@ class _Watch:
         self.alive = np.ones(paths)
         self.hit = np.full(paths, -1)  # the node of the first hit on a date, -1 for none
         self.every = every
+
+    def jump(self, start: Array, step: HestonStep, landed: _Landed, node: int,
+             rng: np.random.Generator) -> HestonStep:  # fmt: skip
+        """Watch a step with its jumps, and return it with them in the log-spot."""
+        after = replace(step, log_spot=step.log_spot + landed.total(start.size))
+        barrier = self.barrier
+        if barrier is not None and barrier.monitoring == "continuous":
+            self.alive = self.alive * _survival_with_jumps(
+                start, step, landed, math.log(barrier.level), barrier.kind.down,
+                rng.standard_normal(landed.path.size))  # fmt: skip
+        else:
+            self.update(start, after, node)
+        return after
 
     def update(self, start: Array, step: HestonStep, node: int) -> None:
         barrier = self.barrier
@@ -451,7 +551,8 @@ def _payoff(contract: OptionContract, watch: _Watch, log_spot: Array, factors: A
     return np.asarray(np.where(hit, vanilla, rebate * end), dtype=float)
 
 
-def _check(contract: OptionContract, market: Market, steps: object) -> float:
+def _check(contract: OptionContract, market: Market, steps: object,
+           jumps: PriceJumps | None = None) -> float:  # fmt: skip
     if contract.style is ExerciseStyle.AMERICAN:
         raise ValidationError(
             "heston_monte_carlo values European options: American exercise under Heston is valued "
@@ -472,6 +573,11 @@ def _check(contract: OptionContract, market: Market, steps: object) -> float:
         raise ValidationError(
             f"steps must be an even integer of at least 2 (the bias is measured on half as "
             f"many), got {steps!r}"
+        )
+    if jumps is not None and jumps.intensity * t > MAX_EXPECTED_JUMPS:
+        raise ValidationError(
+            f"the paths take at most {MAX_EXPECTED_JUMPS} jumps expected to expiry, got "
+            f"{jumps.intensity * t:g}: so many are no longer rare, and fill the memory"
         )
     barrier = contract.barrier
     if barrier is None:
@@ -496,13 +602,15 @@ def _check(contract: OptionContract, market: Market, steps: object) -> float:
     return t
 
 
-def check_heston_contract(contract: OptionContract, market: Market, steps: int) -> None:
+def check_heston_contract(
+    contract: OptionContract, market: Market, steps: int, jumps: PriceJumps | None = None
+) -> None:
     """Refuse, with its reason, a contract :func:`heston_monte_carlo` does not value at ``steps``.
 
     The same refusals as the valuation's, without drawing a path: a run can check its
     contracts before it starts.
     """
-    _check(contract, market, steps)
+    _check(contract, market, steps, jumps)
 
 
 def heston_monte_carlo(
@@ -516,6 +624,7 @@ def heston_monte_carlo(
     antithetic: bool,
     control_variate: bool,
     seed: int | np.random.SeedSequence,
+    jumps: PriceJumps | None = None,
 ) -> HestonMonteCarloValue:
     """Return a dated European contract's Heston value on paths, with its bias by halving.
 
@@ -537,12 +646,14 @@ def heston_monte_carlo(
         The variance reduction, stated (see the module for the controls).
     seed
         A non-negative integer or a :class:`numpy.random.SeedSequence`.
+    jumps
+        Jumps in the price, which make the model Bates's (see the module).
     """
     _scheme(scheme)
-    t = _check(contract, market, steps)
+    t = _check(contract, market, steps, jumps)
     check_settings(paths, "pseudo", antithetic, None)
-    rng = _streams(seed, 1)[0]
-    vanilla = heston(replace(contract, barrier=None), market, parameters).price
+    rng, jump_rng, bridge_rng = _streams(seed, 3)
+    vanilla = heston(replace(contract, barrier=None), market, parameters, jumps).price
     q = market.dividends.rate if isinstance(market.dividends, DividendYield) else 0.0
     dt = t / steps
     nodes = np.arange(steps + 1) * dt
@@ -550,6 +661,11 @@ def heston_monte_carlo(
     factors = np.array([market.rates.discount(float(s)) for s in nodes])
     fine_drift = np.log(factors[:-1] / factors[1:]) - q * dt
     coarse_drift = np.log(factors[:-2:2] / factors[2::2]) - q * 2.0 * dt
+    landed = None
+    if jumps is not None:
+        landed = _draw_jumps(jumps, t, paths, antithetic, steps, jump_rng)
+        fine_drift = fine_drift - jumps.intensity * jumps.average * dt
+        coarse_drift = coarse_drift - jumps.intensity * jumps.average * 2.0 * dt
     barrier = contract.barrier
     every = (
         1 if barrier is None or barrier.monitoring == "continuous" else steps // barrier.monitoring
@@ -571,7 +687,10 @@ def heston_monte_carlo(
         out = heston_step(fine, fine_variance, step=dt, drift=float(fine_drift[n]),
                           parameters=parameters, scheme=scheme, z_variance=zv,
                           z_spot=zx)  # fmt: skip
-        fine_watch.update(fine, out, n + 1)
+        if landed is None:
+            fine_watch.update(fine, out, n + 1)
+        else:
+            out = fine_watch.jump(fine, out, landed[0].on(n), n + 1, bridge_rng)
         fine, fine_variance = out.log_spot, out.variance
         sums = (sums[0] + zv, sums[1] + zx)
         if n % 2:
@@ -579,7 +698,11 @@ def heston_monte_carlo(
                                drift=float(coarse_drift[n // 2]), parameters=parameters,
                                scheme=scheme, z_variance=sums[0] / math.sqrt(2.0),
                                z_spot=sums[1] / math.sqrt(2.0))  # fmt: skip
-            coarse_watch.update(coarse, half, (n + 1) // 2)
+            if landed is None:
+                coarse_watch.update(coarse, half, (n + 1) // 2)
+            else:
+                half = coarse_watch.jump(coarse, half, landed[1].on(n // 2), (n + 1) // 2,
+                                         bridge_rng)  # fmt: skip
             coarse, coarse_variance = half.log_spot, half.variance
             sums = (np.zeros(paths), np.zeros(paths))
     fine_pay = _payoff(contract, fine_watch, fine, factors)

@@ -241,6 +241,24 @@ def test_the_heston_american_paths_hold_the_grid() -> None:
         assert value["grid"] < value["high"] + 4 * value["high_error"], row
 
 
+def test_the_bates_rows() -> None:
+    for row in derivatives_validation.bates_rows():
+        assert row["ours"] == pytest.approx(row["printed"], abs=5.1e-5), row
+    found = derivatives_validation.bates_published()
+    assert found["call"] == pytest.approx(6.7578, abs=5e-5)
+    assert abs(found["knock_out"] - 5.1731) < 3 * math.hypot(0.0345, found["knock_out_error"])
+    trials = derivatives_validation.bates_trials(ql)
+    assert trials["trials"] == derivatives_validation.BATES_TRIALS
+    assert max(trials["quantlib"], trials["lewis"]) < 1e-6
+
+
+def test_the_bates_barriers_are_exact_at_any_step() -> None:
+    for row in derivatives_validation.bates_barrier_rows():
+        for value, error in row["ours"]:  # type: ignore[attr-defined]
+            band = 3.9 * math.hypot(error, float(row["exact_error"]))  # type: ignore[arg-type]
+            assert abs(value - float(row["exact"])) < band, row  # type: ignore[arg-type]
+
+
 def test_the_hedging_rows() -> None:
     widths, identity = derivatives_validation.hedging_rows()
     assert [row["steps"] for row in widths] == [12, 52, 252]

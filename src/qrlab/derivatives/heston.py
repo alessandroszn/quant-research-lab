@@ -61,6 +61,11 @@ there is no damping exponent to choose, unlike Carr and Madan's.
 
 At :math:`\sigma = 0` the variance is deterministic, and :func:`heston_cos` returns Black-76
 at :math:`\bar v` in closed form.
+
+**Jumps in the price** (note 21.3): every function here but the calibration's takes optional
+:class:`~qrlab.derivatives.jumps.PriceJumps`, which makes the model Bates's. They multiply the
+characteristic function by one factor, and widen COS's range by their own margin, since a rare,
+wide jump hardly moves the cumulants. With jumps, :math:`\sigma = 0` takes the series too.
 """
 
 from __future__ import annotations
@@ -81,6 +86,7 @@ from qrlab.derivatives.contracts import (
     OptionType,
     require_vanilla,
 )
+from qrlab.derivatives.jumps import PriceJumps
 from qrlab.derivatives.market import CashDividends, DividendYield, Market
 
 __all__ = [
@@ -198,12 +204,12 @@ def _log1p(z: Complex) -> Complex:
 
 
 def heston_characteristic_function(
-    u: ArrayLike, time: float, parameters: HestonParameters
+    u: ArrayLike, time: float, parameters: HestonParameters, jumps: PriceJumps | None = None
 ) -> Complex:
     r"""Return :math:`E[e^{iu\ln(F_T/F_0)}]` under the forward measure, at each ``u``.
 
     ``u`` may be complex; the little-trap form of the module note, continuous on the
-    principal branch, and exact down to :math:`\sigma = 0`.
+    principal branch, and exact down to :math:`\sigma = 0`. ``jumps`` multiply it by their factor.
     """
     t = _positive(time, "time")
     p = parameters
@@ -220,7 +226,10 @@ def heston_characteristic_function(
     logarithm = _log1p(s2 * y) / s2 if s2 > 0 else y
     c = p.kappa * p.theta * (q * t - 2.0 * logarithm)
     big_d = q * -np.expm1(-d * t) / (1 - g * e)
-    return np.asarray(np.exp(c + big_d * p.v0), dtype=np.complex128)
+    phi = np.exp(c + big_d * p.v0)
+    if jumps is not None:
+        phi = phi * jumps.factor(w, t)
+    return np.asarray(phi, dtype=np.complex128)
 
 
 @dataclass(frozen=True)
@@ -232,14 +241,21 @@ class HestonCumulants:
     c4: float
 
 
-def heston_cumulants(time: float, parameters: HestonParameters) -> HestonCumulants:
+def heston_cumulants(
+    time: float, parameters: HestonParameters, jumps: PriceJumps | None = None
+) -> HestonCumulants:
     r"""Return the cumulants that set COS's range.
 
     :math:`c_1 = -\tfrac12\bar vT` exactly; :math:`c_2` and :math:`c_4` by five-point
     differences of :math:`\ln\phi` at zero, with a step of :math:`0.01/\sqrt{\bar vT}`.
     They only set a range, whose error is measured. :math:`c_4` is floored at zero, which
     only narrows the range; at :math:`\sigma = 0` they are :math:`\bar vT` and 0 exactly.
+    ``jumps`` add their own, exactly.
     """
+    if jumps is not None:
+        diffusion, extra = heston_cumulants(time, parameters), jumps.cumulants(time)
+        return HestonCumulants(diffusion.c1 + extra[0], diffusion.c2 + extra[1],
+                               diffusion.c4 + extra[2])  # fmt: skip
     total = parameters.average_variance(time) * time
     c1 = -0.5 * total
     if parameters.sigma == 0:
@@ -297,12 +313,13 @@ def _series(
     lower: Array,
     length: float,
     terms: int,
+    jumps: PriceJumps | None = None,
 ) -> _Series:
     """Return the COS values with ``terms`` terms on ``[lower, lower + length]`` per strike."""
     x = np.log(forward / strikes)
     k = np.arange(terms)
     u = k * math.pi / length
-    phi = heston_characteristic_function(u, time, parameters)
+    phi = heston_characteristic_function(u, time, parameters, jumps)
     shift = np.exp(1j * np.outer(x - lower, u))  # e^{iu(x - a)}, strikes by terms
     a = lower[:, None]
     end = np.minimum(0.0, lower + length)[:, None]  # the put pays on y < 0
@@ -335,15 +352,16 @@ def _adaptive(
     parameters: HestonParameters,
     half_width: float,
     tolerance: float,
+    jumps: PriceJumps | None = None,
 ) -> tuple[_Series, int, Array]:
     """Return the series doubled until it settles, its terms, and the last change."""
-    c1 = heston_cumulants(time, parameters).c1
+    c1 = heston_cumulants(time, parameters, jumps).c1
     lower = np.log(forward / strikes) + c1 - half_width
 
     def series(terms: int) -> _Series:
         return _series(option_type, forward=forward, strikes=strikes, time=time,
                        discount=discount, parameters=parameters, lower=lower,
-                       length=2.0 * half_width, terms=terms)  # fmt: skip
+                       length=2.0 * half_width, terms=terms, jumps=jumps)  # fmt: skip
 
     terms, last = COS_TERMS, series(COS_TERMS)
     while True:
@@ -361,9 +379,12 @@ def _adaptive(
         last = current
 
 
-def _half_width(time: float, parameters: HestonParameters, width: float) -> float:
-    c = heston_cumulants(time, parameters)
-    return width * math.sqrt(c.c2 + math.sqrt(c.c4))
+def _half_width(
+    time: float, parameters: HestonParameters, width: float, jumps: PriceJumps | None = None
+) -> float:
+    c = heston_cumulants(time, parameters, jumps)
+    half = width * math.sqrt(c.c2 + math.sqrt(c.c4))
+    return half if jumps is None else half + jumps.margin
 
 
 def heston_cos(
@@ -376,12 +397,14 @@ def heston_cos(
     parameters: HestonParameters,
     tolerance: float = COS_TOLERANCE,
     width: float = COS_WIDTH,
+    jumps: PriceJumps | None = None,
 ) -> CosValues:
     r"""Return Heston's values of European options at each strike, by the COS method.
 
     ``forward`` and ``discount`` are :math:`F(T)` and :math:`D(T)`, so any rates and
     dividend yield are allowed; see the module note for the range, the series and their
-    errors. At :math:`\sigma = 0` the values are Black-76's at :math:`\bar v`, exactly.
+    errors. At :math:`\sigma = 0` and without ``jumps`` the values are Black-76's at
+    :math:`\bar v`, exactly.
     """
     f = _positive(forward, "forward")
     k = _strikes(strikes)
@@ -389,7 +412,7 @@ def heston_cos(
     d = _positive(discount, "discount")
     tol = _positive(tolerance, "tolerance")
     span = _positive(width, "width")
-    if parameters.sigma == 0:
+    if parameters.sigma == 0 and jumps is None:
         volatility = math.sqrt(parameters.average_variance(t))
         black = [black76_value(option_type, forward=f, strike=float(strike), time=t,
                                rate=-math.log(d) / t, volatility=volatility)
@@ -400,8 +423,8 @@ def heston_cos(
                          gamma=np.array([b.gamma for b in black]), terms=0,
                          series_error=zero, range_error=zero, half_width=0.0)  # fmt: skip
     inputs = {"forward": f, "strikes": k, "time": t, "discount": d, "parameters": parameters,
-              "tolerance": tol}  # fmt: skip
-    half = _half_width(t, parameters, span)
+              "tolerance": tol, "jumps": jumps}  # fmt: skip
+    half = _half_width(t, parameters, span, jumps)
     value, terms, change = _adaptive(option_type, half_width=half, **inputs)  # type: ignore[arg-type]
     wide, _, _ = _adaptive(option_type, half_width=COS_RANGE_CHECK * half, **inputs)  # type: ignore[arg-type]
     return CosValues(price=value.price, delta=value.delta, gamma=value.gamma, terms=terms,
@@ -425,6 +448,7 @@ def heston_lewis(
     time: float,
     discount: float,
     parameters: HestonParameters,
+    jumps: PriceJumps | None = None,
 ) -> LewisValue:
     r"""Return Heston's value of a European option by Lewis's integral (the module note).
 
@@ -438,7 +462,7 @@ def heston_lewis(
     log_moneyness = math.log(f / k)
 
     def integrand(u: float) -> float:
-        value = heston_characteristic_function(np.array([u - 0.5j]), t, parameters)[0]
+        value = heston_characteristic_function(np.array([u - 0.5j]), t, parameters, jumps)[0]
         return float((np.exp(1j * u * log_moneyness) * value).real / (u * u + 0.25))
 
     result = integrate.quad(integrand, 0.0, math.inf, limit=2000, epsabs=_LEWIS_TOLERANCE,
@@ -513,18 +537,25 @@ def _carry(contract: OptionContract, market: Market) -> _Carry:
     return _Carry(t, market.spot * math.exp(-q * t) / discount, discount)
 
 
-def heston(contract: OptionContract, market: Market, parameters: HestonParameters) -> HestonValue:
+def heston(
+    contract: OptionContract,
+    market: Market,
+    parameters: HestonParameters,
+    jumps: PriceJumps | None = None,
+) -> HestonValue:
     """Return Heston's value of a European ``contract`` by COS, checked by Lewis's integral.
 
     The market's rates and dividend yield give the forward and the discount factor at
-    expiry; its Black-Scholes volatility is not used. Barriers, American exercise, exotic
-    payoffs and cash dividends are refused.
+    expiry; its Black-Scholes volatility is not used. With ``jumps`` the model is Bates's.
+    Barriers, American exercise, exotic payoffs and cash dividends are refused.
     """
     c = _carry(contract, market)
     cos = heston_cos(contract.option_type, forward=c.forward, strikes=[contract.strike],
-                     time=c.time, discount=c.discount, parameters=parameters)  # fmt: skip
+                     time=c.time, discount=c.discount, parameters=parameters,
+                     jumps=jumps)  # fmt: skip
     check = heston_lewis(contract.option_type, forward=c.forward, strike=contract.strike,
-                         time=c.time, discount=c.discount, parameters=parameters)  # fmt: skip
+                         time=c.time, discount=c.discount, parameters=parameters,
+                         jumps=jumps)  # fmt: skip
     ratio = c.forward / market.spot  # dF/dS
     return HestonValue(
         price=float(cos.price[0]), delta=float(cos.delta[0]) * ratio,
@@ -534,35 +565,44 @@ def heston(contract: OptionContract, market: Market, parameters: HestonParameter
     )  # fmt: skip
 
 
-def _allowed(x: float, low: float, inclusive: bool) -> bool:
-    return (x >= low if inclusive else x > low) and (low != -1.0 or x < 1.0)
+def _allowed(x: float, low: float, inclusive: bool, high: float) -> bool:
+    return (x >= low if inclusive else x > low) and x < high
 
 
-def _difference(value: Callable[[float], float], at: float, low: float, inclusive: bool) -> float:
+def _difference(value: Callable[[float], float], at: float, low: float, inclusive: bool,
+                high: float = math.inf) -> float:  # fmt: skip
     """Return a derivative by central differences, or one-sided ones of second order.
 
-    A step that would leave the model (below ``low``, or ``rho`` at 1) is not taken: the
+    A step that would leave the model (below ``low``, or at ``high``) is not taken: the
     difference is then one-sided, forward or backward, still of second order.
     """
     h = SENSITIVITY_STEP
-    if _allowed(at - h, low, inclusive) and _allowed(at + h, low, inclusive):
+    if _allowed(at - h, low, inclusive, high) and _allowed(at + h, low, inclusive, high):
         return (value(at + h) - value(at - h)) / (2 * h)
-    if _allowed(at + 2 * h, low, inclusive):
+    if _allowed(at + 2 * h, low, inclusive, high):
         return (-3.0 * value(at) + 4.0 * value(at + h) - value(at + 2 * h)) / (2 * h)
     return (3.0 * value(at) - 4.0 * value(at - h) + value(at - 2 * h)) / (2 * h)
 
 
-_BOUNDS = {  # the lowest value each parameter may take, and whether it may take it
-    "v0": (0.0, True),
-    "kappa": (0.0, False),
-    "theta": (0.0, False),
-    "sigma": (0.0, True),
-    "rho": (-1.0, False),  # and below 1
+_BOUNDS = {  # the lowest value each parameter may take, whether it may take it, and the highest
+    "v0": (0.0, True, math.inf),
+    "kappa": (0.0, False, math.inf),
+    "theta": (0.0, False, math.inf),
+    "sigma": (0.0, True, math.inf),
+    "rho": (-1.0, False, 1.0),
+}
+_JUMP_BOUNDS = {
+    "intensity": (0.0, True, math.inf),
+    "average": (-1.0, False, math.inf),
+    "volatility": (0.0, True, math.inf),
 }
 
 
 def heston_sensitivities(
-    contract: OptionContract, market: Market, parameters: HestonParameters
+    contract: OptionContract,
+    market: Market,
+    parameters: HestonParameters,
+    jumps: PriceJumps | None = None,
 ) -> dict[str, float]:
     r"""Return the value's derivatives in each parameter and in the rates, by differences.
 
@@ -570,36 +610,51 @@ def heston_sensitivities(
     of second order where a step would leave the model (:math:`v_0` or :math:`\sigma` at
     zero, :math:`\rho` near :math:`\pm 1`). ``rate`` is a parallel shift of the zero rates.
     Every value uses the base's COS terms and range, so the differences see a smooth
-    function, not the series' own steps.
+    function, not the series' own steps. With ``jumps``, their three parameters follow, as
+    ``jump_intensity``, ``jump_average`` and ``jump_volatility``.
     """
     c = _carry(contract, market)
     strikes = np.array([contract.strike])
-    half = _half_width(c.time, parameters, COS_WIDTH)
+    half = _half_width(c.time, parameters, COS_WIDTH, jumps)
     _, terms, _ = _adaptive(contract.option_type, forward=c.forward, strikes=strikes,
                             time=c.time, discount=c.discount, parameters=parameters,
-                            half_width=half, tolerance=COS_TOLERANCE)  # fmt: skip
-    lower = np.log(c.forward / strikes) + heston_cumulants(c.time, parameters).c1 - half
+                            half_width=half, tolerance=COS_TOLERANCE, jumps=jumps)  # fmt: skip
+    lower = np.log(c.forward / strikes) + heston_cumulants(c.time, parameters, jumps).c1 - half
 
-    def price(p: HestonParameters, forward: float, discount: float) -> float:
+    def price(p: HestonParameters, forward: float, discount: float,
+              j: PriceJumps | None = jumps) -> float:  # fmt: skip
         series = _series(contract.option_type, forward=forward, strikes=strikes, time=c.time,
                          discount=discount, parameters=p, lower=lower, length=2.0 * half,
-                         terms=terms)  # fmt: skip
+                         terms=terms, jumps=j)  # fmt: skip
         return float(series.price[0])
 
     out: dict[str, float] = {}
-    for name, (low, inclusive) in _BOUNDS.items():
+    for name, (low, inclusive, high) in _BOUNDS.items():
 
         def moved(x: float, name: str = name) -> float:
             return price(replace(parameters, **{name: x}), c.forward, c.discount)
 
-        out[name] = _difference(moved, getattr(parameters, name), low, inclusive)
+        out[name] = _difference(moved, getattr(parameters, name), low, inclusive, high)
 
     def shifted(shift: float) -> float:
         discount = market.rates.shifted(shift).discount(c.time)
         return price(parameters, c.forward * c.discount / discount, discount)
 
     out["rate"] = _difference(shifted, 0.0, -math.inf, True)
+    if jumps is None:
+        return out
+    for name, (low, inclusive, high) in _JUMP_BOUNDS.items():
+
+        def jumped(x: float, name: str = name, base: PriceJumps = jumps) -> float:
+            return price(parameters, c.forward, c.discount, replace(base, **{name: x}))
+
+        out[f"jump_{name}"] = _difference(jumped, getattr(jumps, name), low, inclusive, high)
     return out
+
+
+_SMALLEST_READ = 1e-10
+"""The least undiscounted value, as a share of the forward, whose volatility is read: COS's
+rounding reaches 1e-13, and below this it would show in the volatility (21.3)."""
 
 
 def heston_smile(
@@ -609,12 +664,14 @@ def heston_smile(
     time: float,
     discount: float,
     parameters: HestonParameters,
+    jumps: PriceJumps | None = None,
 ) -> Array:
     """Return the Black-76 implied volatility of Heston's value at each strike.
 
     Each strike is valued out of the money (a put below the forward, a call at or above),
     where the value carries the most digits. NaN where no volatility gives the value: a
-    value at or beyond Black's bounds, to rounding, far from the money.
+    value at or beyond Black's bounds, to rounding, far from the money. NaN also where the
+    undiscounted value is below 1e-10 of the forward: its volatility would be rounding.
     """
     f = _positive(forward, "forward")
     k = _strikes(strikes)
@@ -623,8 +680,11 @@ def heston_smile(
         if not np.any(chosen):
             continue
         values = heston_cos(option_type, forward=f, strikes=k[chosen], time=time,
-                            discount=discount, parameters=parameters).price  # fmt: skip
+                            discount=discount, parameters=parameters,
+                            jumps=jumps).price  # fmt: skip
         for index, strike, value in zip(np.flatnonzero(chosen), k[chosen], values, strict=True):
+            if value < _SMALLEST_READ * f * discount:
+                continue
             try:
                 out[index] = black76_implied_volatility(float(value), option_type, forward=f,
                                                         strike=float(strike), time=time,

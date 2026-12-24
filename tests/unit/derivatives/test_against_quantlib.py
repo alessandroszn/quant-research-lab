@@ -28,6 +28,7 @@ from qrlab.derivatives import (
     Market,
     OptionContract,
     OptionType,
+    PriceJumps,
     SsviParameters,
     SviSlice,
     asset_or_nothing_value,
@@ -640,6 +641,47 @@ def test_quantlibs_cos_engine_at_its_defaults_misses_by_the_range() -> None:
     assert theirs - ours.lewis == pytest.approx(-7.37e-7, abs=0.01e-7)
     wider = _heston_option(OptionType.CALL, 100.0, _FO, date(2027, 1, 2), 0.0, 0.0, "cos512")
     assert wider.NPV() - ours.lewis == pytest.approx(-6.64e-7, abs=0.01e-7)
+
+
+# --- 21.3: jumps on Heston, the model of Bates ------------------------------------------------
+
+
+def test_bates_agrees_with_quantlibs_engine_on_random_options(rng: np.random.Generator) -> None:
+    """QuantLib's adaptive integration: its fixed number of points is not always enough."""
+    ql.Settings.instance().evaluationDate = _ql_date(TODAY)
+    basis = ql.Actual365Fixed()
+
+    def curve(rate: float) -> Any:
+        return ql.YieldTermStructureHandle(ql.FlatForward(_ql_date(TODAY), rate, basis))
+
+    for _ in range(40):
+        parameters = HestonParameters(
+            v0=rng.uniform(0.005, 0.2), kappa=rng.uniform(0.3, 6.0), theta=rng.uniform(0.01, 0.2),
+            sigma=rng.uniform(0.05, 1.2), rho=rng.uniform(-0.95, 0.5),
+        )  # fmt: skip
+        jumps = PriceJumps(10 ** rng.uniform(-2, 1), rng.uniform(-0.35, 0.25), rng.uniform(0, 0.4))
+        days = int(10 ** rng.uniform(0.85, 3.55))
+        rate, q = rng.uniform(0.0, 0.06), rng.uniform(0.0, 0.04)
+        strike = 100 * math.exp(rng.uniform(-1, 1) * min(1.0, 0.5 * math.sqrt(days / 365) + 0.1))
+        kind = OptionType.CALL if rng.random() < 0.5 else OptionType.PUT
+        expiry = TODAY + timedelta(days=days)
+        contract = OptionContract(option_type=kind, style=ExerciseStyle.EUROPEAN,
+                                  strike=strike, expiry=expiry,
+                                  underlying="Index", currency="EUR")  # fmt: skip
+        market = Market(spot=100.0, valuation_date=TODAY, volatility=0.2, rates=FlatRate(rate),
+                        dividends=DividendYield(q), day_count=DayCount.ACT_365F)  # fmt: skip
+        ours = heston(contract, market, parameters, jumps)
+        process = ql.BatesProcess(
+            curve(rate), curve(q), ql.QuoteHandle(ql.SimpleQuote(100.0)), parameters.v0,
+            parameters.kappa, parameters.theta, parameters.sigma, parameters.rho, jumps.intensity,
+            jumps.log_mean, jumps.volatility,
+        )  # fmt: skip
+        option = ql.VanillaOption(
+            ql.PlainVanillaPayoff(ql.Option.Call if kind is OptionType.CALL else ql.Option.Put,
+                                  strike), ql.EuropeanExercise(_ql_date(expiry)))  # fmt: skip
+        option.setPricingEngine(ql.BatesEngine(ql.BatesModel(process), 1e-10, 100000))
+        assert ours.price == pytest.approx(option.NPV(), abs=1e-6)
+        assert ours.price == pytest.approx(ours.lewis, abs=1e-6)
 
 
 # --- 17.6b: Heston on paths -------------------------------------------------------------------

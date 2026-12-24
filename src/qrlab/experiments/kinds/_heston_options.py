@@ -42,10 +42,25 @@ run's seed and the contract's name), and barriers are allowed. The run writes:
 their range with the grid on the same dates, and the same paths held to expiry with COS. They are
 left out of ``step_bias``, and their profile comes from the grid.
 
+**Jumps in the price** (21.3, ``docs/design/21.3-bates.md``): ``[parameters.jumps]`` with
+``intensity`` (jumps a year), ``average`` (the average jump, a fraction of the price) and
+``volatility`` (of the jump's logarithm) makes the model Bates's, by the characteristic function
+or on paths. The run then writes also:
+
+- ``jumps``: for each expiry the parameters, the mean of the jump's logarithm, the variance they
+  add in a year, how many are expected and the chance of none;
+- in ``prices``, ``without_jumps``: the same contract with the same other parameters. By COS it is
+  exact; for a barrier on paths it comes from the same diffusion's numbers, with its standard
+  error. By the characteristic function, also the derivatives in the jumps' three parameters;
+- in ``smile``, the implied volatility without the jumps.
+
+A barrier with jumps has no second method, and is marked not checked.
+
 **On a grid** (``method = "adi"``) the run is :mod:`qrlab.experiments.kinds._heston_grid`'s.
 
 Exotic payoffs, cash dividends and ``market_price`` are refused, and so are American exercise by
-the characteristic function, with a barrier or under a rate that is not flat.
+the characteristic function, with a barrier, with jumps or under a rate that is not flat, and jumps
+on the grid.
 """
 
 from __future__ import annotations
@@ -68,6 +83,7 @@ from qrlab.derivatives import (
     Market,
     OptionContract,
     OptionType,
+    PriceJumps,
     Scheme,
     black76_implied_volatility,
     check_heston_contract,
@@ -100,6 +116,7 @@ __all__ = [
     "model_notice",
     "monte_carlo_tables",
     "notice",
+    "parse_jumps",
     "parse_monte_carlo",
     "parse_parameters",
 ]
@@ -121,7 +138,6 @@ TOLERANCE = {"cos against lewis": 1e-8, "parity": 1e-10, "delta": 1e-6, "gamma":
 spot and the strike, delta as it is, and gamma over the spot (gamma is per unit of spot squared)."""
 _SPOT_STEP = 1e-4  # delta's central difference, times the spot
 _GAMMA_STEP = 1e-3  # gamma's second difference, times the spot
-_SENSITIVITIES = ("v0", "kappa", "theta", "sigma", "rho", "rate")
 _COMPARISON: Scheme = "euler"
 
 
@@ -164,6 +180,16 @@ def parse_parameters(parameters: Mapping[str, object]) -> HestonParameters:
                                 rho=number(spec, "rho"))  # fmt: skip
     except ValidationError as exc:
         raise ValidationError(f"heston: {exc}") from None
+
+
+def parse_jumps(parameters: Mapping[str, object]) -> PriceJumps | None:
+    """Return ``[parameters.jumps]``, checked against the model, or ``None`` without the table."""
+    if "jumps" not in parameters:
+        return None
+    spec = table(parameters, "jumps", required={"intensity", "average", "volatility"},
+                 optional=set())  # fmt: skip
+    return PriceJumps(intensity=number(spec, "intensity"), average=number(spec, "average"),
+                      volatility=number(spec, "volatility"))  # fmt: skip
 
 
 def parse_monte_carlo(parameters: Mapping[str, object]) -> Settings:
@@ -224,15 +250,21 @@ def _check_american(contract: OptionContract, market: Market, settings: Settings
 
 
 def check_contract(name: str, contract: OptionContract, market: Market,
-                   parameters: HestonParameters, settings: Settings | None) -> None:  # fmt: skip
+                   parameters: HestonParameters, settings: Settings | None,
+                   jumps: PriceJumps | None = None) -> None:  # fmt: skip
     """Refuse, naming the contract, what Heston's closed form or its paths do not value."""
     try:
         if heston_american.is_american(contract):
+            if jumps is not None:
+                raise ValidationError(
+                    "American exercise with jumps in the price is not valued: the grid that would "
+                    "check it has no jumps"
+                )
             _check_american(contract, market, settings)
         elif settings is None:
-            heston(contract, market, parameters)
+            heston(contract, market, parameters, jumps)
         else:
-            check_heston_contract(contract, market, settings.steps)
+            check_heston_contract(contract, market, settings.steps, jumps)
     except ValidationError as exc:
         raise ValidationError(f"contract {name}: {exc}") from None
 
@@ -258,10 +290,11 @@ def _row(check: str, contract: str, ours: float, other: float, tolerance: float,
 
 
 def _lewis_in_spot(contract: OptionContract, value: HestonValue, market: Market,
-                   parameters: HestonParameters, spot: float) -> float:  # fmt: skip
+                   parameters: HestonParameters, spot: float,
+                   jumps: PriceJumps | None = None) -> float:  # fmt: skip
     return heston_lewis(contract.option_type, forward=value.forward * spot / market.spot,
                         strike=contract.strike, time=value.time, discount=value.discount,
-                        parameters=parameters).price  # fmt: skip
+                        parameters=parameters, jumps=jumps).price  # fmt: skip
 
 
 _LEWIS_NOTE = "Lewis's integral, a second route from the characteristic function"
@@ -269,7 +302,8 @@ Values = Mapping[str, HestonValue]
 
 
 def _checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-            parameters: HestonParameters, values: Values) -> pd.DataFrame:  # fmt: skip
+            parameters: HestonParameters, values: Values,
+            jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     rows = []
     spot = market.spot
     for name, _ in contracts:
@@ -293,7 +327,7 @@ def _checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
         def lewis(
             x: float, contract: OptionContract = contract, value: HestonValue = value
         ) -> float:
-            return _lewis_in_spot(contract, value, market, parameters, x)
+            return _lewis_in_spot(contract, value, market, parameters, x, jumps)
 
         h, g = _SPOT_STEP * spot, _GAMMA_STEP * spot
         delta = (lewis(spot + h) - lewis(spot - h)) / (2 * h)
@@ -308,11 +342,12 @@ def _checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 
 def _prices(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-            parameters: HestonParameters, values: Values) -> pd.DataFrame:  # fmt: skip
+            parameters: HestonParameters, values: Values,
+            jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     rows = {}
     for name, contract in contracts:
         value = values[name]
-        sensitivities = heston_sensitivities(contract, market, parameters)
+        sensitivities = heston_sensitivities(contract, market, parameters, jumps)
         rows[name] = {
             "type": contract.option_type.value, "strike": contract.strike,
             "expiry": contract.expiry.isoformat(), "years": value.time, "price": value.price,
@@ -321,8 +356,10 @@ def _prices(contracts: Sequence[tuple[str, OptionContract]], market: Market,
             "discount": value.discount, "cos_terms": value.terms,
             "series_error": value.series_error, "range_error": value.range_error,
             "lewis": value.lewis, "lewis_error": value.lewis_error,
-            **{f"d_{key}": sensitivities[key] for key in _SENSITIVITIES},
+            **{f"d_{key}": found for key, found in sensitivities.items()},
         }  # fmt: skip
+        if jumps is not None:
+            rows[name]["without_jumps"] = heston(contract, market, parameters).price
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "contract"
     return frame
@@ -330,7 +367,7 @@ def _prices(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 def _profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
               parameters: HestonParameters, values: Mapping[str, HestonValue],
-              points: int) -> pd.DataFrame:  # fmt: skip
+              points: int, jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     spots = np.linspace(0.5 * market.spot, 1.5 * market.spot, points)
     rows = []
     for name, contract in contracts:
@@ -339,7 +376,7 @@ def _profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
         for spot in spots:
             cos = heston_cos(contract.option_type, forward=value.forward * spot / market.spot,
                              strikes=[contract.strike], time=value.time, discount=value.discount,
-                             parameters=parameters)  # fmt: skip
+                             parameters=parameters, jumps=jumps)  # fmt: skip
             intrinsic = spot - contract.strike if contract.option_type is OptionType.CALL \
                 else contract.strike - spot  # fmt: skip
             rows.append({"spot": float(spot), "contract": name, "value": float(cos.price[0]),
@@ -350,8 +387,9 @@ def _profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 
 def _smile(contracts: Sequence[tuple[str, OptionContract]], parameters: HestonParameters,
-           values: Mapping[str, HestonValue]) -> pd.DataFrame:  # fmt: skip
-    rows = []
+           values: Mapping[str, HestonValue],
+           jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
+    blocks = []
     seen: dict[str, HestonValue] = {}
     for name, contract in contracts:
         seen.setdefault(contract.expiry.isoformat(), values[name])
@@ -359,40 +397,76 @@ def _smile(contracts: Sequence[tuple[str, OptionContract]], parameters: HestonPa
         k = SMILE_MONEYNESS * math.sqrt(value.time)
         strikes = value.forward * np.exp(k)
         vols = heston_smile(forward=value.forward, strikes=strikes, time=value.time,
-                            discount=value.discount, parameters=parameters)  # fmt: skip
-        for m, log_moneyness, strike, vol in zip(SMILE_MONEYNESS, k, strikes, vols, strict=True):
-            rows.append({"moneyness": float(m), "log_moneyness": float(log_moneyness),
-                         "expiry": expiry,
-                         "time": value.time, "forward": value.forward, "strike": float(strike),
-                         "implied_volatility": float(vol)})  # fmt: skip
-    return pd.DataFrame(rows).set_index("moneyness")
+                            discount=value.discount, parameters=parameters,
+                            jumps=jumps)  # fmt: skip
+        block = pd.DataFrame({"moneyness": SMILE_MONEYNESS, "log_moneyness": k, "expiry": expiry,
+                              "time": value.time, "forward": value.forward, "strike": strikes,
+                              "implied_volatility": vols})  # fmt: skip
+        if jumps is not None:
+            block["without_jumps"] = heston_smile(
+                forward=value.forward, strikes=strikes, time=value.time,
+                discount=value.discount, parameters=parameters)  # fmt: skip
+        blocks.append(block)
+    return pd.concat(blocks).set_index("moneyness")
+
+
+def _jumps_table(contracts: Sequence[tuple[str, OptionContract]], market: Market,
+                 jumps: PriceJumps) -> pd.DataFrame:  # fmt: skip
+    """Return the jumps' parameters and what they do by each expiry.
+
+    Its index is the years, not the dates: a dated table is drawn, and these are not one scale.
+    """
+    rows = []
+    for expiry in sorted({contract.expiry for _, contract in contracts}):
+        years = market.time_to(expiry)
+        rows.append({"years": years, "expiry": expiry.isoformat(), "intensity": jumps.intensity,
+                     "average": jumps.average, "volatility": jumps.volatility,
+                     "log_mean": jumps.log_mean, "yearly_variance": jumps.yearly_variance,
+                     "expected_jumps": jumps.intensity * years,
+                     "no_jump": jumps.no_jump(years)})  # fmt: skip
+    return pd.DataFrame(rows).set_index("years")
 
 
 def closed_form_tables(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-                       parameters: HestonParameters,
-                       points: int) -> dict[str, pd.DataFrame]:  # fmt: skip
-    """Return ``prices``, ``checks``, ``profiles`` and ``smile`` by the characteristic function."""
-    values = {name: heston(contract, market, parameters) for name, contract in contracts}
-    return {
-        "prices": _prices(contracts, market, parameters, values),
-        "checks": _checks(contracts, market, parameters, values),
-        "profiles": _profiles(contracts, market, parameters, values, points),
-        "smile": _smile(contracts, parameters, values),
+                       parameters: HestonParameters, points: int,
+                       jumps: PriceJumps | None = None) -> dict[str, pd.DataFrame]:  # fmt: skip
+    """Return ``prices``, ``checks``, ``profiles`` and ``smile`` by the characteristic function.
+
+    With ``jumps``, also the table ``jumps``.
+    """
+    values = {name: heston(contract, market, parameters, jumps) for name, contract in contracts}
+    out = {
+        "prices": _prices(contracts, market, parameters, values, jumps),
+        "checks": _checks(contracts, market, parameters, values, jumps),
+        "profiles": _profiles(contracts, market, parameters, values, points, jumps),
+        "smile": _smile(contracts, parameters, values, jumps),
     }
+    if jumps is not None:
+        out["jumps"] = _jumps_table(contracts, market, jumps)
+    return out
 
 
 # --- on paths ---------------------------------------------------------------------------------
 
 
 def _value(contract: OptionContract, market: Market, parameters: HestonParameters,
-           settings: Settings, seed: int, name: str,
+           settings: Settings, seed: int, name: str, jumps: PriceJumps | None,
            **changes: object) -> HestonMonteCarloValue:  # fmt: skip
     chosen = replace(settings, **changes)  # type: ignore[arg-type]
     return heston_monte_carlo(contract, market, parameters, scheme=chosen.scheme,
                               steps=chosen.steps, paths=chosen.paths,
                               antithetic=chosen.antithetic,
                               control_variate=chosen.control_variate,
-                              seed=contract_seed(seed, name))  # fmt: skip
+                              seed=contract_seed(seed, name), jumps=jumps)  # fmt: skip
+
+
+def _without_jumps(contract: OptionContract, market: Market, parameters: HestonParameters,
+                   settings: Settings, seed: int, name: str) -> tuple[float, float]:  # fmt: skip
+    """Return the contract without the jumps and its standard error: none by COS, for a vanilla."""
+    if contract.barrier is None:
+        return heston(contract, market, parameters).price, math.nan
+    found = _value(contract, market, parameters, settings, seed, name, None).price
+    return found.value, found.standard_error
 
 
 @dataclass(frozen=True)
@@ -434,7 +508,8 @@ def _american_price(contract: OptionContract, value: HestonLeastSquaresValue) ->
 
 def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
                  found: Mapping[str, HestonMonteCarloValue],
-                 early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+                 early: Mapping[str, _American],
+                 bare: Mapping[str, tuple[float, float]]) -> pd.DataFrame:  # fmt: skip
     rows: dict[str, dict[str, object]] = {}
     for name, contract in contracts:
         if name in early:
@@ -459,6 +534,8 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
         }  # fmt: skip
         if early:
             rows[name]["style"] = contract.style.value
+        if bare:
+            rows[name]["without_jumps"], rows[name]["without_jumps_error"] = bare[name]
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "contract"
     return frame
@@ -467,7 +544,8 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
 def _path_checks(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                  parameters: HestonParameters,
                  found: Mapping[str, HestonMonteCarloValue],
-                 early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+                 early: Mapping[str, _American],
+                 jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     rows = []
     for name, contract in contracts:
         if name in early:
@@ -483,7 +561,8 @@ def _path_checks(contracts: Sequence[tuple[str, OptionContract]], market: Market
         value = found[name]
         estimate = value.price
         if contract.barrier is not None:
-            grid = heston_grid_options.second_route(contract, market, parameters)
+            grid = None if jumps is not None else heston_grid_options.second_route(
+                contract, market, parameters)  # fmt: skip
             if grid is not None:
                 other, error = grid
                 band = estimate.quantile(CHECK_LEVEL) * estimate.standard_error
@@ -496,7 +575,9 @@ def _path_checks(contracts: Sequence[tuple[str, OptionContract]], market: Market
                          "value": estimate.value, "second_route": math.nan,
                          "difference": math.nan, "tolerance": math.nan, "passed": None,
                          "note": "not checked: a barrier has no closed form under Heston; the "
-                                 "vanilla by COS is its control"})  # fmt: skip
+                                 "vanilla by COS is its control" if jumps is None else
+                                 "not checked: with jumps a barrier has neither a closed form nor "
+                                 "a grid here; the vanilla by COS is its control"})  # fmt: skip
             continue
         tolerance = estimate.quantile(CHECK_LEVEL) * estimate.standard_error
         rows.append(_row("paths against cos", name, estimate.value, value.vanilla, tolerance,
@@ -513,7 +594,8 @@ def _ladder(settings: Settings) -> list[int]:
 
 def _step_bias(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                parameters: HestonParameters, settings: Settings, seed: int,
-               found: Mapping[str, HestonMonteCarloValue]) -> pd.DataFrame:  # fmt: skip
+               found: Mapping[str, HestonMonteCarloValue],
+               jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     """Return the schemes' bias for the contracts in ``found``, the European ones."""
     schemes = [settings.scheme] + ([_COMPARISON] if settings.scheme != _COMPARISON else [])
     rows = []
@@ -524,10 +606,10 @@ def _step_bias(contracts: Sequence[tuple[str, OptionContract]], market: Market,
         for scheme in schemes:
             for steps in _ladder(settings):
                 try:
-                    check_heston_contract(contract, market, steps)
+                    check_heston_contract(contract, market, steps, jumps)
                 except ValidationError:
                     continue  # a barrier's dates are not nodes of this grid
-                value = _value(contract, market, parameters, settings, seed, name,
+                value = _value(contract, market, parameters, settings, seed, name, jumps,
                                scheme=scheme, steps=steps, control_variate=False)  # fmt: skip
                 rows.append({"steps": steps, "series": f"{name} ({scheme})", "contract": name,
                              "scheme": scheme, "value": value.plain.value,
@@ -541,7 +623,8 @@ def _step_bias(contracts: Sequence[tuple[str, OptionContract]], market: Market,
 
 def _path_profiles(contracts: Sequence[tuple[str, OptionContract]], market: Market,
                    parameters: HestonParameters, settings: Settings, seed: int, points: int,
-                   early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
+                   early: Mapping[str, _American],
+                   jumps: PriceJumps | None) -> pd.DataFrame:  # fmt: skip
     """Return each value over the spots, on the contract's stream and fewer paths.
 
     Every spot reuses the contract's numbers, so the curve is smooth; a spot at or beyond a
@@ -565,10 +648,10 @@ def _path_profiles(contracts: Sequence[tuple[str, OptionContract]], market: Mark
         for spot in spots:
             moved = replace(market, spot=float(spot))
             try:
-                check_heston_contract(contract, moved, settings.steps)
+                check_heston_contract(contract, moved, settings.steps, jumps)
             except ValidationError:
                 continue
-            value = _value(contract, moved, parameters, settings, seed, name, paths=paths)
+            value = _value(contract, moved, parameters, settings, seed, name, jumps, paths=paths)
             intrinsic = spot - contract.strike if contract.option_type is OptionType.CALL \
                 else contract.strike - spot  # fmt: skip
             rows.append({"spot": float(spot), "contract": name, "value": value.price.value,
@@ -580,23 +663,31 @@ def _path_profiles(contracts: Sequence[tuple[str, OptionContract]], market: Mark
 
 
 def monte_carlo_tables(contracts: Sequence[tuple[str, OptionContract]], market: Market,
-                       parameters: HestonParameters, settings: Settings, seed: int,
-                       points: int) -> dict[str, pd.DataFrame]:  # fmt: skip
+                       parameters: HestonParameters, settings: Settings, seed: int, points: int,
+                       jumps: PriceJumps | None = None) -> dict[str, pd.DataFrame]:  # fmt: skip
     """Return ``prices``, ``checks``, ``step_bias`` and ``profiles`` on paths.
 
-    A run of American contracts only has no ``step_bias``.
+    A run of American contracts only has no ``step_bias``; one with ``jumps`` adds the table
+    ``jumps``.
     """
     early = {name: _american(name, contract, market, parameters, settings, seed)
              for name, contract in contracts if heston_american.is_american(contract)}  # fmt: skip
-    found = {name: _value(contract, market, parameters, settings, seed, name)
+    found = {name: _value(contract, market, parameters, settings, seed, name, jumps)
              for name, contract in contracts if name not in early}  # fmt: skip
+    bare = {} if jumps is None else {
+        name: _without_jumps(contract, market, parameters, settings, seed, name)
+        for name, contract in contracts}  # fmt: skip
     out = {
-        "prices": _path_prices(contracts, found, early),
-        "checks": _path_checks(contracts, market, parameters, found, early),
+        "prices": _path_prices(contracts, found, early, bare),
+        "checks": _path_checks(contracts, market, parameters, found, early, jumps),
     }
     if found:
-        out["step_bias"] = _step_bias(contracts, market, parameters, settings, seed, found)
-    out["profiles"] = _path_profiles(contracts, market, parameters, settings, seed, points, early)
+        out["step_bias"] = _step_bias(contracts, market, parameters, settings, seed, found,
+                                      jumps)  # fmt: skip
+    out["profiles"] = _path_profiles(contracts, market, parameters, settings, seed, points, early,
+                                     jumps)  # fmt: skip
+    if jumps is not None:
+        out["jumps"] = _jumps_table(contracts, market, jumps)
     return out
 
 
@@ -605,23 +696,31 @@ _SCHEME_NAMES = {"qe_m": "Andersen's QE scheme with the martingale correction",
                  "euler": "full-truncation Euler"}  # fmt: skip
 
 
-def model_notice(parameters: HestonParameters) -> str:
+def model_notice(parameters: HestonParameters, jumps: PriceJumps | None = None) -> str:
     """Return the notice's sentence on the model and its parameters."""
     p = parameters
-    return (f"Heston's stochastic volatility with v0 = {p.v0:g}, kappa = {p.kappa:g}, theta = "
+    text = (f"Heston's stochastic volatility with v0 = {p.v0:g}, kappa = {p.kappa:g}, theta = "
             f"{p.theta:g}, sigma = {p.sigma:g} and rho = {p.rho:g}, stated, not estimated; the "
             f"Feller gap 2 kappa theta - sigma^2 is {p.feller_gap:.4g}, reported, not "
             "required.")  # fmt: skip
+    if jumps is None:
+        return text
+    return (f"{text} The price also jumps (the model of Bates): {jumps.intensity:g} times a year "
+            f"on average, by {100 * jumps.average:+g} % on average, with a standard deviation of "
+            f"{100 * jumps.volatility:g} % in the logarithm, stated, not estimated. The value "
+            "without jumps keeps every other parameter, so its difference mixes the jumps' shape "
+            "with the variance they add.")  # fmt: skip
 
 
 def notice(parameters: HestonParameters, settings: Settings | None, checked: int,
-           on_grid: bool = False, early: bool = False) -> str:  # fmt: skip
+           on_grid: bool = False, early: bool = False,
+           jumps: PriceJumps | None = None) -> str:  # fmt: skip
     """Return the run's notice: the model, its parameters, the method and its errors.
 
     ``on_grid`` says that a barrier was checked against the grid of 21.1, and ``early`` that the
     run has American contracts.
     """
-    lead = model_notice(parameters)
+    lead = model_notice(parameters, jumps)
     if settings is None:
         return (f"{lead} Values by the COS method, each with its series and range errors, and "
                 "checked by Lewis's integral; delta and gamma are COS's, the parameters' "

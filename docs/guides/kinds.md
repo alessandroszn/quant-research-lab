@@ -1986,6 +1986,10 @@ Seed: required with a simulation, refused otherwise.
 | `heston.theta` | number | yes | fraction; > 0 | The long-run variance, above 0. |
 | `heston.sigma` | number | yes | ≥ 0 | The volatility of variance, at least 0. |
 | `heston.rho` | number | yes | > -1 and < 1 | The correlation of the spot and the variance, between -1 and 1. |
+| `jumps` | table | no |  | With heston: sudden jumps in the price (the model of Bates); by closed_form or monte_carlo, not on the grid, and not with American options. |
+| `jumps.intensity` | number | yes | ≥ 0 | How many jumps a year, on average; at least 0. |
+| `jumps.average` | number | yes | fraction; > -1 | The average jump, as a share of the price: below zero, a fall. |
+| `jumps.volatility` | number | yes | fraction; ≥ 0 | How much the jumps differ from each other: the standard deviation of their logarithm, at least 0. |
 | `day_count` | choice | yes | `ACT/360`, `ACT/365F` | How dates become years. |
 | `rates` | variant | yes |  | The zero rates: one flat rate, or a curve typed by maturity. |
 | `rates.type` | choice | yes | `flat`, `curve` | Selects the fields below. |
