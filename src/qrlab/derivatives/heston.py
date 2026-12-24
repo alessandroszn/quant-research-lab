@@ -112,6 +112,7 @@ __all__ = [
     "heston_characteristic_function",
     "heston_cos",
     "heston_cumulants",
+    "heston_exponents",
     "heston_lewis",
     "heston_model_volatility",
     "heston_sensitivities",
@@ -203,13 +204,12 @@ def _log1p(z: Complex) -> Complex:
     return np.where(small, series, np.log(1 + np.where(small, 0, z)))
 
 
-def heston_characteristic_function(
-    u: ArrayLike, time: float, parameters: HestonParameters, jumps: PriceJumps | None = None
-) -> Complex:
-    r"""Return :math:`E[e^{iu\ln(F_T/F_0)}]` under the forward measure, at each ``u``.
+def heston_exponents(
+    u: ArrayLike, time: float, parameters: HestonParameters
+) -> tuple[Complex, Complex]:
+    r"""Return :math:`C(u)` and :math:`D(u)`, the characteristic function being :math:`e^{C+Dv_0}`.
 
-    ``u`` may be complex; the little-trap form of the module note, continuous on the
-    principal branch, and exact down to :math:`\sigma = 0`. ``jumps`` multiply it by their factor.
+    Neither depends on ``parameters.v0``: one pair serves every variance at once (21.5).
     """
     t = _positive(time, "time")
     p = parameters
@@ -226,9 +226,21 @@ def heston_characteristic_function(
     logarithm = _log1p(s2 * y) / s2 if s2 > 0 else y
     c = p.kappa * p.theta * (q * t - 2.0 * logarithm)
     big_d = q * -np.expm1(-d * t) / (1 - g * e)
-    phi = np.exp(c + big_d * p.v0)
+    return np.asarray(c, dtype=np.complex128), np.asarray(big_d, dtype=np.complex128)
+
+
+def heston_characteristic_function(
+    u: ArrayLike, time: float, parameters: HestonParameters, jumps: PriceJumps | None = None
+) -> Complex:
+    r"""Return :math:`E[e^{iu\ln(F_T/F_0)}]` under the forward measure, at each ``u``.
+
+    ``u`` may be complex; the little-trap form of the module note, continuous on the
+    principal branch, and exact down to :math:`\sigma = 0`. ``jumps`` multiply it by their factor.
+    """
+    c, big_d = heston_exponents(u, time, parameters)
+    phi = np.exp(c + big_d * parameters.v0)
     if jumps is not None:
-        phi = phi * jumps.factor(w, t)
+        phi = phi * jumps.factor(np.asarray(u, dtype=np.complex128), float(time))
     return np.asarray(phi, dtype=np.complex128)
 
 

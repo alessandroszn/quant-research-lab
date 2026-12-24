@@ -195,8 +195,12 @@ class ChartView(QWidget):
             colour = colours[group % len(colours)]
             style = "--" if name in chart.dashed else "-"
             width = 2.2 if self.plain else 1.4
-            (line,) = axes.plot(days, chart.series[name], label=name, linewidth=width, color=colour,
-                                linestyle=style)  # fmt: skip
+            xs, ys = list(days), list(chart.series[name])
+            if chart.own_x:  # through the line's own points, over the others' x values (21.5)
+                kept = [i for i, y in enumerate(ys) if not math.isnan(y)]
+                xs, ys = [xs[i] for i in kept], [ys[i] for i in kept]
+            (line,) = axes.plot(xs, ys, label=name, linewidth=width, color=colour, linestyle=style,
+                                marker="o" if chart.own_x else "", markersize=5)  # fmt: skip
             self.fills[name] = [
                 axes.fill_between(days, low, high, color=colour, alpha=alpha, linewidth=0)
                 for (low, high), alpha in zip(chart.bands.get(name, ()), _BAND_ALPHA, strict=False)

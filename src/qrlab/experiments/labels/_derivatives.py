@@ -1040,6 +1040,95 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             ),
         },
     ),
+    ("hedging_lab", "hedgers"): TableLabels(
+        "Ways to hedge, compared on the same paths",
+        "Modi di coprire, a confronto sugli stessi percorsi",
+        {
+            "mean_cost": _l("Mean cost", "Costo medio", M, "Discounted.", "Scontato."),
+            "hedger": _l("Hedge", "Copertura", T),
+            "detail": _l("Setting", "Impostazione", T),
+            "every_days": _l(
+                "Looked at every (days)",
+                "Controllata ogni (giorni)",
+                K,
+                "With a band, a look is a trade only outside the band.",
+                "Con una banda, si opera solo quando si è fuori dalla banda.",
+            ),
+            "risk_aversion": _l(
+                "Risk aversion",
+                "Avversione al rischio",
+                N,
+                "Per unit of currency: a higher one gives a narrower band.",
+                "Per unità di valuta: più è alta, più la banda è stretta.",
+            ),
+            "half_width": _l("Band, shares either way", "Banda, azioni per lato", N),
+            "sd_pnl": _l(
+                "Standard deviation of the P&L",
+                "Deviazione standard del P&L",
+                M,
+                "The hedge's width: the risk that is left.",
+                "L'ampiezza della copertura: il rischio che resta.",
+            ),
+            "sd_pnl_standard_error": _l(
+                "Standard error of that deviation", "Errore standard di quella deviazione", M
+            ),
+            "fixed_dates_sd": _l(
+                "Fixed dates at the same cost",
+                "Date fisse allo stesso costo",
+                M,
+                "Their standard deviation, read between the run's frequencies; empty when none "
+                "costs as much.",
+                "La loro deviazione standard, letta tra le frequenze dell'analisi; vuota quando "
+                "nessuna costa altrettanto.",
+            ),
+            "ratio": _l(
+                "Risk against those dates",
+                "Rischio rispetto a quelle date",
+                R,
+                "Below 1, this hedge leaves less risk for the same cost.",
+                "Sotto 1, questa copertura lascia meno rischio a parità di costo.",
+            ),
+            "mean_pnl": _l(
+                "Mean P&L",
+                "P&L medio",
+                M,
+                "Discounted to today, costs paid.",
+                "Scontato a oggi, costi pagati.",
+            ),
+            "mean_pnl_standard_error": _l(
+                "Standard error of the mean P&L", "Errore standard del P&L medio", M
+            ),
+            "p1": _l("P&L, 1st percentile", "P&L, 1° percentile", M),
+            "p5": _l("P&L, 5th percentile", "P&L, 5° percentile", M),
+            "p50": _l("P&L, median", "P&L, mediana", M),
+            "p95": _l("P&L, 95th percentile", "P&L, 95° percentile", M),
+            "expected_shortfall_5": _l(
+                "Expected shortfall at 5 %",
+                "Expected shortfall al 5 %",
+                M,
+                "The mean of the worst 5 % of the P&Ls.",
+                "La media del 5 % peggiore dei P&L.",
+            ),
+            "mean_cost_standard_error": _l(
+                "Standard error of the mean cost", "Errore standard del costo medio", M
+            ),
+            "mean_trades": _l(
+                "Trades on a path, on average",
+                "Operazioni per percorso, in media",
+                N,
+                "Before expiry, the start included; the second option's count on their own.",
+                "Prima della scadenza, inizio compreso; quelle della seconda opzione contano a "
+                "parte.",
+            ),
+            "units_limited": _l(
+                "Second option at its limit",
+                "Seconda opzione al limite",
+                P,
+                "The share of dates and paths where the units reached the limit.",
+                "La quota di date e percorsi in cui le unità hanno raggiunto il limite.",
+            ),
+        },
+    ),
     ("hedging_lab", "checks"): TableLabels(
         "Each simulation checked against an identity",
         "Ogni simulazione controllata con un'identità",

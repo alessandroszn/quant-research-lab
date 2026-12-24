@@ -41,13 +41,37 @@ hedge volatility equal to the world's:
 
 the expectations under the world's drift, by quadrature. For an option at the money the
 first is close to Derman and Kamal's :math:`\sqrt{\pi/4}\,\nu\,\sigma/\sqrt N`.
+
+**Other hedges** (design note 21.5) share the same bookkeeping, :func:`hedge_paths`, which takes
+the shares wanted on each date:
+
+- **Leland's volatility** (:func:`leland_volatility`) puts the costs into the delta, with
+  :math:`c` the cost of one trade each way and :math:`\Delta t` the time between dates, plus for
+  a seller and minus for a buyer:
+
+  .. math::
+
+      \sigma_L^2 = \sigma^2\Big(1 \pm \frac{2c\sqrt{2/\pi}}{\sigma\sqrt{\Delta t}}\Big);
+
+- **a band around the delta**: inside it the hedge is left alone, outside it moves to the nearest
+  edge. Whalley and Wilmott's half-width (:func:`whalley_wilmott_band`), at a risk aversion
+  :math:`\gamma` and with :math:`\tau` the time left, is
+
+  .. math::
+
+      h = \Big(\tfrac32\,\frac{e^{-r\tau}\,c\,S\,\Gamma^2}{\gamma}\Big)^{1/3};
+
+- **a second option** (:class:`SecondOption`) held beside the shares, at its own cost.
+
+The identity above holds for all of them. The formulas were read in later papers (Nguyen and
+Pergamenshchikov; Arzel and Lehdili), not in the original ones.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
@@ -69,12 +93,19 @@ __all__ = [
     "HedgeOutcome",
     "HestonWorld",
     "Position",
+    "SecondOption",
     "World",
+    "WorldPaths",
     "bs_delta",
+    "bs_gamma",
     "delta_hedge",
+    "hedge_paths",
     "hedge_times",
     "leading_cost",
     "leading_width",
+    "leland_volatility",
+    "simulate_world",
+    "whalley_wilmott_band",
     "world_paths",
 ]
 
@@ -91,6 +122,19 @@ def _positive(value: float, name: str) -> float:
     if number <= 0:
         raise ValidationError(f"{name} must be above zero, got {value}")
     return number
+
+
+def _cost(value: float) -> float:
+    number = finite(value, "cost")
+    if not 0.0 <= number < 1.0:
+        raise ValidationError(f"the cost must be at least 0 and below 1, got {value}")
+    return number
+
+
+def _sign(position: Position) -> float:
+    if position not in POSITIONS:
+        raise ValidationError(f'position must be "short" or "long", got {position!r}')
+    return 1.0 if position == "short" else -1.0
 
 
 @dataclass(frozen=True)
@@ -138,6 +182,18 @@ def hedge_times(time: float, days_per_year: int) -> Array:
     return np.linspace(0.0, t, days + 1)
 
 
+@dataclass(frozen=True)
+class WorldPaths:
+    """Spots, one row per path and one column per time, and Heston's variances beside them.
+
+    ``variance`` is ``None`` in a GBM world, whose variance is constant. Euler's scheme can take
+    the variance below zero; it is floored at zero here, as the scheme itself uses it.
+    """
+
+    spot: Array
+    variance: Array | None
+
+
 def world_paths(world: World, *, spot: float, times: Array, dividend_yield: float, paths: int,
                 rng: np.random.Generator) -> Array:  # fmt: skip
     """Return ``paths`` spots at ``times`` (which start at 0), one row per path.
@@ -145,6 +201,13 @@ def world_paths(world: World, *, spot: float, times: Array, dividend_yield: floa
     The first column is today's spot. The numbers are drawn from ``rng``: one normal per path
     and day for GBM, two for Heston (the variance's first).
     """
+    return simulate_world(world, spot=spot, times=times, dividend_yield=dividend_yield,
+                          paths=paths, rng=rng).spot  # fmt: skip
+
+
+def simulate_world(world: World, *, spot: float, times: Array, dividend_yield: float, paths: int,
+                   rng: np.random.Generator) -> WorldPaths:  # fmt: skip
+    """Return :func:`world_paths`'s spots with the variance of each, for a hedger who knows it."""
     grid = np.asarray(times, dtype=float)
     if grid.ndim != 1 or grid.size < 2 or grid[0] != 0.0:
         raise ValidationError("a world's times must start at 0 and hold at least one more time")
@@ -159,13 +222,14 @@ def world_paths(world: World, *, spot: float, times: Array, dividend_yield: floa
         z = pseudo_normals(rng, paths, later.size)
         moved = gbm_paths(spot=spot, times=later, discount=discount, dividend_yield=q,
                           volatility=world.volatility, normals=z, bridge=False)  # fmt: skip
-        return np.concatenate([np.full((paths, 1), float(spot)), moved], axis=1)
+        return WorldPaths(np.concatenate([np.full((paths, 1), float(spot)), moved], axis=1), None)
     zv = pseudo_normals(rng, paths, later.size)
     zx = pseudo_normals(rng, paths, later.size)
     out = heston_paths(spot=spot, times=later, discount=discount, dividend_yield=q,
                        parameters=world.parameters, scheme=world.scheme, z_variance=zv,
                        z_spot=zx)  # fmt: skip
-    return np.asarray(out.spot, dtype=float)
+    return WorldPaths(np.asarray(out.spot, dtype=float),
+                      np.maximum(np.asarray(out.variance, dtype=float), 0.0))  # fmt: skip
 
 
 def bs_delta(option_type: OptionType, spot: Array, *, strike: float, time: float, rate: float,
@@ -178,6 +242,48 @@ def bs_delta(option_type: OptionType, spot: Array, *, strike: float, time: float
     if option_type is OptionType.CALL:
         return np.asarray(carry * ndtr(d1), dtype=float)
     return np.asarray(-carry * ndtr(-d1), dtype=float)
+
+
+def bs_gamma(spot: Array, *, strike: float, time: float, rate: float, dividend_yield: float,
+             volatility: float) -> Array:  # fmt: skip
+    """Return Black-Scholes-Merton's gamma at each ``spot``, the same for a call and a put."""
+    s = np.asarray(spot, dtype=float)
+    spread = volatility * math.sqrt(time)
+    d1 = (np.log(s / strike) + (rate - dividend_yield + 0.5 * volatility**2) * time) / spread
+    density = _INV_SQRT_2PI * np.exp(-0.5 * d1 * d1)
+    return np.asarray(math.exp(-dividend_yield * time) * density / (s * spread), dtype=float)
+
+
+def leland_volatility(volatility: float, *, cost: float, interval: float,
+                      position: Position) -> float:  # fmt: skip
+    """Return Leland's volatility: the hedge volatility that takes the costs into account.
+
+    ``cost`` is one trade's, each way, as a share of its value, and ``interval`` the years
+    between rebalancing dates. It is above ``volatility`` for a seller and below it for a buyer;
+    a buyer whose costs are too high for the interval has none, and is refused.
+    """
+    sigma, c = _positive(volatility, "volatility"), _cost(cost)
+    step = _positive(interval, "interval")
+    ratio = 1.0 + _sign(position) * 2.0 * c * math.sqrt(2.0 / math.pi) / (sigma * math.sqrt(step))
+    if ratio <= 0:
+        raise ValidationError(
+            f"Leland's variance is zero or below zero for a buyer with a cost of {cost:g} and a "
+            f"trade every {interval:.4g} years: trade less often, or use a band"
+        )
+    return sigma * math.sqrt(ratio)
+
+
+def whalley_wilmott_band(spot: Array, gamma: Array, *, cost: float, risk_aversion: float,
+                         time: float, rate: float) -> Array:  # fmt: skip
+    """Return Whalley and Wilmott's half-width of the band around the delta, in shares.
+
+    ``risk_aversion`` is per unit of currency, so it depends on the position's size; ``time`` is
+    the years left. The band is zero with no cost, and widens as the risk aversion falls.
+    """
+    c, risk = _cost(cost), _positive(risk_aversion, "risk_aversion")
+    left, r = _positive(time, "time"), finite(rate, "rate")
+    s, g = np.asarray(spot, dtype=float), np.asarray(gamma, dtype=float)
+    return np.asarray(np.cbrt(1.5 * math.exp(-r * left) * c * s * g * g / risk), dtype=float)
 
 
 @dataclass(frozen=True)
@@ -221,24 +327,47 @@ class Hedge:
         _positive(self.volatility, "the hedge volatility")
         if type(self.every) is not int or self.every < 1:
             raise ValidationError(f"every must be a whole number of days from 1, got {self.every}")
-        cost = finite(self.cost, "cost")
-        if not 0.0 <= cost < 1.0:
-            raise ValidationError(f"the cost must be at least 0 and below 1, got {self.cost}")
-        if self.position not in POSITIONS:
-            raise ValidationError(f'position must be "short" or "long", got {self.position!r}')
+        _cost(self.cost)
+        _sign(self.position)
 
 
 @dataclass(frozen=True)
 class HedgeOutcome:
     """Each path's P&L and costs (both discounted to today) and turnover (traded value).
 
-    ``rebalances`` counts the dates the hedge is set, the start included.
+    ``rebalances`` counts the dates the hedge is looked at, the start included; ``trades`` the
+    trades each path makes before expiry, the start included: fewer than the dates with a band,
+    up to twice as many with a second option, whose trades count on their own.
     """
 
     pnl: Array
     costs: Array
     turnover: Array
     rebalances: int
+    trades: Array = field(default_factory=lambda: np.empty(0))
+
+
+@dataclass(frozen=True)
+class SecondOption:
+    """Another option held beside the shares, sold at the first one's expiry.
+
+    Parameters
+    ----------
+    value
+        Its value on each path at a date's index, the last (the first option's expiry) included.
+    units
+        The units wanted at a date's index against one option sold; a buyer holds the opposite.
+    cost
+        Proportional to its traded value, each way, at least 0 and below 1.
+    """
+
+    value: Callable[[int], Array]
+    units: Callable[[int], Array]
+    cost: float
+
+    def __post_init__(self) -> None:
+        """Check the cost."""
+        _cost(self.cost)
 
 
 def _check_paths(spots: Array, times: Array) -> tuple[Array, Array]:
@@ -265,27 +394,71 @@ def delta_hedge(spots: Array, times: Array, hedge: Hedge) -> HedgeOutcome:
     expiry, k = ``hedge.every``, which may not exceed the days.
     """
     s, t = _check_paths(spots, times)
+    expiry = float(t[-1])
+
+    def target(day: int) -> Array:
+        return bs_delta(hedge.option_type, s[:, day], strike=hedge.strike,
+                        time=expiry - float(t[day]), rate=hedge.rate,
+                        dividend_yield=hedge.dividend_yield,
+                        volatility=hedge.volatility)  # fmt: skip
+
+    return hedge_paths(s, t, hedge, target)
+
+
+def hedge_paths(spots: Array, times: Array, hedge: Hedge, target: Callable[[int], Array], *,
+                band: Callable[[int], Array] | None = None,
+                second: SecondOption | None = None) -> HedgeOutcome:  # fmt: skip
+    """Return each path's outcome of any hedge with shares, a band and a second option (21.5).
+
+    Parameters
+    ----------
+    spots, times
+        As in :func:`delta_hedge`.
+    hedge
+        The option, its premium, the costs, the position and the days between dates. Its
+        ``volatility`` is not used: ``target`` holds the deltas.
+    target
+        The shares wanted at a date's index against one option sold; a buyer holds the opposite.
+    band
+        The half-width around the target at a date's index, in shares. Inside it nothing is
+        traded; outside, the hedge moves to the nearest edge. The first date sets the target.
+    second
+        Another option held beside the shares.
+    """
+    s, t = _check_paths(spots, times)
     days = t.size - 1
     if hedge.every > days:
         raise ValidationError(f"every is {hedge.every} days, above the {days} days to expiry")
-    sign = 1.0 if hedge.position == "short" else -1.0
+    sign = _sign(hedge.position)
     r, q, c, expiry = hedge.rate, hedge.dividend_yield, hedge.cost, float(t[-1])
     count = s.shape[0]
     cash = np.full(count, sign * hedge.premium)
-    held = np.zeros(count)
-    costs = np.zeros(count)
-    turnover = np.zeros(count)
+    held, units = np.zeros(count), np.zeros(count)
+    costs, turnover, trades = np.zeros(count), np.zeros(count), np.zeros(count)
     rebalances = 0
     for day in range(days):
         if day % hedge.every == 0:
-            target = sign * bs_delta(hedge.option_type, s[:, day], strike=hedge.strike,
-                                     time=expiry - float(t[day]), rate=r, dividend_yield=q,
-                                     volatility=hedge.volatility)  # fmt: skip
-            traded = np.abs(target - held) * s[:, day]
-            cash -= (target - held) * s[:, day] + c * traded
-            costs += c * traded * math.exp(-r * float(t[day]))
+            factor = math.exp(-r * float(t[day]))
+            wanted = sign * target(day)
+            if band is not None and day > 0:
+                half = band(day)
+                if np.any(half < 0):
+                    raise ValidationError("the band's half-width must be at least zero")
+                wanted = np.clip(held, wanted - half, wanted + half)
+            traded = np.abs(wanted - held) * s[:, day]
+            cash -= (wanted - held) * s[:, day] + c * traded
+            costs += c * traded * factor
             turnover += traded
-            held = target
+            trades += traded > 0
+            held = wanted
+            if second is not None:
+                price, new = second.value(day), sign * second.units(day)
+                traded = np.abs(new - units) * price
+                cash -= (new - units) * price + second.cost * traded
+                costs += second.cost * traded * factor
+                turnover += traded
+                trades += new != units
+                units = new
             rebalances += 1
         step = float(t[day + 1] - t[day])
         cash = cash * math.exp(r * step) + held * s[:, day + 1] * math.expm1(q * step)
@@ -294,13 +467,19 @@ def delta_hedge(spots: Array, times: Array, hedge: Hedge) -> HedgeOutcome:
     cash += held * end - c * traded
     costs += c * traded * math.exp(-r * expiry)
     turnover += traded
+    if second is not None:
+        price = second.value(days)
+        traded = np.abs(units) * price
+        cash += units * price - second.cost * traded
+        costs += second.cost * traded * math.exp(-r * expiry)
+        turnover += traded
     if hedge.option_type is OptionType.CALL:
         payoff = np.maximum(end - hedge.strike, 0.0)
     else:
         payoff = np.maximum(hedge.strike - end, 0.0)
     cash -= sign * payoff
     return HedgeOutcome(pnl=cash * math.exp(-r * expiry), costs=costs, turnover=turnover,
-                        rebalances=rebalances)  # fmt: skip
+                        rebalances=rebalances, trades=trades)  # fmt: skip
 
 
 # The leading order -------------------------------------------------------------------------

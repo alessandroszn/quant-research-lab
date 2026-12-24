@@ -27,6 +27,7 @@ from datetime import date
 import pandas as pd
 
 from qrlab.experiments.headlines import (
+    CURVE_CHARTS,
     DATED_LONG_CHARTS,
     LOG_AXES,
     LONG_CHARTS,
@@ -72,6 +73,7 @@ class ChartModel:
     groups: tuple[int, ...] = ()  # a long table's group of each line: one colour per group
     dashed: tuple[str, ...] = ()  # lines drawn dashed (a group's second column and after)
     opening: tuple[str, ...] = ()  # the lines drawn at first, when not simply the first ones
+    own_x: bool = False  # each line has its own x values: joined through them, points marked
     log_x: bool = False  # a logarithmic numeric axis (17.3b: steps and paths that double)
 
     @property
@@ -137,6 +139,8 @@ class ChartModel:
         chart = cls.from_frame(frame)
         if chart is None and (kind, table) in DATED_LONG_CHARTS:
             return cls.from_dated_long(frame, DATED_LONG_CHARTS[(kind, table)])
+        if chart is None and (kind, table) in CURVE_CHARTS:
+            return cls.from_curves(frame, *CURVE_CHARTS[(kind, table)])
         if chart is None and (kind, table) in WIDE_CHARTS:
             return cls.from_wide(frame, WIDE_CHARTS[(kind, table)])
         if chart is not None or (kind, table) not in LONG_CHARTS:
@@ -150,6 +154,34 @@ class ChartModel:
         if chart is None or (kind, table) not in LOG_AXES:
             return chart
         return replace(chart, log_x=True)
+
+    @classmethod
+    def from_curves(cls, frame: pd.DataFrame, by: str, column: str) -> ChartModel | None:
+        """Return one line per value of ``by`` through its own points (width against cost, 21.5).
+
+        The index is the x value, and the groups need not share theirs: the grid is every x of
+        the table, and a line is not a number at the others' values. ``None`` when a column is
+        missing, the index is not numbers, a group has one x twice, or there are fewer than two
+        x values.
+        """
+        if by not in frame.columns or column not in frame.columns:
+            return None
+        if not pd.api.types.is_numeric_dtype(frame.index):
+            return None
+        grid = tuple(sorted({float(x) for x in frame.index}))
+        if len(grid) < 2:
+            return None
+        series: dict[str, tuple[float, ...]] = {}
+        groups = list(dict.fromkeys(str(g) for g in frame[by]))
+        shown = readable_names(groups)
+        for group in groups:
+            rows = frame[frame[by].astype(str) == group]
+            points = dict(zip((float(x) for x in rows.index), rows[column], strict=True))
+            if len(points) != len(rows):
+                return None
+            series[shown[group]] = tuple(float(points.get(x, float("nan"))) for x in grid)
+        x_name = "" if frame.index.name is None else str(frame.index.name)
+        return cls((), tuple(series), series, numbers=grid, x_name=x_name, own_x=True)
 
     @classmethod
     def from_dated_long(cls, frame: pd.DataFrame, by: str) -> ChartModel | None:

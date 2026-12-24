@@ -405,7 +405,7 @@ qrlab.derivatives.GridValue.boundary  attribute tuple = []
 qrlab.derivatives.HESTON_RANGE_CHECK  constant float = 1.5
 qrlab.derivatives.Hedge  class(option_type: 'OptionType', strike: 'float', rate: 'float', dividend_yield: 'float', premium: 'float', volatility: 'float', every: 'int', cost: 'float', position: 'Position' = 'short') -> None
 qrlab.derivatives.Hedge.position  attribute str = 'short'
-qrlab.derivatives.HedgeOutcome  class(pnl: 'Array', costs: 'Array', turnover: 'Array', rebalances: 'int') -> None
+qrlab.derivatives.HedgeOutcome  class(pnl: 'Array', costs: 'Array', turnover: 'Array', rebalances: 'int', trades: 'Array' = <factory>) -> None
 qrlab.derivatives.HestonCalibration  class(parameters: 'HestonParameters', model_volatility: 'Array', errors: 'Array', rmse: 'float', largest_error: 'float', condition_number: 'float', fits: 'tuple[HestonFit, ...]') -> None
 qrlab.derivatives.HestonCumulants  class(c1: 'float', c2: 'float', c4: 'float') -> None
 qrlab.derivatives.HestonFit  class(start: 'HestonParameters', parameters: 'HestonParameters', errors: 'Array', rmse: 'float', evaluations: 'int', message: 'str') -> None
@@ -414,6 +414,7 @@ qrlab.derivatives.HestonForm.far  method(contract: 'OptionContract', market: 'Ma
 qrlab.derivatives.HestonForm.measures  method(contract: 'OptionContract', market: 'Market') -> 'Measures'
 qrlab.derivatives.HestonForm.price  method(contract: 'OptionContract', market: 'Market') -> 'float'
 qrlab.derivatives.HestonForm.shifted  method(move: 'float') -> 'HestonForm'
+qrlab.derivatives.HestonGreeks  class(value: 'Array', delta: 'Array', variance_slope: 'Array') -> None
 qrlab.derivatives.HestonGridValue  class(price: 'float', delta: 'float', gamma: 'float', theta: 'float', d_v0: 'float', spot_steps: 'int', variance_steps: 'int', time_steps: 'int', scheme: 'AdiScheme', low_spot: 'float', high_spot: 'float', highest_variance: 'float', one_sided_rows: 'int', slices: 'tuple[tuple[float, _Slice], ...]', boundary: 'tuple[tuple[float, float, float], ...]' = ()) -> None
 qrlab.derivatives.HestonGridValue.at  method(spots: 'ArrayLike') -> 'tuple[Array, Array, Array]'
 qrlab.derivatives.HestonGridValue.boundary  attribute tuple = []
@@ -515,6 +516,7 @@ qrlab.derivatives.SCHEMES  constant tuple = ['qe_m', 'qe', 'euler']
 qrlab.derivatives.SENSITIVITY_STEP  constant float = 1e-05
 qrlab.derivatives.STRATEGIES  constant tuple = ['put', 'collar']
 qrlab.derivatives.Scheme  constant _LiteralGenericAlias
+qrlab.derivatives.SecondOption  class(value: 'Callable[[int], Array]', units: 'Callable[[int], Array]', cost: 'float') -> None
 qrlab.derivatives.SeriesValue  class(price: 'float', terms: 'int', rounding: 'float') -> None
 qrlab.derivatives.Sleeve  class(returns: 'np.ndarray', values: 'np.ndarray', roll_dates: 'np.ndarray', put_strike: 'np.ndarray', call_strike: 'np.ndarray', put_volatility: 'np.ndarray', call_volatility: 'np.ndarray', rate: 'np.ndarray', put_ask: 'np.ndarray', put_mid: 'np.ndarray', call_bid: 'np.ndarray', call_mid: 'np.ndarray', premium: 'np.ndarray', spread_paid: 'np.ndarray', put_payoff: 'np.ndarray', call_payoff: 'np.ndarray') -> None
 qrlab.derivatives.SsviFit  class(parameters: 'SsviParameters', times: 'tuple[float, ...]', thetas: 'tuple[float, ...]', slices: 'tuple[SviSlice, ...]', residuals: 'tuple[tuple[float, ...], ...]', rmse_variance: 'float', rmse_volatility: 'float') -> None
@@ -543,6 +545,7 @@ qrlab.derivatives.TreeValue.boundary  attribute tuple = []
 qrlab.derivatives.VEGA_SHIFT  constant float = 0.0001
 qrlab.derivatives.VOLATILITY_FLOOR  constant float = 0.01
 qrlab.derivatives.VarianceDerivatives  class(total_variance: 'Array', slope: 'Array', curvature: 'Array', time_slope: 'Array', density_factor: 'Array') -> None
+qrlab.derivatives.VegaNeutralHedge  class(units: 'Array', shares: 'Array', limited: 'NDArray[np.bool_]') -> None
 qrlab.derivatives.VolSurface  class(slices: 'tuple[SviSlice, ...]') -> None
 qrlab.derivatives.VolSurface.expiries  property
 qrlab.derivatives.VolSurface.implied_volatility  method(k: 'ArrayLike', time: 'float') -> 'Array'
@@ -553,6 +556,7 @@ qrlab.derivatives.Watched.UNTIL  member = 'until'
 qrlab.derivatives.Watched.FROM_BEYOND_KNOCKS  member = 'from_beyond_knocks'
 qrlab.derivatives.Watched.FROM_CROSSING_ONLY  member = 'from_crossing_only'
 qrlab.derivatives.World  constant UnionType
+qrlab.derivatives.WorldPaths  class(spot: 'Array', variance: 'Array | None') -> None
 qrlab.derivatives.ZeroCurve  class(maturities: 'tuple[float, ...]', rates: 'tuple[float, ...]', below_first: 'BelowFirst') -> None
 qrlab.derivatives.ZeroCurve.discount  method(time: 'float') -> 'float'
 qrlab.derivatives.ZeroCurve.shifted  method(shift: 'float') -> 'ZeroCurve'
@@ -572,6 +576,7 @@ qrlab.derivatives.bridge_survival  function(start: 'np.ndarray', end: 'np.ndarra
 qrlab.derivatives.bridge_survival_between  function(start: 'np.ndarray', end: 'np.ndarray', lower: 'float', upper: 'float', variance: 'float') -> 'np.ndarray'
 qrlab.derivatives.brownian_paths  function(times: 'np.ndarray', normals: 'np.ndarray', *, bridge: 'bool') -> 'np.ndarray'
 qrlab.derivatives.bs_delta  function(option_type: 'OptionType', spot: 'Array', *, strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'Array'
+qrlab.derivatives.bs_gamma  function(spot: 'Array', *, strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'Array'
 qrlab.derivatives.bsm_implied_volatility  function(price: 'float', option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float') -> 'float'
 qrlab.derivatives.bsm_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'OptionValue'
 qrlab.derivatives.bsm_values  function(option_type: 'OptionType', *, spot: 'np.ndarray | float', strike: 'np.ndarray | float', time: 'np.ndarray | float', rate: 'np.ndarray | float', volatility: 'np.ndarray | float') -> 'np.ndarray'
@@ -609,11 +614,13 @@ qrlab.derivatives.fit_ssvi  function(times: 'Sequence[float]', log_moneyness: 'S
 qrlab.derivatives.fit_svi  function(log_moneyness: 'ArrayLike', total_variance: 'ArrayLike', *, time: 'float') -> 'SviFit'
 qrlab.derivatives.gbm_paths  function(*, spot: 'float', times: 'np.ndarray', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float', normals: 'np.ndarray', bridge: 'bool', cash: 'Cash' = ()) -> 'np.ndarray'
 qrlab.derivatives.geometric_asian_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', times: 'Sequence[float] | np.ndarray', expiry: 'float', discount: 'Callable[[float], float]', dividend_yield: 'float', volatility: 'float') -> 'float'
+qrlab.derivatives.hedge_paths  function(spots: 'Array', times: 'Array', hedge: 'Hedge', target: 'Callable[[int], Array]', *, band: 'Callable[[int], Array] | None' = None, second: 'SecondOption | None' = None) -> 'HedgeOutcome'
 qrlab.derivatives.hedge_times  function(time: 'float', days_per_year: 'int') -> 'Array'
 qrlab.derivatives.heston  function(contract: 'OptionContract', market: 'Market', parameters: 'HestonParameters', jumps: 'PriceJumps | None' = None) -> 'HestonValue'
 qrlab.derivatives.heston_characteristic_function  function(u: 'ArrayLike', time: 'float', parameters: 'HestonParameters', jumps: 'PriceJumps | None' = None) -> 'Complex'
 qrlab.derivatives.heston_cos  function(option_type: 'OptionType', *, forward: 'float', strikes: 'ArrayLike', time: 'float', discount: 'float', parameters: 'HestonParameters', tolerance: 'float' = 1e-10, width: 'float' = 12.0, jumps: 'PriceJumps | None' = None) -> 'CosValues'
 qrlab.derivatives.heston_cumulants  function(time: 'float', parameters: 'HestonParameters', jumps: 'PriceJumps | None' = None) -> 'HestonCumulants'
+qrlab.derivatives.heston_exponents  function(u: 'ArrayLike', time: 'float', parameters: 'HestonParameters') -> 'tuple[Complex, Complex]'
 qrlab.derivatives.heston_grid  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', parameters: 'HestonParameters', spot_steps: 'int', variance_steps: 'int', time_steps: 'int', scheme: 'AdiScheme', barrier: 'tuple[BarrierKind, float] | None' = None, range_scale: 'float' = 1.0, exercise: 'ExerciseStyle' = <ExerciseStyle.EUROPEAN: 'european'>, exercise_dates: 'int | None' = None) -> 'HestonGridValue'
 qrlab.derivatives.heston_least_squares  function(contract: 'OptionContract', market: 'Market', parameters: 'HestonParameters', *, exercise_dates: 'int', steps_per_date: 'int', paths: 'int', outer_paths: 'int', inner_paths: 'int', scheme: 'Scheme', antithetic: 'bool', control_variate: 'bool', seed: 'int | np.random.SeedSequence') -> 'HestonLeastSquaresValue'
 qrlab.derivatives.heston_lewis  function(option_type: 'OptionType', *, forward: 'float', strike: 'float', time: 'float', discount: 'float', parameters: 'HestonParameters', jumps: 'PriceJumps | None' = None) -> 'LewisValue'
@@ -625,15 +632,18 @@ qrlab.derivatives.heston_sensitivities  function(contract: 'OptionContract', mar
 qrlab.derivatives.heston_smile  function(*, forward: 'float', strikes: 'ArrayLike', time: 'float', discount: 'float', parameters: 'HestonParameters', jumps: 'PriceJumps | None' = None) -> 'Array'
 qrlab.derivatives.heston_starts  function(count: 'int', variance: 'float') -> 'tuple[HestonParameters, ...]'
 qrlab.derivatives.heston_step  function(log_spot: 'ArrayLike', variance: 'ArrayLike', *, step: 'float', drift: 'float', parameters: 'HestonParameters', scheme: 'Scheme', z_variance: 'ArrayLike', z_spot: 'ArrayLike') -> 'HestonStep'
+qrlab.derivatives.heston_surface  function(option_type: 'OptionType', spot: 'ArrayLike', variance: 'ArrayLike', *, strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', parameters: 'HestonParameters') -> 'HestonGreeks'
 qrlab.derivatives.horizon_profile  function(strategy: 'OptionStrategy', market: 'Market', pricing: 'Pricing', cost: 'float', *, search: 'bool' = False) -> 'HorizonProfile'
 qrlab.derivatives.implied_volatility  function(price: 'float', contract: 'OptionContract', market: 'Market') -> 'float'
 qrlab.derivatives.kemna_vorst_value  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
 qrlab.derivatives.leading_cost  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', drift: 'float', step: 'float', cost: 'float') -> 'float'
 qrlab.derivatives.leading_width  function(option_type: 'OptionType', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', drift: 'float', step: 'float') -> 'float'
 qrlab.derivatives.leg_market  function(leg: 'StrategyLeg', market: 'Market', on: 'date', spot: 'float') -> 'Market'
+qrlab.derivatives.leland_volatility  function(volatility: 'float', *, cost: 'float', interval: 'float', position: 'Position') -> 'float'
 qrlab.derivatives.local_vol_grid  function(option_type: 'OptionType', *, model: 'LocalVolatility', strike: 'float', time: 'float', spot_steps: 'int', time_steps: 'int', exercise: 'ExerciseStyle' = <ExerciseStyle.EUROPEAN: 'european'>, barrier: 'tuple[BarrierKind, float] | None' = None, digital: 'Digital | None' = None, width: 'float' = 5.0, vega: 'bool' = True) -> 'LocalVolGridValue'
 qrlab.derivatives.local_vol_monte_carlo  function(option_type: 'OptionType', *, model: 'LocalVolatility', strike: 'float', time: 'float', paths: 'int', steps: 'int', rng: 'np.random.Generator', antithetic: 'bool' = True) -> 'LocalVolMonteCarlo'
 qrlab.derivatives.lookback_value  function(option_type: 'OptionType', kind: 'LookbackStrike', *, spot: 'float', extreme: 'float', strike: 'float | None', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float') -> 'float'
+qrlab.derivatives.minimum_variance_delta  function(greeks: 'HestonGreeks', spot: 'ArrayLike', parameters: 'HestonParameters') -> 'Array'
 qrlab.derivatives.monte_carlo_value  function(contract: 'OptionContract', market: 'Market', *, paths: 'int', generator: 'Generator', antithetic: 'bool', control_variate: 'bool', replications: 'int | None', seed: 'int | np.random.SeedSequence') -> 'MonteCarloValue'
 qrlab.derivatives.par_rate  function(curve: 'ZeroCurve', maturity: 'float', payments_per_year: 'int') -> 'float'
 qrlab.derivatives.parity_forward  function(strikes: 'ArrayLike', calls: 'ArrayLike', puts: 'ArrayLike', *, time: 'float', nearest: 'int') -> 'ParityForward'
@@ -649,6 +659,7 @@ qrlab.derivatives.pseudo_normals  function(rng: 'np.random.Generator', paths: 'i
 qrlab.derivatives.require_plain_barrier  function(contract: 'OptionContract', method: 'str') -> 'Barrier | None'
 qrlab.derivatives.require_vanilla  function(contract: 'OptionContract', method: 'str') -> 'None'
 qrlab.derivatives.sample_estimate  function(values: 'np.ndarray', *, antithetic: 'bool', control: 'np.ndarray | None' = None, control_mean: 'float | None' = None) -> 'tuple[float, float, float | None]'
+qrlab.derivatives.simulate_world  function(world: 'World', *, spot: 'float', times: 'Array', dividend_yield: 'float', paths: 'int', rng: 'np.random.Generator') -> 'WorldPaths'
 qrlab.derivatives.skewed_volatility  function(atm: 'np.ndarray | float', *, strike: 'np.ndarray | float', forward: 'np.ndarray | float', skew: 'float') -> 'np.ndarray'
 qrlab.derivatives.sobol_normals  function(rng: 'np.random.Generator', points: 'int', dimensions: 'int') -> 'np.ndarray'
 qrlab.derivatives.ssvi_phi  function(theta: 'ArrayLike', *, eta: 'float', gamma: 'float') -> 'Array'
@@ -663,6 +674,8 @@ qrlab.derivatives.time_nodes  function(time: 'float', steps: 'int', expiries: 't
 qrlab.derivatives.trailing_volatility  function(block_returns: 'np.ndarray', *, window: 'int', periods_per_year: 'int') -> 'np.ndarray'
 qrlab.derivatives.tree_value  function(contract: 'OptionContract', market: 'Market', *, method: 'Method', steps: 'int') -> 'NumericalValue'
 qrlab.derivatives.trinomial_value  function(option_type: 'OptionType', exercise: 'ExerciseStyle', *, spot: 'float', strike: 'float', time: 'float', rate: 'float', dividend_yield: 'float', volatility: 'float', steps: 'int', cash: 'Cash' = ()) -> 'TreeValue'
+qrlab.derivatives.vega_neutral_hedge  function(first: 'HestonGreeks', second: 'HestonGreeks', *, max_units: 'float') -> 'VegaNeutralHedge'
+qrlab.derivatives.whalley_wilmott_band  function(spot: 'Array', gamma: 'Array', *, cost: 'float', risk_aversion: 'float', time: 'float', rate: 'float') -> 'Array'
 qrlab.derivatives.world_paths  function(world: 'World', *, spot: 'float', times: 'Array', dividend_yield: 'float', paths: 'int', rng: 'np.random.Generator') -> 'Array'
 qrlab.derivatives.year_fraction  function(start: 'date', end: 'date', day_count: 'DayCount') -> 'float'
 qrlab.derivatives.zero_cost_strike  function(*, spot: 'np.ndarray | float', premium: 'np.ndarray | float', time: 'float', rate: 'np.ndarray | float', atm: 'np.ndarray | float', skew: 'float', spread: 'float', put_strike: 'np.ndarray | float') -> 'np.ndarray'

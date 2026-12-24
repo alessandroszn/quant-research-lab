@@ -291,6 +291,34 @@ def test_the_hedging_rows() -> None:
     assert float(identity[2]["mean"]) == pytest.approx(0.6727145450, rel=1e-9)  # type: ignore[arg-type]
 
 
+def test_the_other_hedgers_rows() -> None:
+    """Note 21.5: every mean meets the identity, and the bands beat dates at the same cost."""
+    bands = derivatives_validation.band_rows()
+    assert all(row["within"] for row in bands)
+    assert all(row["width"] < 0.75 * row["same"] for row in bands[1:])
+    assert bands[0]["width"] < bands[0]["same"]  # Leland's, by little at this cost
+
+
+def test_the_heston_hedgers_rows() -> None:
+    rows = derivatives_validation.heston_hedge_rows()
+    assert all(row["within"] for row in rows)
+    black_scholes, model, minimum, second = (row["width"] for row in rows)
+    assert model > 1.1 * black_scholes
+    assert minimum < 0.95 * black_scholes
+    assert second < 0.35 * minimum
+    for row in derivatives_validation.surface_gaps():
+        assert row["value"] < 1e-3
+        assert row["delta"] < 2e-3
+
+
+def test_the_published_hedge_rows() -> None:
+    """A comparison, not a proof: one interval of a table whose others are not explained."""
+    rows = derivatives_validation.published_hedge_rows()
+    assert [row["years"] for row in rows] == [0.005, 0.005, 0.01, 0.01, 0.1, 0.1]
+    for row in rows[:2]:
+        assert row["width"] == pytest.approx(row["printed"], rel=0.06)
+
+
 def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(derivatives_validation, "OUTPUT", tmp_path / "docs" / "page.md")
     monkeypatch.setattr(derivatives_validation, "ROOT", tmp_path)
@@ -331,7 +359,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
                 + options_figures.MONTE_CARLO_FIGURES + options_figures.EXOTIC_FIGURES
                 + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES
                 + options_figures.HEDGING_FIGURES + options_figures.PROTECTION_FIGURES
-                + options_figures.POSITION_FIGURES)  # fmt: skip
+                + options_figures.POSITION_FIGURES
+                + options_figures.HEDGER_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -492,6 +521,7 @@ def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
     assert drawn.startswith(PNG)
     assert drawn == options_figures.position_figure(position)
     assert options_figures.main([*args, str(protected), str(position)]) == 0
+    assert not (out / options_figures.HEDGER_FIGURES[0]).exists()
     # The committed figures are these, except the calibration's: its last digits depend on the
     # SciPy version, which the lock resolves differently for Python 3.11 and 3.13.
     for name in (*options_figures.HESTON_FIGURES[:2], *options_figures.HEDGING_FIGURES,
@@ -499,6 +529,25 @@ def test_the_heston_figures(run: Path, tmp_path: Path) -> None:
                  *options_figures.POSITION_FIGURES):  # fmt: skip
         _assert_committed((out / name).read_bytes(), name)
     assert (out / options_figures.HESTON_FIGURES[2]).read_bytes().startswith(PNG)
+
+
+def test_the_hedgers_figure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Note 21.5. The other figures have their own tests: here the command only passes by them."""
+    hedgers = [_run_example(tmp_path, name) for name in (
+        "example_hedging_lab_costs", "example_hedging_lab_heston_hedgers")]  # fmt: skip
+    drawn = options_figures.hedgers_figure(*hedgers)
+    assert drawn.startswith(PNG)
+    assert drawn == options_figures.hedgers_figure(*hedgers)
+    others = [name for name in vars(options_figures)
+              if name.endswith("_figure") and name != "hedgers_figure"]  # fmt: skip
+    for name in others:
+        monkeypatch.setattr(options_figures, name, lambda *_: PNG)
+    out = tmp_path / "all"
+    args = ["unused", str(out), *["unused"] * 13, *map(str, hedgers)]
+    assert options_figures.main(args) == 0
+    name = options_figures.HEDGER_FIGURES[0]
+    assert (out / name).read_bytes() == drawn
+    _assert_committed(drawn, name)
 
 
 def test_a_paths_run_without_a_scheme_is_refused(tmp_path: Path) -> None:

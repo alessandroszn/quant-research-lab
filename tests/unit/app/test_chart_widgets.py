@@ -87,7 +87,9 @@ CHARTABLE = {
     "example_vol_surface_svi.toml": ["local_volatility", "surface"],
     "example_vol_surface_heston.toml": ["local_volatility", "surface"],
     "example_hedging_lab.toml": ["distribution", "frontier"],  # over the P&L and the dates (17.7a)
+    "example_hedging_lab_costs.toml": ["distribution", "frontier", "hedgers"],  # 21.5
     "example_hedging_lab_heston.toml": ["distribution", "frontier"],
+    "example_hedging_lab_heston_hedgers.toml": ["distribution", "frontier", "hedgers"],
     "example_portfolio_report.toml": ["twr", "value"],
     "example_portfolio_report_full.toml": ["twr", "value"],
     "example_portfolio_report_blocks.toml": ["twr", "value"],
@@ -136,6 +138,36 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
     # Every example of a kind with a sentence gets one (design note 14.6b, R9).
     assert view.kind in ANSWERS
     assert view.answer is not None
+
+
+def _curves() -> pd.DataFrame:
+    data = {"hedger": ["Dates", "Dates", "Band"], "sd_pnl": [2.0, 1.0, 0.7]}
+    return pd.DataFrame(data, index=pd.Index([0.1, 0.3, 0.2], name="mean_cost"))
+
+
+def test_curves_each_have_their_own_points(qapp: QApplication) -> None:
+    """Width against cost (21.5): the hedgers' costs differ, and a lone point is still seen."""
+    chart = ChartModel.for_table("hedging_lab", "hedgers", _curves())
+    assert chart is not None
+    assert chart.numbers == (0.1, 0.2, 0.3)
+    assert chart.columns == ("Dates", "Band")
+    view = ChartView(chart, "en")
+    view.draw()
+    assert np.asarray(view.lines["Dates"].get_xdata()).tolist() == [0.1, 0.3]
+    assert np.asarray(view.lines["Dates"].get_ydata()).tolist() == [2.0, 1.0]
+    assert np.asarray(view.lines["Band"].get_xdata()).tolist() == [0.2]
+    assert view.lines["Band"].get_marker() == "o"
+
+
+def test_curves_that_cannot_be_drawn() -> None:
+    table = _curves()
+    assert ChartModel.from_curves(table, "nobody", "sd_pnl") is None
+    assert ChartModel.from_curves(table, "hedger", "nothing") is None
+    assert ChartModel.from_curves(table.set_index("hedger"), "sd_pnl", "sd_pnl") is None
+    free = table.set_axis(pd.Index([0.0, 0.0, 0.0], name="mean_cost"))  # no costs at all
+    assert ChartModel.from_curves(free, "hedger", "sd_pnl") is None
+    twice = table.set_axis(pd.Index([0.1, 0.1, 0.2], name="mean_cost"))
+    assert ChartModel.from_curves(twice, "hedger", "sd_pnl") is None
 
 
 def _chart(columns: int = 2) -> ChartModel:

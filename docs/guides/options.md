@@ -765,7 +765,80 @@ zero, and hedged at it with no costs.
 - The width falls from 4.02 at a quarter to 3.12 at a month and 2.55 at a week, then stops:
   2.35 at a day, more than a quarter of the premium of 8.34.
 - This is model risk: the variance moves, and a Black-Scholes delta does not see it. No
-  frequency removes it; only a hedge that knows the model (or a second option) could.
+  frequency removes it. The next section shows what does.
+
+### Other ways to hedge
+
+The optional table `[parameters.compare]` (design note 21.5) hedges in other ways on the same
+paths and writes the table `hedgers`, one row for each. Every line is optional:
+
+```toml
+[parameters.compare]
+leland = true                          # at every frequency
+risk_aversions = [0.1, 1, 10]          # one band each, per unit of currency
+fixed_bands = [0.05]                   # one band each, in shares
+heston_deltas = ["model", "minimum_variance"]
+bands_around = "minimum_variance"      # or "black_scholes"
+
+[parameters.compare.second_option]
+type = "call"
+strike = 110
+expiry = 2028-03-31                    # after the hedged option's
+proportional_cost = 0.01
+max_units = 3
+```
+
+- **Leland's volatility** puts the trading costs into the delta: a higher volatility for a seller,
+  a lower one for a buyer.
+- **A band around the delta** is looked at every day. Inside it the hedge is left alone; outside, it
+  moves to the band's nearest edge. The width is Whalley and Wilmott's, from a risk aversion, or a
+  number of shares.
+- **Heston's deltas** need a Heston world. The model's own holds the volatility still while the
+  price moves; the minimum-variance one also hedges the part of the volatility that moves with
+  the price.
+- **A second option** takes away the risk of the volatility, at its own trading cost.
+
+**How to read the table.** *Fixed dates at the same cost* is the width that Black-Scholes on fixed
+dates has for the same mean cost, read between the run's frequencies. A *ratio* below 1 means less
+risk for the same money. It is empty when no frequency costs as much.
+
+**`example_hedging_lab_costs.toml`:** the call above, sold and hedged at the world's own 20 %,
+with costs of 0.05 % each way.
+
+| Hedge | Mean cost | Width | Fixed dates at the same cost | Ratio |
+|---|---:|---:|---:|---:|
+| Fixed dates, every week | 0.169 | 0.95 | | |
+| Fixed dates, every day | 0.305 | 0.45 | | |
+| Leland's volatility, every day | 0.301 | 0.44 | 0.46 | 0.96 |
+| Band, risk aversion 0.1 | 0.113 | 1.03 | 1.83 | 0.56 |
+| Band, risk aversion 1 | 0.150 | 0.66 | 1.21 | 0.55 |
+| Band, risk aversion 10 | 0.198 | 0.51 | 0.81 | 0.63 |
+| Band of 0.05 shares | 0.132 | 0.90 | 1.49 | 0.60 |
+
+- **The band leaves about 40 % less risk for the same cost.** It trades when the hedge has drifted,
+  not when the calendar says so.
+- **Leland's volatility hardly matters at this cost.** At 1 % each way it does: hedged every day,
+  the width falls from 1.95 to 0.80.
+
+**`example_hedging_lab_heston_hedgers.toml`:** the Heston world above, with costs of 0.05 % on the
+shares and 1 % on a second option, a call at 110 that expires three months later.
+
+| Hedge | Mean cost | Width |
+|---|---:|---:|
+| Black-Scholes, every week | 0.162 | 2.57 |
+| Heston's delta, every week | 0.166 | 3.04 |
+| Minimum-variance delta, every week | 0.160 | 2.25 |
+| Band around it, risk aversion 1 | 0.142 | 2.13 |
+| Second option, every quarter | 0.158 | 1.55 |
+| Second option, every week | 0.296 | 0.57 |
+
+- **Heston's own delta is worse than Black-Scholes's here.** The correlation is −0.7: when the
+  price falls the volatility rises, and that delta assumes it does not.
+- **Only the second option removes most of the risk,** and it costs more to trade often.
+- **This is a best case.** The hedger knows the true parameters and each day's variance, and the
+  second option trades at the model's value.
+
+![Each hedger's width against its cost, in the two worlds](../_static/options/hedgers-compared.png)
 
 ## Protection on a building block
 

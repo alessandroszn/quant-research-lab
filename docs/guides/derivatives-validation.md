@@ -564,3 +564,62 @@ closed form (at zero rates the integral of E[Gamma S^2] over time is vega / sigm
 
 Hedged at the world's volatility the width falls with the step; hedged at the
 implied one it stays: the P&L then depends on each path's gamma.
+
+### With a band, with Heston's deltas and with a second option
+
+A call sold at the world's own value, S = K = 100, one year, a rate and a drift of 2 %,
+on 20,000 paths of 252 days. The identity holds for each of these hedges:
+without costs the mean P&L is zero.
+
+In a GBM world at 20 %, with costs of 0.05 % each way (the mean P&L is the same hedge's
+without them). The last column is the width of fixed dates at the same cost, read between
+a trade every 63, 21, 5 and 1 days:
+
+| Hedge | Mean P&L (s.e.) | Within 4 s.e. | Mean cost | Width | Dates at that cost |
+|---|---:|---|---:|---:|---:|
+| Leland's volatility, every day | +0.0013 (0.0031) | yes | 0.3006 | 0.4350 | 0.4540 |
+| Band, risk aversion 0.1 | -0.0025 (0.0072) | yes | 0.1130 | 1.0261 | 1.8262 |
+| Band, risk aversion 1 | +0.0007 (0.0046) | yes | 0.1499 | 0.6573 | 1.2066 |
+| Band, risk aversion 10 | +0.0002 (0.0035) | yes | 0.1978 | 0.5076 | 0.8112 |
+
+In a Heston world (today's and long-run variance 0.04, kappa 2, sigma 0.5, rho -0.7), a
+trade every 5 days and no costs. The second option is a call at 110 for 1.25 years, at
+most 3 units:
+
+| Hedge | Mean P&L (s.e.) | Within 4 s.e. | Width |
+|---|---:|---|---:|
+| Black-Scholes delta | +0.0001 (0.0177) | yes | 2.5065 |
+| Heston's delta | +0.0067 (0.0214) | yes | 3.0230 |
+| Minimum-variance delta | +0.0021 (0.0155) | yes | 2.1961 |
+| With a second option | +0.0067 (0.0040) | yes | 0.5597 |
+
+Heston's own delta is wider than Black-Scholes's: it assumes that the variance stays
+still when the price moves, and here it does not. The minimum-variance delta takes that
+in.
+
+**The deltas on the grid** against the direct formula, the largest gaps over 60 random
+spots (50 to 180, half of them within 3 of the strike) and variances (0.005 to 0.4):
+
+| Days left | Value | Delta | Slope in the variance |
+|---:|---:|---:|---:|
+| 252 | 1.1e-06 | 1.6e-07 | 3.2e-05 |
+| 20 | 6.0e-06 | 1.5e-06 | 1.2e-03 |
+| 1 | 1.7e-06 | 4.8e-05 | 1.1e-03 |
+
+**A published table, only partly reproduced.** Daglish and Neely (*Optimal discrete
+hedging in the Heston Stochastic Volatility Model*, Table 2) print the widths of a hedge
+on a one-year call at 49 with a spot of 50, and a second call at 47.5:
+
+| Years between trades | Hedge | Ours (s.e.) | Printed |
+|---:|---|---:|---:|
+| 0.005 | Heston's delta | 0.678 (0.007) | 0.696 |
+| 0.005 | With a second option | 0.176 (0.004) | 0.184 |
+| 0.01 | Heston's delta | 0.715 (0.007) | 0.954 |
+| 0.01 | With a second option | 0.188 (0.004) | 0.484 |
+| 0.1 | Heston's delta | 1.227 (0.015) | 8.100 |
+| 0.1 | With a second option | 0.290 (0.008) | 5.670 |
+
+The shortest interval agrees within 5 %. At longer ones their widths grow much faster
+than ours, and at 0.1 years a delta hedge is wider than no hedge at all, which they print
+as 6.83. The paper does not explain it. So only the first interval is tested, as a
+comparison and not as a proof.

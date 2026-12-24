@@ -456,6 +456,38 @@ def _heston_sentence(record: _Record, w: SentenceWriter) -> str:
     return f"{text}; sui contratti i due modelli differiscono fino a {w(gap, M)}."
 
 
+_HEDGERS = {  # the hedgers table's names (21.5), as they read inside a sentence
+    "Leland's volatility": ("dates at Leland's volatility", "date alla volatilità di Leland"),
+    "Band by risk aversion": ("a band set by risk aversion",
+                              "una banda fissata dall'avversione al rischio"),
+    "Band of fixed width": ("a band of fixed width", "una banda di larghezza fissa"),
+    "Heston's delta": ("Heston's delta", "il delta di Heston"),
+    "Minimum-variance delta": ("the minimum-variance delta", "il delta a varianza minima"),
+    "With a second option": ("a second option", "una seconda opzione"),
+}  # fmt: skip
+
+
+def _narrowest_hedge(record: _Record, w: SentenceWriter) -> str:
+    """Return the narrowest hedge at the cost of weekly dates, or nothing without a comparison."""
+    name, every = _scalar(record, "narrowest_hedger"), _scalar(record, "reference_every_days")
+    best, fixed = _scalar(record, "narrowest_sd_pnl"), _scalar(record, "reference_sd_pnl")
+    if name is None or every is None or best is None or fixed is None:
+        return ""
+    days = int(float(every))  # type: ignore[arg-type]
+    if w.en:
+        span = "every day" if days == 1 else f"every {w(every, K)} days"
+        if name not in _HEDGERS:
+            return f"; no other hedge is narrower at the cost of trading {span}"
+        return (f"; at no more than the cost of trading {span}, the narrowest hedge is "
+                f"{_HEDGERS[str(name)][0]}, at {w(best, M)} against {w(fixed, M)}")  # fmt: skip
+    span = "ogni giorno" if days == 1 else f"ogni {w(every, K)} giorni"
+    named = _HEDGERS.get(str(name))
+    if named is None:
+        return f"; nessun'altra copertura è più stretta al costo di operare {span}"
+    return (f"; senza spendere più che operando {span}, la copertura più stretta è "
+            f"{named[1]}, a {w(best, M)} contro {w(fixed, M)}")  # fmt: skip
+
+
 def _hedging_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     premium, every = _scalar(record, "premium"), _scalar(record, "finest_every_days")
     width, cost = _scalar(record, "finest_sd_pnl"), _scalar(record, "finest_mean_cost")
@@ -469,6 +501,7 @@ def _hedging_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None
                 f"of {w(width, M)}")  # fmt: skip
         if cost != 0:
             text += f", and costs take {w(cost, M)} on average"
+        text += _narrowest_hedge(record, w)
         if failed == 0:
             return f"{text}; every check passes."
         return f"{text}; {w(failed, K)} checks fail."
@@ -477,6 +510,7 @@ def _hedging_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None
             f"{w.article('di', width, M)}")  # fmt: skip
     if cost != 0:
         text += f", e i costi tolgono in media {w(cost, M)}"
+    text += _narrowest_hedge(record, w)
     if failed == 0:
         return f"{text}; ogni controllo passa."
     return f"{text}; {w(failed, K)} controlli falliscono."

@@ -1,0 +1,49 @@
+# Example experiment: hedging with trading costs (design note 21.5).
+# Run with: uv run qrlab run configs/experiments/example_hedging_lab_costs.toml
+# The at-the-money call of example_hedging_lab.toml, sold and hedged at the world's own 20 %,
+# with costs of 0.05 % each way. Fixed dates are compared with Leland's volatility, which puts
+# the costs into the delta, and with bands around the delta: the hedge is left alone inside the
+# band, and moved to its edge outside. Made-up inputs: a model simulated, not a trading result.
+
+[experiment]
+name = "example-hedging-lab-costs"
+kind = "hedging_lab"
+hypothesis = "descriptive"
+seed = 177
+
+[inputs]
+
+[parameters]
+valuation_date = 2026-12-31
+spot = 100
+underlying = "INDEX"
+currency = "EUR"
+rate = 0.02
+dividend_yield = 0.0
+day_count = "ACT/365F"
+position = "short"
+implied_volatility = 0.20
+hedge_volatilities = [0.20]
+days_per_year = 252
+rebalance_every = [63, 21, 5, 1]
+paths = 20000
+proportional_cost = 0.0005
+
+[parameters.contract]
+type = "call"
+strike = 100
+expiry = 2027-12-31
+
+
+[parameters.compare]
+leland = true
+risk_aversions = [0.1, 1, 10]         # one band each, per unit of currency
+fixed_bands = [0.05]                   # one band each, in shares
+
+[parameters.world]
+model = "gbm"
+drift = 0.02
+volatility = 0.20
+
+[output]
+directory = "../../results/example-hedging-lab-costs"
