@@ -1,0 +1,72 @@
+# Example experiment: Heston with jumps in the price, the model of Bates (design note 21.3).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_bates.toml
+# The parameters are those of Broadie and Kaya (Winter Simulation Conference 2004, model SVJ),
+# estimated by Duffie, Pan and Singleton on the S&P 500 of November 1993: about one jump every
+# nine years, a fall of 12 % on average. Their one-year call at the money is worth 6.7578.
+# The one-month put 10 % below the price shows what jumps are for: without them it is worth
+# almost nothing. Made-up index, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-bates"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "heston"
+underlying = "Benchmark index (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 100.0
+day_count = "ACT/365F"
+method = "closed_form"
+
+[parameters.heston]
+v0 = 0.008836     # today's variance: a volatility of 9.4 %
+kappa = 3.99      # the speed of mean reversion
+theta = 0.014     # the long-run variance: 11.8 %
+sigma = 0.27      # the volatility of variance
+rho = -0.79       # the correlation of the spot and its variance
+
+[parameters.jumps]
+intensity = 0.11    # jumps a year, on average
+average = -0.12     # the average jump: a fall of 12 %
+volatility = 0.15   # the standard deviation of a jump's logarithm
+
+[parameters.rates]
+type = "flat"
+rate = 0.0319
+
+[[parameters.contracts]]
+name = "put_90_one_month"
+type = "put"
+strike = 90
+expiry = 2026-02-02
+
+[[parameters.contracts]]
+name = "put_100_one_month"
+type = "put"
+strike = 100
+expiry = 2026-02-02
+
+[[parameters.contracts]]
+name = "put_90"
+type = "put"
+strike = 90
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "put_100"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+
+[[parameters.contracts]]
+name = "call_100"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+
+[output]
+directory = "../../results/example-option-pricing-bates"

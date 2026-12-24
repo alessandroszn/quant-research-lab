@@ -126,7 +126,10 @@ LONG_CHARTS: Mapping[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
     ("option_pricing", "convergence"): ("contract", ("value", "reference", "lower", "upper")),
     ("option_pricing", "exercise_boundary"): ("contract", ("critical_spot",)),
-    ("option_pricing", "smile"): ("expiry", ("implied_volatility",)),  # Heston (17.6c)
+    ("option_pricing", "smile"): (
+        "expiry",
+        ("implied_volatility", "without_jumps"),
+    ),  # Heston (17.6c, 21.3)
     ("option_pricing", "step_bias"): ("series", ("value", "reference")),
     ("vol_surface", "surface"): ("expiry", ("implied_volatility",)),
     ("vol_surface", "local_volatility"): ("time", ("local_volatility", "implied_volatility")),

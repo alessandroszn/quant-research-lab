@@ -402,6 +402,49 @@ American options (18 days to 5 years, 50 x 25 x 25 steps), the true value taken 
 grid four times finer: it covers the error in 100, and the error is at most 10%
 of it. The median error is 1.1e-02, the largest 6.5e-02.
 
+## Jumps on Heston (Bates)
+
+Jumps with a log-normal size, at random times, multiply Heston's characteristic
+function by one more factor. Briani, Caramellino, Terenzi and Zanette
+(arXiv:1603.07225v4, Tables 1 and 6, column CF) print calls with strike 100: v0 = 0.04,
+kappa = 2, theta = 0.04, a rate of 3 % and a yield of 5 %, five jumps a year of 0 on
+average and a deviation of 0.1.
+
+| Years | sigma | rho | Row | S = 80 | 90 | 100 | 110 | 120 |
+|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 0.5 | 0.4 | -0.5 | printed | 1.1293 | 3.3284 | 7.5210 | 13.6923 | 21.3174 |
+| 0.5 | 0.4 | -0.5 | ours | 1.1293 | 3.3284 | 7.5210 | 13.6923 | 21.3174 |
+| 0.5 | 0.4 | 0.5 | printed | 1.4760 | 3.6862 | 7.6223 | 13.4791 | 20.9616 |
+| 0.5 | 0.4 | 0.5 | ours | 1.4760 | 3.6862 | 7.6223 | 13.4791 | 20.9616 |
+| 5 | 0.7 | -0.5 | printed | 8.9262 | 12.6257 | 16.8855 | 21.6364 | 26.8121 |
+| 5 | 0.7 | -0.5 | ours | 8.9262 | 12.6257 | 16.8855 | 21.6364 | 26.8121 |
+
+Broadie and Kaya (Winter Simulation Conference 2004) use parameters estimated on the
+S&P 500: v0 = 0.008836, kappa = 3.99, theta = 0.014, sigma = 0.27, rho = -0.79, 0.11
+jumps a year of -12 % on average with a deviation of 0.15, a rate of 3.19 %. Their call
+of one year at 100 is printed 6.7578; ours is 6.7578. Their call
+knocked out above 120 on four dates is a simulation, 5.1731 (0.0345);
+ours, on 65,536 paths, is 5.2044 (0.0172).
+
+On 200 random options, from a week to ten years, the largest
+difference from QuantLib's `BatesEngine` is below 1e-06, and from Lewis's
+integral below 1e-06.
+
+**Barriers watched continuously.** The bridge of each step is cut at every jump's time,
+so with a constant variance the paths must be exact whatever the step. The judge is an
+exact simulation that moves from jump to jump: 182 days, a volatility of 20 %, a rate of
+3 %, strike 100, standard errors in brackets.
+
+| Contract | Jumps a year | Exact | 2 steps | 8 steps |
+|---|---:|---:|---:|---:|
+| Put, out below 80 | 1 | 2.0464 (0.0070) | 2.0456 (0.0091) | 2.0522 (0.0096) |
+| Call, out above 125 | 5 | 2.3447 (0.0085) | 2.3666 (0.0105) | 2.3501 (0.0111) |
+| Call, out below 95 | 20 | 5.2940 (0.0239) | 5.2757 (0.0304) | 5.2808 (0.0310) |
+
+Under Heston's moving variance the bridge keeps the approximation described above: the
+variance is taken as constant within each step. No independent value was found for a
+continuous barrier with both, so the lab marks it as not checked.
+
 ## Heston calibrated
 
 The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the

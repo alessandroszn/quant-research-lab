@@ -512,6 +512,10 @@ NAMES: Names = {
     "position": ("Position", "Posizione"),
     "legs": ("Number of each option", "Quantità di ogni opzione"),
     "heston": ("Heston's parameters", "Parametri di Heston"),
+    "jumps": ("Jumps in the price", "Salti del prezzo"),
+    "intensity": ("Jumps a year", "Salti all'anno"),
+    "jumps.average": ("Average jump", "Salto medio"),
+    "jumps.volatility": ("Spread of the jumps", "Dispersione dei salti"),
     "vol_surface:heston": ("Heston fitted to the quotes", "Heston tarato sulle quotazioni"),
     "v0": ("Variance today", "Varianza di oggi"),
     "kappa": ("Speed of return to the average", "Velocità di ritorno alla media"),
@@ -1226,7 +1230,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
     "option_pricing": _layout("""
         market: spot volatility valuation_date rates dividends currency underlying day_count
         contracts: contracts position
-        method: model heston method steps grid monte_carlo
+        method: model heston jumps method steps grid monte_carlo
     """),
     "options_lab": _layout("""
         contracts: legs units_held contract_size

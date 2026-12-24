@@ -46,7 +46,8 @@ With ``method = "adi"`` and ``[parameters.grid]`` they are valued on a grid in t
 variance, barriers included (21.1, :mod:`qrlab.experiments.kinds._heston_grid`). American
 contracts without a barrier are valued on that grid, or on paths between a low and a high estimate
 (21.2, :mod:`qrlab.experiments.kinds._heston_american`); either method checks the other, so both
-need the seed.
+need the seed. ``[parameters.jumps]`` adds jumps in the price, the model of Bates (21.3), by the
+characteristic function or on paths.
 
 Every table is tagged ``descriptive``: a model evaluated on stated inputs, nothing estimated
 (an implied volatility is an inversion). A model value is not a quote: the notice says which
@@ -81,6 +82,7 @@ from qrlab.derivatives import (
     OptionContract,
     OptionType,
     OptionValue,
+    PriceJumps,
     black76,
     black_scholes,
     bsm_implied_volatility,
@@ -162,6 +164,7 @@ class _Parameters:
     monte_carlo: monte_carlo.Settings | heston_options.Settings | None = None
     heston: HestonParameters | None = None  # with model = "heston" (17.6c)
     heston_grid: heston_grid_options.Settings | None = None  # and method = "adi" (21.1)
+    jumps: PriceJumps | None = None  # with model = "heston", but not on the grid (21.3)
     position: positions.Position | None = None  # legs combined, closed forms only (17.7c)
 
 
@@ -288,12 +291,18 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
         raise ValidationError('model = "heston" needs [parameters.heston] with v0, kappa, '
                               "theta, sigma and rho")  # fmt: skip
     model = heston_options.parse_parameters(parameters)
+    jumps = heston_options.parse_jumps(parameters)
     name = choice(parameters, "method", _METHODS) if "method" in parameters else "closed_form"
     if name not in ("closed_form", "monte_carlo", "adi") or "steps" in parameters:
         raise ValidationError(
             'under Heston, method is "closed_form" (COS, checked by Lewis\'s integral), '
             '"monte_carlo" (paths) or "adi" (a grid in the spot and the variance); the trees and '
             "the grid of crank_nicolson value Black-Scholes"
+        )
+    if name == "adi" and jumps is not None:
+        raise ValidationError(
+            'method = "adi" has no jumps: a grid would need an integral over every price at each '
+            'step. With [parameters.jumps], method is "closed_form" or "monte_carlo"'
         )
     if (name == "adi") != ("grid" in parameters):
         raise ValidationError(
@@ -322,14 +331,14 @@ def _parse_heston(parameters: Mapping[str, object]) -> _Parameters:
         if grid is not None:
             heston_grid_options.check_contract(item.name, item.contract, market)
         else:
-            heston_options.check_contract(item.name, item.contract, market, model, settings)
+            heston_options.check_contract(item.name, item.contract, market, model, settings, jumps)
     if settings is not None and settings.american is not None and not _has_american(contracts):
         raise ValidationError(
             '[parameters.monte_carlo.american] belongs to contracts with style = "american", and '
             "there are none"
         )
     return _Parameters("heston", market, contracts, monte_carlo=settings, heston=model,
-                       heston_grid=grid)  # fmt: skip
+                       heston_grid=grid, jumps=jumps)  # fmt: skip
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -353,6 +362,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
             "grid",
             "monte_carlo",
             "heston",
+            "jumps",
             "position",
         },
         where="[parameters]",
@@ -362,6 +372,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         return _parse_heston(parameters)
     if "heston" in parameters:
         raise ValidationError('[parameters.heston] belongs to model = "heston"')
+    if "jumps" in parameters:
+        raise ValidationError('[parameters.jumps] adds jumps to model = "heston"')
     if "volatility" not in parameters:
         raise ValidationError(f'volatility is required with model = "{model}"')
     method = _method(parameters)
@@ -701,12 +713,12 @@ def _heston_run(p: _Parameters, parameters: HestonParameters,
     if grid is not None:
         frames = heston_grid_options.tables(contracts, p.market, parameters, grid, _GRID, seed)
     elif settings is None:
-        frames = heston_options.closed_form_tables(contracts, p.market, parameters, _GRID)
+        frames = heston_options.closed_form_tables(contracts, p.market, parameters, _GRID, p.jumps)
     else:
         assert isinstance(settings, heston_options.Settings)
         assert seed is not None  # the runner requires it (seed_needed)
         frames = heston_options.monte_carlo_tables(contracts, p.market, parameters, settings,
-                                                   seed, _GRID)  # fmt: skip
+                                                   seed, _GRID, p.jumps)  # fmt: skip
     tag = "descriptive"
     tables = {name: Tagged(frame, tag) for name, frame in frames.items()}
     checks = frames["checks"]
@@ -716,7 +728,7 @@ def _heston_run(p: _Parameters, parameters: HestonParameters,
         assert not isinstance(settings, monte_carlo.Settings)
         on_grid = bool((checks["check"] == heston_options.GRID_CHECK).any())
         notice = [heston_options.notice(parameters, settings, checked, on_grid,
-                                        _has_american(p.contracts))]  # fmt: skip
+                                        _has_american(p.contracts), p.jumps)]  # fmt: skip
     else:
         notice = [heston_options.model_notice(parameters),
                   heston_grid_options.notice(grid, contracts, checked)]  # fmt: skip
@@ -1086,6 +1098,39 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        s.table(
+            "jumps",
+            "With heston: sudden jumps in the price (the model of Bates); by closed_form or "
+            "monte_carlo, not on the grid, and not with American options.",
+            "Con heston: salti improvvisi del prezzo (il modello di Bates); con closed_form o "
+            "monte_carlo, non sulla griglia, e non con opzioni americane.",
+            (
+                s.number(
+                    "intensity",
+                    "How many jumps a year, on average; at least 0.",
+                    "Quanti salti all'anno, in media; almeno 0.",
+                    minimum=0.0,
+                ),
+                s.number(
+                    "average",
+                    "The average jump, as a share of the price: below zero, a fall.",
+                    "Il salto medio, come quota del prezzo: sotto zero, un calo.",
+                    minimum=-1.0,
+                    open_minimum=True,
+                    unit="fraction",
+                ),
+                s.number(
+                    "volatility",
+                    "How much the jumps differ from each other: the standard deviation of their "
+                    "logarithm, at least 0.",
+                    "Quanto i salti differiscono tra loro: la deviazione standard del loro "
+                    "logaritmo, almeno 0.",
+                    minimum=0.0,
+                    unit="fraction",
+                ),
+            ),
+            required=False,
+        ),
         s.choice(
             "day_count",
             "How dates become years.",
@@ -1360,6 +1405,7 @@ KIND = ExperimentKind(
     optional_parameters=(
         "volatility",
         "heston",
+        "jumps",
         "dividends",
         "method",
         "steps",

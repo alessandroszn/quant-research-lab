@@ -19,7 +19,8 @@ the printed benchmark and QuantLib's ``AnalyticHestonEngine`` and ``COSHestonEng
 Heston's paths (17.6b) reproduce Andersen's Table 2, and are set beside QuantLib's
 ``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``. Heston's grid (21.1) is set beside
 Lewis's integral, the barriers' reflection formula and QuantLib's grid, and its measured error is
-tried on 300 random options. Delta hedging (17.7a) has no
+tried on 300 random options. Jumps on Heston (21.3) are set beside published prices, QuantLib's
+``BatesEngine`` and an exact simulation of barriers. Delta hedging (17.7a) has no
 QuantLib counterpart: its simulated width is set beside the leading order and Derman and
 Kamal's formula, and its means beside the identity they must meet.
 """
@@ -55,6 +56,7 @@ from qrlab.derivatives import (
     OptionContract,
     OptionType,
     OptionValue,
+    PriceJumps,
     SsviParameters,
     SviSlice,
     asset_or_nothing_value,
@@ -101,6 +103,8 @@ from qrlab.derivatives.surface import VolSurface
 __all__ = [
     "AMERICAN_PUTS",
     "ANDERSEN_TABLE_2",
+    "BATES_CALLS",
+    "BATES_TRIALS",
     "CASES",
     "HESTON_AMERICAN_TRIALS",
     "HESTON_CASES",
@@ -1154,6 +1158,134 @@ def heston_american_trials() -> dict[str, float]:
             "largest_error": max(errors)}  # fmt: skip
 
 
+BATES_SPOTS = (80.0, 90.0, 100.0, 110.0, 120.0)
+BATES_CALLS = (  # Briani and others: years, sigma, rho, their values at BATES_SPOTS
+    (0.5, 0.4, -0.5, (1.1293, 3.3284, 7.5210, 13.6923, 21.3174)),
+    (0.5, 0.4, 0.5, (1.4760, 3.6862, 7.6223, 13.4791, 20.9616)),
+    (5.0, 0.7, -0.5, (8.9262, 12.6257, 16.8855, 21.6364, 26.8121)),
+)
+_SVJ = HestonParameters(v0=0.094**2, kappa=3.99, theta=0.014, sigma=0.27, rho=-0.79)
+_SVJ_JUMPS = PriceJumps(intensity=0.11, average=-0.12, volatility=0.15)
+_STILL = HestonParameters(v0=0.04, kappa=1.0, theta=0.04, sigma=0.0, rho=0.0)
+_BATES_BARRIERS = (  # kind, barrier, level, jumps a year, their logarithm's mean and deviation
+    (PUT, BarrierKind.DOWN_AND_OUT, 80.0, 1.0, -0.1, 0.15),
+    (CALL, BarrierKind.UP_AND_OUT, 125.0, 5.0, -0.02, 0.1),
+    (CALL, BarrierKind.DOWN_AND_OUT, 95.0, 20.0, -0.01, 0.05),
+)
+BATES_TRIALS = 200
+BATES_SEED = 213
+
+
+def bates_rows() -> list[dict[str, object]]:
+    """Return our values of the published European calls with jumps."""
+    out: list[dict[str, object]] = []
+    jumps = PriceJumps(intensity=5.0, average=0.0, volatility=0.1)
+    for years, sigma, rho, printed in BATES_CALLS:
+        parameters = HestonParameters(v0=0.04, kappa=2.0, theta=0.04, sigma=sigma, rho=rho)
+        ours = [float(heston_cos(CALL, forward=spot * math.exp(-0.02 * years), strikes=[100.0],
+                                 time=years, discount=math.exp(-0.03 * years),
+                                 parameters=parameters, jumps=jumps).price[0])
+                for spot in BATES_SPOTS]  # fmt: skip
+        out.append({"years": years, "sigma": sigma, "rho": rho, "printed": printed, "ours": ours})
+    return out
+
+
+def bates_published() -> dict[str, float]:
+    """Return Broadie and Kaya's call and their knock-out on four dates, by our two methods."""
+    call = heston_cos(CALL, forward=100.0 * math.exp(0.0319), strikes=[100.0], time=1.0,
+                      discount=math.exp(-0.0319), parameters=_SVJ, jumps=_SVJ_JUMPS)  # fmt: skip
+    barrier = Barrier(BarrierKind.UP_AND_OUT, 120.0, monitoring=4)
+    paths = heston_monte_carlo(_heston_contract(1, barrier=barrier), _heston_market(0.0319, 0.0),
+                               _SVJ, scheme="qe_m", steps=32, paths=HESTON_PATHS, antithetic=True,
+                               control_variate=True, seed=BATES_SEED, jumps=_SVJ_JUMPS)  # fmt: skip
+    return {"call": float(call.price[0]), "knock_out": paths.price.value,
+            "knock_out_error": paths.price.standard_error}  # fmt: skip
+
+
+def exact_jump_barrier(kind: OptionType, down: bool, level: float, jumps: PriceJumps,
+                       paths: int) -> tuple[float, float]:  # fmt: skip
+    """Return a knock-out's exact value under Merton's model, by simulation, and its error.
+
+    A volatility of 20 %, a rate of 3 %, 182 days, spot and strike 100. The path moves from
+    jump to jump, whose times are exponential, and a Brownian bridge watches each piece.
+    """
+    rng = np.random.default_rng(BATES_SEED)
+    time, variance, barrier = 182 / 365, 0.04, math.log(level)
+    drift = 0.03 - jumps.intensity * jumps.average - variance / 2
+    side = 1.0 if down else -1.0
+    x, now, alive = np.full(paths, math.log(100.0)), np.zeros(paths), np.ones(paths)
+    live = np.arange(paths)
+    while live.size:
+        wait = rng.exponential(1 / jumps.intensity, live.size)
+        last = now[live] + wait >= time
+        dt = np.where(last, time - now[live], wait)
+        y = x[live] + drift * dt + np.sqrt(variance * dt) * rng.standard_normal(live.size)
+        a, b = side * (x[live] - barrier), side * (y - barrier)
+        alive[live] *= np.where((a > 0) & (b > 0), -np.expm1(-2 * a * b / (variance * dt)), 0.0)
+        size = jumps.log_mean + jumps.volatility * rng.standard_normal(live.size)
+        y += np.where(last, 0.0, size)
+        alive[live] *= side * (y - barrier) > 0
+        x[live], now[live] = y, now[live] + dt
+        live = live[~last & (alive[live] > 0)]
+    gain = np.maximum((1.0 if kind is CALL else -1.0) * (np.exp(x) - 100.0), 0.0)
+    paid = math.exp(-0.03 * time) * gain * alive
+    return float(paid.mean()), float(paid.std(ddof=1)) / math.sqrt(paths)
+
+
+def bates_barrier_rows() -> list[dict[str, object]]:
+    """Return three continuous knock-outs on paths of 2 and 8 steps beside the exact ones."""
+    out: list[dict[str, object]] = []
+    today = date(2026, 1, 2)
+    market = Market(today, 100.0, 0.2, FlatRate(0.03), None, DayCount.ACT_365F)
+    expiry = today + timedelta(days=182)
+    for kind, barrier, level, intensity, mean, deviation in _BATES_BARRIERS:
+        jumps = PriceJumps(intensity, math.expm1(mean + deviation**2 / 2), deviation)
+        contract = OptionContract(kind, ExerciseStyle.EUROPEAN, 100.0, expiry, "Index", "USD",
+                                  Barrier(barrier, level))  # fmt: skip
+        found = [heston_monte_carlo(contract, market, _STILL, scheme="qe_m", steps=steps,
+                                    paths=2**17, antithetic=True, control_variate=False,
+                                    seed=BATES_SEED, jumps=jumps).price
+                 for steps in (2, 8)]  # fmt: skip
+        exact, error = exact_jump_barrier(kind, barrier.down, level, jumps, 2**18)
+        out.append({"contract": f"{kind.value.capitalize()}, out "
+                                f"{'below' if barrier.down else 'above'} {level:g}",
+                    "intensity": intensity, "exact": exact, "exact_error": error,
+                    "ours": [(value.value, value.standard_error) for value in found]})  # fmt: skip
+    return out
+
+
+def bates_trials(ql: Any) -> dict[str, float]:
+    """Return the largest gaps of random options from QuantLib and from Lewis's integral.
+
+    QuantLib's integration is adaptive: its fixed number of points is not always enough.
+    """
+    rng = np.random.default_rng(BATES_SEED)
+    counter, today = ql.Actual365Fixed(), ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    flat = ql.YieldTermStructureHandle(ql.FlatForward(today, 0.0, counter))
+    gaps = []
+    for _ in range(BATES_TRIALS):
+        p = HestonParameters(v0=rng.uniform(0.005, 0.2), kappa=rng.uniform(0.3, 6.0),
+                             theta=rng.uniform(0.01, 0.2), sigma=rng.uniform(0.05, 1.2),
+                             rho=rng.uniform(-0.95, 0.5))  # fmt: skip
+        jumps = PriceJumps(10 ** rng.uniform(-2, 1), rng.uniform(-0.35, 0.25), rng.uniform(0, 0.4))
+        days = int(10 ** rng.uniform(0.85, 3.55))
+        strike = 100 * math.exp(rng.uniform(-1, 1) * min(1.0, 0.5 * math.sqrt(days / 365) + 0.1))
+        ours = float(heston_cos(CALL, forward=100.0, strikes=[strike], time=days / 365,
+                                discount=1.0, parameters=p, jumps=jumps).price[0])  # fmt: skip
+        lewis = heston_lewis(CALL, forward=100.0, strike=strike, time=days / 365, discount=1.0,
+                             parameters=p, jumps=jumps).price  # fmt: skip
+        process = ql.BatesProcess(flat, flat, ql.QuoteHandle(ql.SimpleQuote(100.0)), p.v0, p.kappa,
+                                  p.theta, p.sigma, p.rho, jumps.intensity, jumps.log_mean,
+                                  jumps.volatility)  # fmt: skip
+        option = ql.VanillaOption(ql.PlainVanillaPayoff(ql.Option.Call, strike),
+                                  ql.EuropeanExercise(today + days))  # fmt: skip
+        option.setPricingEngine(ql.BatesEngine(ql.BatesModel(process), 1e-10, 100000))
+        gaps.append((abs(ours - option.NPV()), abs(ours - lewis)))
+    return {"trials": float(len(gaps)), "quantlib": max(gap for gap, _ in gaps),
+            "lewis": max(gap for _, gap in gaps)}  # fmt: skip
+
+
 def rows(ql: Any) -> list[dict[str, object]]:
     """Return one row per case: printed, ours, QuantLib's and the agreements."""
     out: list[dict[str, object]] = []
@@ -1500,6 +1632,7 @@ def page(ql: Any) -> str:
     ]
     lines += _heston_grid_section(ql)
     lines += _heston_american_section(ql)
+    lines += _bates_section(ql)
     recovered, compared = calibration_rows(ql)
     lines += [
         "## Heston calibrated",
@@ -1597,6 +1730,62 @@ def page(ql: Any) -> str:
 HEDGING_SEED = 1707
 HEDGING_PATHS = 20_000
 HEDGING_STEPS = (12, 52, 252)
+
+
+def _bates_section(ql: Any) -> list[str]:
+    """Return the page's section on jumps in the price (21.3)."""
+    lines = [
+        "## Jumps on Heston (Bates)",
+        "",
+        "Jumps with a log-normal size, at random times, multiply Heston's characteristic",
+        "function by one more factor. Briani, Caramellino, Terenzi and Zanette",
+        "(arXiv:1603.07225v4, Tables 1 and 6, column CF) print calls with strike 100: v0 = 0.04,",
+        "kappa = 2, theta = 0.04, a rate of 3 % and a yield of 5 %, five jumps a year of 0 on",
+        "average and a deviation of 0.1.",
+        "",
+        "| Years | sigma | rho | Row | S = 80 | 90 | 100 | 110 | 120 |",
+        "|---:|---:|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for row in bates_rows():
+        for name in ("printed", "ours"):
+            values = " | ".join(f"{x:.4f}" for x in row[name])  # type: ignore[attr-defined]
+            lines.append(f"| {row['years']:g} | {row['sigma']:g} | {row['rho']:g} | {name} | "
+                         f"{values} |")  # fmt: skip
+    found, trials = bates_published(), bates_trials(ql)
+    lines += [
+        "",
+        "Broadie and Kaya (Winter Simulation Conference 2004) use parameters estimated on the",
+        "S&P 500: v0 = 0.008836, kappa = 3.99, theta = 0.014, sigma = 0.27, rho = -0.79, 0.11",
+        "jumps a year of -12 % on average with a deviation of 0.15, a rate of 3.19 %. Their call",
+        f"of one year at 100 is printed 6.7578; ours is {found['call']:.4f}. Their call",
+        "knocked out above 120 on four dates is a simulation, 5.1731 (0.0345);",
+        f"ours, on 65,536 paths, is {found['knock_out']:.4f} ({found['knock_out_error']:.4f}).",
+        "",
+        f"On {trials['trials']:.0f} random options, from a week to ten years, the largest",
+        f"difference from QuantLib's `BatesEngine` is {_below(trials['quantlib'], 1e-6)}, "
+        "and from Lewis's",
+        f"integral {_below(trials['lewis'], 1e-6)}.",
+        "",
+        "**Barriers watched continuously.** The bridge of each step is cut at every jump's time,",
+        "so with a constant variance the paths must be exact whatever the step. The judge is an",
+        "exact simulation that moves from jump to jump: 182 days, a volatility of 20 %, a rate of",
+        "3 %, strike 100, standard errors in brackets.",
+        "",
+        "| Contract | Jumps a year | Exact | 2 steps | 8 steps |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for row in bates_barrier_rows():
+        ours = " | ".join(f"{v:.4f} ({e:.4f})" for v, e in row["ours"])  # type: ignore[attr-defined]
+        lines.append(f"| {row['contract']} | {row['intensity']:g} | {row['exact']:.4f} "
+                     f"({row['exact_error']:.4f}) | {ours} |")  # fmt: skip
+    return [
+        *lines,
+        "",
+        "Under Heston's moving variance the bridge keeps the approximation described above: the",
+        "variance is taken as constant within each step. No independent value was found for a",
+        "continuous barrier with both, so the lab marks it as not checked.",
+        "",
+    ]
 
 
 def _heston_american_section(ql: Any) -> list[str]:

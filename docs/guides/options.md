@@ -571,6 +571,53 @@ yield of 5 %, and two options at the money:
 **Refused:** American options with a barrier, since nothing here could check them; cash dividends; and a
 rate curve that is not flat, since when to exercise depends on the rate's path.
 
+### Jumps in the price (Bates)
+
+Heston's price moves without gaps, so a month before expiry it gives almost no value to a put far below
+the market. The optional table `[parameters.jumps]` adds sudden moves at random times (design note
+21.3), the model of Bates:
+
+```toml
+[parameters.jumps]
+intensity = 0.11    # jumps a year, on average
+average = -0.12     # the average jump: a fall of 12 % of the price
+volatility = 0.15   # how much jumps differ: the standard deviation of their logarithm
+```
+
+- **The average jump is a share of the price.** Many papers state the mean of the logarithm instead:
+  the table `jumps` shows both, with the variance the jumps add in a year and, for each expiry,
+  how many are expected and the chance of none.
+- **By the characteristic function** the jumps are one more factor, so the value stays exact and
+  Lewis's integral still checks it.
+  - `prices` gains `without_jumps` and the derivatives in the three parameters.
+  - `smile` gains the volatility without the jumps.
+- **On paths** the jumps fall at their own times. For a barrier watched continuously, the bridge of
+  each step is cut at every jump.
+  - Vanillas are checked against the formula.
+  - A barrier has no second method here and is marked not checked. The evidence for the method is on
+    the validation page.
+- **`without_jumps` keeps every other parameter.** The difference therefore mixes the jumps' shape with
+  the variance they add.
+
+**`example_option_pricing_bates.toml`** has the parameters Broadie and Kaya use for the S&P 500. Its
+one-year call is worth 6.7578, the value they print:
+
+| Contract | With jumps | Without | Implied volatility with |
+|---|---:|---:|---:|
+| Put, strike 90, one month | 0.0624 | 0.0039 | 19.7 % |
+| Put, strike 100, one month | 1.0711 | 0.9999 | 10.3 % |
+| Put, strike 90, one year | 1.3219 | 0.8988 | 14.8 % |
+| Put, strike 100, one year | 3.6181 | 3.0452 | 12.8 % |
+
+- **A month out, the jumps are the value of the far put:** without them it is worth 16 times less.
+  The chance of a jump in that month is only 0.9 %.
+- **The parameters are stated, not estimated.** Jumps and a high volatility of variance bend the smile
+  in the same way, and different parameters can give almost the same prices.
+
+**Refused:** jumps with `method = "adi"`, since a grid would need an integral over every price at each
+step; American options with jumps, for the same reason; and more than 200 jumps expected before expiry
+on paths.
+
 **In `vol_surface`,** `[parameters.heston]` calibrates Heston to the quotes the surface fits.
 
 - **The loss:**
