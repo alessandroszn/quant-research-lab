@@ -138,6 +138,63 @@ value most, and at 12 dates BGK is far outside the error; the gap falls as the d
 grow. So BGK is labelled an approximation wherever it is used, and the exact value
 watched on dates is Monte Carlo's.
 
+## Double and partial-time barriers
+
+A double barrier knocks at either of two levels (21.4). Haug's table of double
+knock-outs, as reprinted in QuantLib's test suite: spot and strike 100, a rate of 10 %,
+no dividends, a quarter and half a year, volatilities of 15, 25 and 35 %.
+
+| Option | Levels | Row | 0.25, 15 % | 25 % | 35 % | 0.5, 15 % | 25 % | 35 % |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| call | 50 and 150 | printed | 4.3515 | 6.1644 | 7.0373 | 6.9853 | 7.9336 | 6.5088 |
+| call | 50 and 150 | ours | 4.3515 | 6.1645 | 7.0373 | 6.9853 | 7.9336 | 6.5088 |
+| call | 60 and 140 | printed | 4.3505 | 5.8500 | 5.7726 | 6.8082 | 6.3383 | 4.3841 |
+| call | 60 and 140 | ours | 4.3505 | 5.8500 | 5.7726 | 6.8083 | 6.3383 | 4.3841 |
+| call | 70 and 130 | printed | 4.3139 | 4.8293 | 3.7765 | 5.9697 | 4.0004 | 2.2563 |
+| call | 70 and 130 | ours | 4.3139 | 4.8293 | 3.7765 | 5.9698 | 4.0004 | 2.2563 |
+| call | 80 and 120 | printed | 3.7516 | 2.6387 | 1.4903 | 3.5805 | 1.5098 | 0.5635 |
+| call | 80 and 120 | ours | 3.7516 | 2.6387 | 1.4903 | 3.5805 | 1.5098 | 0.5635 |
+| call | 90 and 110 | printed | 1.2055 | 0.3098 | 0.0477 | 0.5537 | 0.0441 | 0.0011 |
+| call | 90 and 110 | ours | 1.2055 | 0.3098 | 0.0477 | 0.5537 | 0.0441 | 0.0011 |
+| put | 50 and 150 | printed | 1.8825 | 3.7855 | 5.7191 | 2.1374 | 4.7033 | 7.1683 |
+| put | 50 and 150 | ours | 1.8825 | 3.7855 | 5.7191 | 2.1374 | 4.7033 | 7.1683 |
+| put | 60 and 140 | printed | 1.8825 | 3.7845 | 5.6060 | 2.1374 | 4.6236 | 6.1062 |
+| put | 60 and 140 | ours | 1.8825 | 3.7845 | 5.6060 | 2.1374 | 4.6236 | 6.1062 |
+| put | 70 and 130 | printed | 1.8825 | 3.7014 | 4.6472 | 2.1325 | 3.8944 | 3.5868 |
+| put | 70 and 130 | ours | 1.8825 | 3.7014 | 4.6472 | 2.1325 | 3.8944 | 3.5868 |
+| put | 80 and 120 | printed | 1.8600 | 2.6866 | 2.0719 | 1.8883 | 1.7851 | 0.8244 |
+| put | 80 and 120 | ours | 1.8600 | 2.6866 | 2.0719 | 1.8883 | 1.7851 | 0.8244 |
+| put | 90 and 110 | printed | 0.9473 | 0.3449 | 0.0578 | 0.4555 | 0.0491 | 0.0013 |
+| put | 90 and 110 | ours | 0.9473 | 0.3449 | 0.0578 | 0.4555 | 0.0491 | 0.0013 |
+
+57 of the 60 round to the printed value; the largest difference is 0.000065.
+
+A partial-time barrier is watched only until a date, or only from one. Watched from a
+date, a price already beyond the level either knocks at once or waits for a later
+crossing. Spot and strike 100, a year, rate 5 %, yield 2 %, volatility 25 %. The second
+formula is the series of sines for the double, and for the others one integral over the
+price on the window's date. The grid has 400 steps each way, the paths are 131,072.
+
+| Contract | Formula | Second formula | Grid | Paths (s.e.) | QuantLib |
+|---|---:|---:|---:|---:|---:|
+| call, out at 80 and 130 | 1.881584 | 1.881584 | 1.8816 | 1.8908 (0.0056) | 1.881584 |
+| call, out below 90, until day 181 | 8.350191 | 8.350191 | 8.3499 | 8.3593 (0.0115) | 8.350161 |
+| call, out below 90, from day 181, beyond knocks | 10.151791 | 10.151791 | 10.1510 | 10.1531 (0.0124) | — |
+| call, out below 90, from day 181, crossing only | 10.151791 | 10.151791 | 10.1510 | 10.1531 (0.0124) | 10.151770 |
+| put, out at 80 and 130 | 1.081336 | 1.081336 | 1.0813 | 1.0816 (0.0034) | 1.081336 |
+| put, out below 90, until day 181 | 1.385656 | 1.385656 | 1.3856 | 1.3796 (0.0082) | 1.385626 |
+| put, out below 90, from day 181, beyond knocks | 0.131529 | 0.131529 | 0.1313 | 0.1324 (0.0012) | 0.131510 |
+| put, out below 90, from day 181, crossing only | 3.393682 | 3.393682 | 3.3923 | 3.4013 (0.0131) | 3.393665 |
+
+On 1000 random options of each kind the two formulas differ by below 1e-09
+for the double and below 1e-09 for the partial-time one, on the 948 where neither
+loses digits to rounding; the rest have a volatility so low that the drift dominates.
+
+**QuantLib's limits here.** Its partial-time engine uses an older bivariate normal
+(Drezner 1978): with that one in our formula the two agree to rounding, so the gaps
+above are its. It leaves out some strikes when a price beyond the barrier knocks at
+once (the dash). Its double engine is right for a strike between the levels only.
+
 ## Volatility surfaces
 
 An SVI slice (17.5a) is a formula, so its check is QuantLib's `SviSmileSection` at 45

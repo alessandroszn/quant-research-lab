@@ -22,7 +22,8 @@ The closed forms of 17.1 stay in :mod:`qrlab.experiments.kinds.option_pricing`; 
   European value, which it must not be below.
 
 **Exotics on the grid** (17.4c): Crank-Nicolson values continuous barriers without a rebate
-and digital options (:func:`qrlab.derivatives.crank_nicolson`'s ``digital``); a digital is
+and digital options (:func:`qrlab.derivatives.crank_nicolson`'s ``digital``), and double barriers
+and barriers watched for part of the life (21.4); a digital is
 checked against its closed form, :func:`qrlab.derivatives.exotic_value`. Trees value neither.
 """
 
@@ -39,10 +40,13 @@ import pandas as pd
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives import (
+    Barrier,
     Digital,
     DigitalKind,
     DividendYield,
+    DoubleBarrier,
     ExerciseStyle,
+    GridValue,
     Market,
     NumericalValue,
     OptionContract,
@@ -52,7 +56,9 @@ from qrlab.derivatives import (
     bsm_value,
     crank_nicolson,
     crr_value,
+    double_barrier_grid,
     exotic_value,
+    partial_barrier_grid,
     pde_value,
     tree_value,
     trinomial_value,
@@ -119,11 +125,8 @@ def plain(method: Method, contract: OptionContract, market: Market,
     """Return value, delta and gamma at ``spot`` by ``method``, with no bumps."""
     t, r, q, cash = _inputs(contract, market)
     barrier = contract.barrier
-    if barrier is not None and (
-        (barrier.kind.down and spot <= barrier.level)
-        or (not barrier.kind.down and spot >= barrier.level)
-    ):
-        if barrier.kind.knock_out:
+    if barrier is not None and barrier.touched(spot):
+        if barrier.knock_out:
             return 0.0, 0.0, 0.0
         vanilla = bsm_value(contract.option_type, spot=spot, strike=contract.strike, time=t,
                             rate=r, dividend_yield=q, volatility=market.volatility)  # fmt: skip
@@ -135,6 +138,9 @@ def plain(method: Method, contract: OptionContract, market: Market,
     if method.name == "crank_nicolson":
         assert method.time_steps is not None
         digital = contract.payoff if isinstance(contract.payoff, Digital) else None
+        if isinstance(barrier, DoubleBarrier) or (barrier is not None and barrier.window):
+            grid = _path_grid(method, contract, barrier, market, args)
+            return grid.price, grid.delta, grid.gamma
         grid = crank_nicolson(
             contract.option_type, contract.style, spot_steps=method.steps,
             time_steps=method.time_steps,
@@ -147,6 +153,22 @@ def plain(method: Method, contract: OptionContract, market: Market,
     return tree.price, tree.delta, tree.gamma
 
 
+def _path_grid(method: Method, contract: OptionContract, barrier: Barrier | DoubleBarrier,
+               market: Market, args: dict[str, Any]) -> GridValue:  # fmt: skip
+    """Return a double or a partial-time barrier on the grid (21.4)."""
+    inputs = {k: v for k, v in args.items() if k != "cash"}
+    inputs |= {"spot_steps": method.steps, "time_steps": method.time_steps}
+    if isinstance(barrier, DoubleBarrier):
+        return double_barrier_grid(contract.option_type, knock_out=barrier.knock_out,
+                                   lower=barrier.lower, upper=barrier.upper,
+                                   **inputs)  # fmt: skip
+    assert barrier.window is not None
+    return partial_barrier_grid(contract.option_type, barrier.kind, barrier.window.watched,
+                                barrier=barrier.level,
+                                window_time=market.time_to_window(barrier.window),
+                                **inputs)  # fmt: skip
+
+
 def reference(contract: OptionContract, market: Market) -> float | None:
     """Return the closed form of a European contract (Black-Scholes or the barrier formula)."""
     if contract.style is ExerciseStyle.AMERICAN:
@@ -155,6 +177,8 @@ def reference(contract: OptionContract, market: Market) -> float | None:
         return exotic_value(contract, market).price
     if contract.barrier is None:
         return black_scholes(contract, market).price
+    if isinstance(contract.barrier, DoubleBarrier) or contract.barrier.window is not None:
+        return exotic_value(contract, market).price
     t, r, q, _ = _inputs(contract, market)
     return barrier_value(contract.option_type, contract.barrier.kind, spot=market.spot,
                          strike=contract.strike, barrier=contract.barrier.level, time=t,
@@ -257,6 +281,9 @@ def checks(method: Method, contracts: Sequence[tuple[str, OptionContract]], mark
         if exact is not None:
             note = ("the digital formula (Reiner-Rubinstein)" if contract.payoff is not None
                     else "Black-Scholes" if contract.barrier is None
+                    else "the double barrier's series" if isinstance(contract.barrier,
+                                                                      DoubleBarrier)
+                    else "the partial-time barrier's formula" if contract.barrier.window
                     else "the barrier formula (Reiner-Rubinstein)")  # fmt: skip
             rows.append(_row("closed form", name, price, exact, error + floor, note))
             continue

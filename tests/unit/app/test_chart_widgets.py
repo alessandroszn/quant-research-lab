@@ -70,6 +70,7 @@ CHARTABLE = {
     "example_option_pricing_american.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_option_pricing_trees.toml": ["convergence", "exercise_boundary", "profiles"],
     "example_option_pricing_monte_carlo.toml": ["convergence", "profiles"],
+    "example_option_pricing_double_barriers.toml": ["profiles"],  # 21.4
     "example_option_pricing_exotics.toml": ["profiles"],  # 17.4c
     "example_option_pricing_exotics_mc.toml": ["convergence", "profiles"],
     "example_option_pricing_sobol.toml": ["convergence", "profiles"],

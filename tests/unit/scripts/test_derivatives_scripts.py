@@ -259,6 +259,23 @@ def test_the_bates_barriers_are_exact_at_any_step() -> None:
             assert abs(value - float(row["exact"])) < band, row  # type: ignore[arg-type]
 
 
+def test_the_new_barriers_rows() -> None:
+    for row in derivatives_validation.double_barrier_rows():
+        assert row["ours"] == pytest.approx(row["printed"], abs=1e-4), row
+    rows = derivatives_validation.new_barrier_rows(ql)
+    assert len(rows) == 8
+    assert sum(row["quantlib"] is None for row in rows) == 1
+    for row in rows:
+        value = {k: float(v) for k, v in row.items() if k != "contract" and v is not None}  # type: ignore[arg-type]
+        assert value["ours"] == pytest.approx(value["second"], abs=1e-10), row
+        assert value["ours"] == pytest.approx(value["grid"], abs=3e-3), row
+        assert abs(value["ours"] - value["paths"]) < 4 * value["error"], row
+        assert value.get("quantlib", value["ours"]) == pytest.approx(value["ours"], abs=1e-3), row
+    trials = derivatives_validation.new_barrier_trials()
+    assert trials["compared"] > 900
+    assert max(trials["double"], trials["partial"]) < 1e-9
+
+
 def test_the_hedging_rows() -> None:
     widths, identity = derivatives_validation.hedging_rows()
     assert [row["steps"] for row in widths] == [12, 52, 252]

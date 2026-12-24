@@ -33,9 +33,10 @@ form, on a 99.99 % band), ``greeks``, ``variance_reduction``, ``convergence`` an
 
 **Exotic options** (17.4c, ``docs/design/17.4-exotic-options.md``): a contract may carry a
 ``payoff`` (digital, Asian, lookback, compound) and a barrier its ``rebate`` and
-``monitoring``. The closed forms and Monte Carlo value them in
-:mod:`qrlab.experiments.kinds._exotic_options`, with the payoffs' own checks; the grid values
-continuous barriers and digitals. A run values exotic contracts or vanilla ones, not both.
+``monitoring``, the part of the life it is watched in, or two levels (21.4). The closed forms
+and Monte Carlo value them in :mod:`qrlab.experiments.kinds._exotic_options`, with
+the payoffs' own checks; the grid values continuous barriers and digitals. A run values exotic
+contracts or vanilla ones, not both.
 
 **Heston** (17.6c, ``docs/design/17.6-heston.md``): with ``model = "heston"`` and
 ``[parameters.heston]``, European contracts are valued under Heston's stochastic volatility,
@@ -742,15 +743,13 @@ def _numerical_run(p: _Parameters, method: numerical.Method) -> ExperimentOutput
     """Run with a tree or a grid (17.2c)."""
     contracts = [(c.name, c.contract) for c in p.contracts]
     values = {name: numerical.value(method, contract, p.market) for name, contract in contracts}
-    rows = {}
+    rows, barriers = {}, exotic.barrier_columns(contracts)
     for name, contract in contracts:
         value = values[name]
-        barrier = contract.barrier
         rows[name] = {
             "type": contract.option_type.value,
             "style": contract.style.value,
-            "barrier": "" if barrier is None else barrier.kind.value,
-            "barrier_level": math.nan if barrier is None else barrier.level,
+            **barriers[name],
             "strike": contract.strike,
             "expiry": contract.expiry.isoformat(),
             "years": value.time,
@@ -1170,24 +1169,71 @@ SCHEMA = KindSchema(
                 ),
                 s.table(
                     "barrier",
-                    "Optional: a barrier, with its rebate and monitoring (the grid: continuous, "
-                    "no rebate; trees: none).",
-                    "Facoltativo: una barriera, con rebate e monitoraggio (la griglia: continuo, "
-                    "senza rebate; gli alberi: nessuna).",
+                    "Optional: one barrier, with its rebate and monitoring or the part of the "
+                    "life it is watched in, or two (the grid: continuous, no rebate; trees: "
+                    "none).",
+                    "Facoltativo: una barriera, con rebate e monitoraggio o la parte della vita "
+                    "in cui conta, oppure due (la griglia: continuo, senza rebate; gli alberi: "
+                    "nessuna).",
                     (
                         s.choice(
                             "type",
-                            "Down or up, in or out.",
-                            "Sotto o sopra, in o out.",
-                            tuple(sorted(k.value for k in BarrierKind)),
+                            "One level, down or up, or two (double); in or out.",
+                            "Un livello, sotto o sopra, oppure due (double); in o out.",
+                            (
+                                *sorted(exotic.DOUBLE_TYPES),
+                                *sorted(k.value for k in BarrierKind),
+                            ),
                         ),
                         s.number(
                             "level",
-                            "The barrier.",
-                            "La barriera.",
+                            "The barrier, when it is one.",
+                            "La barriera, quando è una sola.",
                             minimum=0.0,
                             open_minimum=True,
                             unit="currency units",
+                            required=False,
+                        ),
+                        s.number(
+                            "lower",
+                            "The lower of two barriers, below the spot.",
+                            "La barriera più bassa delle due, sotto il prezzo.",
+                            minimum=0.0,
+                            open_minimum=True,
+                            unit="currency units",
+                            required=False,
+                        ),
+                        s.number(
+                            "upper",
+                            "The upper of two barriers, above the spot.",
+                            "La barriera più alta delle due, sopra il prezzo.",
+                            minimum=0.0,
+                            open_minimum=True,
+                            unit="currency units",
+                            required=False,
+                        ),
+                        s.day(
+                            "watched_until",
+                            "Optional: the barrier counts only until this date, then no more.",
+                            "Facoltativo: la barriera conta solo fino a questa data, poi non più.",
+                            required=False,
+                        ),
+                        s.day(
+                            "watched_from",
+                            "Optional: the barrier counts only from this date to expiry; say then "
+                            "what happens at the start.",
+                            "Facoltativo: la barriera conta solo da questa data alla scadenza; di' "
+                            "allora che cosa succede all'inizio.",
+                            required=False,
+                        ),
+                        s.choice(
+                            "at_start",
+                            "With a start date: whether a price already beyond the barrier that "
+                            "day knocks at once, or only a later crossing counts.",
+                            "Con una data d'inizio: se un prezzo già oltre la barriera quel giorno "
+                            "conta subito, o se conta solo un attraversamento successivo.",
+                            tuple(sorted(exotic.AT_START)),
+                            required=False,
                         ),
                         s.number(
                             "rebate",

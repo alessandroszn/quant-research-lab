@@ -39,7 +39,7 @@ from scipy.special import ndtri
 
 from qrlab.core.errors import ValidationError
 from qrlab.derivatives.black_scholes import black76, black_scholes
-from qrlab.derivatives.contracts import ExerciseStyle, OptionContract, OptionType
+from qrlab.derivatives.contracts import ExerciseStyle, OptionContract, OptionType, require_vanilla
 from qrlab.derivatives.heston import HestonParameters, heston_cos
 from qrlab.derivatives.market import CashDividends, DividendYield, Market, finite
 from qrlab.derivatives.monte_carlo import (
@@ -199,6 +199,9 @@ def call_line(
     A put tends to nothing. A European call tends to ``S e^(-q t) - K e^(-r t)`` less the
     dividends' present value; an American one to the best of its exercise days.
     """
+    require_vanilla(contract, "call_line")
+    if contract.barrier is not None:
+        raise ValidationError("a barrier option tends to no line of a vanilla call's: not valued")
     if contract.option_type is OptionType.PUT:
         return 0.0, 0.0
     t = market.time_to(contract.expiry)

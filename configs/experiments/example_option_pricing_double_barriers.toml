@@ -1,0 +1,77 @@
+# Example experiment: double and partial-time barriers (design note 21.4).
+# Run with: uv run qrlab run configs/experiments/example_option_pricing_double_barriers.toml
+# Spot and strike 100, one year, rate 5 %, yield 2 %, volatility 25 %. A call that ends if the
+# price touches 80 or 130, and the call that starts then: together they are the vanilla. A put
+# with a barrier at 90, watched for the whole life, only until July, or only from July. A price
+# already below 90 in July ends the third put at once and leaves the fourth alive: 0.13
+# against 3.39. Each value is checked by a second formula.
+# Made-up market, no quote. A model value is not a price.
+
+[experiment]
+name = "example-option-pricing-double-barriers"
+kind = "option_pricing"
+hypothesis = "descriptive"
+
+[inputs]
+
+[parameters]
+model = "black_scholes"
+underlying = "Textbook stock (synthetic)"
+currency = "USD"
+valuation_date = 2026-01-02
+spot = 100.0
+volatility = 0.25
+day_count = "ACT/365F"
+
+[parameters.rates]
+type = "flat"
+rate = 0.05
+
+[parameters.dividends]
+type = "yield"
+rate = 0.02
+
+[[parameters.contracts]]
+name = "double_out"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "double_knock_out", lower = 80, upper = 130 }
+
+[[parameters.contracts]]
+name = "double_in"
+type = "call"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "double_knock_in", lower = 80, upper = 130 }
+
+[[parameters.contracts]]
+name = "whole_life"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90 }
+
+[[parameters.contracts]]
+name = "until_july"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, watched_until = 2026-07-02 }
+
+[[parameters.contracts]]
+name = "from_july_at_once"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, watched_from = 2026-07-02, at_start = "beyond_knocks" }
+
+[[parameters.contracts]]
+name = "from_july_crossing"
+type = "put"
+strike = 100
+expiry = 2027-01-02
+barrier = { type = "down_and_out", level = 90, watched_from = 2026-07-02, at_start = "crossing_only" }
+
+[output]
+directory = "../../results/example-option-pricing-double-barriers"

@@ -13,6 +13,10 @@ On 17.3's numbers, paths and estimators, each exotic payoff is valued without bi
   :math:`1 - U`);
 - **discrete monitoring** on the path's dates themselves, exactly; a knock-out's rebate is
   paid on the date of the hit;
+- **double barriers** (21.4): watched continuously, one interval weighted by the bridge's chance
+  to stay between the two levels, a sum over mirror images; on dates, by looking at them;
+- **partial-time barriers** (21.4): two intervals, to the window's date and to expiry, with the
+  bridge on the watched one only;
 - **Asian options** on their fixings; an arithmetic average takes the geometric average's
   payoff as its control variate, whose mean is 17.4a's closed form;
 - **compound options** in two stages: the price at the compound's expiry is simulated and the
@@ -49,14 +53,18 @@ from qrlab.core.errors import ValidationError
 from qrlab.derivatives.contracts import (
     Asian,
     Average,
+    Barrier,
+    BarrierWindow,
     Compound,
     Digital,
     DigitalKind,
+    DoubleBarrier,
     ExerciseStyle,
     Lookback,
     LookbackStrike,
     OptionContract,
     OptionType,
+    Watched,
 )
 from qrlab.derivatives.exotics import geometric_asian_value
 from qrlab.derivatives.market import CashDividends, DividendYield, Market
@@ -75,6 +83,7 @@ __all__ = [
     "ExoticMonteCarloValue",
     "bridge_extreme",
     "bridge_survival",
+    "bridge_survival_between",
     "exotic_monte_carlo_value",
     "path_dimensions",
 ]
@@ -96,6 +105,31 @@ def bridge_survival(
     a = np.maximum(sign * (np.asarray(start, dtype=float) - level), 0.0)
     b = np.maximum(sign * (np.asarray(end, dtype=float) - level), 0.0)
     return np.asarray(-np.expm1(-2.0 * a * b / variance), dtype=float)
+
+
+def bridge_survival_between(
+    start: np.ndarray, end: np.ndarray, lower: float, upper: float, variance: float
+) -> np.ndarray:
+    r"""Return the probability that a Brownian bridge touches neither ``lower`` nor ``upper``.
+
+    As :func:`bridge_survival`, between two log levels: the sum over n of
+    :math:`e^{-2nD(nD + b - a)/v} - e^{-2(nD + a)(nD + b)/v}`, with a and b the ends' distances
+    from ``lower``, D the levels' and v the variance. An end at or beyond a level: survival 0.
+    """
+    width = upper - lower
+    a, b = np.broadcast_arrays(np.asarray(start, dtype=float) - lower,
+                               np.asarray(end, dtype=float) - lower)  # fmt: skip
+    inside = (a > 0) & (a < width) & (b > 0) & (b < width)
+    a, b = a[inside], b[inside]
+    total = np.zeros(a.size)
+    last = math.ceil(1 + math.sqrt(20.0 * variance) / width)  # beyond, terms are under e^-40
+    for n in range(-last, last + 1):
+        shift = n * width
+        total += np.exp(-2.0 * shift * (shift + b - a) / variance)
+        total -= np.exp(-2.0 * (shift + a) * (shift + b) / variance)
+    out = np.zeros(inside.shape)
+    out[inside] = np.clip(total, 0.0, 1.0)
+    return out
 
 
 def bridge_extreme(
@@ -223,6 +257,10 @@ def _asian(contract: OptionContract, payoff: Asian, market: Market, t: float,
 def _barrier(contract: OptionContract, market: Market, t: float, q: float) -> _Plan:
     barrier = contract.barrier
     assert barrier is not None
+    if isinstance(barrier, DoubleBarrier):
+        return _double(contract, barrier, market, t, q)
+    if barrier.window is not None:
+        return _window(contract, barrier, barrier.window, market, t, q)
     down, out = barrier.kind.down, barrier.kind.knock_out
     if (down and market.spot <= barrier.level) or (not down and market.spot >= barrier.level):
         raise ValidationError(
@@ -261,6 +299,68 @@ def _barrier(contract: OptionContract, market: Market, t: float, q: float) -> _P
         return {"price": price, "control": d * terminal}
 
     return _Plan(times, lambda s: math.exp(-z * s), q, market.spot, pay, not continuous, False,
+                 "terminal", market.spot * math.exp(-q * t))  # fmt: skip
+
+
+def _double(contract: OptionContract, barrier: DoubleBarrier, market: Market, t: float,
+            q: float) -> _Plan:  # fmt: skip
+    if not barrier.lower < market.spot < barrier.upper:
+        raise ValidationError(
+            f"the spot {market.spot} is not between the barriers {barrier.lower} and "
+            f"{barrier.upper}: the option is knocked out or in already"
+        )
+    continuous = barrier.monitoring == "continuous"
+    dates = 1 if barrier.monitoring == "continuous" else barrier.monitoring
+    times = np.arange(1, dates + 1) * t / dates
+    z = market.rates.zero_rate(t)
+    d = math.exp(-z * t)
+    phi, strike = _sign(contract.option_type), contract.strike
+    low, high = math.log(barrier.lower), math.log(barrier.upper)
+
+    def pay(x: np.ndarray, x0: float, sigma: float, u: np.ndarray | None) -> dict[str, np.ndarray]:
+        terminal = np.exp(x[:, -1])
+        vanilla = d * np.maximum(phi * (terminal - strike), 0.0)
+        if continuous:
+            alive = bridge_survival_between(np.full(x.shape[0], x0), x[:, -1], low, high,
+                                            sigma**2 * t)  # fmt: skip
+        else:
+            alive = np.where(((x > low) & (x < high)).all(axis=1), 1.0, 0.0)
+        return {"price": vanilla * (alive if barrier.knock_out else 1.0 - alive),
+                "control": d * terminal}  # fmt: skip
+
+    return _Plan(times, lambda s: math.exp(-z * s), q, market.spot, pay, not continuous, False,
+                 "terminal", market.spot * math.exp(-q * t))  # fmt: skip
+
+
+def _window(contract: OptionContract, barrier: Barrier, window: BarrierWindow, market: Market,
+            t: float, q: float) -> _Plan:  # fmt: skip
+    kind, watched = barrier.kind, window.watched
+    t1 = market.time_to_window(window)
+    live = market.spot > barrier.level if kind.down else market.spot < barrier.level
+    if watched is Watched.UNTIL and not live:
+        raise ValidationError(
+            f"the spot {market.spot} is at or beyond the barrier {barrier.level}: knocked out or "
+            "in already"
+        )
+    z = market.rates.zero_rate(t)
+    d = math.exp(-z * t)
+    phi, strike, level = _sign(contract.option_type), contract.strike, math.log(barrier.level)
+    sides = (True, False) if watched is Watched.FROM_CROSSING_ONLY else (kind.down,)
+
+    def pay(x: np.ndarray, x0: float, sigma: float, u: np.ndarray | None) -> dict[str, np.ndarray]:
+        terminal = np.exp(x[:, 1])
+        if watched is Watched.UNTIL:
+            start, end, length = np.full(x.shape[0], x0), x[:, 0], t1
+        else:
+            start, end, length = x[:, 0], x[:, 1], t - t1
+        alive = np.zeros(x.shape[0])
+        for down in sides:  # a path lives on one side only
+            alive = alive + bridge_survival(start, end, level, sigma**2 * length, down=down)
+        vanilla = d * np.maximum(phi * (terminal - strike), 0.0)
+        return {"price": vanilla * (alive if kind.knock_out else 1.0 - alive),
+                "control": d * terminal}  # fmt: skip
+
+    return _Plan(np.array([t1, t]), lambda s: math.exp(-z * s), q, market.spot, pay, False, False,
                  "terminal", market.spot * math.exp(-q * t))  # fmt: skip
 
 

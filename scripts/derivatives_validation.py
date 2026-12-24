@@ -20,8 +20,9 @@ Heston's paths (17.6b) reproduce Andersen's Table 2, and are set beside QuantLib
 ``MCEuropeanHestonEngine`` and its ``FdHestonBarrierEngine``. Heston's grid (21.1) is set beside
 Lewis's integral, the barriers' reflection formula and QuantLib's grid, and its measured error is
 tried on 300 random options. Jumps on Heston (21.3) are set beside published prices, QuantLib's
-``BatesEngine`` and an exact simulation of barriers. Delta hedging (17.7a) has no
-QuantLib counterpart: its simulated width is set beside the leading order and Derman and
+``BatesEngine`` and an exact simulation of barriers. Double and partial-time barriers (21.4) are
+set beside Haug's table, a second formula, the grid, the paths and QuantLib. Delta hedging (17.7a)
+has no QuantLib counterpart: its simulated width is set beside the leading order and Derman and
 Kamal's formula, and its means beside the identity they must meet.
 """
 
@@ -44,8 +45,10 @@ from qrlab.derivatives import (
     AdiScheme,
     Barrier,
     BarrierKind,
+    BarrierWindow,
     DayCount,
     DividendYield,
+    DoubleBarrier,
     ExerciseStyle,
     FlatRate,
     HestonParameters,
@@ -57,8 +60,10 @@ from qrlab.derivatives import (
     OptionType,
     OptionValue,
     PriceJumps,
+    SeriesValue,
     SsviParameters,
     SviSlice,
+    Watched,
     asset_or_nothing_value,
     barrier_value,
     binomial_lattice,
@@ -71,6 +76,9 @@ from qrlab.derivatives import (
     compound_value,
     crank_nicolson,
     crr_value,
+    double_barrier_images,
+    double_barrier_sines,
+    double_barrier_value,
     exotic_monte_carlo_value,
     exotic_value,
     geometric_asian_value,
@@ -86,6 +94,9 @@ from qrlab.derivatives import (
     local_vol_monte_carlo,
     lookback_value,
     monte_carlo_value,
+    partial_barrier_formula,
+    partial_barrier_integral,
+    pde_value,
     ssvi_slice,
 )
 from qrlab.derivatives.hedging import (
@@ -106,6 +117,7 @@ __all__ = [
     "BATES_CALLS",
     "BATES_TRIALS",
     "CASES",
+    "HAUG_DOUBLE",
     "HESTON_AMERICAN_TRIALS",
     "HESTON_CASES",
     "HESTON_GRID_CASES",
@@ -119,6 +131,7 @@ __all__ = [
     "MonteCarloCase",
     "andersen_rows",
     "discrete_barrier_rows",
+    "double_barrier_rows",
     "heston_american_limits",
     "heston_american_paths",
     "heston_american_printed",
@@ -133,6 +146,8 @@ __all__ = [
     "local_model",
     "local_vol_rows",
     "monte_carlo_rows",
+    "new_barrier_rows",
+    "new_barrier_trials",
     "page",
     "rows",
     "svi_rows",
@@ -1435,6 +1450,7 @@ def page(ql: Any) -> str:
         "grow. So BGK is labelled an approximation wherever it is used, and the exact value",
         "watched on dates is Monte Carlo's.",
         "",
+        *_new_barriers_section(ql),
         "## Volatility surfaces",
         "",
         "An SVI slice (17.5a) is a formula, so its check is QuantLib's `SviSmileSection` at 45",
@@ -1730,6 +1746,209 @@ def page(ql: Any) -> str:
 HEDGING_SEED = 1707
 HEDGING_PATHS = 20_000
 HEDGING_STEPS = (12, 52, 252)
+
+
+HAUG_DOUBLE = {
+    (CALL, 50.0, 150.0): (4.3515, 6.1644, 7.0373, 6.9853, 7.9336, 6.5088),
+    (CALL, 60.0, 140.0): (4.3505, 5.8500, 5.7726, 6.8082, 6.3383, 4.3841),
+    (CALL, 70.0, 130.0): (4.3139, 4.8293, 3.7765, 5.9697, 4.0004, 2.2563),
+    (CALL, 80.0, 120.0): (3.7516, 2.6387, 1.4903, 3.5805, 1.5098, 0.5635),
+    (CALL, 90.0, 110.0): (1.2055, 0.3098, 0.0477, 0.5537, 0.0441, 0.0011),
+    (PUT, 50.0, 150.0): (1.8825, 3.7855, 5.7191, 2.1374, 4.7033, 7.1683),
+    (PUT, 60.0, 140.0): (1.8825, 3.7845, 5.6060, 2.1374, 4.6236, 6.1062),
+    (PUT, 70.0, 130.0): (1.8825, 3.7014, 4.6472, 2.1325, 3.8944, 3.5868),
+    (PUT, 80.0, 120.0): (1.8600, 2.6866, 2.0719, 1.8883, 1.7851, 0.8244),
+    (PUT, 90.0, 110.0): (0.9473, 0.3449, 0.0578, 0.4555, 0.0491, 0.0013),
+}  # fmt: skip
+"""Option, lower, upper: printed at T = 0.25 then 0.5, each at 15, 25 and 35 % volatility."""
+
+
+def double_barrier_rows() -> list[dict[str, object]]:
+    """Return Haug's table of double knock-outs, printed and ours (21.4)."""
+    out: list[dict[str, object]] = []
+    for (option, lower, upper), printed in HAUG_DOUBLE.items():
+        ours = [double_barrier_value(option, knock_out=True, spot=100.0, strike=100.0, lower=lower,
+                                     upper=upper, time=time, rate=0.10, dividend_yield=0.0,
+                                     volatility=volatility)
+                for time in (0.25, 0.5) for volatility in (0.15, 0.25, 0.35)]  # fmt: skip
+        out.append({"option": option.value, "lower": lower, "upper": upper, "printed": printed,
+                    "ours": tuple(ours)})  # fmt: skip
+    return out
+
+
+_BARRIER_MARKET = Market(date(2026, 1, 2), 100.0, 0.25, FlatRate(0.05), DividendYield(0.02),
+                         DayCount.ACT_365F)  # fmt: skip
+_NEW_BARRIERS: tuple[tuple[str, Barrier | DoubleBarrier], ...] = (
+    ("out at 80 and 130", DoubleBarrier(True, 80.0, 130.0)),
+    *((f"out below 90, {words}",
+       Barrier(BarrierKind.DOWN_AND_OUT, 90.0, window=BarrierWindow(watched, date(2026, 7, 2))))
+      for watched, words in ((Watched.UNTIL, "until day 181"),
+                             (Watched.FROM_BEYOND_KNOCKS, "from day 181, beyond knocks"),
+                             (Watched.FROM_CROSSING_ONLY, "from day 181, crossing only"))),
+)  # fmt: skip
+
+
+def _ql_new_barrier(ql: Any, option: OptionType, barrier: Barrier | DoubleBarrier,
+                    market: Market, strike: float, expiry: date) -> float:  # fmt: skip
+    """Return QuantLib's double (five terms) or partial-time knock-out."""
+
+    def day(when: date) -> Any:
+        return ql.Date(when.day, when.month, when.year)
+
+    today = day(market.valuation_date)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    rate, q = market.rates.zero_rate(1.0), market.dividends
+    assert isinstance(q, DividendYield)
+    curves = [ql.YieldTermStructureHandle(ql.FlatForward(today, x, counter))
+              for x in (q.rate, rate)]  # fmt: skip
+    volatility = ql.BlackVolTermStructureHandle(
+        ql.BlackConstantVol(today, ql.NullCalendar(), market.volatility, counter))  # fmt: skip
+    process = ql.BlackScholesMertonProcess(
+        ql.QuoteHandle(ql.SimpleQuote(market.spot)), *curves, volatility)  # fmt: skip
+    payoff = ql.PlainVanillaPayoff(ql.Option.Call if option is CALL else ql.Option.Put, strike)
+    exercise = ql.EuropeanExercise(day(expiry))
+    if isinstance(barrier, DoubleBarrier):
+        found = ql.DoubleBarrierOption(ql.DoubleBarrier.KnockOut, barrier.lower, barrier.upper,
+                                       0.0, payoff, exercise)  # fmt: skip
+        found.setPricingEngine(ql.AnalyticDoubleBarrierEngine(process, 5))
+        return float(found.NPV())
+    assert barrier.window is not None
+    parts = {
+        Watched.UNTIL: ql.PartialBarrier.Start,
+        Watched.FROM_BEYOND_KNOCKS: ql.PartialBarrier.EndB2,
+        Watched.FROM_CROSSING_ONLY: ql.PartialBarrier.EndB1,
+    }
+    part = parts[barrier.window.watched]
+    kind = ql.Barrier.DownOut if barrier.kind.down else ql.Barrier.UpOut
+    found = ql.PartialTimeBarrierOption(kind, part, barrier.level, 0.0, day(barrier.window.date),
+                                        payoff, exercise)  # fmt: skip
+    found.setPricingEngine(ql.AnalyticPartialTimeBarrierOptionEngine(process))
+    return float(found.NPV())
+
+
+def new_barrier_rows(ql: Any) -> list[dict[str, object]]:
+    """Return each new barrier by its formula, a second one, the grid, the paths and QuantLib."""
+    out: list[dict[str, object]] = []
+    expiry, market = date(2027, 1, 2), _BARRIER_MARKET
+    inputs: dict[str, Any] = {"spot": 100.0, "strike": 100.0, "time": 1.0, "rate": 0.05,
+                              "dividend_yield": 0.02, "volatility": 0.25}  # fmt: skip
+    for option in (CALL, PUT):
+        for name, barrier in _NEW_BARRIERS:
+            contract = OptionContract(option, ExerciseStyle.EUROPEAN, 100.0, expiry,
+                                      "Textbook stock", "USD", barrier)  # fmt: skip
+            if isinstance(barrier, DoubleBarrier):
+                second = double_barrier_sines(option, lower=barrier.lower, upper=barrier.upper,
+                                              **inputs).price  # fmt: skip
+            else:
+                assert barrier.window is not None
+                second = partial_barrier_integral(
+                    option, barrier.kind, barrier.window.watched, barrier=barrier.level,
+                    window_time=market.time_to_window(barrier.window), **inputs)  # fmt: skip
+            # there QuantLib's engine leaves out a call struck above the barrier
+            refused = (option is CALL and not isinstance(barrier, DoubleBarrier)
+                       and barrier.window is not None
+                       and barrier.window.watched is Watched.FROM_BEYOND_KNOCKS)  # fmt: skip
+            paths = exotic_monte_carlo_value(
+                contract, market, paths=2**17, generator="pseudo", antithetic=True,
+                control_variate=True, replications=None, seed=MONTE_CARLO_SEED).price  # fmt: skip
+            out.append({
+                "contract": f"{option.value}, {name}",
+                "ours": exotic_value(contract, market).price, "second": second,
+                "grid": pde_value(contract, market, spot_steps=400, time_steps=400).price,
+                "paths": paths.value, "error": paths.standard_error,
+                "quantlib": None if refused
+                else _ql_new_barrier(ql, option, barrier, market, 100.0, expiry),
+            })  # fmt: skip
+    return out
+
+
+def new_barrier_trials() -> dict[str, float]:
+    """Return the largest gap between the two formulas of each new barrier, on random options."""
+    rng = np.random.default_rng(214)
+    double = partial = 0.0
+    compared = 0
+    for i in range(1000):
+        option, time = CALL if i % 2 else PUT, 10 ** rng.uniform(-2, 1)
+        inputs: dict[str, Any] = {
+            "spot": 100.0, "strike": 100 * math.exp(rng.uniform(-0.8, 0.8)), "time": time,
+            "rate": rng.uniform(-0.02, 0.12), "dividend_yield": rng.uniform(-0.02, 0.12),
+            "volatility": 10 ** rng.uniform(-1.3, 0)}  # fmt: skip
+        gaps = 10 ** rng.uniform(-2, 0, 2)
+        both: list[SeriesValue] = [
+            series(option, lower=100 * math.exp(-gaps[0]), upper=100 * math.exp(gaps[1]), **inputs)
+            for series in (double_barrier_images, double_barrier_sines)]  # fmt: skip
+        watched = list(Watched)[i % 3]
+        kind = BarrierKind.DOWN_AND_OUT if i % 4 < 2 else BarrierKind.UP_AND_OUT
+        gap = rng.uniform(0.01, 0.6) * (-1 if kind.down else 1)
+        window: dict[str, Any] = {"barrier": 100 * math.exp(gap),
+                                  "window_time": time * rng.uniform(0.02, 0.98)}  # fmt: skip
+        formula = partial_barrier_formula(option, kind, watched, **window, **inputs)
+        if max(both[0].rounding, both[1].rounding, formula.rounding) > 1e-9:
+            continue
+        compared += 1
+        double = max(double, abs(both[0].price - both[1].price))
+        integral = partial_barrier_integral(option, kind, watched, **window, **inputs)
+        partial = max(partial, abs(formula.price - integral))
+    return {"trials": 1000.0, "compared": compared, "double": double, "partial": partial}
+
+
+def _new_barriers_section(ql: Any) -> list[str]:
+    """Return the page's section on double and partial-time barriers (21.4)."""
+    lines = [
+        "## Double and partial-time barriers",
+        "",
+        "A double barrier knocks at either of two levels (21.4). Haug's table of double",
+        "knock-outs, as reprinted in QuantLib's test suite: spot and strike 100, a rate of 10 %,",
+        "no dividends, a quarter and half a year, volatilities of 15, 25 and 35 %.",
+        "",
+        "| Option | Levels | Row | 0.25, 15 % | 25 % | 35 % | 0.5, 15 % | 25 % | 35 % |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    gaps = []
+    for row in double_barrier_rows():
+        printed, ours = row["printed"], row["ours"]
+        gaps += [(abs(a - b), round(a, 4) == round(b, 4))
+                 for a, b in zip(ours, printed, strict=True)]  # type: ignore[call-overload]  # fmt: skip
+        for name, values in (("printed", printed), ("ours", ours)):
+            cells = " | ".join(f"{x:.4f}" for x in values)  # type: ignore[attr-defined]
+            lines.append(f"| {row['option']} | {row['lower']:g} and {row['upper']:g} | {name} | "
+                         f"{cells} |")  # fmt: skip
+    same, trials = sum(equal for _, equal in gaps), new_barrier_trials()
+    lines += [
+        "",
+        f"{same} of the {len(gaps)} round to the printed value; the largest difference is "
+        f"{max(gap for gap, _ in gaps):.6f}.",
+        "",
+        "A partial-time barrier is watched only until a date, or only from one. Watched from a",
+        "date, a price already beyond the level either knocks at once or waits for a later",
+        "crossing. Spot and strike 100, a year, rate 5 %, yield 2 %, volatility 25 %. The second",
+        "formula is the series of sines for the double, and for the others one integral over the",
+        "price on the window's date. The grid has 400 steps each way, the paths are 131,072.",
+        "",
+        "| Contract | Formula | Second formula | Grid | Paths (s.e.) | QuantLib |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    lines += [
+        f"| {row['contract']} | {row['ours']:.6f} | {row['second']:.6f} | {row['grid']:.4f} | "
+        f"{row['paths']:.4f} ({row['error']:.4f}) | {_cell(row['quantlib'], '.6f')} |"
+        for row in new_barrier_rows(ql)
+    ]
+    return [
+        *lines,
+        "",
+        f"On {trials['trials']:.0f} random options of each kind the two formulas differ by "
+        f"{_below(trials['double'], 1e-9)}",
+        f"for the double and {_below(trials['partial'], 1e-9)} for the partial-time one, on the "
+        f"{trials['compared']:.0f} where neither",
+        "loses digits to rounding; the rest have a volatility so low that the drift dominates.",
+        "",
+        "**QuantLib's limits here.** Its partial-time engine uses an older bivariate normal",
+        "(Drezner 1978): with that one in our formula the two agree to rounding, so the gaps",
+        "above are its. It leaves out some strikes when a price beyond the barrier knocks at",
+        "once (the dash). Its double engine is right for a strike between the levels only.",
+        "",
+    ]
 
 
 def _bates_section(ql: Any) -> list[str]:

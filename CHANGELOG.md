@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Double and partial-time barriers** (step 21.4, design note
+  `docs/design/21.4-double-partial-barriers.md`).
+  - **In the library:** `DoubleBarrier` (a level on each side of the spot) and `BarrierWindow` (a
+    barrier watched only until or only from a date), valued by `exotic_value`, `pde_value` and
+    `exotic_monte_carlo_value`. The formulas, each with a second one that checks it:
+    `double_barrier_images` and `double_barrier_sines`, `partial_barrier_formula` and
+    `partial_barrier_integral`.
+  - **In `option_pricing`:** the types `double_knock_out` and `double_knock_in` with `lower` and
+    `upper`, and `watched_until`, `watched_from` and `at_start` on a single barrier. A barrier
+    watched from a date must say what a price already beyond it does that day. New example:
+    `example_option_pricing_double_barriers.toml`.
+  - **Refused:** rebates and American exercise on these barriers, and Heston and the trees with them.
 - **Jumps in the price on Heston, the model of Bates** (step 21.3, design note `docs/design/21.3-bates.md`).
   - **In the library:** `qrlab.derivatives.PriceJumps` (jumps a year, the average jump as a share of the
     price, the deviation of its logarithm), taken by every Heston function of the characteristic
@@ -522,6 +534,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **A barrier with a negative rate stopped with a raw error** (step 21.4). `barrier_value` took a root
+  that only a rebate paid at the hit needs. Without that rebate it now works at any rate; with it, a
+  rate too negative is refused with a clear message.
+- **A price within 0.1 % of a barrier was refused** (step 21.4). The formula's Greeks moved the spot
+  across the barrier, and one such point on the profile's grid stopped the whole run. The step is now
+  half the distance from the barrier; every other value is unchanged.
+- **`call_line` ignored a barrier** (step 21.4) and answered as for a vanilla call. It now refuses it.
 - **The far end of Heston's smile could show rounding** (step 21.3). Where an option is worth less than a
   hundred-millionth on a forward of 100, its implied volatility came from COS's last digits: 7.9 %
   in a case where the smile was near 7.2 %. Those points are now left empty.

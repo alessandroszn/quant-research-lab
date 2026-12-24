@@ -2009,9 +2009,14 @@ Seed: required with a simulation, refused otherwise.
 | `contracts[].strike` | number | no | currency units; > 0 | The strike (a compound option's own); none for a floating-strike lookback. |
 | `contracts[].expiry` | date | yes |  | The expiry date. |
 | `contracts[].style` | choice | no | `american`, `european` | Optional: european (the default) or american; american needs a method. |
-| `contracts[].barrier` | table | no |  | Optional: a barrier, with its rebate and monitoring (the grid: continuous, no rebate; trees: none). |
-| `contracts[].barrier.type` | choice | yes | `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | Down or up, in or out. |
-| `contracts[].barrier.level` | number | yes | currency units; > 0 | The barrier. |
+| `contracts[].barrier` | table | no |  | Optional: one barrier, with its rebate and monitoring or the part of the life it is watched in, or two (the grid: continuous, no rebate; trees: none). |
+| `contracts[].barrier.type` | choice | yes | `double_knock_in`, `double_knock_out`, `down_and_in`, `down_and_out`, `up_and_in`, `up_and_out` | One level, down or up, or two (double); in or out. |
+| `contracts[].barrier.level` | number | no | currency units; > 0 | The barrier, when it is one. |
+| `contracts[].barrier.lower` | number | no | currency units; > 0 | The lower of two barriers, below the spot. |
+| `contracts[].barrier.upper` | number | no | currency units; > 0 | The upper of two barriers, above the spot. |
+| `contracts[].barrier.watched_until` | date | no |  | Optional: the barrier counts only until this date, then no more. |
+| `contracts[].barrier.watched_from` | date | no |  | Optional: the barrier counts only from this date to expiry; say then what happens at the start. |
+| `contracts[].barrier.at_start` | choice | no | `beyond_knocks`, `crossing_only` | With a start date: whether a price already beyond the barrier that day knocks at once, or only a later crossing counts. |
 | `contracts[].barrier.rebate` | number | no | currency units; ≥ 0 | Optional: paid at the hit (knock-out) or at expiry if never hit (knock-in); 0 by default. |
 | `contracts[].barrier.monitoring` | number | no | dates; ≥ 1 | Optional: "continuous" (the default) or the number of equally spaced dates up to expiry. |
 | `contracts[].payoff` | variant | no |  | Optional: an exotic payoff; none is the vanilla option. |

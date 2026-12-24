@@ -23,7 +23,7 @@ from typing import Literal
 import numpy as np
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.contracts import DayCount, year_fraction
+from qrlab.derivatives.contracts import BarrierWindow, DayCount, Watched, year_fraction
 
 __all__ = [
     "CashDividends",
@@ -206,6 +206,21 @@ class Market:
     def time_to(self, day: date) -> float:
         """Return the year fraction from the valuation date to ``day``."""
         return year_fraction(self.valuation_date, day, self.day_count)
+
+    def time_to_window(self, window: BarrierWindow) -> float:
+        """Return the years to a barrier window's date, which must be still to come (21.4)."""
+        years = self.time_to(window.date)
+        if years > 0:
+            return years
+        if window.watched is Watched.UNTIL:
+            raise ValidationError(
+                f"the barrier was watched until {window.date}, not after the valuation date "
+                f"{self.valuation_date}: if it was not touched the option is a vanilla one now"
+            )
+        raise ValidationError(
+            f"the barrier is watched from {window.date}, not after the valuation date "
+            f"{self.valuation_date}: it is an ordinary barrier now, without a window"
+        )
 
     def cash_flows(self, expiry: date) -> Sequence[tuple[float, float]]:
         """Return the cash dividends as ``(time, amount)`` pairs, checked against the dates."""
