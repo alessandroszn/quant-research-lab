@@ -19,7 +19,9 @@ Haug's *The Complete Guide to Option Pricing Formulas*:
   method and the **bivariate normal** by Genz's (2004) algorithm, accurate to about 1e-15;
 - **barriers watched on dates** by the continuous formula with the barrier moved away from the
   spot by :math:`e^{\beta\sigma\sqrt{\Delta t}}`, :math:`\beta = -\zeta(1/2)/\sqrt{2\pi}`
-  (Broadie, Glasserman and Kou 1997): an approximation, and labelled so.
+  (Broadie, Glasserman and Kou 1997): an approximation, and labelled so;
+- **double and partial-time barriers** (21.4), watched continuously, by
+  :mod:`qrlab.derivatives.barriers`.
 
 :func:`exotic_value` values a dated contract. A path's formulas (barriers, lookbacks,
 compounds) hold the zero rate at expiry (at the underlying's expiry for a compound)
@@ -38,17 +40,26 @@ from scipy.optimize import brentq
 from scipy.special import ndtr
 
 from qrlab.core.errors import ValidationError
-from qrlab.derivatives.barriers import barrier_value
+from qrlab.derivatives.barriers import (
+    barrier_value,
+    double_barrier_value,
+    partial_barrier_value,
+)
+from qrlab.derivatives.bivariate import bivariate_normal
 from qrlab.derivatives.contracts import (
     Asian,
     Average,
+    Barrier,
+    BarrierWindow,
     Compound,
     Digital,
     DigitalKind,
+    DoubleBarrier,
     Lookback,
     LookbackStrike,
     OptionContract,
     OptionType,
+    Watched,
 )
 from qrlab.derivatives.market import CashDividends, DividendYield, Market, finite
 
@@ -96,93 +107,6 @@ def _bsm(option_type: OptionType, spot: float, strike: float, time: float, rate:
     d2 = d1 - volatility * math.sqrt(time)
     return phi * (spot * math.exp((carry - rate) * time) * ndtr(phi * d1)
                   - strike * math.exp(-rate * time) * ndtr(phi * d2))  # fmt: skip
-
-
-# The bivariate normal (Genz 2004) -------------------------------------------------------------
-
-_GAUSS = {
-    6: ((0.1713244923791705, 0.3607615730481384, 0.4679139345726904),
-        (0.9324695142031522, 0.6612093864662647, 0.2386191860831970)),
-    12: ((0.04717533638651177, 0.1069393259953183, 0.1600783285433464, 0.2031674267230659,
-          0.2334925365383547, 0.2491470458134029),
-         (0.9815606342467191, 0.9041172563704750, 0.7699026741943050, 0.5873179542866171,
-          0.3678314989981802, 0.1252334085114692)),
-    20: ((0.01761400713915212, 0.04060142980038694, 0.06267204833410906, 0.08327674157670475,
-          0.1019301198172404, 0.1181945319615184, 0.1316886384491766, 0.1420961093183821,
-          0.1491729864726037, 0.1527533871307259),
-         (0.9931285991850949, 0.9639719272779138, 0.9122344282513259, 0.8391169718222188,
-          0.7463319064601508, 0.6360536807265150, 0.5108670019508271, 0.3737060887154196,
-          0.2277858511416451, 0.07652652113349733)),
-}  # fmt: skip
-"""Gauss-Legendre half-weights and half-points on [-1, 1], as Genz tabulates them."""
-
-
-def _upper(h: float, k: float, rho: float) -> float:
-    """Return P(X > h, Y > k) for standard normals with correlation ``rho`` (Genz's BVNU)."""
-    if rho == 0.0:
-        return float(ndtr(-h) * ndtr(-k))
-    size = 6 if abs(rho) < 0.3 else 12 if abs(rho) < 0.75 else 20
-    half_w, half_x = (np.array(v) for v in _GAUSS[size])
-    w = np.concatenate([half_w, half_w])
-    x = np.concatenate([1.0 - half_x, 1.0 + half_x])
-    hk = h * k
-    tp = 2.0 * math.pi
-    if abs(rho) < 0.925:
-        hs = (h * h + k * k) / 2.0
-        asr = math.asin(rho) / 2.0
-        sn = np.sin(asr * x)
-        bvn = float(np.exp((sn * hk - hs) / (1.0 - sn * sn)) @ w)
-        return bvn * asr / tp + float(ndtr(-h) * ndtr(-k))
-    if rho < 0:
-        k, hk = -k, -hk
-    bvn = 0.0
-    if abs(rho) < 1.0:
-        a_s = 1.0 - rho * rho
-        a = math.sqrt(a_s)
-        bs = (h - k) ** 2
-        asr = -(bs / a_s + hk) / 2.0
-        c = (4.0 - hk) / 8.0
-        d = (12.0 - hk) / 80.0
-        if asr > -100.0:
-            bvn = a * math.exp(asr) * (1 - c * (bs - a_s) * (1 - d * bs) / 3 + c * d * a_s * a_s)
-        if hk > -100.0:
-            b = math.sqrt(bs)
-            sp = math.sqrt(tp) * float(ndtr(-b / a))
-            bvn -= math.exp(-hk / 2.0) * sp * b * (1 - c * bs * (1 - d * bs) / 3)
-        a /= 2.0
-        xs = (a * x) ** 2
-        asr_v = -(bs / xs + hk) / 2.0
-        keep = asr_v > -100.0
-        xs, asr_v, wk = xs[keep], asr_v[keep], w[keep]
-        sp_v = 1.0 + c * xs * (1.0 + 5.0 * d * xs)
-        rs = np.sqrt(1.0 - xs)
-        ep = np.exp(-(hk / 2.0) * xs / (1.0 + rs) ** 2) / rs
-        bvn = (a * float((np.exp(asr_v) * (sp_v - ep)) @ wk) - bvn) / tp
-    if rho > 0:
-        bvn += float(ndtr(-max(h, k)))
-    elif h >= k:
-        bvn = -bvn
-    else:
-        gap = float(ndtr(k) - ndtr(h)) if h < 0 else float(ndtr(-h) - ndtr(-k))
-        bvn = gap - bvn
-    return max(0.0, min(1.0, bvn))
-
-
-def bivariate_normal(a: float, b: float, rho: float) -> float:
-    """Return P(X <= a, Y <= b) for standard normals with correlation ``rho``.
-
-    Genz's (2004) algorithm (Drezner and Wesolowsky's method with Gauss-Legendre points),
-    accurate to about 1e-15; ``a`` and ``b`` may be infinite.
-    """
-    if not (math.isfinite(rho) and -1.0 <= rho <= 1.0):
-        raise ValidationError(f"a correlation must be between -1 and 1, got {rho}")
-    if a == -math.inf or b == -math.inf:
-        return 0.0
-    if a == math.inf:
-        return float(ndtr(b))
-    if b == math.inf:
-        return float(ndtr(a))
-    return _upper(-a, -b, rho)
 
 
 # Digital options ------------------------------------------------------------------------------
@@ -511,6 +435,10 @@ def _formula(contract: OptionContract, market: Market, t: float) -> tuple[Formul
         return compound, market.spot, False
     if barrier is None:
         raise ValidationError("a vanilla option is valued by black_scholes, not exotic_value")
+    if isinstance(barrier, DoubleBarrier):
+        return _double_formula(contract, barrier, market, t, q), market.spot, False
+    if barrier.window is not None:
+        return _window_formula(contract, barrier, barrier.window, market, t, q), market.spot, False
     live = market.spot > barrier.level if barrier.kind.down else market.spot < barrier.level
     if not live:
         raise ValidationError(
@@ -530,6 +458,36 @@ def _formula(contract: OptionContract, market: Market, t: float) -> tuple[Formul
                              rebate=barrier.rebate)  # fmt: skip
 
     return barrier_formula, market.spot, dates != "continuous"
+
+
+def _double_formula(contract: OptionContract, barrier: DoubleBarrier, market: Market, t: float,
+                    q: float) -> Formula:  # fmt: skip
+    if barrier.monitoring != "continuous":
+        raise ValidationError(
+            "a double barrier watched on dates has no closed form here: it needs Monte Carlo"
+        )
+    z = market.rates.zero_rate(t)
+
+    def double(s: float, v: float, shift: float, dt: float) -> float:
+        return double_barrier_value(contract.option_type, knock_out=barrier.knock_out, spot=s,
+                                    strike=contract.strike, lower=barrier.lower,
+                                    upper=barrier.upper, time=t - dt, rate=z + shift,
+                                    dividend_yield=q, volatility=v)  # fmt: skip
+
+    return double
+
+
+def _window_formula(contract: OptionContract, barrier: Barrier, window: BarrierWindow,
+                    market: Market, t: float, q: float) -> Formula:  # fmt: skip
+    t1, z = market.time_to_window(window), market.rates.zero_rate(t)
+
+    def partial(s: float, v: float, shift: float, dt: float) -> float:
+        return partial_barrier_value(contract.option_type, barrier.kind, window.watched, spot=s,
+                                     strike=contract.strike, barrier=barrier.level,
+                                     window_time=max(t1 - dt, 0.0), time=t - dt, rate=z + shift,
+                                     dividend_yield=q, volatility=v)  # fmt: skip
+
+    return partial
 
 
 def _lookback_formula(contract: OptionContract, payoff: Lookback, market: Market, t: float,
@@ -561,12 +519,25 @@ def _lookback_formula(contract: OptionContract, payoff: Lookback, market: Market
     return lookback
 
 
+def _room(contract: OptionContract, spot: float) -> float:
+    """Return how far the spot is from a level watched today: a bump must stay within it."""
+    barrier = contract.barrier
+    if barrier is None:
+        return math.inf
+    if isinstance(barrier, DoubleBarrier):
+        return min(spot - barrier.lower, barrier.upper - spot)
+    if barrier.window is not None and barrier.window.watched is not Watched.UNTIL:
+        return math.inf
+    return abs(spot - barrier.level)
+
+
 def exotic_value(contract: OptionContract, market: Market) -> ExoticValue:
     """Return a dated exotic contract's closed-form value and its Greeks by bumps.
 
     The contract has an exotic ``payoff`` or a barrier (with its rebate and monitoring). An
     arithmetic Asian option and a lookback watched on dates have no closed form here and are
-    refused, naming Monte Carlo; a vanilla option is :func:`black_scholes`'s.
+    refused, naming Monte Carlo; a vanilla option is :func:`black_scholes`'s. Next to a barrier
+    the spot's bumps are halved to its distance, so that they do not cross it.
     """
     t = market.time_to(contract.expiry)
     if t <= 0:
@@ -576,7 +547,9 @@ def exotic_value(contract: OptionContract, market: Market) -> ExoticValue:
     f, spot, approximation = _formula(contract, market, t)
     sigma = market.volatility
     price = f(spot, sigma, 0.0, 0.0)
-    h, g = spot * _BUMP["spot"], spot * _BUMP["gamma"]
+    room = _room(contract, spot)
+    h, g = (bump if bump < room else room / 2
+            for bump in (spot * _BUMP["spot"], spot * _BUMP["gamma"]))  # fmt: skip
     delta = (f(spot + h, sigma, 0.0, 0.0) - f(spot - h, sigma, 0.0, 0.0)) / (2 * h)
     gamma = (f(spot + g, sigma, 0.0, 0.0) - 2 * price + f(spot - g, sigma, 0.0, 0.0)) / g**2
     dv, dr = _BUMP["volatility"], _BUMP["rate"]

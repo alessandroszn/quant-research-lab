@@ -8,6 +8,9 @@ payoff                closed form  trees  Crank-Nicolson  Monte Carlo
 ====================  ===========  =====  ==============  ===========
 barrier, continuous   yes          --     yes, no rebate  yes (bridge)
 barrier, on dates     BGK, approx  --     --              yes, exact
+barrier, for a part   yes          --     yes             yes (bridge)
+double, continuous    yes          --     yes             yes (bridge)
+double, on dates      --           --     --              yes, exact
 digital               yes          --     yes             yes
 Asian, geometric      yes          --     --              yes
 Asian, arithmetic     --           --     --              yes
@@ -26,11 +29,14 @@ ones, not both.
 **The checks, a second route for every value:**
 
 - **with the closed forms**, the payoffs' identities: in + out = vanilla for a barrier pair
-  without a rebate; the digital parities (cash call + cash put, asset call + asset put, and
-  asset - K x cash = the vanilla call); a geometric Asian pair's call - put =
-  :math:`D(T)(E[G] - K)`; a lookback at least the vanilla option struck at its strike (or at
-  its running extreme, floating); a compound pair's call - put = :math:`X - K e^{-rT_1}`, a
-  compound call at most its underlying and a compound put at most its discounted strike. The
+  without a rebate; for a double barrier the images against the sines, and for one watched for
+  part of the life the bivariate normal against an integral (21.4), left unchecked where
+  rounding would cost either more than the tolerance; the digital parities (cash call + cash
+  put, asset call + asset put, and asset - K x cash = the vanilla call); a geometric Asian
+  pair's call - put = :math:`D(T)(E[G] - K)`; a lookback at least the vanilla option struck at
+  its strike (or at its running extreme, floating); a compound pair's call - put =
+  :math:`X - K e^{-rT_1}`, a compound call at most its underlying and a compound put at most its
+  discounted strike. The
   Greeks are bumps of the formula, not checked again;
 - **with Monte Carlo**, every estimate against the exact closed form where there is one,
   within the 99.99 % interval; watched on dates, a knock-out at least the continuous one, a
@@ -44,6 +50,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -55,10 +62,12 @@ from qrlab.derivatives import (
     Average,
     Barrier,
     BarrierKind,
+    BarrierWindow,
     Compound,
     Digital,
     DigitalKind,
     DividendYield,
+    DoubleBarrier,
     Estimate,
     ExerciseStyle,
     ExoticMonteCarloValue,
@@ -68,21 +77,29 @@ from qrlab.derivatives import (
     Market,
     OptionContract,
     OptionType,
+    Watched,
     black_scholes,
     bsm_value,
     check_settings,
     contract_seed,
+    double_barrier_images,
+    double_barrier_sines,
     exotic_monte_carlo_value,
     exotic_value,
     geometric_asian_value,
+    partial_barrier_formula,
+    partial_barrier_integral,
     path_dimensions,
 )
 from qrlab.experiments.kinds._monte_carlo_options import CHECK_LEVEL, Settings, _ways
 from qrlab.experiments.kinds._params import choice, day, number, table, whole
 
 __all__ = [
+    "AT_START",
+    "DOUBLE_TYPES",
     "MONTE_CARLO_SPOTS",
     "barrier",
+    "barrier_columns",
     "check_closed_form",
     "check_monte_carlo",
     "closed_form_checks",
@@ -117,15 +134,103 @@ def _monitoring(spec: Mapping[str, object]) -> int | str:
     return whole(spec, "monitoring", minimum=1)
 
 
-def barrier(item: Mapping[str, object]) -> Barrier | None:
-    """Return a contract's barrier: type and level, an optional rebate and monitoring."""
+DOUBLE_TYPES = {"double_knock_out": True, "double_knock_in": False}
+"""A double barrier's types, and whether a touch ends the option (21.4)."""
+AT_START = {
+    "beyond_knocks": Watched.FROM_BEYOND_KNOCKS,
+    "crossing_only": Watched.FROM_CROSSING_ONLY,
+}
+"""What a price already beyond the barrier does on the day its watch starts (21.4)."""
+
+
+def _window(spec: Mapping[str, object]) -> BarrierWindow | None:
+    if "watched_until" in spec:
+        if "watched_from" in spec or "at_start" in spec:
+            raise ValidationError(
+                "a barrier is watched_until a date or watched_from one, not both; at_start goes "
+                "with watched_from"
+            )
+        return BarrierWindow(Watched.UNTIL, day(spec, "watched_until"))
+    if "watched_from" not in spec:
+        if "at_start" in spec:
+            raise ValidationError("at_start goes with watched_from")
+        return None
+    if "at_start" not in spec:
+        raise ValidationError(
+            "a barrier watched_from a date needs at_start: what happens if the price is already "
+            'beyond it that day. "beyond_knocks" knocks at once; with "crossing_only" only a '
+            "later crossing counts, from either side"
+        )
+    return BarrierWindow(AT_START[choice(spec, "at_start", set(AT_START))],
+                         day(spec, "watched_from"))  # fmt: skip
+
+
+def barrier(item: Mapping[str, object]) -> Barrier | DoubleBarrier | None:
+    """Return a contract's barrier, by its type.
+
+    A single one has a level, an optional rebate and monitoring, or the part of the life it is
+    watched in; a double one a lower and an upper level, and an optional monitoring.
+    """
     if "barrier" not in item:
         return None
-    spec = table(item, "barrier", required={"type", "level"}, optional={"rebate", "monitoring"})
+    raw = item["barrier"]
     kinds = {k.value: k for k in BarrierKind}
+    if isinstance(raw, dict) and "type" in raw:
+        name = choice(raw, "type", {*kinds, *DOUBLE_TYPES})
+        if name in DOUBLE_TYPES:
+            if "rebate" in raw:
+                raise ValidationError("a double barrier takes no rebate here")
+            spec = table(item, "barrier", required={"type", "lower", "upper"},
+                         optional={"monitoring"})  # fmt: skip
+            return DoubleBarrier(DOUBLE_TYPES[name], number(spec, "lower"), number(spec, "upper"),
+                                 _monitoring(spec))  # type: ignore[arg-type]  # fmt: skip
+    spec = table(item, "barrier", required={"type", "level"},
+                 optional={"rebate", "monitoring", "watched_until", "watched_from",
+                           "at_start"})  # fmt: skip
     rebate = number(spec, "rebate") if "rebate" in spec else 0.0
     return Barrier(kinds[choice(spec, "type", set(kinds))], number(spec, "level"), rebate,
-                   _monitoring(spec))  # type: ignore[arg-type]  # fmt: skip
+                   _monitoring(spec), _window(spec))  # type: ignore[arg-type]  # fmt: skip
+
+
+_WATCHED_WORDS = {
+    Watched.UNTIL: "until {}",
+    Watched.FROM_BEYOND_KNOCKS: "from {}, beyond knocks",
+    Watched.FROM_CROSSING_ONLY: "from {}, crossing only",
+}
+
+
+def _window_words(b: Barrier | DoubleBarrier | None) -> str:
+    """Return when a barrier is watched, or nothing for the whole life."""
+    if not isinstance(b, Barrier) or b.window is None:
+        return ""
+    return _WATCHED_WORDS[b.window.watched].format(b.window.date.isoformat())
+
+
+def barrier_columns(contracts: Contracts) -> dict[str, dict[str, object]]:
+    """Return the barrier's columns of each contract's row, for the grid's prices.
+
+    ``barrier_upper`` and ``barrier_watched`` are there only when a contract of the run needs
+    them (21.4).
+    """
+    kinds = [c.barrier for _, c in contracts]
+    double = any(isinstance(b, DoubleBarrier) for b in kinds)
+    window = any(_window_words(b) for b in kinds)
+    out: dict[str, dict[str, object]] = {}
+    for (name, _), b in zip(contracts, kinds, strict=True):
+        if isinstance(b, DoubleBarrier):
+            words = next(word for word, knocks in DOUBLE_TYPES.items() if knocks is b.knock_out)
+            row: dict[str, object] = {"barrier": words, "barrier_level": b.lower}
+        else:
+            row = {
+                "barrier": "" if b is None else b.kind.value,
+                "barrier_level": math.nan if b is None else b.level,
+            }
+        if double:
+            row["barrier_upper"] = b.upper if isinstance(b, DoubleBarrier) else math.nan
+        if window:
+            row["barrier_watched"] = _window_words(b)
+        out[name] = row
+    return out
 
 
 _PAYOFF_KEYS = {
@@ -189,6 +294,10 @@ def describe(contract: OptionContract) -> str:
                 f"to {p.underlying_expiry.isoformat()}")  # fmt: skip
     assert b is not None
     watched = "continuous" if b.monitoring == "continuous" else f"{b.monitoring} dates"
+    if isinstance(b, DoubleBarrier):
+        end = "out" if b.knock_out else "in"
+        return f"double barrier, knock-{end} at {b.lower:g} and {b.upper:g}, {watched}"
+    watched = _window_words(b) or watched
     rebate = f", rebate {b.rebate:g}" if b.rebate else ""
     return f"barrier, {b.kind.value} at {b.level:g}, {watched}{rebate}"
 
@@ -273,7 +382,8 @@ def _has_closed_form(contract: OptionContract) -> bool:
         return p.average is Average.GEOMETRIC
     if isinstance(p, Lookback):
         return p.monitoring == "continuous"
-    return True  # a barrier on dates has BGK
+    b = contract.barrier  # a single barrier on dates has BGK, a double one nothing
+    return not (isinstance(b, DoubleBarrier) and b.monitoring != "continuous")
 
 
 def _continuous(contract: OptionContract) -> OptionContract | None:
@@ -302,10 +412,10 @@ def _at_spot(contract: OptionContract, spot: float) -> OptionContract:
 def _knocked(contract: OptionContract, market: Market, spot: float) -> float | None:
     """Return the value at a spot at or beyond the barrier, or None when it is live."""
     b = contract.barrier
-    if b is None or (spot > b.level if b.kind.down else spot < b.level):
+    if b is None or not b.touched(spot):
         return None
-    if b.kind.knock_out:
-        return b.rebate  # paid now
+    if b.knock_out:
+        return b.rebate if isinstance(b, Barrier) else 0.0  # paid now
     return _vanilla(contract, replace(market, spot=spot))
 
 
@@ -353,32 +463,74 @@ def _pairs(contracts: Contracts) -> list[tuple[tuple[str, OptionContract],
     return [(a, b) for i, a in enumerate(items) for b in items[i + 1 :]]
 
 
+def _watch(b: Barrier | DoubleBarrier) -> tuple[object, ...]:
+    """Return what a knock-in and a knock-out share when they add up to the vanilla option."""
+    if isinstance(b, DoubleBarrier):
+        return ("double", b.lower, b.upper, b.monitoring)
+    crossing = b.window is not None and b.window.watched is Watched.FROM_CROSSING_ONLY
+    return ("single", b.level, b.monitoring, b.window, None if crossing else b.kind.down)
+
+
 def _barrier_parity(market: Market, a: tuple[str, OptionContract], b: tuple[str, OptionContract],
                     values: Mapping[str, float]) -> dict[str, object] | None:  # fmt: skip
     (na, ca), (nb, cb) = a, b
     ba, bb = ca.barrier, cb.barrier
     if ba is None or bb is None or ca.payoff is not None or cb.payoff is not None:
         return None
-    same = (ca.option_type, ca.strike, ca.expiry, ba.level, ba.monitoring, ba.kind.down) == (
+    same = (ca.option_type, ca.strike, ca.expiry, _watch(ba)) == (
         cb.option_type,
         cb.strike,
         cb.expiry,
-        bb.level,
-        bb.monitoring,
-        bb.kind.down,
+        _watch(bb),
     )
-    if not same or ba.kind.knock_out == bb.kind.knock_out:
+    if not same or ba.knock_out == bb.knock_out:
         return None
-    knock_in, out = ((na, ca), (nb, cb)) if not ba.kind.knock_out else ((nb, cb), (na, ca))
+    knock_in, out = ((na, ca), (nb, cb)) if not ba.knock_out else ((nb, cb), (na, ca))
     total = values[knock_in[0]] + values[out[0]]
     vanilla = _vanilla(ca, market)
     pair = f"{knock_in[0]} + {out[0]}"
-    if ba.rebate or bb.rebate:
+    if any(isinstance(b, Barrier) and b.rebate for b in (ba, bb)):
         return {**_row("in + out", pair, total, vanilla, math.nan, ""), "passed": None,
                 "note": "not checked: a rebate breaks in + out = vanilla"}  # fmt: skip
     return _row(
         "in + out", pair, total, vanilla, _scale(market, ca), "the vanilla option (Black-Scholes)"
     )
+
+
+def _second_formula(name: str, contract: OptionContract, market: Market,
+                    value: float) -> dict[str, object] | None:  # fmt: skip
+    """Return a double or a partial-time barrier against its second formula (21.4)."""
+    b = contract.barrier
+    window = b.window if isinstance(b, Barrier) else None
+    if b is None or (window is None and not isinstance(b, DoubleBarrier)):
+        return None
+    t, tolerance = market.time_to(contract.expiry), _scale(market, contract)
+    inputs: dict[str, Any] = {"spot": market.spot, "strike": contract.strike, "time": t,
+              "rate": market.rates.zero_rate(t), "dividend_yield": _q(market),
+              "volatility": market.volatility}  # fmt: skip
+    if isinstance(b, DoubleBarrier):
+        check, what = "images and sines", "the farther of the two series"
+        both = [series(contract.option_type, lower=b.lower, upper=b.upper, **inputs)
+                for series in (double_barrier_images, double_barrier_sines)]  # fmt: skip
+        rounding = max(series.rounding for series in both)
+        outs = [series.price for series in both]
+    else:
+        assert window is not None
+        check, what = "formula and integral", "one integral over the price on the window's date"
+        inputs |= {"barrier": b.level, "window_time": market.time_to_window(window)}
+        kind = BarrierKind.DOWN_AND_OUT if b.kind.down else BarrierKind.UP_AND_OUT
+        rounding = partial_barrier_formula(contract.option_type, kind, window.watched,
+                                           **inputs).rounding  # fmt: skip
+        outs = [partial_barrier_integral(contract.option_type, kind, window.watched, **inputs)]
+    if not rounding <= tolerance:
+        return {**_row(check, name, value, math.nan, math.nan, ""), "passed": None,
+                "note": "not checked: the volatility is so low for the drift that one of the two "
+                "loses its digits; the value is the other's"}  # fmt: skip
+    if not b.knock_out:
+        vanilla = _vanilla(contract, market)
+        outs = [vanilla - out for out in outs]
+    other = max(outs, key=lambda out: abs(out - value))
+    return _row(check, name, value, other, tolerance, what)
 
 
 def _digital_parities(market: Market, a: tuple[str, OptionContract],
@@ -513,6 +665,10 @@ def closed_form_checks(contracts: Contracts, market: Market,
             if row is not None:
                 rows.append(row)
         rows.extend(_digital_parities(market, a, b, prices))
+    for name, contract in contracts:
+        row = _second_formula(name, contract, market, prices[name])
+        if row is not None:
+            rows.append(row)
     rows.extend(_lookback_rows(market, contracts, prices))
     rows.extend(_compound_rows(market, contracts, prices))
     for name, contract in contracts:
@@ -663,12 +819,12 @@ def monte_carlo_checks(contracts: Contracts, market: Market,
             if isinstance(p, Lookback):
                 rows.append(_bounded("watched on dates", name, v.price, value, above=False,
                                      what="the continuous lookback"))  # fmt: skip
-            elif b is not None and not b.rebate:
-                side = "out" if b.kind.knock_out else "in"
+            elif b is not None and (isinstance(b, DoubleBarrier) or not b.rebate):
+                side = "out" if b.knock_out else "in"
                 rows.append(_bounded("watched on dates", name, v.price, value,
-                                     above=b.kind.knock_out,
+                                     above=b.knock_out,
                                      what=f"the continuous knock-{side}"))  # fmt: skip
-        if b is not None:
+        if isinstance(b, Barrier):
             bgk = exotic_value(contract, market).price
             tolerance, _ = _band(v.price)
             gap = (bgk - v.price.value) / v.price.standard_error
@@ -825,7 +981,19 @@ def notice(contracts: Contracts, settings: Settings | None, count: int) -> str:
         "Barriers, lookbacks and compounds hold the zero rate at expiry constant; digitals and "
         "Asian options follow the curve."
     )
-    if any(c.barrier is not None and c.barrier.monitoring != "continuous" for _, c in contracts):
+    if any(isinstance(c.barrier, DoubleBarrier) for _, c in contracts):
+        parts.append(
+            "A double barrier watched continuously is valued by a series of mirror images, or of "
+            "sines when its levels are near."
+        )
+    if any(_window_words(c.barrier) for _, c in contracts):
+        parts.append(
+            "A barrier watched for part of the life is valued by the bivariate normal (Heynen "
+            "and Kat); the constant rate matters more here, since the curve's shape up to the "
+            "window's date is not used."
+        )
+    if any(isinstance(c.barrier, Barrier) and c.barrier.monitoring != "continuous"
+           for _, c in contracts):  # fmt: skip
         parts.append(
             "A barrier watched on dates by the closed form is Broadie, Glasserman and Kou's "
             "approximation, labelled so; Monte Carlo values it exactly."

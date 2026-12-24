@@ -106,6 +106,7 @@ from qrlab.derivatives.contracts import (
     ExerciseStyle,
     OptionContract,
     OptionType,
+    require_plain_barrier,
     require_vanilla,
 )
 from qrlab.derivatives.heston import HestonParameters, heston_cumulants
@@ -774,7 +775,7 @@ def check_heston_pde(contract: OptionContract, market: Market) -> None:
             "cash dividends are refused under Heston: give a dividend yield, so that the "
             "forward is S e^(-qT) / D(T)"
         )
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "the Heston grid")
     if barrier is not None:
         if barrier.rebate > 0:
             raise ValidationError("a rebate under Heston needs Monte Carlo: the grid has none")
@@ -812,7 +813,7 @@ def heston_pde_value(
     t = market.time_to(contract.expiry)
     rate = market.rates.zero_rate(t)
     q = market.dividends.rate if isinstance(market.dividends, DividendYield) else 0.0
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "the Heston grid")
 
     def value(scale: float) -> HestonGridValue:
         return heston_grid(

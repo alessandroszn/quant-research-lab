@@ -96,6 +96,7 @@ from qrlab.derivatives import (
     heston_monte_carlo,
     heston_sensitivities,
     heston_smile,
+    require_plain_barrier,
 )
 from qrlab.experiments.kinds import _heston_american as heston_american
 from qrlab.experiments.kinds import _heston_grid as heston_grid_options
@@ -516,7 +517,7 @@ def _path_prices(contracts: Sequence[tuple[str, OptionContract]],
             rows[name] = _american_price(contract, early[name].paths)
             continue
         value = found[name]
-        barrier = contract.barrier
+        barrier = require_plain_barrier(contract, "Heston's paths")
         rows[name] = {
             "type": contract.option_type.value,
             "barrier": "" if barrier is None else barrier.kind.value,

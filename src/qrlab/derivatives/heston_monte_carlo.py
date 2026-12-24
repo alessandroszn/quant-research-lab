@@ -114,6 +114,7 @@ from qrlab.derivatives.contracts import (
     ExerciseStyle,
     OptionContract,
     OptionType,
+    require_plain_barrier,
     require_vanilla,
 )
 from qrlab.derivatives.heston import HestonParameters, heston
@@ -535,7 +536,7 @@ def _payoff(contract: OptionContract, watch: _Watch, log_spot: Array, factors: A
     sign = 1.0 if contract.option_type is OptionType.CALL else -1.0
     end = float(factors[-1])
     vanilla = end * np.maximum(sign * (np.exp(log_spot) - contract.strike), 0.0)
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "Heston's paths")
     if barrier is None:
         return vanilla
     rebate = barrier.rebate
@@ -579,7 +580,7 @@ def _check(contract: OptionContract, market: Market, steps: object,
             f"the paths take at most {MAX_EXPECTED_JUMPS} jumps expected to expiry, got "
             f"{jumps.intensity * t:g}: so many are no longer rare, and fill the memory"
         )
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "Heston's paths")
     if barrier is None:
         return t
     down = barrier.kind.down
@@ -666,7 +667,7 @@ def heston_monte_carlo(
         landed = _draw_jumps(jumps, t, paths, antithetic, steps, jump_rng)
         fine_drift = fine_drift - jumps.intensity * jumps.average * dt
         coarse_drift = coarse_drift - jumps.intensity * jumps.average * 2.0 * dt
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "Heston's paths")
     every = (
         1 if barrier is None or barrier.monitoring == "continuous" else steps // barrier.monitoring
     )

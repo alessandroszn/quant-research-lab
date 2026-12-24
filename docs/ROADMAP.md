@@ -815,8 +815,11 @@ in the owner's report.**
   bridge is cut at every jump. In `option_pricing`, the table `[parameters.jumps]`.
 - Checked against published values, Merton's series, an exact simulation and QuantLib.
 
-### 21.4 Double and partial-time barriers (8–12 h)
-- Ikeda-Kunitomo and Heynen-Kat, against QuantLib.
+### 21.4 Double and partial-time barriers (8–12 h) — done
+- A level on each side of the spot, or one level watched for part of the life, by formula, on the
+  grid and on paths. In `option_pricing`, the types `double_knock_out` and `double_knock_in`, and
+  `watched_until` and `watched_from`.
+- Checked against Haug's table, a second formula for each, and QuantLib where it is right.
 
 ### 21.5 Hedging with costs, and with a better model (8–12 h)
 - Leland's volatility.

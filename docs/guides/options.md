@@ -283,6 +283,9 @@ contracts or vanilla ones, not both.
 |---|---|---|---|---|
 | barrier, continuous | yes | — | yes, no rebate | yes (the Brownian bridge) |
 | barrier, on dates | an approximation (BGK) | — | — | yes, exact |
+| barrier, for part of the life | yes | — | yes | yes (the Brownian bridge) |
+| double barrier, continuous | yes | — | yes | yes (the Brownian bridge) |
+| double barrier, on dates | — | — | — | yes, exact |
 | digital | yes | — | yes | yes |
 | Asian, geometric | yes | — | — | yes |
 | Asian, arithmetic | — | — | — | yes (geometric control) |
@@ -305,6 +308,36 @@ the validation page shows a case where it is off by 22 standard errors: an up-an
 struck below its barrier, watched on 12 dates. So a barrier watched on dates by the closed form
 is labelled an approximation, and Monte Carlo, which watches the dates themselves, is the
 exact value.
+
+**Two levels, or part of the life** (design note 21.4). A double barrier has a level below the
+spot and one above. A single barrier can be watched only until a date, or only from one:
+
+```toml
+barrier = { type = "double_knock_out", lower = 80, upper = 130 }
+barrier = { type = "down_and_out", level = 90, watched_until = 2026-07-02 }
+barrier = { type = "down_and_out", level = 90, watched_from = 2026-07-02, at_start = "beyond_knocks" }
+barrier = { type = "down_and_out", level = 90, watched_from = 2026-07-02, at_start = "crossing_only" }
+```
+
+With `watched_from` the run must say what a price already beyond the level does on that date:
+`beyond_knocks` ends (or starts) the option at once, `crossing_only` waits for a later crossing,
+from either side. Real contracts use both, and there is no default, because they can be far
+apart. For options struck at 100 with a barrier at 90, one year, rate 5 %, yield 2 % and
+volatility 25 %, watched from July:
+
+| Contract | Call | Put |
+|---|---:|---:|
+| Vanilla | 11.1238 | 8.2268 |
+| Out below 90, whole life | 8.1388 | 0.0868 |
+| Out below 90, until 2 July | 8.3502 | 1.3857 |
+| Out below 90, from 2 July, beyond knocks | 10.1518 | 0.1315 |
+| Out below 90, from 2 July, crossing only | 10.1518 | 3.3937 |
+| Out at 80 and 130 | 1.8816 | 1.0813 |
+
+Each value by formula is checked by a second one: the images against the sines for a double
+barrier, one integral over the price on the window's date for the others. These barriers take no
+rebate and no American exercise, and Heston and the trees refuse them. The example is
+`example_option_pricing_double_barriers.toml`.
 
 ![The arithmetic Asian's controls](../_static/options/geometric-control.png)
 

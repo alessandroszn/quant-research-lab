@@ -5,6 +5,7 @@ QuantLib is a test-only dependency: the library never imports it (``test_archite
 
 from __future__ import annotations
 
+import importlib
 import math
 from dataclasses import replace
 from datetime import date, timedelta
@@ -31,6 +32,7 @@ from qrlab.derivatives import (
     PriceJumps,
     SsviParameters,
     SviSlice,
+    Watched,
     asset_or_nothing_value,
     barrier_value,
     bivariate_normal,
@@ -41,6 +43,7 @@ from qrlab.derivatives import (
     calibrate_heston,
     cash_or_nothing_value,
     compound_value,
+    double_barrier_value,
     geometric_asian_value,
     heston,
     heston_grid,
@@ -52,6 +55,7 @@ from qrlab.derivatives import (
     local_vol_grid,
     lookback_value,
     monte_carlo_value,
+    partial_barrier_formula,
     pde_value,
     ssvi_slice,
     tree_value,
@@ -446,6 +450,76 @@ def test_our_bivariate_normal_agrees_with_quantlibs_precise_one() -> None:
         for a in (-4.0, -1.3, 0.0, 0.4, 2.7):
             for b in (-3.1, -0.6, 0.0, 1.1, 3.9):
                 assert bivariate_normal(a, b, rho) == pytest.approx(precise(a, b), abs=1e-14)
+
+
+# --- 21.4: double and partial-time barriers ----------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+def test_double_barriers_agree_with_quantlib_for_a_strike_between_the_levels(
+    kind: OptionType, rng: np.random.Generator
+) -> None:
+    """With five terms of its series, which are enough when the levels are not too near."""
+    ql_type = {OptionType.CALL: ql.Option.Call, OptionType.PUT: ql.Option.Put}[kind]
+    for _ in range(60):
+        time, volatility = 0.25 * int(rng.integers(1, 9)), rng.uniform(0.1, 0.4)
+        root = volatility * math.sqrt(time)
+        lower, upper = 100 * np.exp(rng.uniform(0.6, 3.0, 2) * root * np.array([-1, 1]))
+        strike, rate, q = rng.uniform(lower, upper), rng.uniform(0, 0.1), rng.uniform(0, 0.06)
+        option = ql.DoubleBarrierOption(ql.DoubleBarrier.KnockOut, float(lower), float(upper), 0.0,
+                                        ql.PlainVanillaPayoff(ql_type, strike),
+                                        ql.EuropeanExercise(_ql_day(time)))  # fmt: skip
+        option.setPricingEngine(
+            ql.AnalyticDoubleBarrierEngine(_ql360(100.0, rate, q, volatility), 5))  # fmt: skip
+        ours = double_barrier_value(kind, knock_out=True, spot=100.0, strike=strike,
+                                    lower=float(lower), upper=float(upper), time=time, rate=rate,
+                                    dividend_yield=q, volatility=volatility)  # fmt: skip
+        assert ours == pytest.approx(option.NPV(), abs=1e-6)
+
+
+_PARTIAL = {Watched.UNTIL: "Start", Watched.FROM_BEYOND_KNOCKS: "EndB2",
+            Watched.FROM_CROSSING_ONLY: "EndB1"}  # fmt: skip
+
+
+@pytest.mark.parametrize("watched", list(Watched))
+@pytest.mark.parametrize("kind", [OptionType.CALL, OptionType.PUT])
+def test_partial_time_barriers_agree_with_quantlib_and_exactly_with_its_bivariate_normal(
+    kind: OptionType, watched: Watched, rng: np.random.Generator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QuantLib's engine takes Drezner's (1978) bivariate normal, as its compound one does."""
+    ql_type = {OptionType.CALL: ql.Option.Call, OptionType.PUT: ql.Option.Put}[kind]
+    cases = []
+    for down in (True, False) * 15:
+        months, start = int(rng.integers(2, 25)), rng.random()
+        window = max(1, min(months - 1, round(start * months))) / 12
+        time, volatility = months / 12, rng.uniform(0.1, 0.5)
+        level = 100 * math.exp((-1 if down else 1) * rng.uniform(0.02, 0.4))
+        strike, rate, q = 100 * math.exp(rng.uniform(-0.4, 0.4)), rng.uniform(0, 0.1), 0.03
+        if watched is Watched.FROM_BEYOND_KNOCKS:  # it leaves out the other strikes
+            above = kind is OptionType.PUT
+            strike = level * math.exp((1 if above else -1) * rng.uniform(0.01, 0.4))
+        option = ql.PartialTimeBarrierOption(
+            ql.Barrier.DownOut if down else ql.Barrier.UpOut,
+            getattr(ql.PartialBarrier, _PARTIAL[watched]), level, 0.0, _ql_day(window),
+            ql.PlainVanillaPayoff(ql_type, strike), ql.EuropeanExercise(_ql_day(time)))  # fmt: skip
+        engine = ql.AnalyticPartialTimeBarrierOptionEngine(_ql360(100.0, rate, q, volatility))
+        option.setPricingEngine(engine)
+        out = BarrierKind.DOWN_AND_OUT if down else BarrierKind.UP_AND_OUT
+        inputs = {"spot": 100.0, "strike": strike, "barrier": level, "window_time": window,
+                  "time": time, "rate": rate, "dividend_yield": q,
+                  "volatility": volatility}  # fmt: skip
+        cases.append((out, inputs, option.NPV()))
+    for out, inputs, theirs in cases:
+        assert partial_barrier_formula(kind, out, watched, **inputs).price == pytest.approx(
+            theirs, abs=2e-3
+        )
+    monkeypatch.setattr(
+        importlib.import_module("qrlab.derivatives.barriers"), "bivariate_normal",
+        lambda a, b, rho: ql.BivariateCumulativeNormalDistributionDr78(rho)(a, b))  # fmt: skip
+    for out, inputs, theirs in cases:
+        assert partial_barrier_formula(kind, out, watched, **inputs).price == pytest.approx(
+            theirs, abs=1e-8
+        )
 
 
 # --- 17.5a: SVI slices and Black-76's implied volatility --------------------------------------

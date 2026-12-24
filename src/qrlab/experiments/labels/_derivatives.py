@@ -370,6 +370,20 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "style": _l("Exercise", "Esercizio", T),
             "barrier": _l("Barrier", "Barriera", T),
             "barrier_level": _l("Barrier level", "Livello della barriera", M),
+            "barrier_upper": _l(
+                "Upper barrier",
+                "Barriera alta",
+                M,
+                "With two barriers; the barrier level is then the lower one.",
+                "Con due barriere; il livello della barriera è allora quello basso.",
+            ),
+            "barrier_watched": _l(
+                "Barrier watched",
+                "Barriera osservata",
+                T,
+                "Empty when it counts for the whole life.",
+                "Vuoto quando conta per tutta la vita.",
+            ),
             "method": _l("Method", "Metodo", T),
             "steps": _l(
                 "Steps",

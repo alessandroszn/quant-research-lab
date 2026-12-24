@@ -52,6 +52,7 @@ from qrlab.derivatives import (
     heston,
     heston_grid,
     heston_pde_value,
+    require_plain_barrier,
 )
 from qrlab.experiments.kinds import _heston_american as american
 from qrlab.experiments.kinds._params import choice, table, whole
@@ -142,7 +143,7 @@ def measured(contract: OptionContract, market: Market, parameters: HestonParamet
     value = heston_pde_value(contract, market, parameters, spot_steps=settings.spot_steps,
                              variance_steps=settings.variance_steps,
                              time_steps=settings.time_steps, scheme=settings.scheme)  # fmt: skip
-    barrier = contract.barrier
+    barrier = require_plain_barrier(contract, "the Heston grid")
     ladder = []
     for factor in _SCALES:
         rung = settings.scaled(factor)
@@ -209,7 +210,7 @@ def _prices(contracts: Sequence[tuple[str, OptionContract]], found: Mapping[str,
             early: Mapping[str, _American]) -> pd.DataFrame:  # fmt: skip
     rows: dict[str, dict[str, object]] = {}
     for name, contract in contracts:
-        grid, barrier = found[name].value.grid, contract.barrier
+        grid, barrier = found[name].value.grid, require_plain_barrier(contract, "the Heston grid")
         rows[name] = {
             "type": contract.option_type.value,
             "barrier": "" if barrier is None else barrier.kind.value,

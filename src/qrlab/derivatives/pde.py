@@ -25,7 +25,15 @@ on a uniform grid of ``spot_steps`` intervals in x and ``time_steps`` in :math:`
   present value, and exercise sees the full price;
 - **digital options** (17.4b), European: the payoff jumps at the strike, so the node whose
   cell holds the strike takes the payoff's average over its cell (Pooley, Vetzal and Forsyth
-  2003), and with the Rannacher start the error falls at second order.
+  2003), and with the Rannacher start the error falls at second order;
+- **double barriers** (21.4), European: the two levels are the grid's edges, both zero;
+- **partial-time barriers** (21.4), European: the level is a node of a grid that spans both it
+  and the spot; while it is watched the value there (and beyond, where the option is dead) is
+  zero. The time steps are shared between the two parts of the life, and each part starts with
+  the two implicit half steps, since the payoff jumps where a window ends.
+
+With these two the spot need not be a node: the value and the Greeks come from the cubic
+through the four nearest.
 
 Delta and gamma come from the grid around the spot (:math:`V_S = V_x/S`,
 :math:`V_{SS} = (V_{xx} - V_x)/S^2`), theta from the last time step, per year.
@@ -46,9 +54,11 @@ from qrlab.derivatives.contracts import (
     BarrierKind,
     Digital,
     DigitalKind,
+    DoubleBarrier,
     ExerciseStyle,
     OptionContract,
     OptionType,
+    Watched,
     require_vanilla,
 )
 from qrlab.derivatives.lattice import NumericalValue
@@ -60,6 +70,8 @@ __all__ = [
     "MIN_TIME_STEPS",
     "GridValue",
     "crank_nicolson",
+    "double_barrier_grid",
+    "partial_barrier_grid",
     "pde_value",
 ]
 
@@ -353,6 +365,156 @@ def _policy_iteration(band: np.ndarray, rhs: np.ndarray, obstacle: np.ndarray) -
     )
 
 
+# Double and partial-time barriers (21.4) ---------------------------------------------------------
+
+
+def _check_grid(spot_steps: int, time_steps: int, **values: float) -> None:
+    for name, value in values.items():
+        if not (math.isfinite(value) and value > 0):
+            raise ValidationError(f"{name.replace('_', ' ')} must be above zero, got {value}")
+    if spot_steps < MIN_SPOT_STEPS:
+        raise ValidationError(f"a grid needs at least {MIN_SPOT_STEPS} spot steps")
+    if time_steps < MIN_TIME_STEPS:
+        raise ValidationError(f"a grid needs at least {MIN_TIME_STEPS} time steps")
+
+
+def _watched_grid(option_type: OptionType, x: np.ndarray, parts: Sequence[tuple[float, np.ndarray]],
+                  *, spot: float, strike: float, r: float, q: float, sigma: float,
+                  spot_steps: int, time_steps: int) -> GridValue:  # fmt: skip
+    """Solve a European knock-out on the nodes ``x``.
+
+    ``parts`` are the life's parts from expiry backwards: each its length in years and the
+    nodes that are dead (worth zero) while it lasts.
+    """
+    dx = float(x[1] - x[0])
+    s = np.exp(x)
+    a, b = 0.5 * sigma**2, r - q - 0.5 * sigma**2
+    alpha, beta, gamma = a / dx**2 - b / (2 * dx), -2 * a / dx**2 - r, a / dx**2 + b / (2 * dx)
+    if alpha <= 0 or gamma <= 0:
+        raise ValidationError(
+            "the drift dominates the grid's diffusion, so the scheme is not monotone: use more "
+            "spot steps"
+        )
+    call, total = option_type is OptionType.CALL, sum(length for length, _ in parts)
+    values = _payoff(option_type, s, strike)
+    previous, h, tau = values, total, 0.0
+
+    def step(old: np.ndarray, tau_new: float, h: float, theta: float,
+             dead: np.ndarray) -> np.ndarray:  # fmt: skip
+        carry, discount = math.exp(-q * tau_new), math.exp(-r * tau_new)
+        low = 0.0 if call or dead[0] else strike * discount - float(s[0]) * carry
+        high = 0.0 if not call or dead[-1] else float(s[-1]) * carry - strike * discount
+        explicit = (1 - theta) * h
+        rhs = old[1:-1] + explicit * (alpha * old[:-2] + beta * old[1:-1] + gamma * old[2:])
+        rhs[0] += theta * h * alpha * low
+        rhs[-1] += theta * h * gamma * high
+        inner = dead[1:-1]
+        upper, main, lower = (np.where(inner, 0.0, -theta * h * gamma),
+                              np.where(inner, 1.0, 1 - theta * h * beta),
+                              np.where(inner, 0.0, -theta * h * alpha))  # fmt: skip
+        band = np.zeros((3, inner.size))
+        band[0, 1:], band[1], band[2, :-1] = upper[:-1], main, lower[1:]
+        inside = solve_banded((1, 1), band, np.where(inner, 0.0, rhs))
+        return np.concatenate([[low], np.asarray(inside, dtype=float), [high]])
+
+    for length, dead in parts:
+        steps = max(MIN_TIME_STEPS, round(time_steps * length / total))
+        h = length / steps
+        values = np.where(dead, 0.0, values)
+        for half in range(2):  # Rannacher, at expiry and where a window starts or ends
+            values = step(values, tau + (half + 1) * h / 2, h / 2, 1.0, dead)
+        for i in range(1, steps):
+            previous = values
+            values = step(values, tau + (i + 1) * h, h, 0.5, dead)
+        tau += length
+    i = min(max(int((math.log(spot) - x[0]) / dx) - 1, 0), x.size - 4)
+    u = (x[i : i + 4] - math.log(spot)) / dx
+    weights = np.linalg.inv(np.vander(u, 4, increasing=True))  # the cubic's value and slopes
+    v, v_x, v_xx = (weights[:3] @ values[i : i + 4]) / np.array([1.0, dx, dx**2 / 2])
+    before = float(weights[0] @ previous[i : i + 4])
+    return GridValue(float(v), float(v_x / spot), float((v_xx - v_x) / spot**2),
+                     float((before - v) / h), spot_steps, time_steps)  # fmt: skip
+
+
+def _less(vanilla: GridValue, out: GridValue) -> GridValue:
+    return GridValue(vanilla.price - out.price, vanilla.delta - out.delta,
+                     vanilla.gamma - out.gamma, vanilla.theta - out.theta, out.spot_steps,
+                     out.time_steps)  # fmt: skip
+
+
+def double_barrier_grid(option_type: OptionType, *, knock_out: bool, spot: float, strike: float,
+                        lower: float, upper: float, time: float, rate: float,
+                        dividend_yield: float, volatility: float, spot_steps: int,
+                        time_steps: int) -> GridValue:  # fmt: skip
+    """Return a European double barrier's value, watched continuously, on a Crank-Nicolson grid.
+
+    The inputs are :func:`qrlab.derivatives.double_barrier_value`'s, with the grid's steps. A
+    knock-in is the vanilla option less the knock-out, each on its own grid.
+    """
+    _check_grid(spot_steps, time_steps, spot=spot, strike=strike, lower=lower, upper=upper,
+                time=time, volatility=volatility)  # fmt: skip
+    r, q = finite(rate, "rate"), finite(dividend_yield, "dividend_yield")
+    if not lower < spot < upper:
+        raise ValidationError(
+            f"the spot {spot} is not between the barriers {lower} and {upper}: the option is "
+            "knocked out or in already"
+        )
+    x = np.linspace(math.log(lower), math.log(upper), spot_steps + 1)
+    dead = np.zeros(x.size, dtype=bool)
+    dead[[0, -1]] = True
+    out = _watched_grid(option_type, x, [(time, dead)], spot=spot, strike=strike, r=r, q=q,
+                        sigma=volatility, spot_steps=spot_steps, time_steps=time_steps)  # fmt: skip
+    if knock_out:
+        return out
+    return _less(crank_nicolson(option_type, ExerciseStyle.EUROPEAN, spot=spot, strike=strike,
+                                time=time, rate=r, dividend_yield=q, volatility=volatility,
+                                spot_steps=spot_steps, time_steps=time_steps), out)  # fmt: skip
+
+
+def partial_barrier_grid(option_type: OptionType, kind: BarrierKind, watched: Watched, *,
+                         spot: float, strike: float, barrier: float, window_time: float,
+                         time: float, rate: float, dividend_yield: float, volatility: float,
+                         spot_steps: int, time_steps: int,
+                         width: float = 5.0) -> GridValue:  # fmt: skip
+    """Return a European partial-time barrier's value on a Crank-Nicolson grid.
+
+    The inputs are :func:`qrlab.derivatives.partial_barrier_value`'s, with the window's date
+    strictly inside the life, the grid's steps and its half-width in standard deviations beyond
+    the spot and the level.
+    """
+    _check_grid(spot_steps, time_steps, spot=spot, strike=strike, barrier_level=barrier, time=time,
+                volatility=volatility, width=width)  # fmt: skip
+    r, q = finite(rate, "rate"), finite(dividend_yield, "dividend_yield")
+    if not 0 < window_time < time:
+        raise ValidationError("the window's date must be strictly between today and the expiry")
+    until = watched is Watched.UNTIL
+    if until and (spot <= barrier if kind.down else spot >= barrier):
+        raise ValidationError(
+            f"the spot {spot} is at or beyond its barrier {barrier}: the option is knocked "
+            "out or in already"
+        )
+    x0, level, half = math.log(spot), math.log(barrier), width * volatility * math.sqrt(time)
+    low, high = min(x0, level) - half, max(x0, level) + half
+    dx = (high - low) / spot_steps
+    node = round((level - low) / dx)
+    x = level + dx * (np.arange(spot_steps + 1) - node)
+    index = np.arange(x.size)
+    if watched is Watched.FROM_CROSSING_ONLY:
+        dead = index == node
+    else:
+        dead = index <= node if kind.down else index >= node
+    free = np.zeros(x.size, dtype=bool)
+    parts = [(time - window_time, free if until else dead), (window_time, dead if until else free)]
+    out = _watched_grid(option_type, x, parts, spot=spot, strike=strike, r=r, q=q,
+                        sigma=volatility, spot_steps=spot_steps, time_steps=time_steps)  # fmt: skip
+    if kind.knock_out:
+        return out
+    return _less(crank_nicolson(option_type, ExerciseStyle.EUROPEAN, spot=spot, strike=strike,
+                                time=time, rate=r, dividend_yield=q, volatility=volatility,
+                                spot_steps=spot_steps, time_steps=time_steps, width=width),
+                 out)  # fmt: skip
+
+
 def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
               time_steps: int) -> NumericalValue:  # fmt: skip
     """Return a dated contract's value on a Crank-Nicolson grid.
@@ -361,14 +523,23 @@ def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
     discounted at it; vega and rho are central bumps on the same grid. For a digital option
     the vega bump keeps the grid's nodes where they are (its width scaled by the volatility's
     ratio): moving them would move the strike within its cell, and the bump would measure
-    that.
+    that. A partial-time barrier's grid is kept still the same way.
     """
     digital = contract.payoff if isinstance(contract.payoff, Digital) else None
     if digital is None:
         require_vanilla(contract, "the grid")
-    if contract.barrier is not None and contract.barrier.rebate > 0:
+    watched = contract.barrier
+    double = watched if isinstance(watched, DoubleBarrier) else None
+    single = None if isinstance(watched, DoubleBarrier) else watched
+    window = None if single is None else single.window
+    if single is not None and single.rebate > 0:
         raise ValidationError("a rebate needs the closed form or Monte Carlo: the grid has none")
-    if contract.barrier is not None and contract.barrier.monitoring != "continuous":
+    if double is not None and double.monitoring != "continuous":
+        raise ValidationError(
+            "the grid watches a barrier continuously: a double barrier watched on dates needs "
+            "Monte Carlo"
+        )
+    if single is not None and single.monitoring != "continuous":
         raise ValidationError(
             "the grid monitors a barrier continuously: a barrier watched on dates needs the "
             "closed form (BGK) or Monte Carlo"
@@ -380,11 +551,30 @@ def pde_value(contract: OptionContract, market: Market, *, spot_steps: int,
         )
     cash = tuple(market.cash_flows(contract.expiry))
     q = market.dividends.rate if isinstance(market.dividends, DividendYield) else 0.0
-    barrier = None if contract.barrier is None else (contract.barrier.kind,
-                                                     contract.barrier.level)  # fmt: skip
+    if cash and (double is not None or window is not None):
+        raise ValidationError(
+            "a barrier with cash dividends is not valued: the escrowed spot would move the barrier"
+        )
+    barrier = None if single is None else (single.kind, single.level)
+    start = None if window is None else market.time_to_window(window)
 
     def value(sigma: float, shift: float) -> GridValue:
-        width = 5.0 if digital is None else 5.0 * market.volatility / sigma
+        still = digital is not None or window is not None
+        width = 5.0 * market.volatility / sigma if still else 5.0
+        if double is not None:
+            return double_barrier_grid(
+                contract.option_type, knock_out=double.knock_out, spot=market.spot,
+                strike=contract.strike, lower=double.lower, upper=double.upper, time=t,
+                rate=market.rates.zero_rate(t) + shift, dividend_yield=q, volatility=sigma,
+                spot_steps=spot_steps, time_steps=time_steps,
+            )  # fmt: skip
+        if single is not None and window is not None and start is not None:
+            return partial_barrier_grid(
+                contract.option_type, single.kind, window.watched, spot=market.spot,
+                strike=contract.strike, barrier=single.level, window_time=start, time=t,
+                rate=market.rates.zero_rate(t) + shift, dividend_yield=q, volatility=sigma,
+                spot_steps=spot_steps, time_steps=time_steps, width=width,
+            )  # fmt: skip
         return crank_nicolson(contract.option_type, contract.style, spot=market.spot,
                               strike=contract.strike, time=t,
                               rate=market.rates.zero_rate(t) + shift, dividend_yield=q,

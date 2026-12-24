@@ -8,6 +8,8 @@ the underlying's name and currency. The market it is valued in is
 Exotic payoffs (design note 17.4) are data too: a :class:`Barrier` with its rebate and
 monitoring, and a contract's optional ``payoff``, one of :class:`Digital`, :class:`Asian`,
 :class:`Lookback` and :class:`Compound`. Without a payoff the contract is the vanilla option.
+A barrier may be watched only until or only from a date (:class:`BarrierWindow`), and a
+:class:`DoubleBarrier` has a level on each side of the spot (21.4).
 """
 
 from __future__ import annotations
@@ -26,10 +28,12 @@ __all__ = [
     "Average",
     "Barrier",
     "BarrierKind",
+    "BarrierWindow",
     "Compound",
     "DayCount",
     "Digital",
     "DigitalKind",
+    "DoubleBarrier",
     "ExerciseStyle",
     "Lookback",
     "LookbackStrike",
@@ -37,6 +41,8 @@ __all__ = [
     "OptionContract",
     "OptionType",
     "Payoff",
+    "Watched",
+    "require_plain_barrier",
     "require_vanilla",
     "year_fraction",
 ]
@@ -87,26 +93,98 @@ class BarrierKind(Enum):
         return self in (BarrierKind.DOWN_AND_OUT, BarrierKind.UP_AND_OUT)
 
 
+class Watched(Enum):
+    """When a partial-time barrier is watched, and what happens as the watch starts (21.4).
+
+    ``UNTIL``: from today until the date (Heynen and Kat's type A). The other two watch from
+    the date to expiry: with ``FROM_BEYOND_KNOCKS`` a price already beyond the level on the date
+    knocks at once (type B2); with ``FROM_CROSSING_ONLY`` only a later crossing counts, from
+    either side, so a down and an up barrier are the same (type B1).
+    """
+
+    UNTIL = "until"
+    FROM_BEYOND_KNOCKS = "from_beyond_knocks"
+    FROM_CROSSING_ONLY = "from_crossing_only"
+
+
+@dataclass(frozen=True)
+class BarrierWindow:
+    """The part of an option's life in which its barrier is watched, continuously (21.4)."""
+
+    watched: Watched
+    date: date
+
+
 @dataclass(frozen=True)
 class Barrier:
     """A barrier (design notes 17.2 and 17.4).
 
     ``rebate`` is paid at the hit for a knock-out, at expiry for a knock-in that is never hit.
     ``monitoring`` is ``"continuous"`` or the number of equally spaced dates up to expiry.
+    ``window`` (21.4) watches it only until or only from a date: continuously, no rebate.
     """
 
     kind: BarrierKind
     level: float
     rebate: float = 0.0
     monitoring: Monitoring = "continuous"
+    window: BarrierWindow | None = None
 
     def __post_init__(self) -> None:
-        """Check the level, the rebate and the monitoring."""
+        """Check the level, the rebate, the monitoring and the window."""
         if not (math.isfinite(self.level) and self.level > 0):
             raise ValidationError(f"the barrier level must be above zero, got {self.level}")
         if not (math.isfinite(self.rebate) and self.rebate >= 0):
             raise ValidationError(f"the rebate must be zero or more, got {self.rebate}")
         _monitoring(self.monitoring)
+        if self.window is None:
+            return
+        if self.rebate > 0:
+            raise ValidationError("a barrier watched for part of the life takes no rebate here")
+        if self.monitoring != "continuous":
+            raise ValidationError(
+                "a barrier watched for part of the life is watched continuously, not on dates"
+            )
+
+    @property
+    def knock_out(self) -> bool:
+        """Return whether touching the barrier ends the option."""
+        return self.kind.knock_out
+
+    def touched(self, spot: float) -> bool:
+        """Return whether a price of ``spot`` today knocks: never before the watch starts."""
+        if self.window is not None and self.window.watched is not Watched.UNTIL:
+            return False
+        return spot <= self.level if self.kind.down else spot >= self.level
+
+
+@dataclass(frozen=True)
+class DoubleBarrier:
+    """Two barriers, one below and one above the spot: touching either knocks (21.4).
+
+    ``knock_out`` says whether a touch ends the option or starts it; there is no rebate.
+    ``monitoring`` is ``"continuous"`` or the number of equally spaced dates up to expiry.
+    """
+
+    knock_out: bool
+    lower: float
+    upper: float
+    monitoring: Monitoring = "continuous"
+
+    def __post_init__(self) -> None:
+        """Check the levels and the monitoring."""
+        for name, value in (("lower", self.lower), ("upper", self.upper)):
+            if not (math.isfinite(value) and value > 0):
+                raise ValidationError(f"the {name} barrier must be above zero, got {value}")
+        if self.lower >= self.upper:
+            raise ValidationError(
+                f"the lower barrier {self.lower} must be below the upper one {self.upper}"
+            )
+        _monitoring(self.monitoring)
+
+    def touched(self, spot: float) -> bool:
+        """Return whether a price of ``spot`` today knocks."""
+        return not self.lower < spot < self.upper
 
 
 class DigitalKind(Enum):
@@ -256,7 +334,8 @@ class OptionContract:
     currency
         The ISO 4217 code of the strike and the premium.
     barrier
-        Optional (17.2): a barrier, with its rebate and monitoring (17.4).
+        Optional (17.2): a barrier, with its rebate and monitoring (17.4) or its window, or a
+        double barrier (21.4). A window and a double barrier are European only.
     payoff
         Optional (17.4): an exotic payoff; none is the vanilla option. A floating-strike
         lookback's strike is its running extreme.
@@ -268,7 +347,7 @@ class OptionContract:
     expiry: date
     underlying: str
     currency: str
-    barrier: Barrier | None = None
+    barrier: Barrier | DoubleBarrier | None = None
     payoff: Payoff | None = None
 
     def __post_init__(self) -> None:
@@ -283,6 +362,7 @@ class OptionContract:
             raise ValidationError(
                 f"currency must be an ISO 4217 code like EUR, got {self.currency!r}"
             ) from None
+        self._check_barrier()
         if self.payoff is None:
             return
         if self.style is ExerciseStyle.AMERICAN:
@@ -294,6 +374,36 @@ class OptionContract:
                 f"a compound option's underlying must expire after it ({self.expiry}), got "
                 f"{self.payoff.underlying_expiry}"
             )
+
+    def _check_barrier(self) -> None:
+        barrier = self.barrier
+        window = barrier.window if isinstance(barrier, Barrier) else None
+        if self.style is ExerciseStyle.AMERICAN and (
+            window is not None or isinstance(barrier, DoubleBarrier)
+        ):
+            raise ValidationError(
+                "a double barrier, or one watched for part of the life, is European here"
+            )
+        if window is not None and window.date >= self.expiry:
+            raise ValidationError(
+                f"the barrier's window date {window.date} must be before the expiry {self.expiry}"
+            )
+
+
+def require_plain_barrier(contract: OptionContract, method: str) -> Barrier | None:
+    """Return the contract's barrier, refusing a double or a partial-time one (21.4)."""
+    barrier = contract.barrier
+    if isinstance(barrier, DoubleBarrier) or (barrier is not None and barrier.window is not None):
+        name = (
+            "a double barrier"
+            if isinstance(barrier, DoubleBarrier)
+            else "a barrier watched for part of the life"
+        )
+        raise ValidationError(
+            f"{name} is valued by exotic_value, pde_value or exotic_monte_carlo_value, not by "
+            f"{method}"
+        )
+    return barrier
 
 
 def require_vanilla(contract: OptionContract, method: str) -> None:
