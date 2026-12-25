@@ -162,19 +162,19 @@ def test_weights_of_several_strategies_over_the_same_dates() -> None:
         },
         index=dates * 2,
     )
-    chart = ChartModel.for_table("backtest_lab", "weights", frame)
+    chart = ChartModel.for_table("backtest_lab", "weights", frame, "en")
     assert chart is not None
     # bonds never held by trend, cash never by calm: no line for them
-    assert chart.columns == ("calm · stocks", "calm · bonds", "trend · stocks", "trend · cash")
-    assert chart.series["trend · cash"] == (0.3, 1.0)
-    assert chart.shown_at_first == ("calm · stocks", "calm · bonds")
+    assert chart.columns == ("Calm · Stocks", "Calm · Bonds", "Trend · Stocks", "Trend · Cash")
+    assert chart.series["Trend · Cash"] == (0.3, 1.0)
+    assert chart.shown_at_first == ("Calm · Stocks", "Calm · Bonds")
     assert [day.isoformat() for day in chart.dates] == dates
 
     other = frame.set_axis([*dates, "2026-01-31", "2026-03-31"])
-    assert ChartModel.from_dated_long(other, "strategy") is None  # other dates
-    assert ChartModel.from_dated_long(frame, "nothing") is None
+    assert ChartModel.from_dated_long(other, "strategy", {}) is None  # other dates
+    assert ChartModel.from_dated_long(frame, "nothing", {}) is None
     assert (
-        ChartModel.from_dated_long(frame.assign(stocks=0.0, bonds=0.0, cash=0.0), "strategy")
+        ChartModel.from_dated_long(frame.assign(stocks=0.0, bonds=0.0, cash=0.0), "strategy", {})
         is None
     )
-    assert ChartModel.from_dated_long(frame.reset_index(drop=True), "strategy") is None
+    assert ChartModel.from_dated_long(frame.reset_index(drop=True), "strategy", {}) is None
