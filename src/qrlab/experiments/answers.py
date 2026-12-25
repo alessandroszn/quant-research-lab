@@ -436,7 +436,7 @@ def _vol_surface(record: _Record, folder: Path, w: SentenceWriter) -> str | None
             text = (f"{lead}{w(failed, K)} controlli falliscono, quindi la superficie ha "
                     f"arbitraggio statico, e la volatilità locale è rifiutata in {w(refused, K)} "
                     "punti della griglia.")  # fmt: skip
-    return text + _heston_sentence(record, w)
+    return text + _heston_sentence(record, w) + _mixing_sentence(record, folder, w)
 
 
 def _heston_sentence(record: _Record, w: SentenceWriter) -> str:
@@ -454,6 +454,37 @@ def _heston_sentence(record: _Record, w: SentenceWriter) -> str:
     if gap is None:
         return f"{text}."
     return f"{text}; sui contratti i due modelli differiscono fino a {w(gap, M)}."
+
+
+def _mixing_sentence(record: _Record, folder: Path, w: SentenceWriter) -> str:
+    """Between the two models (21.6): the contract that moves most, and what gave no value."""
+    tried, refused = _scalar(record, "mixing_weights"), _scalar(record, "mixing_refused")
+    error = _scalar(record, "mixing_largest_error")
+    error = None if error is None else round(float(error), 2)  # type: ignore[arg-type]
+    if tried is None or refused is None or (refused == 0 and error is None):
+        return ""  # not asked for, or no contract inside the surface
+    text = ""
+    frame = _table(record, folder, "mixing_prices", "contract", "value")
+    if frame is not None:
+        ranges = frame.dropna(subset=["value"]).groupby("contract")["value"].agg(["min", "max"])
+        ranges = ranges[ranges["max"] > ranges["min"]]
+        if not ranges.empty:
+            name = str((ranges["max"] - ranges["min"]).idxmax())
+            low, high = w(ranges["min"][name], M), w(ranges["max"][name], M)
+            text = (f" Between local volatility and Heston, {name} is worth from {low} to {high}: "
+                    "the quotes do not say where." if w.en
+                    else f" Tra volatilità locale e Heston, {name} vale da {low} a {high}: le "
+                    "quotazioni non dicono dove.")  # fmt: skip
+    if refused == 0:
+        return text + (f" On the surface's own options these models are off by at most "
+                       f"{w(error, N)} volatility points." if w.en
+                       else f" Sulle opzioni della superficie questi modelli sbagliano al massimo "
+                       f"di {w(error, N)} punti di volatilità.")  # fmt: skip
+    if w.en:
+        return (f"{text} {w(refused, K)} of {w(tried, K)} mixing weights give no value: they miss "
+                "the surface.")  # fmt: skip
+    return (f"{text} {w(refused, K)} pesi su {w(tried, K)} non danno valori: mancano la "
+            "superficie.")  # fmt: skip
 
 
 _HEDGERS = {  # the hedgers table's names (21.5), as they read inside a sentence

@@ -51,6 +51,22 @@ the run also writes:
   ``[seed, 3, i]``, the same in every redraw), the redraws' percentiles of the value, and the
   gap between the two models.
 
+**Stochastic local volatility** (21.6, ``docs/design/21.6-stochastic-local-volatility.md``): with
+``[parameters.stochastic_local]`` (``mixing``, ``particles``, ``paths``, ``steps_per_year``,
+``steps_between_expiries``, ``largest_error``), Heston's best fit, its volatility of variance
+times each mixing weight, is multiplied by a leverage function that makes it reprice the surface
+(:mod:`qrlab.derivatives.stochastic_local`). The run also writes:
+
+- ``mixing_prices``: each contract at each weight, beside the two pure models, with the paths'
+  standard error, the bias by halving the steps, and the weight's largest repricing error. Above
+  ``largest_error`` volatility points, two standard errors included, the weight gives no value and
+  its rows say why;
+- ``repricing``: that check, on the surface's own options at every expiry up to the last
+  contract's, from -2 to +2 standard deviations;
+- ``leverage``: the leverage function on the surface's grid, where the particles are.
+
+The particles' seed is ``[seed, 4]`` and the paths' ``[seed, 5]``, the same for every weight.
+
 A surface with arbitrage does not stop the run: local volatility, the round trip and the
 prices are refused where it is not defined, row by row, with the reason. Every table is tagged
 ``descriptive``: a fit and a model evaluated on stated inputs, not an estimate tested out of
@@ -82,6 +98,7 @@ from qrlab.derivatives import (
     FlatRate,
     HestonParameters,
     HestonQuotes,
+    LeverageOption,
     LocalVolatility,
     Market,
     OptionContract,
@@ -106,6 +123,7 @@ from qrlab.derivatives import (
     year_fraction,
 )
 from qrlab.experiments.kinds import _fields as s
+from qrlab.experiments.kinds import _stochastic_local as mixing
 from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
@@ -197,6 +215,7 @@ class _Parameters:
     settings: _Settings
     contracts: tuple[_Contract, ...]
     heston: _HestonSettings | None = None  # 17.6c
+    stochastic_local: mixing.Settings | None = None  # 21.6
 
 
 # --- parsing ----------------------------------------------------------------------------------
@@ -330,6 +349,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         settings=settings,
         contracts=contracts,
         heston=_heston_settings(parameters),
+        stochastic_local=mixing.parse(parameters),
     )
 
 
@@ -771,8 +791,8 @@ def _run(context: RunContext) -> ExperimentOutput:
     heston_scalars: dict[str, float] = {}
     prices = _prices(p, model, expiries[-1].expiry) if p.contracts else None
     if p.heston is not None:
-        heston_tables, columns, heston_scalars = _heston(p, p.heston, expiries, model,
-                                                         context.seed)  # fmt: skip
+        heston_tables, columns, heston_scalars, best = _heston(p, p.heston, expiries, model,
+                                                               context.seed)  # fmt: skip
         tables.update({name: Tagged(frame, tag) for name, frame in heston_tables.items()})
         if prices is not None and columns is not None:
             prices = prices.merge(columns, on="contract", how="left")
@@ -780,6 +800,13 @@ def _run(context: RunContext) -> ExperimentOutput:
             gaps = prices["model_gap"].abs().dropna()
             if not gaps.empty:
                 heston_scalars["heston_largest_gap"] = float(gaps.max())
+            if p.stochastic_local is not None:
+                found = mixing.run(p.stochastic_local, model, best, _mixing_contracts(p, model),
+                                   dates=_dates_of(p, expiries), times=_times(expiries),
+                                   grid=[float(k) for k in SURFACE_GRID], prices=prices,
+                                   seed=context.seed)  # fmt: skip
+                tables.update({name: Tagged(t, tag) for name, t in found.tables.items()})
+                heston_scalars.update(found.scalars)
     if prices is not None:
         tables["prices"] = Tagged(prices, tag)
     passed = checks["passed"].astype(bool)
@@ -808,8 +835,32 @@ def _run(context: RunContext) -> ExperimentOutput:
                    verdict, _LOCAL_NOTICE))  # fmt: skip
     if p.heston is not None:
         notice.append(_HESTON_NOTICE)
+    if p.stochastic_local is not None:
+        notice.append(mixing.NOTICE)
     notice.append(ADVICE)
     return ExperimentOutput(tables=tables, scalars=scalars, notice=" ".join(notice))
+
+
+def _dates_of(p: _Parameters, expiries: list[_Expiry]) -> dict[float, str]:
+    """Return the date of every expiry's time, the surface's and the contracts'."""
+    dates = {year_fraction(p.valuation_date, c.expiry, p.day_count): c.expiry.isoformat()
+             for c in p.contracts}  # fmt: skip
+    return dates | {e.time: e.expiry.isoformat() for e in expiries}
+
+
+def _mixing_contracts(p: _Parameters, model: LocalVolatility) -> list[mixing.MixingContract]:
+    """Return each contract as the leverage's option, or why it is not valued (21.6)."""
+    out = []
+    for c in p.contracts:
+        t = year_fraction(p.valuation_date, c.expiry, p.day_count)
+        option = LeverageOption(c.option_type, c.strike, t, c.barrier)
+        try:
+            option.check(model)
+        except ValidationError as exc:
+            out.append(mixing.MixingContract(c.name, None, str(exc)))
+        else:
+            out.append(mixing.MixingContract(c.name, option, ""))
+    return out
 
 
 # --- Heston on the same quotes (17.6c) --------------------------------------------------------
@@ -898,12 +949,13 @@ def _heston_values(p: _Parameters, model: LocalVolatility, parameters: HestonPar
     return out
 
 
-_HestonTables = tuple[dict[str, pd.DataFrame], pd.DataFrame | None, dict[str, float]]
+_HestonTables = tuple[dict[str, pd.DataFrame], pd.DataFrame | None, dict[str, float],
+                      HestonParameters]  # fmt: skip
 
 
 def _heston(p: _Parameters, settings: _HestonSettings, expiries: list[_Expiry],
             model: LocalVolatility, seed: int) -> _HestonTables:  # fmt: skip
-    """Return Heston's tables, its columns for ``prices``, and its scalars."""
+    """Return Heston's tables, its columns for ``prices``, its scalars and the best fit."""
     quotes, bid, ask = _heston_quotes(expiries)
     starts = heston_starts(settings.starts, float(np.mean(quotes.volatility**2)))
     fit = calibrate_heston(quotes, starts)
@@ -974,7 +1026,7 @@ def _heston(p: _Parameters, settings: _HestonSettings, expiries: list[_Expiry],
         "heston_condition_number": fit.condition_number,
     }
     if not p.contracts:
-        return tables, None, scalars
+        return tables, None, scalars, best
     values = _heston_values(p, model, best, settings, seed)
     spread = [_heston_values(p, model, c.parameters, settings, seed) for c in redrawn]
     rows = []
@@ -995,7 +1047,7 @@ def _heston(p: _Parameters, settings: _HestonSettings, expiries: list[_Expiry],
                            for q in _PERCENTILES},
                         "heston_reason": ""})  # fmt: skip
         rows.append(row)
-    return tables, pd.DataFrame(rows), scalars
+    return tables, pd.DataFrame(rows), scalars, best
 
 
 # --- the schema -------------------------------------------------------------------------------
@@ -1209,6 +1261,7 @@ SCHEMA = KindSchema(
             ),
             required=False,
         ),
+        mixing.FIELD,
         s.records(
             "contracts",
             "Optional: options to value under local volatility, vanilla or with a barrier.",
@@ -1261,7 +1314,8 @@ KIND = ExperimentKind(
     name=_NAME,
     description=(
         "Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's "
-        "local volatility and values under it, and Heston calibrated to the same quotes"
+        "local volatility and values under it, Heston calibrated to the same quotes, and "
+        "stochastic local volatility between the two"
     ),
     inputs=(),
     needs_seed=True,
@@ -1278,7 +1332,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=("quotes",),
-    optional_parameters=("contracts", "heston"),
+    optional_parameters=("contracts", "heston", "stochastic_local"),
     check_inputs=_check_inputs,
     schema=SCHEMA,
 )

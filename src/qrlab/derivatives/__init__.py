@@ -21,6 +21,8 @@ spot and the variance, by ADI schemes (21.1), with American exercise there and, 
 :mod:`qrlab.derivatives.heston_least_squares`, on paths between a low and a high estimate
 (21.2); :mod:`qrlab.derivatives.jumps` Merton's jumps in the price, which make Heston's model
 Bates's, by the characteristic function and on paths (21.3);
+:mod:`qrlab.derivatives.stochastic_local` Heston with a leverage function that reprices the
+surface, by particles, with its repricing errors (21.6);
 :mod:`qrlab.derivatives.hedging` delta hedging simulated on discrete dates with costs, in
 a GBM or a Heston world, or with a band around the delta, and
 :mod:`qrlab.derivatives.heston_hedge` Heston's deltas and a second option in that hedge (21.5);
@@ -266,6 +268,21 @@ from qrlab.derivatives.protection import (
     trailing_volatility,
     zero_cost_strike,
 )
+from qrlab.derivatives.stochastic_local import (
+    MIN_PARTICLES,
+    Leverage,
+    LeverageOption,
+    LeverageValue,
+    RepricingError,
+    calibrate_leverage,
+    conditional_mean,
+    leverage_times,
+    leverage_values,
+    mixed_parameters,
+    repricing_errors,
+    repricing_options,
+    within_limit,
+)
 from qrlab.derivatives.strategies import (
     REACH,
     ClosedForm,
@@ -339,6 +356,7 @@ __all__ = [
     "MIN_HESTON_SPACE_STEPS",
     "MIN_HESTON_TIME_STEPS",
     "MIN_NESTED_PATHS",
+    "MIN_PARTICLES",
     "MIN_PATHS",
     "MIN_REPLICATIONS",
     "MIN_SPOT_STEPS",
@@ -400,6 +418,9 @@ __all__ = [
     "HestonWorld",
     "HorizonProfile",
     "Leg",
+    "Leverage",
+    "LeverageOption",
+    "LeverageValue",
     "LewisValue",
     "LocalVolGridValue",
     "LocalVolMonteCarlo",
@@ -420,6 +441,7 @@ __all__ = [
     "Position",
     "PriceJumps",
     "Pricing",
+    "RepricingError",
     "Scheme",
     "SecondOption",
     "SeriesValue",
@@ -464,6 +486,7 @@ __all__ = [
     "butterfly_check",
     "calendar_check",
     "calibrate_heston",
+    "calibrate_leverage",
     "call_line",
     "cash_or_nothing_value",
     "cash_rate",
@@ -474,6 +497,7 @@ __all__ = [
     "check_surface",
     "compound_critical_spot",
     "compound_value",
+    "conditional_mean",
     "contract_seed",
     "control_variate",
     "crank_nicolson",
@@ -521,10 +545,13 @@ __all__ = [
     "leading_width",
     "leg_market",
     "leland_volatility",
+    "leverage_times",
+    "leverage_values",
     "local_vol_grid",
     "local_vol_monte_carlo",
     "lookback_value",
     "minimum_variance_delta",
+    "mixed_parameters",
     "monte_carlo_value",
     "par_rate",
     "parity_forward",
@@ -537,6 +564,8 @@ __all__ = [
     "pde_value",
     "protected_returns",
     "pseudo_normals",
+    "repricing_errors",
+    "repricing_options",
     "require_plain_barrier",
     "require_vanilla",
     "sample_estimate",
@@ -557,6 +586,7 @@ __all__ = [
     "trinomial_value",
     "vega_neutral_hedge",
     "whalley_wilmott_band",
+    "within_limit",
     "world_paths",
     "year_fraction",
     "zero_cost_strike",

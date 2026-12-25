@@ -827,9 +827,12 @@ in the owner's report.**
 - Checked against hand examples, the mean every hedge must have, the direct formula for Heston's
   deltas, and the shortest interval of a published table (the paper does not explain the others).
 
-### 21.6 Stochastic local volatility (12–18 h)
-- Heston with a leverage function, by the particle method.
-- If its error cannot be bounded, the phase stops there and reports it.
+### 21.6 Stochastic local volatility (12–18 h) — done
+- Heston with a leverage function, by the particle method, at several mixing weights. In `vol_surface`,
+  the table `[parameters.stochastic_local]`.
+- Its error is measured in every run on the surface's own options; above a stated limit there is no value.
+- Checked against hand examples, local volatility's grid at a weight of 0, and QuantLib (one barrier
+  differs by 0.8 %, not explained).
 
 **M21 — Heston on a grid and with American exercise, jumps, double and partial barriers,
 hedging with costs, and a model that fits the surface with Heston's dynamics.**

@@ -20,7 +20,8 @@ surfaces (17.5c), from the SSVI and the raw SVI example; with the last two, the 
 Heston (17.6c), from the paths example and the surface example with Heston; with the
 two after, the two of delta hedging (17.7a), from the GBM and the Heston examples; with the
 next, the protected sleeve through history (17.7b); with the next, a collar as one position
-across the spot (17.7c); with the last two, the hedgers' width against their cost (21.5).
+across the spot (17.7c); with two more, the hedgers' width against their cost (21.5); with the
+last, the values between local volatility and Heston, and the leverage function (21.6).
 
 The figures are drawn only from the runs' tables, so they show exactly what the runs wrote;
 the surfaces' g is recomputed from the fitted parameters the ``fit`` table holds, and Heston's
@@ -99,6 +100,7 @@ HEDGING_FIGURES = ("hedging-frontier.png", "hedging-distributions.png")
 PROTECTION_FIGURES = ("protection-history.png",)
 POSITION_FIGURES = ("position-collar.png",)
 HEDGER_FIGURES = ("hedgers-compared.png",)
+MIXING_FIGURES = ("mixing-and-leverage.png",)
 _SURFACE_EXPIRY = "2027-01-02"  # the examples' one-year expiry
 _BAND = 3.890592  # the normal 99.99 % interval's half-width in standard errors (17.3's checks)
 _DOWN_AND_OUT = ("down_and_out_monthly", "down_and_out_weekly", "down_and_out_daily")
@@ -113,6 +115,8 @@ _SHORT = {
 }  # the arithmetic Asian's techniques, as the control figure names them
 _EXACT_SD = 14.719404  # the textbook call's discounted payoff, standard deviation (note 17.3)
 _CONTRACTS = ("call_4200", "put_4200")
+_MIXED = {"call_100": "Call", "down_and_out": "Down-and-out at 85",
+          "up_and_out_120": "Up-and-out at 120"}  # fmt: skip
 _NAMES = {"call_4200": "Call, strike 4,200", "put_4200": "Put, strike 4,200"}
 
 
@@ -685,6 +689,37 @@ def hedgers_figure(costs_run: Path, heston_run: Path) -> bytes:
     return _png(figure)
 
 
+def mixing_figure(mixing_run: Path) -> bytes:
+    """Draw the contracts' values over the mixing weight, and the leverage function (21.6)."""
+    figure, (left, right) = plt.subplots(1, 2, figsize=(12.0, 4.6))
+    # Rounded: the calibration's last digits depend on the SciPy version.
+    prices = pd.read_csv(mixing_run / "mixing_prices.csv").round(3)
+    for name, rows in prices.groupby("contract", sort=False):
+        base = rows["local_volatility_value"]
+        line = left.errorbar(rows["mixing"], rows["value"] - base, yerr=2 * rows["standard_error"],
+                             marker="o", capsize=3, label=_MIXED[str(name)])  # fmt: skip
+        left.plot([1.12], [(rows["heston_value"] - base).iloc[0]], marker="D",
+                  color=line.lines[0].get_color())  # fmt: skip
+    left.axhline(0.0, color="0.35", linewidth=0.8)
+    left.set_xticks([0.0, 0.5, 1.0, 1.12], ["0", "0.5", "1", "Heston\nalone"])
+    left.set_xlabel("Mixing weight")
+    left.set_ylabel("Value less local volatility's")
+    left.set_title("Same surface, other barriers (bars: two standard errors)", fontsize=9)
+    leverage = pd.read_csv(mixing_run / "leverage.csv").round(3)
+    chosen = leverage[(leverage["mixing"] == 1.0) & leverage["expiry"].notna()]
+    for expiry, rows in chosen.groupby("expiry", sort=False):
+        right.plot(rows["strike"], rows["leverage"], marker=".", label=str(expiry))
+    right.axhline(1.0, color="0.35", linewidth=0.8)
+    right.set_xlabel("Price")
+    right.set_ylabel("Leverage")
+    right.set_title("The leverage at a weight of 1: where Heston misses the surface", fontsize=9)
+    for axis in (left, right):
+        axis.grid(alpha=0.3)
+        axis.legend(frameon=False, fontsize=8)
+    figure.tight_layout()
+    return _png(figure)
+
+
 def protection_figure(history_run: Path) -> bytes:
     """Draw a protected sleeve against its block through history, with its rolls marked."""
     path = pd.read_csv(history_run / "path.csv", index_col=0, parse_dates=True)
@@ -756,11 +791,11 @@ def position_figure(position_run: Path) -> bytes:
 def main(argv: Sequence[str] | None = None) -> int:
     """Write the figures from the runs' folders into the output folder."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4, 6, 7, 9, 11, 13, 14, 15, 17):
+    if len(args) not in (2, 4, 6, 7, 9, 11, 13, 14, 15, 17, 18):
         print("usage: options_figures.py RUN_FOLDER OUTPUT_FOLDER [GRID_RUN TREE_RUN "
               "[MONTE_CARLO_RUN SOBOL_RUN [EXOTIC_MONTE_CARLO_RUN [SSVI_RUN SVI_RUN "
               "[HESTON_PATHS_RUN HESTON_SURFACE_RUN [HEDGING_RUN HEDGING_HESTON_RUN "
-              "[PROTECTION_RUN [POSITION_RUN [HEDGERS_RUN HEDGERS_HESTON_RUN]]]]]]]]]",
+              "[PROTECTION_RUN [POSITION_RUN [HEDGERS_RUN HEDGERS_HESTON_RUN [MIXING_RUN]]]]]]]]]]",
               file=sys.stderr)  # fmt: skip
         return 2
     run, out = Path(args[0]), Path(args[1])
@@ -800,8 +835,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         (out / PROTECTION_FIGURES[0]).write_bytes(protection_figure(Path(args[13])))
     if len(args) >= 15:
         (out / POSITION_FIGURES[0]).write_bytes(position_figure(Path(args[14])))
-    if len(args) == 17:
+    if len(args) >= 17:
         (out / HEDGER_FIGURES[0]).write_bytes(hedgers_figure(Path(args[15]), Path(args[16])))
+    if len(args) == 18:
+        (out / MIXING_FIGURES[0]).write_bytes(mixing_figure(Path(args[17])))
     return 0
 
 

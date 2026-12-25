@@ -25,7 +25,9 @@ set beside Haug's table, a second formula, the grid, the paths and QuantLib. Del
 has no QuantLib counterpart: its simulated width is set beside the leading order and Derman and
 Kamal's formula, and its means beside the identity they must meet. So have the other hedgers
 (21.5): their means are set beside the same identity, Heston's deltas beside the direct formula,
-and the widths beside the first row of a published table.
+and the widths beside the first row of a published table. Stochastic local volatility (21.6) has
+its own error on the surface it must reprice, and its values are set beside QuantLib's
+``HestonSLVMCModel``, which finds the leverage by bins and values on a grid.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from qrlab.derivatives import (
     FlatRate,
     HestonParameters,
     HestonQuotes,
+    LeverageOption,
     LocalVolatility,
     LookbackStrike,
     Market,
@@ -74,6 +77,7 @@ from qrlab.derivatives import (
     bsm_value,
     butterfly_check,
     calibrate_heston,
+    calibrate_leverage,
     cash_or_nothing_value,
     compound_value,
     crank_nicolson,
@@ -92,14 +96,20 @@ from qrlab.derivatives import (
     heston_monte_carlo,
     heston_starts,
     kemna_vorst_value,
+    leverage_times,
+    leverage_values,
     local_vol_grid,
     local_vol_monte_carlo,
     lookback_value,
+    mixed_parameters,
     monte_carlo_value,
     partial_barrier_formula,
     partial_barrier_integral,
     pde_value,
+    repricing_errors,
+    repricing_options,
     ssvi_slice,
+    within_limit,
 )
 from qrlab.derivatives.hedging import (
     GbmWorld,
@@ -1666,6 +1676,7 @@ def page(ql: Any) -> str:
     lines += _heston_grid_section(ql)
     lines += _heston_american_section(ql)
     lines += _bates_section(ql)
+    lines += _stochastic_local_section(ql)
     recovered, compared = calibration_rows(ql)
     lines += [
         "## Heston calibrated",
@@ -2101,6 +2112,156 @@ def _bates_section(ql: Any) -> list[str]:
         "continuous barrier with both, so the lab marks it as not checked.",
         "",
     ]
+
+
+_FITTED = HestonParameters(v0=0.0533156, kappa=3.21763, theta=0.0481962, sigma=0.807082,
+                           rho=-0.638609)  # fmt: skip
+_EXTREME = HestonParameters(v0=0.04, kappa=0.5, theta=0.04, sigma=1.5, rho=-0.9)
+STOCHASTIC_LOCAL_CASES = (  # name, parameters, mixing weight
+    ("Fitted, weight 0", _FITTED, 0.0),
+    ("Fitted, weight 1", _FITTED, 1.0),
+    ("Extreme, weight 1", _EXTREME, 1.0),
+)
+_LEVERAGE_OPTIONS = (
+    LeverageOption(CALL, 100.0, 1.0),
+    LeverageOption(CALL, 100.0, 1.0, (BarrierKind.UP_AND_OUT, 120.0)),
+    LeverageOption(CALL, 100.0, 1.0, (BarrierKind.UP_AND_OUT, 130.0)),
+    LeverageOption(CALL, 100.0, 1.0, (BarrierKind.DOWN_AND_OUT, 85.0)),
+)
+_LEVERAGE_NAMES = ("Call", "Up-and-out at 120", "Up-and-out at 130", "Down-and-out at 85")
+
+
+@functools.cache
+def _leverage_surface() -> LocalVolatility:
+    """Return the 17.5 example's stated surface, a spot of 100, 3 % and 1 %."""
+    shape = SsviParameters(rho=-0.6, eta=1.0, gamma=0.4)
+    slices = tuple(ssvi_slice(d / 365, v * v * d / 365, shape)
+                   for d, v in zip(_SURFACE_DAYS, _SURFACE_ATM, strict=True))  # fmt: skip
+    return LocalVolatility.flat_carry(VolSurface(slices), spot=100.0, rate=0.03,
+                                      dividend_yield=0.01)  # fmt: skip
+
+
+@functools.cache
+def stochastic_local_rows() -> tuple[dict[str, Any], ...]:
+    """Return each case's values and its largest error on the surface's own options (21.6)."""
+    model = _leverage_surface()
+    times = leverage_times(model, [1.0], steps_per_year=200, steps_between_expiries=50)
+    guard = repricing_options(model, 1.0)
+    rows = []
+    for name, parameters, weight in STOCHASTIC_LOCAL_CASES:
+        mixed = mixed_parameters(parameters, weight)
+        fine, coarse = (calibrate_leverage(model, mixed, times=times, particles=50_000,
+                                           seed=2161, halved=halved)
+                        for halved in (False, True))  # fmt: skip
+        values = leverage_values([*_LEVERAGE_OPTIONS, *guard], fine=fine, coarse=coarse,
+                                 paths=200_000, seed=2162)  # fmt: skip
+        errors = repricing_errors(model, guard, values[len(_LEVERAGE_OPTIONS) :])
+        worst = max(errors, key=lambda e: abs(e.error))
+        rows.append({"name": name, "values": values[: len(_LEVERAGE_OPTIONS)],
+                     "error": 100 * worst.error, "standard_error": 100 * worst.standard_error,
+                     "within": within_limit(errors, 0.005)})  # fmt: skip
+    return tuple(rows)
+
+
+def quantlib_stochastic_local(ql: Any, weight: float) -> list[float]:
+    """Return QuantLib's values of the same contracts: bins, then a grid."""
+    model, today = _leverage_surface(), ql.Date(2, 1, 2026)
+    ql.Settings.instance().evaluationDate = today
+    counter = ql.Actual365Fixed()
+    rate, dividend = (ql.YieldTermStructureHandle(ql.FlatForward(today, r, counter))
+                      for r in (0.03, 0.01))  # fmt: skip
+    days = (1, 3, 7, 14, 21, 31, 45, 60, 75, 90, 120, 150, 181, 220, 260, 300, 330, 365, 380)
+    strikes = 100 * np.exp(np.linspace(-1.0, 0.8, 181))
+    matrix = ql.Matrix(strikes.size, len(days))
+    for j, day in enumerate(days):
+        for i, volatility in enumerate(model.volatility(strikes, day / 365)):
+            matrix[i][j] = float(volatility)
+    local = ql.FixedLocalVolSurface(today, [today + d for d in days],
+                                    [float(k) for k in strikes], matrix, counter)  # fmt: skip
+    p = _FITTED
+    heston_model = ql.HestonModel(ql.HestonProcess(
+        rate, dividend, ql.QuoteHandle(ql.SimpleQuote(100.0)), p.v0, p.kappa, p.theta, p.sigma,
+        p.rho))  # fmt: skip
+    end = ql.Date(2, 1, 2027)
+    found = ql.HestonSLVMCModel(local, heston_model, ql.MTBrownianGeneratorFactory(1), end, 182,
+                                100, 2**16, ql.DateVector(), weight)  # fmt: skip
+    leverage = found.leverageFunction()
+    payoff, exercise = ql.PlainVanillaPayoff(ql.Option.Call, 100.0), ql.EuropeanExercise(end)
+    settings = (100, 200, 50, 0, ql.FdmSchemeDesc.Hundsdorfer(), leverage, weight)
+    vanilla = ql.VanillaOption(payoff, exercise)
+    vanilla.setPricingEngine(ql.FdHestonVanillaEngine(heston_model, *settings))
+    out = [float(vanilla.NPV())]
+    for kind, level in ((ql.Barrier.UpOut, 120.0), (ql.Barrier.UpOut, 130.0),
+                        (ql.Barrier.DownOut, 85.0)):  # fmt: skip
+        option = ql.BarrierOption(kind, level, 0.0, payoff, exercise)
+        option.setPricingEngine(ql.FdHestonBarrierEngine(heston_model, *settings))
+        out.append(float(option.NPV()))
+    return out
+
+
+def _stochastic_local_section(ql: Any) -> list[str]:
+    model, rows = _leverage_surface(), stochastic_local_rows()
+    lines = [
+        "## Stochastic local volatility",
+        "",
+        "Heston with a leverage function found by particles (21.6), on the SSVI example's stated",
+        "surface: a spot of 100, a rate of 3 % and a yield of 1 %. The fitted parameters are",
+        "(0.0533, 3.218, 0.0482, 0.807, -0.639), the example's calibration. The extreme ones,",
+        "(0.04, 0.5, 0.04, 1.5, -0.9), are chosen to break the method. 50,000 particles, 252",
+        "steps to one year, 200,000 other paths for the values.",
+        "",
+        "First, the surface's own options, at 31, 90, 181 and 365 days and at -2, -1, 0, 1 and 2",
+        "standard deviations: the largest of the 20 errors, and whether every one of them, plus",
+        "two standard errors, is within half a volatility point.",
+        "",
+        "| Case | Largest error (points) | Its standard error | Within half a point |",
+        "|---|---:|---:|---|",
+    ]
+    for row in rows:
+        lines.append(f"| {row['name']} | {row['error']:+.2f} | {row['standard_error']:.2f} | "
+                     f"{_YES_NO[row['within']]} |")  # fmt: skip
+    lines += [
+        "",
+        "The extreme case raises no error of its own: only this check finds it.",
+        "",
+        "Then one-year calls at 100. At a weight of 0 the model is local volatility, whose grid",
+        "is the reference. QuantLib's `HestonSLVMCModel` finds the leverage by 100 bins on 65,536",
+        "paths and 182 steps, and its finite-difference engines value on 100 by 200 by 50 steps.",
+        "",
+        "| Contract | Weight | Ours (s.e.) | Less half the steps (s.e.) | Reference | Gap |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for row, weight in zip(rows, (0.0, 1.0), strict=False):
+        if weight == 0:
+            theirs = [local_vol_grid(CALL, model=model, strike=100.0, time=1.0, spot_steps=800,
+                                     time_steps=400, barrier=o.barrier, vega=False).price
+                      for o in _LEVERAGE_OPTIONS]  # fmt: skip
+        else:
+            theirs = quantlib_stochastic_local(ql, weight)
+        source = "our grid" if weight == 0 else "QuantLib"
+        for name, value, other in zip(_LEVERAGE_NAMES, row["values"], theirs, strict=True):
+            price, bias = value.price, value.bias
+            lines.append(f"| {name} | {weight:g} | {price.value:.3f} ({price.standard_error:.3f}) "
+                         f"| {bias.value:+.3f} ({bias.standard_error:.3f}) | {other:.3f}, {source} "
+                         f"| {price.value - other:+.3f} |")  # fmt: skip
+    lines += [
+        "",
+        "The call's exact value is 8.993. The standard errors here leave out the noise of our",
+        "leverage: on the same paths, another seed for the particles moves the barriers by about",
+        "0.02, as much as the paths themselves, and the call by less than 0.01.",
+        "",
+        "The barrier at 130 is the one real disagreement, and one seed overstates it. Measured",
+        "apart from this page, our mean over 18 seeds is 5.70 and QuantLib's over 19 is 5.65: a",
+        "gap of 0.045, or 0.8 %, that neither more particles, nor more steps, nor other bins",
+        "remove. At a weight near 0, where the exact value is known (5.143), ours is 0.010 below",
+        "it and QuantLib's 0.018. So part of the gap may be either's, and which one is nearer at",
+        "a weight of 1 is not known.",
+        "",
+        "What both show is the size of the effect: from a weight of 0 to 1 the up-and-out call at",
+        "120 gains about a third, while the surface stays the same.",
+        "",
+    ]
+    return lines
 
 
 def _heston_american_section(ql: Any) -> list[str]:

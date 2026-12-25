@@ -2065,7 +2065,7 @@ Seed: required with method = monte_carlo, or method = adi and an American option
 
 ### `vol_surface`
 
-*Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's local volatility and values under it, and Heston calibrated to the same quotes.*
+*Volatility surfaces: SVI or SSVI fitted to quotes, their static arbitrage, Dupire's local volatility and values under it, Heston calibrated to the same quotes, and stochastic local volatility between the two.*
 
 **Inputs**
 
@@ -2105,6 +2105,13 @@ Seed: required with method = monte_carlo, or method = adi and an American option
 | `heston.redraws` | integer | yes | redraws; ≥ 2 | Quotes redrawn within the spread, each recalibrated, at least 2. |
 | `heston.paths` | integer | yes | paths; ≥ 1024 | Paths for a barrier under Heston, even. |
 | `heston.steps` | integer | yes | steps; ≥ 2 | Time steps for a barrier under Heston, even. |
+| `stochastic_local` | table | no |  | Optional, with heston and contracts: the contracts under a model between local volatility and Heston that still reprices the surface. |
+| `stochastic_local.mixing` | list of number | yes |  | How much of Heston's volatility of variance to keep, one model for each weight. 0 is local volatility, 1 keeps it all. |
+| `stochastic_local.particles` | integer | yes | paths; ≥ 1000 | Paths that move together to find the leverage, even. |
+| `stochastic_local.paths` | integer | yes | paths; ≥ 1024 | New paths for the values, even. |
+| `stochastic_local.steps_per_year` | integer | yes | steps; ≥ 1 | Time steps a year. |
+| `stochastic_local.steps_between_expiries` | integer | yes | steps; ≥ 2 | The fewest time steps between one expiry and the next. The first month needs them. |
+| `stochastic_local.largest_error` | number | yes | > 0 | The largest error allowed on the surface's own options, in volatility points. Above it, that weight gives no value. |
 | `contracts` | records | no |  | Optional: options to value under local volatility, vanilla or with a barrier. |
 | `contracts[].name` | text | yes |  | A short key: lower-case letters, digits, underscores. |
 | `contracts[].type` | choice | yes | `call`, `put` | Call or put. |

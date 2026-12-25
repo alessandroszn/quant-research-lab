@@ -706,6 +706,45 @@ quotes:**
   - Neither number is the right one. The quotes do not say how the smile moves, which is
     what the barrier pays for.
 
+## Between local volatility and Heston
+
+Local volatility reprices the whole surface but gives the volatility no life of its own; Heston
+gives it one but misses the surface. **Stochastic local volatility** (design note 21.6) has both: it
+is Heston, multiplied by a **leverage** that depends on the price and the date and that puts the
+surface back.
+
+- **The leverage:** its square is the local variance over the average of Heston's variance among the
+  paths at that price. The average is taken over particles, paths that move together while the
+  leverage is being found.
+- **The mixing weight:** it scales Heston's volatility of variance. At 0 the model is local
+  volatility; at 1 it keeps all that the fit found. Every weight reprices the same surface.
+- **The check:** every weight values the surface's own options on new paths. If one is wrong by more
+  than the stated limit, two standard errors included, the weight gives a reason and no value.
+  Extreme parameters do fail: nothing else in the run would say so.
+- **What it values:** European options and single barriers, on paths. Use `calibrate_leverage` and
+  `leverage_values` in the library, or `[parameters.stochastic_local]` in `vol_surface`, beside
+  `[parameters.heston]`.
+
+![Values between local volatility and Heston, and the leverage](../_static/options/mixing-and-leverage.png)
+
+**`example_vol_surface_stochastic_local.toml`** values the same three contracts at three weights:
+
+| Contract | Local volatility | Weight 0 | Weight 0.5 | Weight 1 | Heston alone |
+|---|---:|---:|---:|---:|---:|
+| Call | 8.986 | 9.004 (0.011) | 9.007 (0.016) | 8.982 (0.015) | 8.951 |
+| Down-and-out at 85 | 8.083 | 8.093 (0.014) | 8.161 (0.018) | 8.086 (0.017) | 8.053 |
+| Up-and-out at 120 | 1.928 | 1.926 (0.007) | 2.238 (0.009) | 2.604 (0.010) | 2.675 |
+
+- **The surface is kept:** the largest error on its own options is 0.18 volatility points, against a
+  limit of 0.5.
+- **The call does not move,** as it must not: it is on the surface.
+- **The up-and-out call at 120 gains a third** between a weight of 0 and 1. So most of its gap between
+  local volatility and Heston is not Heston's bad fit: it is how the volatility moves.
+- **The quotes do not say which weight is right.** Quoted barriers would. Without them, read the
+  range and not one number.
+- **The standard errors are the paths' alone.** Another seed for the particles moves these barriers by
+  about 0.02 more. The [validation page](derivatives-validation.md) compares them with QuantLib.
+
 ## Delta hedging
 
 Every value above assumes a hedge that is continuous and free. The kind `hedging_lab` (design

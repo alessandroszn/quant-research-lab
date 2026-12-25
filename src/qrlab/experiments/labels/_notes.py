@@ -239,6 +239,13 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Una superficie con arbitraggio statico è segnalata, non riparata: la volatilità "
             "locale è rifiutata dove non è definita, con il motivo.",
         ),
+        Note(
+            "Between local volatility and Heston, the quotes do not say which mixing weight is "
+            "right: only quoted barriers would. Read the range of values, not one of them.",
+            "Tra volatilità locale e Heston, le quotazioni non dicono quale peso del miscuglio "
+            "sia giusto: lo direbbero solo barriere quotate. Leggi l'intervallo dei valori, non "
+            "uno solo.",
+        ),
     ),
     "shock_lab": (
         Note(

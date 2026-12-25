@@ -522,6 +522,21 @@ NAMES: Names = {
     "jumps.average": ("Average jump", "Salto medio"),
     "jumps.volatility": ("Spread of the jumps", "Dispersione dei salti"),
     "vol_surface:heston": ("Heston fitted to the quotes", "Heston tarato sulle quotazioni"),
+    "stochastic_local": (
+        "Between local volatility and Heston",
+        "Tra volatilità locale e Heston",
+    ),
+    "mixing": ("Mixing weights", "Pesi del miscuglio"),
+    "particles": ("Paths that find the leverage", "Percorsi che trovano la leva"),
+    "steps_per_year": ("Time steps a year", "Passi temporali all'anno"),
+    "steps_between_expiries": (
+        "Fewest steps between expiries",
+        "Passi minimi tra le scadenze",
+    ),
+    "largest_error": (
+        "Largest error allowed (volatility points)",
+        "Errore massimo ammesso (punti di volatilità)",
+    ),
     "v0": ("Variance today", "Varianza di oggi"),
     "kappa": ("Speed of return to the average", "Velocità di ritorno alla media"),
     "theta": ("Long-run variance", "Varianza di lungo periodo"),
@@ -1270,7 +1285,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
     "vol_surface": _layout("""
         market: spot valuation_date currency underlying day_count
         quotes: quotes
-        method: fit heston local_volatility
+        method: fit heston stochastic_local local_volatility
         contracts: contracts
         data: inputs
     """),

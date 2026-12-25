@@ -79,6 +79,21 @@ SCALARS: Mapping[str, Label] = {
         "Scarto più grande, Heston meno volatilità locale",
         M,
     ),
+    "mixing_weights": _l("Mixing weights tried", "Pesi del miscuglio provati", K),
+    "mixing_refused": _l(
+        "Weights that miss the surface",
+        "Pesi che mancano la superficie",
+        K,
+        "They give no value: their error on the surface's own options is above the limit.",
+        "Non danno valori: il loro errore sulle opzioni della superficie supera il limite.",
+    ),
+    "mixing_largest_error": _l(
+        "Largest error on the surface (volatility points)",
+        "Errore più grande sulla superficie (punti di volatilità)",
+        N,
+        "Over every weight, on the surface's own options.",
+        "Su tutti i pesi, sulle opzioni della superficie.",
+    ),
     "premium": _l(
         "Premium",
         "Premio",

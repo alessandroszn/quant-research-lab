@@ -150,6 +150,7 @@ numeric column, the groups sharing their dates."""
 
 CURVE_CHARTS: Mapping[tuple[str, str], tuple[str, str]] = {
     ("hedging_lab", "hedgers"): ("hedger", "sd_pnl"),  # 21.5: width against mean cost
+    ("vol_surface", "mixing_prices"): ("contract", "value"),  # 21.6: over the mixing weight
 }
 """(kind, table) -> the grouping column of a long table and the column drawn, for groups that
 each have their own values of the numeric index: one line per group through its own points."""
