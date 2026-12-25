@@ -560,6 +560,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **The app's details charts named their lines and axes by the tables' columns** (`local_volatility`,
+  `mixing`), beside a table whose headers were translated. They now have the headers' words in the
+  app's language, and percentages and money in their unit when every line has the same one. Names from
+  a config (`least_risk`) read as words, in the main chart too, and a group that is a number is
+  written as one.
 - **A barrier with a negative rate stopped with a raw error** (step 21.4). `barrier_value` took a root
   that only a rebate paid at the hit needs. Without that rebate it now works at any rate; with it, a
   rate too negative is refused with a clear message.

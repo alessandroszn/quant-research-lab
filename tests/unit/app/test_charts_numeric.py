@@ -112,16 +112,20 @@ def test_a_long_chart_opens_on_its_first_two_groups() -> None:
 
 def test_a_table_is_charted_only_as_its_kind_declares() -> None:
     long = _long().rename_axis("spot")
-    chart = ChartModel.for_table("option_pricing", "profiles", long)
+    chart = ChartModel.for_table("option_pricing", "profiles", long, "en")
     assert chart is not None
-    assert chart.x_name == "spot"
-    assert chart.columns == ("Call · value", "Call · payoff_at_expiry", "Put · value",
-                             "Put · payoff_at_expiry")  # fmt: skip
-    assert ChartModel.for_table("history_lab", "rolling", long) is None  # not declared
-    assert ChartModel.for_table("option_pricing", "profiles", long.drop(columns="contract")) is None
+    assert chart.x_name == "Spot"
+    assert chart.columns == ("Call · Model value today", "Call · Payoff at expiry",
+                             "Put · Model value today", "Put · Payoff at expiry")  # fmt: skip
+    assert (chart.unit, chart.x_unit) == (Unit.MONEY, Unit.MONEY)
+    assert ChartModel.for_table("history_lab", "rolling", long, "en") is None  # not declared
+    assert (
+        ChartModel.for_table("option_pricing", "profiles", long.drop(columns="contract"), "en")
+        is None
+    )
     empty = long.assign(value=float("nan"), payoff_at_expiry=float("nan"))
-    assert ChartModel.for_table("option_pricing", "profiles", empty) is None
-    unnamed = ChartModel.for_table("option_pricing", "profiles", long.rename_axis(None))
+    assert ChartModel.for_table("option_pricing", "profiles", empty, "en") is None
+    unnamed = ChartModel.for_table("option_pricing", "profiles", long.rename_axis(None), "en")
     assert unnamed is not None
     assert unnamed.x_name == ""
 
@@ -133,16 +137,17 @@ def test_a_convergence_chart_runs_over_a_log_axis() -> None:
          "lower": [10.1, 10.2, 10.3], "upper": [11.1, 10.8, 10.6]},
         index=pd.Index([1024, 2048, 4096], name="paths"),
     )  # fmt: skip
-    chart = ChartModel.for_table("option_pricing", "convergence", frame)
+    chart = ChartModel.for_table("option_pricing", "convergence", frame, "en")
     assert chart is not None
     assert chart.log_x
-    assert chart.columns == ("Call · value", "Call · reference", "Call · lower", "Call · upper")
-    assert chart.dashed == ("Call · reference", "Call · lower", "Call · upper")
+    assert chart.columns == tuple(chart.series)
+    assert chart.columns[:2] == ("Call · Value at these steps", "Call · Closed form")
+    assert chart.dashed == chart.columns[1:]
     trees = frame.drop(columns=["lower", "upper"]).rename_axis("steps")
-    tree_chart = ChartModel.for_table("option_pricing", "convergence", trees)
+    tree_chart = ChartModel.for_table("option_pricing", "convergence", trees, "en")
     assert tree_chart is not None
     assert tree_chart.log_x
-    profiles = ChartModel.for_table("option_pricing", "profiles", _long().rename_axis("spot"))
+    profiles = ChartModel.for_table("option_pricing", "profiles", _long().rename_axis("spot"), "en")
     assert profiles is not None
     assert not profiles.log_x
 
@@ -183,7 +188,10 @@ def test_a_wide_table_that_cannot_be_drawn() -> None:
 
 
 def test_the_results_draw_the_position_over_the_spot() -> None:
-    chart = ChartModel.for_table("option_pricing", "position", _wide([80.0, 100.0, 120.0]))
+    chart = ChartModel.for_table("option_pricing", "position", _wide([80.0, 100.0, 120.0]), "en")
     assert chart is not None
-    assert chart.columns == ("value", "payoff_at_expiry", "profit_at_expiry")
-    assert ChartModel.for_table("option_pricing", "position_summary", _wide([80.0, 100.0])) is None
+    assert chart.columns == ("Value today", "Payoff at expiry", "Profit at expiry, at face value")
+    assert (
+        ChartModel.for_table("option_pricing", "position_summary", _wide([80.0, 100.0]), "en")
+        is None
+    )

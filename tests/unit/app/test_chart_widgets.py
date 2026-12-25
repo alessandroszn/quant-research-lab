@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import replace
 from datetime import date
@@ -23,7 +24,7 @@ from qrlab.experiments.headlines import chart_plan
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
 from qrlab_app.chart_widgets import COLOURS, ChartView
-from qrlab_app.charts import MAX_LINES, ChartModel
+from qrlab_app.charts import MAX_LINES, ChartModel, column_names
 from qrlab_app.viewmodels import ResultView, TableView, load_result
 from qrlab_app.widgets import ResultsPanel
 
@@ -132,13 +133,31 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
     result = run_experiment(_localise(name, tmp_path), kinds=KINDS, overwrite=False)
     assert result.succeeded, result.record["error"]
     view = load_result(result.output_dir)
-    charts = sorted(
-        t.name for t in view.tables if ChartModel.for_table(view.kind, t.name, t.frame) is not None
-    )
-    assert charts == expected
+    for language in ("en", "it"):
+        drawn = {t.name: ChartModel.for_table(view.kind, t.name, t.frame, language)
+                 for t in view.tables}  # fmt: skip
+        assert sorted(name for name, chart in drawn.items() if chart is not None) == expected
+        for table in view.tables:
+            _speaks(drawn[table.name], table.frame)
     # Every example of a kind with a sentence gets one (design note 14.6b, R9).
     assert view.kind in ANSWERS
     assert view.answer is not None
+
+
+OWN_NAMES = {"const", "Mkt-RF", "SMB", "HML"}  # a source's own names, shown as they are
+
+
+def _speaks(chart: ChartModel | None, frame: pd.DataFrame) -> None:
+    """Check that a details chart has the headers' words, not the columns' names."""
+    if chart is None:
+        return
+    assert chart.x_name != str(frame.index.name)
+    names = {str(c) for c in frame.columns} - OWN_NAMES
+    for line in chart.columns:
+        assert not names & set(line.split(" · ")), line
+        # a block of the user's own keeps its name inside the words: "Weight: equity_put90"
+        assert "_" not in line or line.startswith(("Weight: ", "Peso: ")), line
+        assert not re.search(r"\d\.\d{7}", line), line
 
 
 def _curves() -> pd.DataFrame:
@@ -148,10 +167,11 @@ def _curves() -> pd.DataFrame:
 
 def test_curves_each_have_their_own_points(qapp: QApplication) -> None:
     """Width against cost (21.5): the hedgers' costs differ, and a lone point is still seen."""
-    chart = ChartModel.for_table("hedging_lab", "hedgers", _curves())
+    chart = ChartModel.for_table("hedging_lab", "hedgers", _curves(), "it")
     assert chart is not None
     assert chart.numbers == (0.1, 0.2, 0.3)
     assert chart.columns == ("Dates", "Band")
+    assert (chart.x_name, chart.x_unit, chart.unit) == ("Costo medio", Unit.MONEY, Unit.MONEY)
     view = ChartView(chart, "en")
     view.draw()
     assert np.asarray(view.lines["Dates"].get_xdata()).tolist() == [0.1, 0.3]
@@ -162,13 +182,51 @@ def test_curves_each_have_their_own_points(qapp: QApplication) -> None:
 
 def test_curves_that_cannot_be_drawn() -> None:
     table = _curves()
-    assert ChartModel.from_curves(table, "nobody", "sd_pnl") is None
-    assert ChartModel.from_curves(table, "hedger", "nothing") is None
-    assert ChartModel.from_curves(table.set_index("hedger"), "sd_pnl", "sd_pnl") is None
+    assert ChartModel.from_curves(table, "nobody", "sd_pnl", x_name="") is None
+    assert ChartModel.from_curves(table, "hedger", "nothing", x_name="") is None
+    assert ChartModel.from_curves(table.set_index("hedger"), "sd_pnl", "sd_pnl", x_name="") is None
     free = table.set_axis(pd.Index([0.0, 0.0, 0.0], name="mean_cost"))  # no costs at all
-    assert ChartModel.from_curves(free, "hedger", "sd_pnl") is None
+    assert ChartModel.from_curves(free, "hedger", "sd_pnl", x_name="") is None
     twice = table.set_axis(pd.Index([0.1, 0.1, 0.2], name="mean_cost"))
-    assert ChartModel.from_curves(twice, "hedger", "sd_pnl") is None
+    assert ChartModel.from_curves(twice, "hedger", "sd_pnl", x_name="") is None
+
+
+def test_a_details_chart_has_the_words_of_its_table() -> None:
+    """The lines were named by the columns, beside a table whose headers are translated."""
+    dates = ["2026-01-31", "2026-02-28"]
+    frame = pd.DataFrame({"gross": [100.0, 101.0], "net": [100.0, 100.5]}, index=dates)
+    chart = ChartModel.for_table("backtest", "values", frame, "it")
+    assert chart is not None
+    assert chart.columns == ("Valore prima dei costi", "Valore dopo costi e tasse")
+    assert chart.series["Valore dopo costi e tasse"] == (100.0, 100.5)
+    assert chart.unit is Unit.MONEY
+    mixed = frame.assign(turnover=[0.1, 0.2])  # money and a share: no unit for both
+    drawn = ChartModel.for_table("backtest", "values", mixed, "it")
+    assert drawn is not None
+    assert drawn.unit is None
+
+
+def test_names_that_read_the_same_stay_apart() -> None:
+    """A line is found by its words, so two columns may not have the same ones."""
+    frame = pd.DataFrame({"least_risk": [1.0], "least risk": [2.0], "calm": [3.0]})
+    names, _ = column_names("backtest_lab", "net_values", frame, "en")
+    assert names["calm"] == "Calm"
+    assert len(set(names.values())) == 3
+    assert names["least_risk"].endswith("(least_risk)")
+
+
+def test_a_group_that_is_a_number_is_written_as_one() -> None:
+    """The local volatility's times: "Anni 0,04247", not 0.04246575342465753."""
+    frame = pd.DataFrame({"time": [31 / 730, 31 / 730, 1.0, 1.0],
+                          "local_volatility": [0.3, 0.2, 0.25, 0.2]},
+                         index=pd.Index([-0.1, 0.1] * 2, name="log_moneyness"))  # fmt: skip
+    chart = ChartModel.for_table("vol_surface", "local_volatility", frame, "it")
+    assert chart is not None
+    assert chart.columns == ("Anni 0,04247 · Volatilità locale", "Anni 1 · Volatilità locale")
+    near = frame.assign(time=[0.041101, 0.041101, 0.041102, 0.041102])  # the same four digits
+    chart = ChartModel.for_table("vol_surface", "local_volatility", near, "it")
+    assert chart is not None
+    assert chart.columns == ("0.041101 · Volatilità locale", "0.041102 · Volatilità locale")
 
 
 def _chart(columns: int = 2) -> ChartModel:

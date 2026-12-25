@@ -46,7 +46,7 @@ from qrlab.experiments.labels import (
     table_title,
 )
 from qrlab_app.chart_widgets import ChartView
-from qrlab_app.charts import ChartModel
+from qrlab_app.charts import ChartModel, column_names
 from qrlab_app.controls import PageArea
 from qrlab_app.display import cell_text, date_text, readable_name
 from qrlab_app.pdf import export_pdf
@@ -312,7 +312,7 @@ class ResultsPanel(QWidget):
             # The first rows give the widths: every cell of a long table took a second (22.13).
             grid.horizontalHeader().setResizeContentsPrecision(_WIDTH_ROWS)
             grid.resizeColumnsToContents()
-            chart = ChartModel.for_table(view.kind, table.name, table.frame)
+            chart = ChartModel.for_table(view.kind, table.name, table.frame, language)
             widget: QWidget = grid
             if chart is not None:
                 views = QTabWidget()
@@ -379,24 +379,18 @@ class ResultsPanel(QWidget):
             return None
         table = next(t for t in view.tables if t.name == plan.table)
         language = self._language
-        names = {}
-        for column in plan.lines:
-            label = column_label(view.kind, plan.table, column)
-            names[column] = label.text(language) if label else column
-        first = column_label(view.kind, plan.table, plan.lines[0])
+        names, units = column_names(view.kind, plan.table, table.frame, language)
         marks = None if plan.markers is None else column_label(view.kind, plan.table, plan.markers)
         x_unit = None
         index = str(table.frame.index.name)
         if plan.by is not None or pd.api.types.is_numeric_dtype(table.frame.index):
             # a numeric axis: the index's own label and unit (17.1c)
-            x_label = column_label(view.kind, plan.table, index)
-            names[index] = x_label.text(language) if x_label else index
-            x_unit = None if x_label is None else x_label.unit
+            x_unit = units.get(index)
         return ChartModel.from_plan(
             table.frame,
             plan,
             names,
-            unit=None if first is None else first.unit,
+            unit=units.get(plan.lines[0]),
             markers_label="" if marks is None else marks.text(language),
             references=[(r.axis, r.text(language), value) for r, value in plan.references],
             x_unit=x_unit,
