@@ -502,6 +502,55 @@ Under Heston's moving variance the bridge keeps the approximation described abov
 variance is taken as constant within each step. No independent value was found for a
 continuous barrier with both, so the lab marks it as not checked.
 
+## Stochastic local volatility
+
+Heston with a leverage function found by particles (21.6), on the SSVI example's stated
+surface: a spot of 100, a rate of 3 % and a yield of 1 %. The fitted parameters are
+(0.0533, 3.218, 0.0482, 0.807, -0.639), the example's calibration. The extreme ones,
+(0.04, 0.5, 0.04, 1.5, -0.9), are chosen to break the method. 50,000 particles, 252
+steps to one year, 200,000 other paths for the values.
+
+First, the surface's own options, at 31, 90, 181 and 365 days and at -2, -1, 0, 1 and 2
+standard deviations: the largest of the 20 errors, and whether every one of them, plus
+two standard errors, is within half a volatility point.
+
+| Case | Largest error (points) | Its standard error | Within half a point |
+|---|---:|---:|---|
+| Fitted, weight 0 | -0.14 | 0.05 | yes |
+| Fitted, weight 1 | +0.13 | 0.10 | yes |
+| Extreme, weight 1 | +3.63 | 0.28 | no |
+
+The extreme case raises no error of its own: only this check finds it.
+
+Then one-year calls at 100. At a weight of 0 the model is local volatility, whose grid
+is the reference. QuantLib's `HestonSLVMCModel` finds the leverage by 100 bins on 65,536
+paths and 182 steps, and its finite-difference engines value on 100 by 200 by 50 steps.
+
+| Contract | Weight | Ours (s.e.) | Less half the steps (s.e.) | Reference | Gap |
+|---|---:|---:|---:|---:|---:|
+| Call | 0 | 8.983 (0.011) | -0.003 (0.001) | 8.993, our grid | -0.010 |
+| Up-and-out at 120 | 0 | 1.933 (0.007) | +0.012 (0.002) | 1.936, our grid | -0.004 |
+| Up-and-out at 130 | 0 | 5.129 (0.011) | +0.010 (0.002) | 5.143, our grid | -0.014 |
+| Down-and-out at 85 | 0 | 8.084 (0.013) | -0.002 (0.002) | 8.085, our grid | -0.001 |
+| Call | 1 | 8.996 (0.015) | +0.010 (0.003) | 8.977, QuantLib | +0.018 |
+| Up-and-out at 120 | 1 | 2.619 (0.010) | +0.006 (0.004) | 2.613, QuantLib | +0.006 |
+| Up-and-out at 130 | 1 | 5.739 (0.015) | -0.009 (0.005) | 5.642, QuantLib | +0.097 |
+| Down-and-out at 85 | 1 | 8.074 (0.017) | +0.003 (0.003) | 8.092, QuantLib | -0.017 |
+
+The call's exact value is 8.993. The standard errors here leave out the noise of our
+leverage: on the same paths, another seed for the particles moves the barriers by about
+0.02, as much as the paths themselves, and the call by less than 0.01.
+
+The barrier at 130 is the one real disagreement, and one seed overstates it. Measured
+apart from this page, our mean over 18 seeds is 5.70 and QuantLib's over 19 is 5.65: a
+gap of 0.045, or 0.8 %, that neither more particles, nor more steps, nor other bins
+remove. At a weight near 0, where the exact value is known (5.143), ours is 0.010 below
+it and QuantLib's 0.018. So part of the gap may be either's, and which one is nearer at
+a weight of 1 is not known.
+
+What both show is the size of the effect: from a weight of 0 to 1 the up-and-out call at
+120 gains about a third, while the surface stays the same.
+
 ## Heston calibrated
 
 The identity: quotes made by Heston itself, (0.045, 2.0, 0.05, 0.7, -0.65), at the

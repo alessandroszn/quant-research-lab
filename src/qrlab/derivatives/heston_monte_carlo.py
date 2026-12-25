@@ -72,6 +72,13 @@ many steps is driven by the fine run's normals summed in pairs,
 is the scheme itself at twice the step, and the difference of the two runs, path by path, has
 a small variance.
 
+**A leverage** (note 21.6) multiplies the volatility, :math:`L\sqrt v` in place of
+:math:`\sqrt v`, one number per path held still during the step. In the QE schemes
+:math:`K_{1,2} = \tfrac12\Delta(\kappa\rho L/\sigma - \tfrac12L^2) \mp \rho L/\sigma`,
+:math:`K_3 = K_4 = \tfrac12\Delta(1 - \rho^2)L^2`, :math:`K_0` is multiplied by :math:`L`, and
+the correction follows from them path by path; the integrated variance is multiplied by
+:math:`L^2`. The variance itself does not change.
+
 **Barriers** are watched on dates, which are nodes of both runs, or continuously with the
 Brownian bridge on each step. Given the step's ends, the log-spot's bridge has the variance
 of the step's whole integrated variance, :math:`\Delta(v + v')/2` (:math:`v^+\Delta` under
@@ -180,6 +187,7 @@ def heston_step(
     scheme: Scheme,
     z_variance: ArrayLike,
     z_spot: ArrayLike,
+    leverage: ArrayLike | None = None,
 ) -> HestonStep:
     r"""Return one step of ``scheme`` for every path (see the module).
 
@@ -197,6 +205,9 @@ def heston_step(
     z_variance, z_spot
         Two independent standard normals per path: :math:`Z_V` drives the variance, the other
         the part of the log-spot independent of it.
+    leverage
+        One positive factor of the volatility per path, or ``None`` for plain Heston. The QE
+        schemes take it, Euler does not.
     """
     _scheme(scheme)
     if not (math.isfinite(step) and step > 0):
@@ -211,13 +222,24 @@ def heston_step(
             f"a step needs one log-spot, variance and two normals per path, got shapes "
             f"{x.shape}, {v.shape}, {zv.shape} and {zx.shape}"
         )
+    ell: Array | float = 1.0
+    if leverage is not None:
+        if scheme == "euler":
+            raise ValidationError("a leverage is taken by the QE schemes, not by Euler's")
+        ell = np.asarray(leverage, dtype=float)
+        if ell.shape != x.shape:
+            raise ValidationError(
+                f"a step needs one leverage per path, got shapes {ell.shape} and {x.shape}"
+            )
+        if not np.all(np.isfinite(ell) & (ell > 0)):
+            raise ValidationError("every path's leverage must be finite and above zero")
     if scheme == "euler":
         return _euler(x, v, step, mu, parameters, zv, zx)
     if np.any(v < 0):
         raise ValidationError(f"QE's variance is never below zero, got {float(v.min())}")
     if parameters.sigma == 0:
-        return _deterministic(x, v, step, mu, parameters, zx)
-    return _qe(x, v, step, mu, parameters, zv, zx, martingale=scheme == "qe_m")
+        return _deterministic(x, v, step, mu, parameters, zx, ell)
+    return _qe(x, v, step, mu, parameters, zv, zx, ell, martingale=scheme == "qe_m")
 
 
 def _euler(x: Array, v: Array, dt: float, mu: float, p: HestonParameters, zv: Array,
@@ -233,9 +255,9 @@ def _euler(x: Array, v: Array, dt: float, mu: float, p: HestonParameters, zv: Ar
 
 
 def _deterministic(x: Array, v: Array, dt: float, mu: float, p: HestonParameters,
-                   zx: Array) -> HestonStep:  # fmt: skip
+                   zx: Array, ell: Array | float) -> HestonStep:  # fmt: skip
     decay = -math.expm1(-p.kappa * dt)  # 1 - e^(-kappa dt)
-    integrated = p.theta * dt + (v - p.theta) * decay / p.kappa
+    integrated = (p.theta * dt + (v - p.theta) * decay / p.kappa) * ell * ell
     return HestonStep(
         log_spot=x + mu - 0.5 * integrated + np.sqrt(integrated) * zx,
         variance=p.theta + (v - p.theta) * (1.0 - decay),
@@ -243,21 +265,39 @@ def _deterministic(x: Array, v: Array, dt: float, mu: float, p: HestonParameters
     )
 
 
+def _on(value: Array | float, mask: NDArray[np.bool_]) -> Array | float:
+    """Return the masked paths' values, or the one they all share."""
+    return value[mask] if isinstance(value, np.ndarray) else value
+
+
+def _undefined(big_a: Array | float, bound: Array, name: str, branch: str, dt: float) -> None:
+    """Refuse a step on which some path's martingale correction does not exist."""
+    bad = big_a >= bound
+    if np.any(bad):
+        worst = int(np.argmax(big_a - bound))
+        shown = float(np.broadcast_to(big_a, bound.shape)[worst])
+        raise ValidationError(
+            f"QE's martingale correction is undefined on a step of {dt:g} years: A = "
+            f"{shown:.6g} is not below {name} = {float(bound[worst]):.6g} on the {branch} "
+            "branch. It needs a shorter step (with rho <= 0 it always exists)"
+        )
+
+
 def _qe(x: Array, v: Array, dt: float, mu: float, p: HestonParameters, zv: Array, zx: Array,
-        *, martingale: bool) -> HestonStep:  # fmt: skip
+        ell: Array | float, *, martingale: bool) -> HestonStep:  # fmt: skip
     k, theta, s, rho = p.kappa, p.theta, p.sigma, p.rho
     decay = -math.expm1(-k * dt)
     e = 1.0 - decay
     m = theta + (v - theta) * e
     s2 = v * s * s * e * decay / k + theta * s * s * decay**2 / (2.0 * k)
     psi = s2 / m**2
-    k1 = 0.5 * dt * (k * rho / s - 0.5) - rho / s
-    k2 = 0.5 * dt * (k * rho / s - 0.5) + rho / s
-    k3 = 0.5 * dt * (1.0 - rho**2)  # = K4
+    k1 = 0.5 * dt * (k * rho / s * ell - 0.5 * ell * ell) - rho / s * ell
+    k2 = 0.5 * dt * (k * rho / s * ell - 0.5 * ell * ell) + rho / s * ell
+    k3 = 0.5 * dt * (1.0 - rho**2) * ell * ell  # = K4
     big_a = k2 + 0.5 * k3
     quadratic = psi <= PSI_CRITICAL
     after = np.empty_like(v)
-    k0 = np.full_like(v, -rho * k * theta * dt / s)
+    k0 = np.full_like(v, -rho * k * theta * dt / s) * ell
     inverse = 1.0 / psi[quadratic]
     b2 = 2.0 * inverse - 1.0 + np.sqrt(2.0 * inverse) * np.sqrt(2.0 * inverse - 1.0)
     a = m[quadratic] / (1.0 + b2)
@@ -271,28 +311,18 @@ def _qe(x: Array, v: Array, dt: float, mu: float, p: HestonParameters, zv: Array
     after[exponential] = np.where(ndtr(z) <= mass, 0.0, tail)
     if martingale:
         shift = (k1 + 0.5 * k3) * v
-        twice = 2.0 * big_a * a
-        if np.any(twice >= 1.0):
-            raise ValidationError(
-                f"QE's martingale correction is undefined on a step of {dt:g} years: A = "
-                f"{big_a:.6g} is not below 1 / (2a) = {float(np.min(1.0 / (2.0 * a))):.6g} "
-                "on the quadratic branch. It needs a shorter step (with rho <= 0 it always "
-                "exists)"
-            )
-        k0[quadratic] = (-big_a * b2 * a / (1.0 - twice) + 0.5 * np.log1p(-twice)
+        a_low, a_high = _on(big_a, quadratic), _on(big_a, exponential)
+        _undefined(a_low, 1.0 / (2.0 * a), "1 / (2a)", "quadratic", dt)
+        _undefined(a_high, beta, "beta", "exponential", dt)
+        twice = 2.0 * a_low * a
+        k0[quadratic] = (-a_low * b2 * a / (1.0 - twice) + 0.5 * np.log1p(-twice)
                          - shift[quadratic])  # fmt: skip
-        if np.any(big_a >= beta):
-            raise ValidationError(
-                f"QE's martingale correction is undefined on a step of {dt:g} years: A = "
-                f"{big_a:.6g} is not below beta = {float(np.min(beta)):.6g} on the "
-                "exponential branch. It needs a shorter step (with rho <= 0 it always exists)"
-            )
-        k0[exponential] = (-np.log(mass + beta * (1.0 - mass) / (beta - big_a))
+        k0[exponential] = (-np.log(mass + beta * (1.0 - mass) / (beta - a_high))
                            - shift[exponential])  # fmt: skip
     return HestonStep(
         log_spot=x + mu + k0 + k1 * v + k2 * after + np.sqrt(k3 * (v + after)) * zx,
         variance=after,
-        integrated=0.5 * dt * (v + after),
+        integrated=0.5 * dt * (v + after) * ell * ell,
     )
 
 

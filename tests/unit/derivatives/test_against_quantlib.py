@@ -24,6 +24,7 @@ from qrlab.derivatives import (
     FlatRate,
     HestonParameters,
     HestonQuotes,
+    LeverageOption,
     LocalVolatility,
     LookbackStrike,
     Market,
@@ -41,6 +42,7 @@ from qrlab.derivatives import (
     black_scholes,
     bsm_implied_volatility,
     calibrate_heston,
+    calibrate_leverage,
     cash_or_nothing_value,
     compound_value,
     double_barrier_value,
@@ -52,8 +54,11 @@ from qrlab.derivatives import (
     heston_starts,
     heston_step,
     kemna_vorst_value,
+    leverage_times,
+    leverage_values,
     local_vol_grid,
     lookback_value,
+    mixed_parameters,
     monte_carlo_value,
     partial_barrier_formula,
     pde_value,
@@ -637,6 +642,67 @@ def test_quantlibs_local_volatility_engines_converge_to_ours(
                           time_steps=800, barrier=(BarrierKind.UP_AND_OUT, 130.0),
                           vega=False).price  # fmt: skip
     assert abs(theirs[1] - ours) < abs(theirs[0] - ours) < 3e-2
+
+
+# --- 21.6: stochastic local volatility -------------------------------------------------------
+
+
+@pytest.mark.parametrize("weight", [0.5, 1.0])
+def test_stochastic_local_volatility_agrees_with_quantlibs(weight: float) -> None:
+    """QuantLib finds the leverage by bins and values on a grid; ours by a kernel and on paths.
+
+    Both approximate, so the gap allowed is the paths' noise and 0.06: QuantLib's own call is up
+    to 0.02 from its exact value, 8.993, and its barrier at 130 is 0.04 to 0.06 below ours.
+    """
+    shape = SsviParameters(rho=-0.6, eta=1.0, gamma=0.4)
+    times = [d / 365 for d in (31, 90, 181, 365, 731)]
+    model = LocalVolatility.flat_carry(
+        VolSurface(tuple(ssvi_slice(t, v * v * t, shape)
+                         for t, v in zip(times, (0.22, 0.21, 0.205, 0.20, 0.20), strict=True))),
+        spot=100.0, rate=0.03, dividend_yield=0.01)  # fmt: skip
+    p = HestonParameters(v0=0.0533156, kappa=3.21763, theta=0.0481962, sigma=0.807082,
+                         rho=-0.638609)  # fmt: skip
+    grid = leverage_times(model, [1.0], steps_per_year=100, steps_between_expiries=30)
+    fine, coarse = (calibrate_leverage(model, mixed_parameters(p, weight), times=grid,
+                                       particles=20_000, seed=3, halved=halved)
+                    for halved in (False, True))  # fmt: skip
+    kinds = ((ql.Barrier.UpOut, BarrierKind.UP_AND_OUT, 120.0),
+             (ql.Barrier.UpOut, BarrierKind.UP_AND_OUT, 130.0),
+             (ql.Barrier.DownOut, BarrierKind.DOWN_AND_OUT, 85.0))  # fmt: skip
+    barriers = [None, *((kind, level) for _, kind, level in kinds)]
+    options = [LeverageOption(OptionType.CALL, 100.0, 1.0, barrier) for barrier in barriers]
+    ours = leverage_values(options, fine=fine, coarse=coarse, paths=60_000, seed=4)
+
+    today = _ql_date(TODAY)
+    ql.Settings.instance().evaluationDate = today
+    counter, end = ql.Actual365Fixed(), today + 365
+    days = [1, 3, 7, 14, 21, 31, 45, 60, 75, 90, 120, 150, 181, 220, 260, 300, 330, 365, 380]
+    strikes = 100 * np.exp(np.linspace(-1.0, 0.8, 181))
+    matrix = ql.Matrix(strikes.size, len(days))
+    for j, day in enumerate(days):
+        for i, vol in enumerate(model.volatility(strikes, day / 365)):
+            matrix[i][j] = float(vol)
+    local = ql.FixedLocalVolSurface(today, [today + d for d in days],
+                                    [float(k) for k in strikes], matrix, counter)  # fmt: skip
+    rates, dividends = (ql.YieldTermStructureHandle(ql.FlatForward(today, r, counter))
+                        for r in (0.03, 0.01))  # fmt: skip
+    heston_model = ql.HestonModel(ql.HestonProcess(
+        rates, dividends, ql.QuoteHandle(ql.SimpleQuote(100.0)), p.v0, p.kappa, p.theta, p.sigma,
+        p.rho))  # fmt: skip
+    leverage = ql.HestonSLVMCModel(local, heston_model, ql.MTBrownianGeneratorFactory(1), end,
+                                   182, 100, 2**15, ql.DateVector(),
+                                   weight).leverageFunction()  # fmt: skip
+    settings = (100, 200, 50, 0, ql.FdmSchemeDesc.Hundsdorfer(), leverage, weight)
+    payoff, exercise = ql.PlainVanillaPayoff(ql.Option.Call, 100.0), ql.EuropeanExercise(end)
+    vanilla = ql.VanillaOption(payoff, exercise)
+    vanilla.setPricingEngine(ql.FdHestonVanillaEngine(heston_model, *settings))
+    theirs = [vanilla.NPV()]
+    for kind, _, level in kinds:
+        option = ql.BarrierOption(kind, level, 0.0, payoff, exercise)
+        option.setPricingEngine(ql.FdHestonBarrierEngine(heston_model, *settings))
+        theirs.append(option.NPV())
+    for mine, other in zip(ours, theirs, strict=True):
+        assert abs(mine.price.value - other) < 3 * mine.price.standard_error + 0.06
 
 
 # --- 17.6a: Heston by its characteristic function --------------------------------------------

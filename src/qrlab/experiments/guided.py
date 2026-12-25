@@ -328,6 +328,13 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("spot", F, "Price of the underlying", "Prezzo del sottostante"),
         _q("quotes", F, "Quotes: synthetic or a file", "Quotazioni: sintetiche o da file"),
         _q("fit", F, "Fit: SVI per expiry or SSVI", "Adattamento: SVI per scadenza o SSVI"),
+        _q("contracts", F, "Options to value", "Opzioni da valutare"),
+        _q(
+            "stochastic_local",
+            F,
+            "Between local volatility and Heston",
+            "Tra volatilità locale e Heston",
+        ),
     ),
     "hedging_lab": (
         _q("implied_volatility", PCT, "Volatility of the premium", "Volatilità del premio"),

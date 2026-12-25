@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Stochastic local volatility, a model between local volatility and Heston** (step 21.6, design note
+  `docs/design/21.6-stochastic-local-volatility.md`).
+  - **In the library:** `calibrate_leverage` finds by particles the function that makes Heston
+    reprice a surface, `mixed_parameters` scales its volatility of variance, and `leverage_values`
+    values European options and single barriers on other paths. `repricing_errors` and `within_limit`
+    check the result on the surface's own options. `heston_step` takes a leverage; without one its
+    results are the same.
+  - **In `vol_surface`:** the optional table `[parameters.stochastic_local]`, with several mixing
+    weights in one run. The run adds the tables `mixing_prices`, `repricing` and `leverage`, a chart
+    of the values against the weight, and the range in the answer. New example:
+    `example_vol_surface_stochastic_local.toml`.
+  - **Refused:** a value from a weight whose error on the surface, with two standard errors, is above
+    the stated limit; the table without `[parameters.heston]` or without contracts.
 - **Other ways to hedge, compared at the same cost** (step 21.5, design note
   `docs/design/21.5-hedging-with-costs.md`).
   - **In the library:** `leland_volatility`, `whalley_wilmott_band` and `hedge_paths`, which hedges

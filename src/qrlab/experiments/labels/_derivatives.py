@@ -1446,6 +1446,101 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
             "evaluations": _l("Model evaluations", "Valutazioni del modello", K),
         },
     ),
+    ("vol_surface", "mixing_prices"): TableLabels(
+        "Values between local volatility and Heston",
+        "Valori tra volatilità locale e Heston",
+        {
+            "mixing": _l(
+                "Mixing weight",
+                "Peso del miscuglio",
+                N,
+                "The share kept of Heston's volatility of variance: 0 is local volatility.",
+                "La quota tenuta della volatilità della varianza di Heston: 0 è la volatilità "
+                "locale.",
+            ),
+            "contract": _l("Contract", "Contratto", T),
+            "value": _l(
+                "Value",
+                "Valore",
+                M,
+                "A model value, not a quote. Every weight reprices the surface.",
+                "Un valore di modello, non una quotazione. Ogni peso riprezza la superficie.",
+            ),
+            "standard_error": _l(
+                "Standard error",
+                "Errore standard",
+                M,
+                "The paths' alone, without the noise of the leverage.",
+                "Solo dei percorsi, senza il rumore della leva.",
+            ),
+            "bias": _l(
+                "Bias by halving the steps",
+                "Bias dimezzando i passi",
+                M,
+                "This value less the one with half the steps, the leverage included.",
+                "Questo valore meno quello con metà dei passi, leva compresa.",
+            ),
+            "local_volatility_value": _l(
+                "Value under local volatility", "Valore sotto volatilità locale", M
+            ),
+            "heston_value": _l("Value under Heston", "Valore sotto Heston", M),
+            "largest_error_points": _l(
+                "Largest error on the surface (volatility points)",
+                "Errore più grande sulla superficie (punti di volatilità)",
+                N,
+            ),
+            "reason": _l("Why not valued", "Perché non valutato", T),
+        },
+    ),
+    ("vol_surface", "repricing"): TableLabels(
+        "The surface's own options under each weight",
+        "Le opzioni della superficie sotto ogni peso",
+        {
+            "mixing": _l("Mixing weight", "Peso del miscuglio", N),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "time": _l("Years to expiry", "Anni alla scadenza", Y),
+            "strike": _l("Strike", "Strike", M),
+            "deviations": _l(
+                "Distance from the forward (standard deviations)",
+                "Distanza dal forward (deviazioni standard)",
+                N,
+            ),
+            "surface_volatility": _l(
+                "The surface's implied volatility", "Volatilità implicita della superficie", P
+            ),
+            "model_volatility": _l(
+                "The model's implied volatility", "Volatilità implicita del modello", P
+            ),
+            "error_points": _l(
+                "Model less surface (volatility points)",
+                "Modello meno superficie (punti di volatilità)",
+                N,
+            ),
+            "standard_error_points": _l(
+                "Its standard error (volatility points)",
+                "Il suo errore standard (punti di volatilità)",
+                N,
+            ),
+        },
+    ),
+    ("vol_surface", "leverage"): TableLabels(
+        "The leverage function",
+        "La funzione di leva",
+        {
+            "mixing": _l("Mixing weight", "Peso del miscuglio", N),
+            "time": _l("Years from today", "Anni da oggi", Y),
+            "expiry": _l("Expiry", "Scadenza", T),
+            "log_moneyness": _l("Log-moneyness", "Log-moneyness", N),
+            "strike": _l("Price", "Prezzo", M),
+            "leverage": _l(
+                "Leverage",
+                "Leva",
+                N,
+                "What Heston's volatility is multiplied by, only where the particles are.",
+                "Per quanto si moltiplica la volatilità di Heston, solo dove ci sono particelle.",
+            ),
+        },
+    ),
     ("vol_surface", "prices"): TableLabels(
         "Values under local volatility",
         "Valori sotto volatilità locale",

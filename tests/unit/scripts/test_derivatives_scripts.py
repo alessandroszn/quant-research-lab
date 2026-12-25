@@ -78,6 +78,14 @@ def test_the_committed_page_is_the_generated_one() -> None:
     assert trials["largest_share"] < 0.5
     early = derivatives_validation.heston_american_trials()  # 21.2, cached too
     assert early["trials"] == early["covered"] == derivatives_validation.HESTON_AMERICAN_TRIALS
+    # 21.6, cached too: the fitted cases reprice the surface, the extreme one is caught
+    known, fitted, extreme = derivatives_validation.stochastic_local_rows()
+    assert (known["within"], fitted["within"], extreme["within"]) == (True, True, False)
+    assert max(abs(known["error"]), abs(fitted["error"])) < 0.3 < 2 < abs(extreme["error"])
+    for row in (known, fitted):
+        call = row["values"][0].price
+        assert abs(call.value - 8.993) < 4 * call.standard_error
+    assert fitted["values"][1].price.value > known["values"][1].price.value + 0.6
     assert early["largest_share"] < 0.5
 
 
@@ -328,6 +336,7 @@ def test_the_page_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     monkeypatch.setattr(derivatives_validation, "heston_grid_trials", lambda: trials)
     monkeypatch.setattr(derivatives_validation, "heston_american_trials", lambda: trials)
     monkeypatch.setattr(derivatives_validation, "heston_american_paths", list)
+    monkeypatch.setattr(derivatives_validation, "_stochastic_local_section", lambda _: [])
     (tmp_path / "docs").mkdir()
     assert derivatives_validation.main([]) == 0
     assert (tmp_path / "docs" / "page.md").read_text(encoding="utf-8").startswith("# Deriv")
@@ -360,7 +369,8 @@ def test_figures_are_png_deterministic_and_committed(run: Path) -> None:
                 + options_figures.SURFACE_FIGURES + options_figures.HESTON_FIGURES
                 + options_figures.HEDGING_FIGURES + options_figures.PROTECTION_FIGURES
                 + options_figures.POSITION_FIGURES
-                + options_figures.HEDGER_FIGURES)  # fmt: skip
+                + options_figures.HEDGER_FIGURES
+                + options_figures.MIXING_FIGURES)  # fmt: skip
     assert sorted(p.name for p in committed.iterdir()) == sorted(expected)
 
 
@@ -546,6 +556,23 @@ def test_the_hedgers_figure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     args = ["unused", str(out), *["unused"] * 13, *map(str, hedgers)]
     assert options_figures.main(args) == 0
     name = options_figures.HEDGER_FIGURES[0]
+    assert (out / name).read_bytes() == drawn
+    _assert_committed(drawn, name)
+
+
+def test_the_mixing_figure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Note 21.6: as the hedgers' figure, alone."""
+    run = _run_example(tmp_path, "example_vol_surface_stochastic_local")
+    drawn = options_figures.mixing_figure(run)
+    assert drawn.startswith(PNG)
+    assert drawn == options_figures.mixing_figure(run)
+    others = [name for name in vars(options_figures)
+              if name.endswith("_figure") and name != "mixing_figure"]  # fmt: skip
+    for name in others:
+        monkeypatch.setattr(options_figures, name, lambda *_: PNG)
+    out = tmp_path / "all"
+    assert options_figures.main(["unused", str(out), *["unused"] * 15, str(run)]) == 0
+    name = options_figures.MIXING_FIGURES[0]
     assert (out / name).read_bytes() == drawn
     _assert_committed(drawn, name)
 
