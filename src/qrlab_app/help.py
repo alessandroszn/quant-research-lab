@@ -30,6 +30,7 @@ HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
         "nav.home": (),
         "nav.guide": (),
+        "nav.catalogue": ("overfitting", "look-ahead-bias"),
         "nav.try": ("overfitting", "projections", "survivorship-bias"),
         "nav.compare": ("overfitting", "projections", "look-ahead-bias"),
         "nav.portfolios": ("personal-data", "currency-errors"),

@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.history import RunComparison
 from qrlab.experiments.kinds import KINDS
@@ -137,7 +136,7 @@ def test_a_config_never_run_or_unreadable(tmp_path: Path) -> None:
 
 # ------------------------------------------------------------------------------ the screen
 def _window(folder: Path) -> MainWindow:
-    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
     window = MainWindow(kinds=KINDS, dialogs=_dialogs(folder), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.home.open_button.click()

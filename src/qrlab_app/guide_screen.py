@@ -26,7 +26,7 @@ GUIDE: tuple[tuple[str, str], ...] = (
     ("project", "nav.compare"),
     ("report", "nav.portfolio"),
     ("data", "nav.data"),
-    ("versions", ""),
+    ("versions", "nav.settings"),
     ("trust", "nav.compare"),
 )
 """What the page explains, in order, and the page its button leads to (none: no button)."""

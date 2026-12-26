@@ -23,20 +23,44 @@ files with the program, so a double click on a Portfolio Lab project runs
 - **Each double click starts its own window.** A project double-clicked while the app is
   already open opens in a second window.
 
-## Two versions: Simple and Nerd
+## Advanced mode
 
-The switch at the bottom of the side bar chooses how much the app shows. It is remembered; the app
-starts in Simple.
+The app opens with every page in the side bar, under the name of its section. *Advanced mode*, the
+first tick in *Settings*, turns that off: what is left is the easy version. The choice is remembered.
 
-| Version | Side bar | An analysis shows |
+| Advanced mode | Side bar | An analysis shows |
 |---|---|---|
-| **Simple** | Home, My funds (with its Report), Try a portfolio, Compare, Data, How it works | the answer, the numbers and the chart |
-| **Nerd** | Home, My funds, Try and compare, Past, future, crises, Build and research, Data, How it works | also the earlier runs, the file as text and every setting |
+| **On** (as it starts) | every page | the answer, the numbers and the chart, the earlier runs, the file as text and every setting |
+| **Off** | Home, My funds (with its Report), Try a portfolio, Compare, Data, How it works | the answer, the numbers and the chart |
 
-- **The results are the same:** the switch hides, it never computes. Warnings that change how a number
+- **The results are the same:** the tick hides, it never computes. Warnings that change how a number
   is read stay in both.
-- **Unsaved changes are kept** when the version changes.
-- **An analysis opened from a file or from Activity** shows in Nerd, without changing your choice.
+- **Unsaved changes are kept** when it changes.
+- **An analysis opened from a file or from Activity** brings every page back for that session,
+  without changing your choice.
+
+## What can I do
+
+Every analysis the program ships, 84 of them, each on a card with its question. *Try* copies it to the
+working folder, already filled in, and runs it at once. The mark says what it needs:
+
+| Mark | Meaning | The button |
+|---|---|---|
+| **Ready** | its data are in the folder, or it needs none | *Try* |
+| **Needs your funds** | it reads your own transactions or prices | leads to *My funds* |
+| **Data to download** | public files are missing; the card names them | leads to *Data*, with those files listed |
+| **Invented data** | it can only run on made-up files | *Try*, with a banner over the results |
+
+- **With your downloaded files,** a copy reads the newest one of each dataset, over every month they
+  share. The example's own dates belong to made-up files and are not kept. Your starting values go on top.
+- **Nothing is overwritten.** The copy is named after its question; a name already taken gets a number.
+  An analysis already tried, with the same settings, shows its result instead of running again.
+- **The studies** are copied as they are: they were set before looking at the results, so changing one
+  makes another study. Each reads the exact files it names, not newer ones.
+- **Search and filters:** by words, by page and by what is needed. *New analysis…* on a page opens the
+  cards of that page; *From an empty sheet* is there for the rest.
+- **Trying many** makes a lucky result more likely. The count of configurations tried, and its caution,
+  stay beside the results that have them.
 
 ## The quick pages
 
@@ -114,16 +138,17 @@ app follows Windows' light or dark mode.
 | Advanced research | Factor premia | `fama_macbeth`: Fama-MacBeth regressions of Ken French portfolios on CAPM, FF3 or FF5 (with or without momentum), with Fama-MacBeth and Shanken errors side by side, the pricing errors and the cross-sectional R², and the joint tests of the pricing errors (GRS and the Fama-MacBeth χ²), in sample (phases 13.2b and 19.2); `fama_macbeth_characteristics`: the premium of log size, known a stated number of months before each return, across the 49 or 10 industries or the 25 size and book-to-market portfolios as they enter and leave, with the months left out listed, in sample (phase 19.3) |
 | Advanced research | Backtests and studies | `backtest_lab` (up to six strategies and a benchmark on building blocks), `backtest` (one strategy on a returns file) and the studies |
 | Other | Data | the building blocks' data in words, by source, with their age and terms; under *Technical details*, every file of the raw store with its size and hash; the downloads; *Import a downloaded file* |
-| Other | Activity | the runs of this session (waiting, running and finished, with *Cancel*, *Open folder* and *Clear finished*) above every run of the workspace, newest first, with status, configurations tried and errors |
+| Other | What can I do | every analysis on a card, to try with one click |
+| Other | Activity | *Now*: a card for each run waiting or running, with its time and *Stop*, and how long that kind usually takes after three runs (the median). *Done*: every run of the workspace under its day, with its outcome, how long it took and its answer in a sentence, or why it failed. A search and two filters; a double click opens the result; the dots at the end of a line run it again, show its folder or copy the path |
 | Other | How it works | the parts of the app in plain words, with a button to each |
-| Other | Settings | language, appearance, numbers, charts, runs at once, report folder, starting values of new analyses, the open folder, recent workspaces, version information and the settings file |
+| Other | Settings | six groups: General, Appearance, Numbers and charts, Analyses, Folders, About |
 
 Each analysis screen shows one thing at a time:
 
 - **At the top:** two drop-down lists, for the project (*My analyses* are the folder's own) and for the
   analysis; *New analysis*; the button that changes between results and settings; *Run*, and *Cancel*
   while it runs.
-- **Settings:** the config in two tabs, *Form* and *TOML* (Nerd), with *Save*, *Validate* and
+- **Settings:** the config in two tabs, *Form* and *TOML* (in advanced mode), with *Save*, *Validate* and
   *Duplicate* under them. Validation shows the runner's messages unchanged.
   - **Form** is the settings page described below. **TOML** is the file as text: a config the page
     cannot show exactly, such as one with an unknown key, stays there with the reason.
@@ -178,7 +203,10 @@ One page for all the analyses, built from each kind's schema (the keys of {doc}`
 
 ## The app's own settings
 
-The *Settings* page, beside the language:
+The *Settings* page has a list of groups on the left and one group at a time on the right. *General*
+holds advanced mode, the language and *Restore…*, which puts the first values back after asking and
+leaves the language and the folders alone. A sample number and a small chart show the choices of
+*Numbers and charts* as they change. In the other groups:
 
 - **Appearance:** the theme (as the system, light or dark), the text size (9 to 14 points) and the
   room around buttons and boxes (compact, normal, roomy). The window is drawn again to show a
@@ -323,12 +351,12 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   several screens line up in the order they were added.
   - Each run starts its own process, so it can be cancelled at once, whatever it is
     computing. Starting the process takes a few seconds, before the run itself.
-  - *Cancel* (on the screen, or on the Queue screen) removes a waiting run, or ends a running
+  - *Cancel* (on the screen, or *Stop* in *Activity*) removes a waiting run, or ends a running
     one. The earlier results stay as they were; a cancelled run is not recorded and not
     counted as a configuration tried.
   - What was queued is what runs: a config that changed after it was queued is not run. Two
     runs that would write the same output folder cannot wait together.
-  - The queue lasts for the session; *History* is the lasting record. Closing the app, or
+  - The queue lasts for the session; *Done*, in *Activity*, is the lasting record. Closing the app, or
     opening another workspace, with runs waiting or running asks whether to cancel them. The
     language cannot change until the queue is empty.
 - **Unsaved edits are never lost silently.** Changing config or portfolio, opening another
@@ -339,11 +367,12 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   change. The runner's own messages and identifiers (kinds, files, tables, columns) stay as
   recorded.
 - **Settings** are stored in an INI file, never in the Windows registry:
-  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, the version, the recent
+  `%APPDATA%\qrlab\qrlab-app.ini` on Windows. It holds only the language, advanced mode, the recent
   workspaces, the last page, the window size and the choices of *Settings*. The only registry entries are the installer's `.qrlab` association,
   under your user's `Software\Classes`; uninstalling removes them.
 - **Shortcuts:** `Ctrl+S` saves the config, `F5` refreshes the screen, `Ctrl+R` runs, and `Ctrl+1` to
-  `Ctrl+9` open the pages of the side bar in their order.
+  `Ctrl+9` open the sections of the side bar in their order. `Ctrl+PgDn` and `Ctrl+PgUp` go through the
+  pages of a section.
 
 ## Self-test
 

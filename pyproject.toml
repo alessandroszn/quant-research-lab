@@ -91,8 +91,22 @@ docs = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/qrlab", "src/qrlab_app"]
 
+# The examples and the studies, in the repository's layout: the app's catalogue copies them
+# (design note 22.18). All synthetic or public; qrlab_app.examples says where they are looked for.
+[tool.hatch.build.targets.wheel.force-include]
+"configs/experiments" = "qrlab_app/shipped/configs/experiments"
+"configs/studies" = "qrlab_app/shipped/configs/studies"
+"configs/checks" = "qrlab_app/shipped/configs/checks"
+"configs/csv_mappings" = "qrlab_app/shipped/configs/csv_mappings"
+"configs/scenarios" = "qrlab_app/shipped/configs/scenarios"
+"examples/data" = "qrlab_app/shipped/examples/data"
+"examples/lab" = "qrlab_app/shipped/examples/lab"
+
 [tool.hatch.build.targets.sdist]
-include = ["src/qrlab", "src/qrlab_app", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+include = [
+    "src/qrlab", "src/qrlab_app", "configs", "examples/data", "examples/lab", "tests",
+    "README.md", "CHANGELOG.md", "LICENSE",
+]
 
 # --------------------------------------------------------------------------- ruff
 [tool.ruff]

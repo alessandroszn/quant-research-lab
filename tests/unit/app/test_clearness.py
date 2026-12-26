@@ -94,8 +94,8 @@ def test_the_page_shows_a_projects_answer_and_leads_to_the_project(
 def test_a_projects_run_is_shown_from_activity(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
     window.go_to(window.activity)
-    window.history.table.setCurrentCell(0, 0)
-    window.history.show_button.click()
+    window.activity.list.choose(0)
+    window.activity.list.opened.emit(window.activity.list.current())
     screen = window.stack.currentWidget()
     assert isinstance(screen, ExperimentScreen)
     assert screen.model.project == PROJECT
@@ -139,8 +139,12 @@ def test_compare_is_one_page_with_three_views(qapp: QApplication, made: Path) ->
 
 def test_the_tabs_name_the_page_once(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
-    window.go_to_key("nav.compare")
+    window.go_to_key("nav.portfolio")
+    assert not window.page_title.isHidden()  # every page is in the side bar: no tabs (22.18)
+    assert window.tabs.isHidden()
+    window.show_version("easy")
     assert window.page_title.isHidden()
+    assert not window.tabs.isHidden()
     window.go_to_key("nav.data")
     assert not window.page_title.isHidden()
     assert window.tabs.isHidden()
@@ -151,9 +155,8 @@ def test_the_tabs_name_the_page_once(qapp: QApplication, made: Path) -> None:
 def test_activity_names_the_analysis_by_its_page(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
     window.go_to_key("nav.activity")
-    table = window.history.table
-    kinds = [table.item(row, 2) for row in range(table.rowCount())]
-    rows = {cell.text(): cell.toolTip() for cell in kinds if cell is not None}
+    page = window.activity
+    rows = {page.runs.title(run)[1]: run.kind for run in page.model.runs}
     assert rows == {"What if": "shock_lab", "The past": "history_lab"}
     window.close()
 

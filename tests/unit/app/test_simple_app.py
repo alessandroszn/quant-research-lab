@@ -14,7 +14,6 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel
 
 import run_helpers as helpers
-from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.block_groups import block_groups
 from qrlab.experiments.downloads import Fetcher
@@ -86,7 +85,7 @@ def _window(user: User, *, starter: RunStarter | None = None,
     return MainWindow(
         kinds=KINDS,
         dialogs=user.dialogs(),
-        settings=nerd(SettingsViewModel(store, system_language=language)),
+        settings=SettingsViewModel(store, system_language=language),
         now=lambda: NOW,
         starter=helpers.InlineStarter(KINDS) if starter is None else starter,
         fetcher=_no_fetcher,
@@ -158,13 +157,11 @@ def _project(folder: Path) -> Path:
 
 
 def _keys(window: MainWindow) -> list[str]:
-    """Return the pages of the side bar, read by clicking: each section's tabs, the footer."""
+    """Return the pages of the side bar, read by clicking: each line, then the footer."""
     keys = []
-    for row in range(window.navigation.count()):
-        window.navigation.setCurrentRow(row)
-        for tab in range(max(window.tabs.count(), 1)):
-            if window.tabs.count():
-                window.tabs.setCurrentIndex(tab)
+    for row, line in enumerate(window.rows):
+        if line.pages:
+            window.navigation.setCurrentRow(row)
             keys.append(window.page_keys[window.stack.currentIndex()])
     for button in window.footer.values():
         button.click()
@@ -204,10 +201,8 @@ def test_every_page_is_always_there(qapp: QApplication, ws: Path) -> None:
     assert _page(window) == "nav.home"
     quick = dict(NAVIGATION)["nav.section.try"]
     assert quick == ("nav.try", "nav.compare")  # the quick way in
-    window.page_shortcuts[2].activated.emit()  # Ctrl+3: the section, on its page shown last
+    window.page_shortcuts[3].activated.emit()  # Ctrl+4: the section, on its page shown last
     assert _page(window) == "nav.compare"
-    window.tabs.setCurrentIndex(0)
-    assert _page(window) == "nav.try"
     window.close()
 
 
@@ -230,7 +225,7 @@ def test_a_mode_saved_by_an_earlier_version_changes_nothing(qapp: QApplication, 
     store.entries["mode"] = "simple"
     window = MainWindow(
         kinds=KINDS, dialogs=User().dialogs(),
-        settings=nerd(SettingsViewModel(store, system_language="en_GB")), now=lambda: NOW,
+        settings=SettingsViewModel(store, system_language="en_GB"), now=lambda: NOW,
         starter=helpers.InlineStarter(KINDS),
     )  # fmt: skip
     assert _keys(window) == [key for _, keys in NAVIGATION for key in keys]

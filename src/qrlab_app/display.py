@@ -103,6 +103,12 @@ def _moment(value: str) -> datetime | None:
     return None if moment.tzinfo is None else moment
 
 
+def local_day(value: str) -> date | None:
+    """Return the local day of a recorded ISO timestamp; ``None`` for text that is not one."""
+    moment = _moment(value)
+    return None if moment is None else moment.astimezone(_ZONE[0]).date()
+
+
 def timestamp_text(value: str, language: str) -> str:
     """Return a recorded ISO timestamp as a date and ``HH:MM``, in local time.
 

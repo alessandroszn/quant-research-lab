@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -23,8 +24,10 @@ from qrlab.experiments.dataset_names import (
     dataset_order,
     dataset_role,
 )
+from qrlab.experiments.downloads import downloadable
 from qrlab.experiments.guided import BlockFact, blocks_reading
 from qrlab.experiments.workspace import RawFileEntry
+from qrlab_app.controls import show_when
 from qrlab_app.display import (
     date_text,
 )
@@ -95,6 +98,21 @@ class DataScreen(QWidget):
         self._missing: tuple[str, ...] = ()
         self._stored: tuple[str, ...] = ()
         layout = QVBoxLayout(self)
+        # What an analysis of the catalogue lacks, when it led here (design note 22.18, C).
+        self.wanted = QLabel("")
+        self.wanted.setWordWrap(True)
+        self.wanted_button = QPushButton(tr("data.download_these", language))
+        self.wanted_button.setProperty("role", "primary")
+        self.wanted_button.clicked.connect(self._download_wanted)
+        self.wanted_card = QFrame()
+        self.wanted_card.setProperty("role", "card")
+        wanted = QHBoxLayout(self.wanted_card)
+        wanted.setContentsMargins(16, 10, 16, 10)
+        wanted.addWidget(self.wanted, 1)
+        wanted.addWidget(self.wanted_button)
+        self._wanted: tuple[str, ...] = ()
+        show_when(self.wanted_card, False)
+        layout.addWidget(self.wanted_card)
         self.empty = empty_note(tr("data.empty", language))
         layout.addWidget(self.empty)
         layout.addWidget(self.summary)
@@ -255,6 +273,28 @@ class DataScreen(QWidget):
         self.by_hand.setText(tr("data.by_hand", lang, datasets=names) if by_hand else "")
         self.by_hand.setVisible(bool(by_hand))
 
+    def want(self, question: str, datasets: tuple[str, ...], *, download: bool = True) -> None:
+        """Say which files an analysis lacks, with the button that downloads them.
+
+        Those qrlab does not download are named with the others, and what to do is said below.
+        ``download`` is off for a study, which wants an edition that is no longer published.
+        """
+        names = ", ".join(dataset_name(d, self.language) for d in datasets)
+        text = tr("data.wanted", self.language, question=question, datasets=names)
+        automatic, by_hand = downloadable(datasets)
+        if by_hand:
+            hand = ", ".join(dataset_name(d, self.language) for d in by_hand)
+            text = f"{text} {tr('data.by_hand', self.language, datasets=hand)}"
+        self.wanted.setText(text)
+        self._wanted = automatic
+        show_when(self.wanted_button, download and bool(automatic))
+        self.wanted_button.setEnabled(not self.runner.running)
+        show_when(self.wanted_card, True)
+
+    def _download_wanted(self) -> None:
+        self.wanted_button.setEnabled(False)
+        self._start_download(self._wanted)
+
     def _download_missing(self) -> None:
         self._start_download(self._missing)
 
@@ -277,6 +317,9 @@ class DataScreen(QWidget):
         ok = sum(r.ok for r in results)
         line = tr("download.done", self.language, ok=ok, count=len(results))
         self.progress.setText(f"{self.progress.text()}\n{line}")
+        if all(r.ok for r in results if r.dataset in self._wanted):
+            show_when(self.wanted_card, False)
+        self.wanted_button.setEnabled(True)
         self.refresh()
 
 

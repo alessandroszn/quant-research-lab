@@ -33,7 +33,8 @@ datas.append(
 # "Open the examples" makes a workspace from them (qrlab_app.examples). All synthetic.
 for config in sorted((ROOT / "configs" / "experiments").glob("example_*.toml")):
     datas.append((str(config), "examples/configs/experiments"))
-for folder in ("checks", "csv_mappings", "scenarios"):
+# The studies, for the catalogue of analyses (design note 22.18): "studies" next to them.
+for folder in ("checks", "csv_mappings", "scenarios", "studies"):
     datas.append((str(ROOT / "configs" / folder), f"examples/configs/{folder}"))
 datas.append((str(ROOT / "examples" / "data"), "examples/examples/data"))
 datas.append((str(ROOT / "examples" / "lab"), "examples/examples/lab"))

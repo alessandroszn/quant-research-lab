@@ -338,7 +338,7 @@ def test_new_from_an_example_or_an_empty_template(qapp: QApplication, tmp_path: 
     root = tmp_path / "ws"
     answers.texts = ["mine"]
     answers.choice = "example_future_lab.toml"
-    screen.new_button.click()
+    screen.new_from(choices=True)
     assert answers.prompts[-1] == (
         "Start from:",
         ["example_future_lab.toml", "example_future_lab_typed.toml",
@@ -354,11 +354,11 @@ def test_new_from_an_example_or_an_empty_template(qapp: QApplication, tmp_path: 
     # An empty template, and no choice made.
     answers.texts = ["blank"]
     answers.choice = "an empty template (every value to fill in)"
-    screen.new_button.click()
+    screen.new_from(choices=True)
     assert "FILL-IN" in (root / "configs" / "blank.toml").read_text(encoding="utf-8")
     answers.texts = ["none"]
     answers.choice = None
-    screen.new_button.click()
+    screen.new_from(choices=True)
     assert not (root / "configs" / "none.toml").exists()
 
 

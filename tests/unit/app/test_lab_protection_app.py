@@ -16,7 +16,6 @@ import pytest
 import tomli_w
 from PySide6.QtWidgets import QApplication, QLabel
 
-from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.guided import block_facts
 from qrlab.experiments.kinds import KINDS
@@ -229,7 +228,7 @@ def test_a_new_sleeve_in_the_dialog(qapp: QApplication) -> None:
 # ------------------------------------------------------------------------- the screen
 def _window(folder: Path) -> tuple[MainWindow, User]:
     user = User(folder)
-    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
     window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.home.open_button.click()

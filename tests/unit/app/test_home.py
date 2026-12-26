@@ -9,9 +9,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
-from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.examples import WorkspaceData
 from qrlab.experiments.kinds import KINDS
@@ -74,7 +75,7 @@ class Held:
 
 
 def _window(user: User) -> MainWindow:
-    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
     return MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                       now=lambda: NOW, starter=Held())  # fmt: skip
 
@@ -172,6 +173,10 @@ def test_home_before_and_after_the_examples(qapp: QApplication, tmp_path: Path) 
     window.close()
 
 
+def _enter() -> QKeyEvent:
+    return QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+
+
 def test_a_run_leads_to_its_page_from_activity(qapp: QApplication, tmp_path: Path) -> None:
     folder = HomeViewModel(
         WorkspaceViewModel(),
@@ -182,19 +187,18 @@ def test_a_run_leads_to_its_page_from_activity(qapp: QApplication, tmp_path: Pat
     window = _window(User(folder))
     window.home.open_button.click()
     window.go_to(window.activity)
-    history = window.history
-    assert history.table.rowCount() == 1
-    history.show_button.click()  # no line chosen: nothing happens
-    assert window.stack.currentWidget() is window.activity
-    history.table.setCurrentCell(0, 0)
-    history.show_button.click()
+    page = window.activity
+    page.list.keyPressEvent(_enter())  # no line chosen: nothing happens
+    assert window.stack.currentWidget() is page
+    page.list.choose(0)
+    page.list.keyPressEvent(_enter())
     screen = window.screen_for("shock_lab")
     assert window.page_title.text() == "What if"
     assert screen.model.selected == folder / "configs" / "example_shock_lab.toml"
     # A run whose config is gone still opens its screen.
     shutil.move(folder / "configs" / "example_shock_lab.toml", tmp_path / "moved.toml")
     window.go_to(window.activity)
-    history.table.cellDoubleClicked.emit(0, 0)
+    page.list.doubleClicked.emit(page.runs.index(1))
     assert window.page_title.text() == "What if"
     window.close()
 
@@ -212,8 +216,8 @@ def test_empty_lists_say_what_to_do(qapp: QApplication, tmp_path: Path) -> None:
     assert options.empty.text().startswith("No configs for this analysis yet")
     window.data.refresh()
     assert window.data.empty.isVisibleTo(window.data)
-    window.history.refresh()
-    assert window.history.empty.isVisibleTo(window.history)
+    window.activity.refresh()
+    assert window.activity.empty.isVisibleTo(window.activity)
     window.portfolios.refresh()
     assert window.portfolios.first_step.isVisibleTo(window.portfolios)
     window.close()

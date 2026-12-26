@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **"What can I do": every shipped analysis, to try with one click** (step 22.18, design note
+  `docs/design/22.18-more-in-sight.md`).
+  - **A page of 84 cards,** each with its question and a mark: ready, needs your funds, data to download
+    or invented data. *Try* copies the analysis to the working folder and runs it. *New analysis…* opens
+    the same page, filtered.
+  - **On your files:** a copy reads the newest download of each dataset, over every month they share.
+    Nothing is overwritten. The 21 studies are copied byte for byte.
+  - **A banner** over the results of an analysis that reads made-up files. There was none before.
+  - **In the library:** `qrlab.experiments.catalogue`.
+  - **In the package:** the wheel and the Windows program carry the examples and the studies. An
+    installed app had none, so *See the examples* was missing there too.
 - **The results wholly in the app's language** (step 22.17, design note
   `docs/design/22.17-all-in-italian.md`).
   - **In the app:** the words that a run writes in its tables ("not recovered", `filtered_historical`,
@@ -559,6 +570,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **One advanced mode, on by default** (step 22.18). A tick in *Settings* replaces the two buttons of the
+  side bar, and every page is in the side bar under its section's name. The app opens with every page
+  also where the simple version was stored; turning the tick off is remembered.
+- **Activity:** cards for what runs now, with the usual time after three runs, and the finished runs by
+  day with their duration and their answer, a search, filters and a menu.
+- **Settings** in six groups, each with a line of explanation for every choice, and *Restore…*.
 - `qrlab.experiments.labels` is now a package, and the app's `screens.py` gives the names of one
   module per page. Every import stays as it was.
 - `list_configs` can also list the lab projects' configs (`projects=True`) and only some kinds
@@ -571,6 +588,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Activity and Settings jumped to Home** when the window was left and used again: with no line chosen
+  in the side bar, Qt chose the first one.
 - **Two texts of the app's results:** an empty cell in a column of text showed `nan` (now a dash), and a
   tab's title lost its "&" ("PL" for "P&L").
 - **The app's details charts named their lines and axes by the tables' columns** (`local_volatility`,

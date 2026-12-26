@@ -13,7 +13,6 @@ import tomli_w
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGroupBox, QLineEdit, QTableWidgetItem
 
-from app_helpers import nerd
 from qrlab.experiments import run_experiment
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.block_picker import BlockDialog
@@ -76,7 +75,7 @@ class User:
 
 
 def _window(user: User) -> MainWindow:
-    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
     window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.home.open_button.click()
@@ -305,7 +304,7 @@ def test_editing_and_the_guards(qapp: QApplication, tmp_path: Path) -> None:
 
 def test_the_screen_without_a_workspace(qapp: QApplication, tmp_path: Path) -> None:
     user = User(tmp_path)
-    settings = nerd(SettingsViewModel(Memory(), system_language="en_GB"))
+    settings = SettingsViewModel(Memory(), system_language="en_GB")
     window = MainWindow(kinds=KINDS, dialogs=user.dialogs(), settings=settings,
                         now=lambda: NOW, starter=Held())  # fmt: skip
     window.lab.refresh()
@@ -448,7 +447,7 @@ def test_the_euro_before_1999_on_the_portfolio_tab(qapp: QApplication, tmp_path:
 def test_the_easy_version_offers_the_short_list(qapp: QApplication, tmp_path: Path) -> None:
     window = _window(User(_examples(tmp_path)))
     seen = []
-    for version in ("nerd", "simple"):
+    for version in ("advanced", "easy"):
         window.show_version(version)
         seen.append(window.try_page.everything)
     assert seen == [True, False]

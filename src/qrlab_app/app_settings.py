@@ -1,6 +1,7 @@
-"""The app's own settings on the Settings page (design note 22.10d).
+"""The app's own settings on the Settings page (design notes 22.10d and 22.18, E).
 
-Appearance, numbers, charts, runs, folders and the starting values of new analyses. The panel
+Appearance, numbers, charts, runs, folders and the starting values of new analyses, a card for
+each group. The panel
 only stores what is chosen (:class:`qrlab_app.viewmodels.SettingsViewModel`) and calls back: the
 window draws itself again for a change of appearance, the queue takes a new number of runs at
 once. Starting values are checked by the library (:mod:`qrlab.experiments.starting_values`); a
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDateEdit,
     QDoubleSpinBox,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -33,16 +35,15 @@ from qrlab_app.preferences import CHOICES
 from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError, SettingsViewModel
 
-__all__ = ["LOOK", "PreferencesPanel"]
+__all__ = ["LOOK", "PreferencesPanel", "SettingsCard", "caption"]
 
 LOOK = ("theme", "text_points", "density", "digits", "chart_colours", "chart_height")
 """The settings that need the window drawn again."""
-_SECTIONS = (
-    ("settings.look", ("theme", "text_points", "density")),
-    ("settings.numbers", ("digits",)),
-    ("settings.charts", ("chart_colours", "chart_height")),
-    ("settings.runs", ("parallel_runs",)),
-)
+_CHOICES = {  # group of the settings page -> the settings with a fixed list of values
+    "look": ("theme", "text_points", "density"),
+    "numbers": ("digits", "chart_colours", "chart_height"),
+    "analyses": ("parallel_runs",),
+}
 _BOX_WIDTH = 260  # pixels: every box of the panel, so that they line up
 _FIRST = {  # what an unticked starting value's box shows: nothing is applied until it is ticked
     "currency": "EUR",
@@ -54,9 +55,48 @@ _FIRST = {  # what an unticked starting value's box shows: nothing is applied un
 }
 
 
-def _heading(text: str) -> QLabel:
+class SettingsCard(QFrame):
+    """A card of settings: on each line a name, what it does and its control (note 22.18, E)."""
+
+    def __init__(self) -> None:
+        """Build an empty card."""
+        super().__init__()
+        self.setProperty("role", "card")
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(18, 14, 18, 14)
+        self._grid.setHorizontalSpacing(24)
+        self._grid.setVerticalSpacing(14)
+        self._grid.setColumnStretch(0, 1)
+        self._row = 0
+
+    def add(self, name: str | QWidget, note: str, control: QWidget) -> None:
+        """Add a setting: its name (or a tick with it), its explanation and its control."""
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        title = QLabel(name) if isinstance(name, str) else name
+        if isinstance(title, QLabel):
+            title.setProperty("role", "group_title")
+        words.addWidget(title)
+        if note:
+            words.addWidget(caption(note))
+            control.setAccessibleDescription(note)
+        if isinstance(name, str) and not control.accessibleName():
+            control.setAccessibleName(name)
+        self._grid.addLayout(words, self._row, 0)
+        self._grid.addWidget(control, self._row, 1, alignment=Qt.AlignmentFlag.AlignRight)
+        self._row += 1
+
+    def span(self, widget: QWidget) -> None:
+        """Add a widget as wide as the card."""
+        self._grid.addWidget(widget, self._row, 0, 1, 2)
+        self._row += 1
+
+
+def caption(text: str) -> QLabel:
+    """Return a line of explanation, wrapped."""
     label = QLabel(text)
-    label.setProperty("role", "section")
+    label.setWordWrap(True)
+    label.setProperty("role", "caption")
     return label
 
 
@@ -68,8 +108,8 @@ def _choice_text(name: str, value: object, language: str) -> str:
     return tr(f"settings.{name}.{value}", language)
 
 
-class PreferencesPanel(QWidget):
-    """The app's settings: a box per setting, and the starting values with a tick each."""
+class PreferencesPanel:
+    """The app's settings by group: a card each, and the starting values with a tick each."""
 
     def __init__(
         self,
@@ -80,26 +120,16 @@ class PreferencesPanel(QWidget):
         on_runs: Callable[[int], None],
         pick_folder: Callable[[str], Path | None],
     ) -> None:
-        """Build the panel from the stored settings."""
-        super().__init__()
+        """Build the cards from the stored settings."""
         self.settings = settings
         self.language = language
         self.on_look = on_look
         self.on_runs = on_runs
         self.pick_folder = pick_folder
         chosen = settings.preferences()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        grid = QGridLayout()  # one grid: every box starts at the same place
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(8)
-        grid.setColumnStretch(2, 1)
-        layout.addLayout(grid)
-        self._grid = grid
-        self._row = 0
+        self.cards = {group: SettingsCard() for group in (*_CHOICES, "starting", "folders")}
         self.boxes: dict[str, QComboBox] = {}
-        for title, names in _SECTIONS:
-            self._span(_heading(tr(title, language)))
+        for group, names in _CHOICES.items():
             for name in names:
                 box = QComboBox()
                 for value in CHOICES[name]:
@@ -107,13 +137,10 @@ class PreferencesPanel(QWidget):
                 box.setCurrentIndex(list(CHOICES[name]).index(getattr(chosen, name)))
                 box.currentIndexChanged.connect(lambda _i, n=name: self._chosen(n))
                 box.setMinimumWidth(_BOX_WIDTH)
-                self._pair(QLabel(tr(f"settings.{name}", language)), box)
+                self.cards[group].add(
+                    tr(f"settings.{name}", language), tr(f"settings.{name}_note", language), box
+                )
                 self.boxes[name] = box
-            if title == "settings.look":
-                self._span(self._caption("settings.look_note"))
-            if title == "settings.runs":
-                self._span(self._caption("settings.parallel_note"))
-        self._span(_heading(tr("settings.folders", language)))
         self.folder = QLabel("")
         self.folder.setWordWrap(True)
         self.folder.setMinimumWidth(_BOX_WIDTH)
@@ -121,17 +148,15 @@ class PreferencesPanel(QWidget):
         self.forget = QPushButton(tr("settings.forget", language))
         self.choose.clicked.connect(self._choose_folder)
         self.forget.clicked.connect(self._forget_folder)
-        line = QHBoxLayout()
+        holder = QWidget()
+        line = QHBoxLayout(holder)
         line.setContentsMargins(0, 0, 0, 0)
-        line.addWidget(self.folder)
         line.addWidget(self.choose)
         line.addWidget(self.forget)
-        line.addStretch()
-        holder = QWidget()
-        holder.setLayout(line)
-        self._pair(QLabel(tr("settings.report_folder", language)), holder, span=True)
-        self._span(_heading(tr("settings.starting", language)))
-        self._span(self._caption("settings.starting_note"))
+        self.cards["folders"].add(
+            tr("settings.report_folder", language), tr("settings.report_note", language), holder
+        )
+        self.cards["folders"].span(self.folder)
         self.ticks: dict[str, QCheckBox] = {}
         self.editors: dict[str, QWidget] = {}
         stored = settings.starting_values()
@@ -139,36 +164,20 @@ class PreferencesPanel(QWidget):
             tick = QCheckBox(starting_name(name, language))
             editor = self._editor(name, stored.get(name, _FIRST[name]))
             editor.setMinimumWidth(_BOX_WIDTH)
+            editor.setAccessibleName(starting_name(name, language))
             tick.setChecked(name in stored)
             editor.setEnabled(name in stored)
             tick.toggled.connect(lambda _on, n=name: self._ticked(n))
-            self._pair(tick, editor)
+            self.cards["starting"].add(tick, "", editor)
             self.ticks[name] = tick
             self.editors[name] = editor
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.message.setProperty("role", "warning_text")
-        self._span(self.message)
+        self.cards["starting"].span(self.message)
         self._show_folder()
 
     # ------------------------------------------------------------------ helpers
-    def _span(self, widget: QWidget) -> None:
-        grid = self._grid
-        grid.addWidget(widget, self._row, 0, 1, 3)
-        self._row += 1
-
-    def _pair(self, label: QWidget, control: QWidget, *, span: bool = False) -> None:
-        grid = self._grid
-        grid.addWidget(label, self._row, 0)
-        grid.addWidget(control, self._row, 1, 1, 2 if span else 1)
-        self._row += 1
-
-    def _caption(self, key: str) -> QLabel:
-        label = QLabel(tr(key, self.language))
-        label.setWordWrap(True)
-        label.setProperty("role", "caption")
-        return label
-
     def _locale(self) -> QLocale:
         italian = QLocale(QLocale.Language.Italian, QLocale.Country.Italy)
         return italian if self.language == "it" else QLocale(QLocale.Language.English)
