@@ -9,6 +9,7 @@ from qrlab.attribution.factor_currency import (
     currency_attribution,
     factor_attribution,
 )
+from qrlab.attribution.holdings import attribute_holdings, said_in_blocks
 
 __all__ = [
     "EFFECTS",
@@ -18,7 +19,9 @@ __all__ = [
     "CurrencySplit",
     "FactorAttribution",
     "attribute_by_class",
+    "attribute_holdings",
     "brinson_fachler",
     "currency_attribution",
     "factor_attribution",
+    "said_in_blocks",
 ]

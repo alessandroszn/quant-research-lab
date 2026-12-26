@@ -85,6 +85,12 @@ A test on two Sharpe ratios, and how many years of data an answer would take.
 Il portafoglio migliore è solo fortunato?
 Un test su due indici di Sharpe, e quanti anni di dati servirebbero per saperlo.
 
+explain_portfolio
+What does my real portfolio depend on, and is it any good?
+From your purchases and sales: what moves it, where the difference comes from, and luck.
+Da cosa dipende il mio portafoglio vero, e sta andando bene?
+Dai tuoi acquisti e vendite: cosa lo muove, da dove viene la differenza, e quanto conta la fortuna.
+
 fama_macbeth
 Do markets pay for risk factors?
 25 groups of American shares against market, size and value.

@@ -1,0 +1,70 @@
+# Example experiment: what a real portfolio depends on, why it did better or worse than a
+# reference, and whether that may be luck, from its transactions (design note 22.19b).
+# Run with: uv run qrlab run configs/experiments/example_explain_portfolio.toml
+# Everything is invented (scripts/make_example_portfolio.py and make_example_blocks.py).
+# For your real portfolio, use the app's button in My funds, or point [inputs] at files under
+# data/ (git-ignored).
+
+[experiment]
+name = "example-explain-portfolio"
+kind = "explain_portfolio"
+hypothesis = "descriptive"
+seed = 20261226
+
+[inputs]
+transactions = "../../examples/data/explained_portfolio/transactions.csv"
+prices = "../../examples/data/explained_portfolio/prices.csv"
+prices_mapping = "../../examples/data/explained_portfolio/prices_mapping.toml"
+instruments = "../../examples/data/explained_portfolio/instruments.toml"
+fx = "../../examples/data/blocks/eurofxref-hist.zip"
+blocks = "../../examples/data/explained_portfolio/blocks.toml"
+
+[inputs.extra_prices]
+usd = "../../examples/data/explained_portfolio/prices_usd.csv"
+
+[inputs.extra_prices_mapping]
+usd = "../../examples/data/explained_portfolio/prices_usd_mapping.toml"
+
+# The source files of the blocks and of the factors, named as in the lab.
+[inputs.market_data]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+kf_us = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+factors_developed = "../../examples/data/blocks/Developed_5_Factors_CSV.zip"
+momentum_developed = "../../examples/data/blocks/Developed_Mom_Factor_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+transactions_format = "native"
+base_currency = "EUR"
+flow_timing = "start"
+max_price_age_days = 3
+fx_max_age_days = 3
+risk_free = "euro_cash"
+confidence = 0.95
+
+[parameters.reference]
+rebalancing = "yearly"
+
+[parameters.reference.weights]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[parameters.factors]
+region = "developed"
+shares = ["market", "size", "value", "profitability", "investment", "momentum"]
+hac_lags = 6
+window = 36
+
+[parameters.attribution]
+
+[parameters.difference]
+block_length = 6
+hac_lags = 6
+resamples = 4999
+
+[output]
+directory = "../../results/example-explain-portfolio"

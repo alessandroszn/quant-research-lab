@@ -1,0 +1,13 @@
+# Each invented fund, and the cash, said in building blocks.
+[IE0000000012]
+developed_equity = 1.0
+
+[IE0000000020]
+euro_gov_10y = 1.0
+
+[US0000001000]
+us_equity = 1.0
+
+[cash]
+EUR = { euro_cash = 1.0 }
+USD = { euro_cash = 1.0 }

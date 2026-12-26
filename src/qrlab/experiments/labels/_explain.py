@@ -1,8 +1,9 @@
-"""The tables of the explain lab: factors, the parts of a difference, luck (design note 22.19)."""
+"""The tables of the two *explain* kinds: factors, parts, luck (design notes 22.19, 22.19b)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from qrlab.experiments.labels._words import (
     COMMON,
@@ -10,6 +11,7 @@ from qrlab.experiments.labels._words import (
     NM,
     PV,
     K,
+    Label,
     P,
     R,
     T,
@@ -41,7 +43,7 @@ _HOLM = _l(
     "Corretto per il numero di portafogli confrontati.",
 )
 
-TABLES: Mapping[tuple[str, str], TableLabels] = {
+_LAB: Mapping[tuple[str, str], TableLabels] = {
     ("explain_lab", "summary"): TableLabels(
         "The portfolios side by side",
         "I portafogli a confronto",
@@ -204,3 +206,53 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         {"warning": _l("Warning", "Avviso", T)},
     ),
 }
+
+_VIEW = _l("Of what", "Di cosa", T)
+
+
+def _real(table: str, en: str = "", it: str = "", **columns: Label) -> TableLabels:
+    """Return a table of the lab as the real portfolio has it, with its title and new columns."""
+    found = _LAB["explain_lab", table]
+    kept = {k: v for k, v in found.columns.items() if k not in ("adjusted_pvalue", "yearly_cost")}
+    return replace(found, en=en or found.en, it=it or found.it, columns={**columns, **kept})
+
+
+_REAL: Mapping[tuple[str, str], TableLabels] = {
+    ("explain_portfolio", "questions"): TableLabels(
+        "The questions, and the months each one uses",
+        "Le domande, e i mesi che usa ognuna",
+        {
+            "question": _l("Question", "Domanda", T),
+            "view": _VIEW,
+            "first": _l("From", "Da", T),
+            "last": _l("To", "A", T),
+            "left_out": _l("Why it was left out", "Perché è rimasta fuori", T),
+        },
+    ),
+    ("explain_portfolio", "summary"): _real(
+        "summary", "The portfolio and the reference", "Il portafoglio e il riferimento"
+    ),
+    ("explain_portfolio", "growth"): _real(
+        "growth", portfolio=_l("Your portfolio", "Il tuo portafoglio", IDX)
+    ),
+    ("explain_portfolio", "exposures"): _real(
+        "exposures", "What the portfolio depends on", "Da cosa dipende il portafoglio", view=_VIEW
+    ),
+    ("explain_portfolio", "unexplained"): _real("unexplained", view=_VIEW),
+    ("explain_portfolio", "rolling"): _real("rolling", view=_VIEW),
+    ("explain_portfolio", "today"): TableLabels(
+        "Today's funds",
+        "I fondi di oggi",
+        {
+            "weight": _l("Weight on the last day", "Peso nell'ultimo giorno", P),
+            "first": _l("First whole month of prices", "Primo mese intero di prezzi", T),
+        },
+    ),
+    ("explain_portfolio", "attribution"): _real("attribution"),
+    ("explain_portfolio", "difference"): _real("difference"),
+    ("explain_portfolio", "other_block_lengths"): _real("other_block_lengths"),
+    ("explain_portfolio", "warnings"): _real("warnings"),
+}
+"""The real portfolio's tables (22.19b): the lab's, for one portfolio seen in two ways."""
+
+TABLES: Mapping[tuple[str, str], TableLabels] = {**_LAB, **_REAL}

@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **"Explain the results" on the real portfolio, from its transactions** (step 22.19b, design note
+  `docs/design/22.19b-explain-my-portfolio.md`).
+  - **What does it depend on?** Twice: the portfolio as it was held, and today's funds at today's weights over
+    all the prices they share.
+  - **Why did it do better or worse?** Besides weights, choices and exchange rates: each fund against its blocks,
+    what was bought and sold during the month, the costs and taxes paid. The parts add up exactly.
+  - **Is the difference luck?** The test of 22.19 on the real monthly returns.
+  - A question without enough history is left out, with the reason; the others are answered.
+  - **In the app:** the button *Explain the results* in My funds, which fills in everything but the prices; one
+    more card (88 in all); the answer in a sentence for each question.
+  - **In the library:** the kind `explain_portfolio`, `portfolio.period_contributions`, `monthly_contributions`,
+    `holding_returns` and `weights_held`, `attribution.attribute_holdings` and `said_in_blocks`. `Income` in
+    the portfolio's ledger says its currency. New example `example_explain_portfolio.toml` on invented funds
+    (`scripts/make_example_portfolio.py`).
 - **"Explain the results": three questions on a portfolio against a reference** (step 22.19, design note
   `docs/design/22.19-explain-the-results.md`).
   - **What does it depend on?** The sensitivities to Kenneth French's share factors, turned from dollars into

@@ -30,6 +30,7 @@ from qrlab.experiments.benchmark_files import (
     write_benchmark,
 )
 from qrlab.experiments.dataset_names import dataset_name
+from qrlab.experiments.explain_files import explain_inputs
 from qrlab.experiments.holdings_files import (
     HOLDINGS_FILE,
     FundHoldings,
@@ -87,6 +88,13 @@ _REASON_KEYS = {
 Row = dict[str, str]
 
 
+def _relative(files: Mapping[str, Path], config: Path) -> dict[str, str]:
+    """Return the files as a config in ``config``'s folder writes them."""
+    return {
+        key: Path(os.path.relpath(file, config.parent)).as_posix() for key, file in files.items()
+    }
+
+
 def _is_portfolio(path: Path) -> bool:
     """Whether an entry of ``portfolios/`` is a portfolio's folder (see ``refresh``)."""
     files = (TRANSACTIONS_FILE, INSTRUMENTS_FILE, BLOCKS_FILE, BENCHMARK_FILE, HOLDINGS_FILE)
@@ -124,6 +132,7 @@ class PortfolioViewModel:
         """Bind to the workspace; ``kinds`` gives the report template, ``now`` the clock."""
         self.workspace = workspace
         self.report_kind = kinds["portfolio_report"]
+        self.explain_kind = kinds["explain_portfolio"]
         self.now = now
         self.names: list[str] = []
         self.selected: str | None = None
@@ -428,12 +437,7 @@ class PortfolioViewModel:
         newest stored file of each of its sources; when one is missing nothing is created, and
         the message names it in ``language``. The funds with a holdings file are looked through.
         """
-        name = self._require()
-        if self.dirty or self.check() is not None:
-            raise AppError("portfolio.save_first")
-        path = self.workspace.require() / "configs" / f"{check_file_name(file_name)}.toml"
-        if path.exists():
-            raise AppError("error.exists", name=path.name)
+        name, path = self._new_config(file_name)
         parameters = {"transactions_format": '"native"'}
         groups: dict[str, dict[str, str]] = {}
         if self.benchmark.weights:
@@ -442,37 +446,71 @@ class PortfolioViewModel:
                 names = ", ".join(dataset_name(d, language) for d in found.missing)
                 raise AppError("portfolio.benchmark_missing", datasets=names)
             parameters["benchmark"] = found.parameter
-            groups["benchmark_data"] = {
-                key: Path(os.path.relpath(file, path.parent)).as_posix()
-                for key, file in found.files.items()
-            }
+            groups["benchmark_data"] = _relative(found.files, path)
         if self.holdings:
             given = holdings_inputs(self.folder() / name, self.holdings)
             parameters["holdings"] = given.parameter
             parameters["lookthrough_treatment"] = '"as_reported"'
             for group, files in (("holdings", given.files), ("holdings_mapping", given.mappings)):
-                groups[group] = {
-                    isin: Path(os.path.relpath(file, path.parent)).as_posix()
-                    for isin, file in files.items()
-                }
+                groups[group] = _relative(files, path)
         text = config_template(
             self.report_kind,
-            inputs={
-                "transactions": f"../portfolios/{name}/{TRANSACTIONS_FILE}",
-                "instruments": f"../portfolios/{name}/{INSTRUMENTS_FILE}",
-                **(
-                    {"blocks": f"../portfolios/{name}/{BLOCKS_FILE}"}
-                    if (self.folder() / name / BLOCKS_FILE).is_file()
-                    else {}
-                ),
-            },
+            inputs=self._own_files(name),
             parameters=parameters,
             groups=groups,
         )
         path.write_text(text, encoding="utf-8", newline="\n")
         return path
 
+    def create_explanation(
+        self, file_name: str, language: str = "en", *, currency: str = "EUR"
+    ) -> tuple[Path, tuple[str, ...]]:
+        """Write ``configs/<file_name>.toml``, which explains this portfolio's results (22.19b).
+
+        As :meth:`create_report`, with the settings filled in and the newest stored files of the
+        blocks and the factors; only the prices and their mapping are left. Returns the file and
+        the questions it asks: without a benchmark only what the portfolio depends on, without
+        blocks not why it did better or worse.
+        """
+        name, path = self._new_config(file_name)
+        try:
+            found = explain_inputs(self.folder() / name, self.workspace.require(),
+                                   currency=currency)  # fmt: skip
+        except Exception as exc:  # QrlabError or OSError
+            raise AppError("portfolio.library", error=str(exc)) from exc
+        if found.missing:
+            names = ", ".join(dataset_name(d, language) for d in found.missing)
+            raise AppError("portfolio.explain_missing", datasets=names)
+        fx = {} if found.fx is None else _relative({"fx": found.fx}, path)
+        text = config_template(
+            self.explain_kind,
+            inputs={**self._own_files(name), **fx},
+            parameters=found.parameters,
+            groups={"market_data": _relative(found.market_data, path)},
+            seed=found.seed,
+            name=path.stem,
+        )
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return path, found.questions
+
     # ------------------------------------------------------------------------- helpers
+    def _new_config(self, file_name: str) -> tuple[str, Path]:
+        """Return the saved portfolio's name and the place of a new config for it."""
+        name = self._require()
+        if self.dirty or self.check() is not None:
+            raise AppError("portfolio.save_first")
+        path = self.workspace.require() / "configs" / f"{check_file_name(file_name)}.toml"
+        if path.exists():
+            raise AppError("error.exists", name=path.name)
+        return name, path
+
+    def _own_files(self, name: str) -> dict[str, str]:
+        """Return the portfolio's files, relative to ``configs``."""
+        files = {"transactions": TRANSACTIONS_FILE, "instruments": INSTRUMENTS_FILE}
+        if (self.folder() / name / BLOCKS_FILE).is_file():
+            files["blocks"] = BLOCKS_FILE
+        return {key: f"../portfolios/{name}/{file}" for key, file in files.items()}
+
     def _require(self) -> str:
         if self.selected is None:
             raise AppError("portfolio.no_selection")

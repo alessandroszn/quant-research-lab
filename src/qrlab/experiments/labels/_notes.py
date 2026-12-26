@@ -304,6 +304,41 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
         ),
         _BLOCKS,
     ),
+    "explain_portfolio": (
+        Note(
+            "It describes past months: a sensitivity is not a forecast, and an unexplained return "
+            "is not skill.",
+            "Descrive mesi passati: una sensibilità non è una previsione, e un rendimento non "
+            "spiegato non è bravura.",
+        ),
+        Note(
+            "The returns compared are time-weighted, after the costs and taxes you paid; the "
+            "reference pays none.",
+            "I rendimenti confrontati sono ponderati per il tempo (TWR), dopo i costi e le tasse "
+            "che hai pagato; il riferimento non ne paga.",
+        ),
+        Note(
+            "Today's funds were chosen knowing how they had done: a good past there proves "
+            "nothing.",
+            "I fondi di oggi sono stati scelti sapendo com'erano andati: un buon passato lì non "
+            "prova niente.",
+        ),
+        Note(
+            "The funds part depends on the blocks you chose for each fund: a wrong block looks "
+            "like a good or a bad fund.",
+            "La parte dei fondi dipende dai mattoni che hai scelto per ognuno: un mattone "
+            "sbagliato sembra un fondo buono o cattivo.",
+        ),
+        Note(
+            "A difference that may be luck is not a proof that the two are equal.",
+            "Una differenza che può essere fortuna non prova che i due siano uguali.",
+        ),
+        Note(
+            "Taxes not yet due on unsold gains are not counted.",
+            "Le tasse non ancora dovute sui guadagni non venduti non ci sono.",
+        ),
+        _BLOCKS,
+    ),
     "fama_macbeth_characteristics": (
         Note(
             "One regression a month on the portfolios present that month, on characteristics "

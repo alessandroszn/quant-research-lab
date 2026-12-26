@@ -184,14 +184,14 @@ from qrlab.blocks import block, block_returns, needed_datasets
 from qrlab.checks.context import CheckContext
 from qrlab.checks.engine import load_check_config, run_checks
 from qrlab.core.calendar import Frequency, target2_calendar
-from qrlab.core.errors import CurrencyError, ValidationError
-from qrlab.core.money import Currency, Money
+from qrlab.core.errors import ValidationError
+from qrlab.core.money import Currency
 from qrlab.core.rates import overnight_returns
-from qrlab.data.ecb import FX_DATASET, parse_ecb_fx, parse_estr
 from qrlab.data.ecb import SOURCE as ECB_SOURCE
 from qrlab.data.ecb import TERMS as ECB_TERMS
+from qrlab.data.ecb import parse_estr
 from qrlab.data.provenance import Dataset, Provenance
-from qrlab.data.user_csv import PriceData, PriceType, load_csv_mapping, parse_price_csv
+from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds._frames import ADVICE
@@ -222,6 +222,14 @@ from qrlab.experiments.kinds._portfolio_projection import (
 )
 from qrlab.experiments.kinds._portfolio_risk import RiskSpec, compute_risk, parse_risk
 from qrlab.experiments.kinds._portfolio_schema import SCHEMA
+from qrlab.experiments.kinds._portfolio_values import (
+    ValueSettings,
+    check_same_keys,
+    check_value_inputs,
+    group_keys,
+    read_portfolio,
+    read_total_returns,
+)
 from qrlab.experiments.kinds._return_sources import (
     Payment,
     excluded_note,
@@ -235,7 +243,6 @@ from qrlab.instruments.holdings import HoldingsOf
 from qrlab.instruments.identifiers import Isin
 from qrlab.instruments.io import (
     load_holdings_mapping,
-    load_instruments,
     load_issuer_map,
     parse_holdings_file,
 )
@@ -246,11 +253,7 @@ from qrlab.lookthrough.tracking import TrackingSeries, tracking_difference
 from qrlab.metrics.drawdown import drawdown_series
 from qrlab.metrics.errors import UndefinedMetricError
 from qrlab.metrics.performance import SharpeSE, sharpe_ratio
-from qrlab.portfolio.broker_import import load_broker_mapping, parse_broker_csv
-from qrlab.portfolio.ledger import ToBase, replay
-from qrlab.portfolio.native import parse_native_csv
-from qrlab.portfolio.performance import FlowTiming, external_flows_by_date, time_weighted_returns
-from qrlab.portfolio.valuation import EcbConverter, PriceSeries, value_portfolio
+from qrlab.portfolio.performance import FlowTiming
 from qrlab.reporting.formatting import Language
 from qrlab.reporting.html import render_html
 from qrlab.reporting.portfolio_report import (
@@ -357,6 +360,17 @@ class _Parameters:
     index_hedged_to: Mapping[Isin, Currency | None]
     distributions: Mapping[Isin, tuple[Payment, ...]]
     benchmark: BenchmarkSpec | None
+
+    @property
+    def reading(self) -> ValueSettings:
+        """How the portfolio is read and valued."""
+        return ValueSettings(
+            native=self.native,
+            base=self.base,
+            timing=self.timing,
+            max_price_age_days=self.max_price_age_days,
+            fx_max_age_days=self.fx_max_age_days,
+        )
 
 
 def _per_fund(
@@ -483,32 +497,23 @@ def _parse_tax(parameters: Mapping[str, object]) -> tuple[TaxRegime, object] | N
 
 def _check_inputs(parameters: object, names: frozenset[str]) -> None:
     p: _Parameters = parameters  # type: ignore[assignment]
-    if p.native == ("transactions_mapping" in names):
-        raise ValidationError(
-            'transactions_format = "native" takes no transactions_mapping input'
-            if p.native
-            else 'transactions_format = "mapped" needs a transactions_mapping input'
-        )
-    if ("fx" in names) != (p.fx_max_age_days is not None):
-        raise ValidationError(
-            "fx_max_age_days is required with an fx input and refused without one"
-        )
+    check_value_inputs(p.native, p.fx_max_age_days, names)
 
     def keys(group: str) -> set[str]:
-        return {n.split(".", 1)[1] for n in names if n.startswith(f"{group}.")}
+        return group_keys(names, group)
 
-    pairs: list[tuple[str, set[str], set[str], set[str] | None]] = [
-        ("extra_prices and extra_prices_mapping", keys("extra_prices"),
-         keys("extra_prices_mapping"), None),
-        ("holdings, holdings_mapping and [parameters.holdings]", keys("holdings"),
-         keys("holdings_mapping"), {i.code for i in p.holdings}),
-        ("tracking, tracking_mapping and [parameters.tracking]", keys("tracking"),
-         keys("tracking_mapping"), {i.code for i in p.index_hedged_to}),
-    ]  # fmt: skip
-    for label, files, file_mappings, specs in pairs:
-        if files != file_mappings or (specs is not None and specs != files):
-            given = [sorted(files), sorted(file_mappings)] + ([sorted(specs)] if specs else [])
-            raise ValidationError(f"{label} need the same keys: got {given}")
+    check_same_keys(
+        "holdings, holdings_mapping and [parameters.holdings]",
+        keys("holdings"),
+        keys("holdings_mapping"),
+        {i.code for i in p.holdings},
+    )
+    check_same_keys(
+        "tracking, tracking_mapping and [parameters.tracking]",
+        keys("tracking"),
+        keys("tracking_mapping"),
+        {i.code for i in p.index_hedged_to},
+    )
     if bool(keys("holdings")) != (p.treatment is not None):
         raise ValidationError(
             "lookthrough_treatment is required with holdings and refused without them"
@@ -559,31 +564,6 @@ def _check_benchmark_inputs(
         raise ValidationError(
             "extra_benchmark files need the weights of the components in [parameters.benchmark]"
         )
-
-
-def _converter(
-    context: RunContext, p: _Parameters
-) -> tuple[ToBase, str, list[Provenance], Dataset | None]:
-    """Return the converter, its report description, its provenance and the FX dataset."""
-    if "fx" not in context.inputs:
-
-        def base_only(amount: Money, on: date) -> Money:
-            if amount.currency != p.base:
-                raise CurrencyError(
-                    f"{amount.currency.code} amount in a {p.base.code} portfolio: this "
-                    "experiment kind is single-currency without an fx input (ECB reference "
-                    "rates); give one to convert"
-                )
-            return amount
-
-        return base_only, f"{p.base.code} only (no conversion)", [], None
-    path = context.inputs["fx"]
-    provenance = raw_provenance(path, source=ECB_SOURCE, dataset=FX_DATASET, terms=ECB_TERMS)
-    age = p.fx_max_age_days
-    assert age is not None  # checked at validation
-    rates = parse_ecb_fx(path.read_bytes(), provenance)
-    converter = EcbConverter(rates, base=p.base, max_age_days=age)
-    return converter, f"ECB reference rates, max age {age} days", [provenance], rates
 
 
 def _lookthrough(
@@ -668,16 +648,6 @@ def _lookthrough(
         issuers=issuers,
     )
     return LookThroughInputs(exposures, snapshots, tracking), provenance
-
-
-def _total_returns(context: RunContext) -> tuple[PriceData | None, list[Provenance]]:
-    """Read the optional total-return series and its mapping (design note 11.1)."""
-    if "total_returns" not in context.inputs:
-        return None, []
-    path = context.inputs["total_returns"]
-    mapping = load_csv_mapping(context.inputs["total_returns_mapping"])
-    provenance = local_provenance(path, dataset="total_returns", source=mapping.source)
-    return parse_price_csv(path.read_bytes(), provenance, mapping), [provenance]
 
 
 def _factor_returns(
@@ -897,48 +867,10 @@ def _csv_cell(cell: object, kind: ColumnKind) -> object:
 def _run(context: RunContext) -> ExperimentOutput:
     p: _Parameters = context.parameters  # type: ignore[assignment]
     files = context.inputs
-    to_base, fx_description, fx_provenance, fx_rates = _converter(context, p)
-    export = files["transactions"]
-    export_provenance = local_provenance(export, dataset="transactions")
-    imported = (
-        parse_native_csv(export.read_bytes(), export_provenance)
-        if p.native
-        else parse_broker_csv(
-            export.read_bytes(),
-            export_provenance,
-            load_broker_mapping(files["transactions_mapping"]),
-        )
-    )
-    history = replay(imported.transactions, base=p.base, to_base=to_base)
-    price_files = [("prices", files["prices"], files["prices_mapping"])]
-    mappings = context.group("extra_prices_mapping")
-    price_files += [
-        (f"prices_{key}", path, mappings[key])
-        for key, path in sorted(context.group("extra_prices").items())
-    ]
-    prices: dict[Isin, PriceSeries] = {}
-    price_provenance: list[Provenance] = []
-    price_dates: set[date] = set()
-    for dataset, price_file, mapping in price_files:
-        price_mapping = load_csv_mapping(mapping)
-        provenance = local_provenance(price_file, dataset=dataset, source=price_mapping.source)
-        data = parse_price_csv(price_file.read_bytes(), provenance, price_mapping)
-        for column in data.dataset.data.columns:
-            isin = Isin(column)
-            if isin in prices:
-                raise ValidationError(f"{isin.code} is in two price files")
-            prices[isin] = PriceSeries.from_price_data(data, column)
-        price_provenance.append(provenance)
-        price_dates |= {d.date() for d in data.dataset.data.index}
-    first = min(t.trade_date for t in imported.transactions)
-    dates = sorted(d for d in price_dates if d >= first)
-    if not dates:
-        raise ValidationError("no price dates on or after the first transaction")
-    valuation = value_portfolio(
-        history, prices, to_base, dates=dates, max_price_age_days=p.max_price_age_days
-    )
-    instruments = {i.isin: i for i in load_instruments(files["instruments"])}
-    twr = time_weighted_returns(valuation, external_flows_by_date(history), flow_timing=p.timing)
+    valued = read_portfolio(context, p.reading)
+    imported, history, prices = valued.imported, valued.history, valued.prices
+    dates, valuation, twr = valued.dates, valued.valuation, valued.twr
+    instruments, to_base, fx_rates = valued.instruments, valued.to_base, valued.fx
     risk_free, risk_free_table, risk_free_provenance = _risk_free(context, dates, twr.returns)
     benchmark, benchmark_provenance = _benchmark(
         context, p, dates, twr.returns, risk_free_table, fx_rates
@@ -965,7 +897,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         lookthrough=None,
     )
     lookthrough, lookthrough_provenance = _lookthrough(context, p, check_context, instruments)
-    total_returns, total_returns_provenance = _total_returns(context)
+    total_returns, total_returns_provenance = read_total_returns(context)
     held = sorted(
         (i for i, w in check_context.position_weights().items() if w != 0.0), key=lambda i: i.code
     )
@@ -1039,12 +971,12 @@ def _run(context: RunContext) -> ExperimentOutput:
         generated_at=p.generated_at,
         flow_timing=p.timing,
         max_price_age_days=p.max_price_age_days,
-        fx_description=fx_description,
+        fx_description=valued.fx_description,
         provenance=[
             imported.provenance,
-            *price_provenance,
+            *valued.price_provenance,
             *lookthrough_provenance,
-            *fx_provenance,
+            *valued.fx_provenance,
             *risk_free_provenance,
             *total_returns_provenance,
             *benchmark_provenance,

@@ -9,9 +9,11 @@ qrlab.attribution.CurrencySplit.total  property
 qrlab.attribution.EFFECTS  constant tuple = ['allocation', 'selection', 'interaction']
 qrlab.attribution.FactorAttribution  class(betas: 'pd.Series', contributions: 'pd.Series', alpha: 'float', alpha_se: 'float', alpha_t: 'float', alpha_significant: 'bool', alpha_total: 'float', residual_total: 'float', active_total: 'float', r_squared: 'float', n_obs: 'int', cov_type: 'str') -> None
 qrlab.attribution.attribute_by_class  function(portfolio_weights: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', local_returns: 'pd.DataFrame', exchange_returns: 'pd.DataFrame', *, classes: 'Mapping[str, str]', currencies: 'Mapping[str, str]', portfolio_cost: 'float', benchmark_cost: 'float') -> 'ClassAttribution'
+qrlab.attribution.attribute_holdings  function(contributions: 'pd.DataFrame', costs: 'pd.Series', starting_weights: 'pd.DataFrame', holding_returns: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', local_returns: 'pd.DataFrame', exchange_returns: 'pd.DataFrame', *, shares: 'Mapping[str, Mapping[str, float]]', classes: 'Mapping[str, str]', currencies: 'Mapping[str, str]') -> 'ClassAttribution'
 qrlab.attribution.brinson_fachler  function(portfolio_weights: 'pd.DataFrame', portfolio_returns: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', benchmark_returns: 'pd.DataFrame', *, interaction: 'str', linking: 'str') -> 'Attribution'
 qrlab.attribution.currency_attribution  function(portfolio_weights: 'pd.Series', benchmark_weights: 'pd.Series', portfolio_local: 'pd.Series', benchmark_local: 'pd.Series', currency_returns: 'pd.Series') -> 'CurrencyAttribution'
 qrlab.attribution.factor_attribution  function(active: 'pd.Series', factors: 'pd.DataFrame', *, cov_type: 'CovType', hac_lags: 'int | None') -> 'FactorAttribution'
+qrlab.attribution.said_in_blocks  function(weights: 'pd.DataFrame', shares: 'Mapping[str, Mapping[str, float]]', blocks: 'list[str]') -> 'pd.DataFrame'
 qrlab.backtest.BacktestResult  class(gross_values: 'pd.Series', net_values: 'pd.Series', gross_returns: 'pd.Series', net_returns: 'pd.Series', weights: 'pd.DataFrame', executions: 'tuple[Execution, ...]', not_executed: 'tuple[date, ...]', settings: 'dict[str, str | float]', currency: 'str', final_basis: 'pd.Series', flows: 'tuple[FlowRecord, ...]' = (), depleted: 'date | None' = None, fees_paid: 'float' = 0.0, financing: 'FinancingRecord | None' = None) -> None
 qrlab.backtest.BacktestResult.costs_paid  property
 qrlab.backtest.BacktestResult.fees_paid  attribute float = 0.0
@@ -792,7 +794,7 @@ qrlab.experiments.workspace.ConfigEntry.project  attribute str = ''
 qrlab.experiments.workspace.RawFileEntry  class(path: 'Path', source: 'str', dataset: 'str', url: 'str', retrieved_at: 'datetime', size_bytes: 'int', sha256: 'str', terms: 'str', latest: 'bool', age_days: 'int') -> None
 qrlab.experiments.workspace.RunEntry  class(output_dir: 'Path', name: 'str', kind: 'str', status: 'str', started: 'str', finished: 'str', config_sha256: 'str', configurations_tried: 'int', error: 'str | None') -> None
 qrlab.experiments.workspace.WORKSPACE_FOLDERS  constant tuple = ['configs', 'data', 'portfolios', 'results']
-qrlab.experiments.workspace.config_template  function(kind: 'ExperimentKind', *, inputs: 'Mapping[str, str] | None' = None, parameters: 'Mapping[str, str] | None' = None, groups: 'Mapping[str, Mapping[str, str]] | None' = None) -> 'str'
+qrlab.experiments.workspace.config_template  function(kind: 'ExperimentKind', *, inputs: 'Mapping[str, str] | None' = None, parameters: 'Mapping[str, str] | None' = None, groups: 'Mapping[str, Mapping[str, str]] | None' = None, seed: 'int | None' = None, name: 'str' = 'my-experiment') -> 'str'
 qrlab.experiments.workspace.create_workspace  function(root: 'Path') -> 'Path'
 qrlab.experiments.workspace.enclosing_workspace  function(folder: 'Path') -> 'Path | None'
 qrlab.experiments.workspace.list_configs  function(root: 'Path', *, kinds: 'Mapping[str, ExperimentKind]', only: 'Collection[str] | None' = None, projects: 'bool' = False) -> 'list[ConfigEntry]'
@@ -1071,8 +1073,10 @@ qrlab.optimization.risk_budgeting  function(covariance: 'CovarianceEstimate', bu
 qrlab.optimization.trade  function(current: 'pd.Series', destination: 'pd.Series', value: 'float', costs: 'CostModel') -> 'Trade'
 qrlab.portfolio.BrokerImport  class(transactions: 'tuple[Transaction, ...]', notes: 'tuple[str, ...]', provenance: 'Provenance') -> None
 qrlab.portfolio.BrokerMapping  class(delimiter: 'str', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str', date_format: 'str', date_order: 'str', amount_sign: 'str', zero_charge_currency: 'Currency', columns: 'Mapping[str, str]', kinds: 'Mapping[str, TransactionKind]') -> None
+qrlab.portfolio.COSTS  constant str = 'costs'
 qrlab.portfolio.CashMovement  class(trade_date: 'date', account: 'str', currency: 'Currency', amount: 'Decimal') -> None
 qrlab.portfolio.CompositePath  class(level: 'pd.Series', rebalancings: 'pd.DataFrame') -> None
+qrlab.portfolio.Contributions  class(returns: 'pd.Series', parts: 'pd.DataFrame', weights: 'pd.DataFrame', opening: 'pd.Series | None' = None) -> None
 qrlab.portfolio.Cost  class(trade_date: 'date', account: 'str', kind: 'TransactionKind', amount_base: 'Decimal') -> None
 qrlab.portfolio.CurrencyEffect  class(local_return: 'float', fx_return: 'float', base_return: 'float', fx_effect: 'float') -> None
 qrlab.portfolio.EcbConverter  class(fx: 'Dataset', *, base: 'Currency', max_age_days: 'int') -> 'None'
@@ -1081,7 +1085,7 @@ qrlab.portfolio.ExternalFlow  class(trade_date: 'date', account: 'str', kind: 'T
 qrlab.portfolio.FlowTiming  enum
 qrlab.portfolio.FlowTiming.START_OF_DAY  member = 'start_of_day'
 qrlab.portfolio.FlowTiming.END_OF_DAY  member = 'end_of_day'
-qrlab.portfolio.Income  class(trade_date: 'date', account: 'str', kind: 'TransactionKind', isin: 'Isin | None', gross_base: 'Decimal', taxes_base: 'Decimal', fees_base: 'Decimal') -> None
+qrlab.portfolio.Income  class(trade_date: 'date', account: 'str', kind: 'TransactionKind', isin: 'Isin | None', gross_base: 'Decimal', taxes_base: 'Decimal', fees_base: 'Decimal', currency: 'Currency') -> None
 qrlab.portfolio.Income.net_base  property
 qrlab.portfolio.LedgerHistory  class(base: 'Currency', dates: 'tuple[date, ...]', states: 'tuple[LedgerState, ...]', realised: 'tuple[RealisedGain, ...]', external_flows: 'tuple[ExternalFlow, ...]', income: 'tuple[Income, ...]', costs: 'tuple[Cost, ...]', cash_movements: 'tuple[CashMovement, ...]', trade_charges: 'tuple[TradeCharge, ...]', transfers: 'tuple[TransferGain, ...]' = ()) -> None
 qrlab.portfolio.LedgerHistory.state_on  method(day: 'date') -> 'LedgerState'
@@ -1131,15 +1135,19 @@ qrlab.portfolio.composite_level  function(values: 'pd.DataFrame', weights: 'Mapp
 qrlab.portfolio.contribution_by_position  function(history: 'LedgerHistory', valuation: 'Valuation', to_base: 'ToBase', *, start: 'date | None', end: 'date') -> 'dict[tuple[str, Isin], Decimal]'
 qrlab.portfolio.currency_effect  function(*, local_return: 'float', fx_return: 'float') -> 'CurrencyEffect'
 qrlab.portfolio.external_flows_by_date  function(history: 'LedgerHistory') -> 'dict[date, Decimal]'
+qrlab.portfolio.holding_returns  function(found: 'Contributions', history: 'LedgerHistory', transactions: 'Iterable[Transaction]', prices: 'Mapping[Isin, PriceSeries]', to_base: 'ToBase', *, max_price_age_days: 'int') -> 'pd.DataFrame'
 qrlab.portfolio.kind_columns  function(kind: 'TransactionKind') -> 'tuple[str, ...]'
 qrlab.portfolio.load_broker_mapping  function(path: 'Path') -> 'BrokerMapping'
 qrlab.portfolio.money_weighted_return  function(history: 'LedgerHistory', valuation: 'Valuation', *, end: 'date') -> 'XirrResult'
+qrlab.portfolio.monthly_contributions  function(found: 'Contributions', closes: 'Sequence[date]') -> 'Contributions'
 qrlab.portfolio.parse_broker_csv  function(content: 'bytes', provenance: 'Provenance', mapping: 'BrokerMapping') -> 'BrokerImport'
 qrlab.portfolio.parse_native_csv  function(content: 'bytes', provenance: 'Provenance') -> 'BrokerImport'
+qrlab.portfolio.period_contributions  function(history: 'LedgerHistory', valuation: 'Valuation', to_base: 'ToBase', *, flow_timing: 'FlowTiming') -> 'Contributions'
 qrlab.portfolio.pnl_breakdown  function(history: 'LedgerHistory', valuation: 'Valuation', to_base: 'ToBase', *, start: 'date | None', end: 'date') -> 'PnlBreakdown'
 qrlab.portfolio.replay  function(transactions: 'Iterable[Transaction]', *, base: 'Currency', to_base: 'ToBase', allow_negative_cash: 'bool' = False) -> 'LedgerHistory'
 qrlab.portfolio.time_weighted_returns  function(valuation: 'Valuation', flows: 'Mapping[date, Decimal]', *, flow_timing: 'FlowTiming') -> 'TwrResult'
 qrlab.portfolio.value_portfolio  function(history: 'LedgerHistory', prices: 'Mapping[Isin, PriceSeries]', to_base: 'ToBase', *, dates: 'Sequence[date]', max_price_age_days: 'int') -> 'Valuation'
+qrlab.portfolio.weights_held  function(values: 'pd.DataFrame', path: 'CompositePath') -> 'pd.DataFrame'
 qrlab.portfolio.weights_in_force  function(dates: 'pd.DatetimeIndex', weights: 'Mapping[str, float]', changes: 'Sequence[WeightChange]' = ()) -> 'pd.DataFrame'
 qrlab.portfolio.write_native_csv  function(transactions: 'Iterable[Transaction]') -> 'bytes'
 qrlab.portfolio.xirr  function(flows: 'Sequence[tuple[date, Decimal]]') -> 'XirrResult'

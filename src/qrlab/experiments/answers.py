@@ -627,6 +627,8 @@ _PARTS: Mapping[str, tuple[str, str]] = {
     "choices": ("which {of} it holds", "quali {of} tiene"),
     "currency": ("the exchange rate of the {of}", "il cambio ({of})"),
     "costs": ("the costs", "i costi"),
+    "funds": ("what {of} did against its blocks", "la distanza di {of} dai suoi mattoni"),
+    "moves": ("what was bought and sold", "cosa è stato comprato e venduto"),
 }
 """A part of the attribution inside the sentence (22.19)."""
 
@@ -646,9 +648,14 @@ def _depends(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
                    "lower", "upper")  # fmt: skip
     if frame is None:
         return None
-    row = {str(k): _plain(v) for k, v in frame.iloc[0].items()}
+    return _explained(frame.iloc[0], w, w(_plain(frame["portfolio"].iloc[0]), NM))
+
+
+def _explained(found: pd.Series, w: SentenceWriter, name: str) -> str:
+    """Say how much the factors explain of ``name`` and what they leave."""
+    row = {str(k): _plain(v) for k, v in found.items()}
     low, high = float(row["lower"]), float(row["upper"])  # type: ignore[arg-type]
-    name, share, rest = w(row["portfolio"], NM), row["r_squared"], w(row["unexplained"], P)
+    share, rest = row["r_squared"], w(row["unexplained"], P)
     edges = w(row["lower"], P), w(row["upper"], P)
     zero = low <= 0.0 <= high
     if w.en:
@@ -656,7 +663,8 @@ def _depends(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
                 f"left unexplained")  # fmt: skip
         return text + (f", and it may be zero (interval from {edges[0]} to {edges[1]})." if zero
                        else f" (interval from {edges[0]} to {edges[1]}).")  # fmt: skip
-    text = (f"I fattori spiegano {w.article('', share, P)} dei movimenti di {name}; resta senza "
+    of = name if name.startswith(("del ", "dei ")) else f"di {name}"
+    text = (f"I fattori spiegano {w.article('', share, P)} dei movimenti {of}; resta senza "
             f"spiegazione {rest} l'anno")  # fmt: skip
     return text + (f", che può essere zero (intervallo da {edges[0]} a {edges[1]})." if zero
                    else f" (intervallo da {edges[0]} a {edges[1]}).")  # fmt: skip
@@ -728,6 +736,58 @@ def _luck(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
         return (f"Against the reference (Sharpe ratio {base}), the difference "
                 f"{'; it '.join(said)}.")  # fmt: skip
     return f"Rispetto al riferimento (indice di Sharpe {base}), la differenza {'; '.join(said)}."
+
+
+def _explain_portfolio(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    """Answer the questions a real portfolio had enough history for (22.19b)."""
+    said = [_why_real(record, folder, w)]
+    frame = _table(record, folder, "unexplained", "view", "r_squared", "unexplained", "lower",
+                   "upper")  # fmt: skip
+    names = {
+        "as_held": ("the portfolio as it was held", "del portafoglio com'è stato tenuto"),
+        "today": ("today's funds at today's weights", "dei fondi di oggi ai pesi di oggi"),
+    }
+    for _, row in frame.iterrows() if frame is not None else ():
+        said.append(_explained(row, w, names[str(row["view"])][not w.en]))
+    test = _table(record, folder, "difference", "sharpe", "reference_sharpe", "pvalue")
+    confidence = _parameter(record, "confidence")
+    if test is not None and isinstance(confidence, int | float):
+        row = test.iloc[0]
+        real = float(row["pvalue"]) <= 1.0 - confidence
+        own, base = w(_plain(row["sharpe"]), R), w(_plain(row["reference_sharpe"]), R)
+        chance = w(_plain(row["pvalue"]), PV)
+        if w.en:
+            luck = ("is larger than luck usually makes" if real
+                    else "cannot be told from luck with these data")  # fmt: skip
+            said.append(f"The difference between the Sharpe ratios ({own}, against {base} for the "
+                        f"reference) {luck}: p-value {chance}.")  # fmt: skip
+        else:
+            luck = ("è più grande di quanto faccia di solito la fortuna" if real
+                    else "con questi dati non si distingue dalla fortuna")  # fmt: skip
+            said.append(f"La differenza fra gli indici di Sharpe ({own}, contro {base} del "
+                        f"riferimento) {luck}: p-value {chance}.")  # fmt: skip
+    return " ".join(x for x in said if x is not None) or None
+
+
+def _why_real(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    """Say what counted most in the months the attribution covers."""
+    frame = _table(record, folder, "attribution", "part", "segment", "name", "effect")
+    if frame is None:
+        return None
+    rows = frame[frame["part"] != "total"]
+    total = _plain(frame.loc[frame["part"] == "total", "effect"].iloc[0])
+    top = max((r for _, r in rows.iterrows()), key=lambda r: abs(float(r["effect"])))
+    of = ""
+    if not pd.isna(top["segment"]):
+        named = top["part"] == "funds" and not pd.isna(top["name"])
+        of = w(str(top["name"]), T) if named else _segment(w, str(top["segment"]))
+    part = _PARTS[str(top["part"])][not w.en].format(of=of)
+    whole, effect = w(total, P), w(_plain(top["effect"]), P)
+    if w.en:
+        return (f"The difference in return from the reference is {whole} over the whole period; "
+                f"what counted most is {part} ({effect}).")  # fmt: skip
+    return (f"La differenza di rendimento dal riferimento è {whole} su tutto il periodo; ha "
+            f"contato di più {part} ({effect}).")  # fmt: skip
 
 
 def _backtest_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
@@ -905,6 +965,7 @@ ANSWERS: Mapping[str, _Template] = {
     "backtest": _backtest,
     "backtest_lab": _backtest_lab,
     "explain_lab": _explain_lab,
+    "explain_portfolio": _explain_portfolio,
     "portfolio_report": _portfolio_report,
     "risk_report": _risk_report,
     "scenario_analysis": _scenario_analysis,

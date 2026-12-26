@@ -109,7 +109,7 @@ class ExternalFlow:
 
 @dataclass(frozen=True)
 class Income:
-    """Dividend or interest, in the base currency."""
+    """Dividend or interest, in the base currency; ``currency`` is the one it was paid in."""
 
     trade_date: date
     account: str
@@ -118,6 +118,7 @@ class Income:
     gross_base: Decimal
     taxes_base: Decimal
     fees_base: Decimal
+    currency: Currency
 
     @property
     def net_base(self) -> Decimal:
@@ -397,7 +398,10 @@ class _Replayer:
         fees = self.conv(t.fees, t.trade_date) if t.fees.amount else Decimal(0)
         taxes = self.conv(t.taxes, t.trade_date) if t.taxes.amount else Decimal(0)
         self.charges(t)
-        self.income.append(Income(t.trade_date, t.account, t.kind, t.isin, gross, taxes, fees))
+        currency = _amount(t).currency
+        self.income.append(
+            Income(t.trade_date, t.account, t.kind, t.isin, gross, taxes, fees, currency)
+        )
 
     def _buy(self, t: Transaction) -> None:
         gross = Money(_quantity(t) * _price(t).amount, _price(t).currency)

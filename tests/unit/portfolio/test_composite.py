@@ -23,7 +23,13 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.money import Currency, Money
 from qrlab.lab.history import hold
 from qrlab.optimization.rebalancing import CalendarPolicy, CostModel
-from qrlab.portfolio import Rebalancing, WeightChange, composite_level, weights_in_force
+from qrlab.portfolio import (
+    Rebalancing,
+    WeightChange,
+    composite_level,
+    weights_held,
+    weights_in_force,
+)
 
 DAYS = pd.DatetimeIndex(["2026-01-30", "2026-02-27", "2026-03-31"])
 VALUES = pd.DataFrame({"a": [100.0, 110.0, 99.0], "b": [160.0, 168.0, 176.0]}, index=DAYS)
@@ -154,3 +160,26 @@ def test_bad_values_are_refused() -> None:
         composite_level(VALUES.iloc[:0], MIX, rebalancing=Rebalancing.NEVER)
     with pytest.raises(ValidationError, match="a has no value on 2026-02-27"):
         composite_level(VALUES.assign(a=[1.0, 0.0, 1.0]), MIX, rebalancing=Rebalancing.NEVER)
+
+
+def test_the_weights_a_period_starts_with() -> None:
+    """60/40, a gains 10 % then loses 5 %, b gains 0 then 5 %: 0.66/1.06, then back to 60/40."""
+    days = pd.DatetimeIndex(["2025-11-30", "2025-12-31", "2026-01-31"])
+    values = pd.DataFrame({"a": [1.0, 1.1, 1.045], "b": [1.0, 1.0, 1.05]}, index=days)
+    drift = weights_held(values, composite_level(values, MIX, rebalancing=Rebalancing.NEVER))
+    assert drift["a"].tolist() == pytest.approx([0.6, 0.66 / 1.06, 0.627 / 1.047])
+    back = weights_held(values, composite_level(values, MIX, rebalancing=Rebalancing.YEARLY))
+    assert back["a"].tolist() == pytest.approx([0.6, 0.6, 0.57 / 0.99])
+
+
+def test_the_weights_held_give_the_composite_s_returns(rng: np.random.Generator) -> None:
+    ends = pd.date_range("2020-01-31", periods=40, freq="ME")
+    grown = np.cumprod(1.0 + rng.normal(0.005, 0.04, (40, 3)), axis=0)
+    values = pd.DataFrame(grown, index=ends, columns=["a", "b", "c"])
+    values.loc[ends[:10], "c"] = np.nan  # not held yet
+    changes = [WeightChange(date(2021, 5, 3), {"b": 0.3, "c": 0.7})]
+    path = composite_level(values, MIX, rebalancing=Rebalancing.QUARTERLY, changes=changes)
+    held = weights_held(values, path)
+    assert held.sum(axis=1).tolist() == pytest.approx([1.0] * 40)
+    earned = (held.shift(1) * values.pct_change(fill_method=None)).sum(axis=1).iloc[1:]
+    assert earned.tolist() == pytest.approx(_returns(path.level), abs=1e-13)

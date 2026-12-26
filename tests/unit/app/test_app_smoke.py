@@ -897,6 +897,29 @@ def test_a_portfolio_built_on_the_screen(qapp: QApplication, tmp_path: Path) -> 
     assert report.model.selected == root / "configs" / "mine-report.toml"
     assert (root / "configs" / "other-report.toml").is_file()
 
+    # Explaining the results needs the factors' data, which this folder does not have (22.19b).
+    user.texts = [None]
+    screen.explain_button.click()  # cancelled
+    user.texts = ["mine-explained"]
+    screen.explain_button.click()
+    assert screen.message.text().startswith("This analysis needs data this working folder does")
+    asked: list[tuple[str, ...]] = [("factors",), ("factors", "difference"), ("all", "attribution",
+                                    "difference")]  # fmt: skip
+    said = []
+    made = root / "configs" / "mine-report.toml"
+    opened: list[str] = []
+    screen.on_report = lambda _path, kind: opened.append(kind)
+    screen.model.create_explanation = lambda *_a, **_k: (made, asked.pop(0))  # type: ignore[method-assign]
+    for _ in range(3):
+        user.texts = ["mine-explained"]
+        screen.explain_button.click()
+        said.append(screen.message.text())
+    assert opened == ["explain_portfolio"] * 3
+    assert "Benchmark tab" in said[0]
+    assert "Building blocks tab" in said[1]
+    assert said[2].endswith("then Validate and Run.")
+    assert window.screen_for("explain_portfolio") is window.screen_for("explain_lab")
+
     # Removing an instrument row.
     screen.tabs.setCurrentWidget(screen.instruments)
     screen.instruments.setCurrentCell(0, 0)

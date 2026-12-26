@@ -60,13 +60,17 @@ __all__ = [
     "MONTH_END_DAYS",
     "BenchmarkOutputs",
     "BenchmarkSpec",
+    "BlockPath",
     "Composite",
     "benchmark_columns",
     "benchmark_series",
+    "block_path",
     "compare",
     "compare_blocks",
     "compare_files",
+    "month_ends",
     "parse_benchmark",
+    "parse_composite",
 ]
 
 MONTHLY = 12.0
@@ -130,20 +134,25 @@ def parse_benchmark(parameters: Mapping[str, object]) -> BenchmarkSpec | None:
     name = text(spec, "name")
     if not composite:
         return BenchmarkSpec(name)
+    source = choice(spec, "source", {FILES, BLOCKS})
+    return BenchmarkSpec(name, parse_composite(spec, source, "[parameters.benchmark]"))
+
+
+def parse_composite(spec: Mapping[str, object], source: str, where: str) -> Composite:
+    """Read the weights, the rebalancing rule and the changes of a composite."""
     found = Composite(
-        source=choice(spec, "source", {FILES, BLOCKS}),
-        weights=_weights(spec["weights"], "[parameters.benchmark] weights"),
+        source=source,
+        weights=_weights(spec["weights"], f"{where} weights"),
         rebalancing=Rebalancing(choice(spec, "rebalancing", {r.value for r in Rebalancing})),
-        changes=_changes(spec.get("changes", [])),
+        changes=_changes(spec.get("changes", []), f"{where} changes"),
     )
     if found.source == BLOCKS:
         for component in found.components:
             if block(component).frequency is not Frequency.MONTHLY:
                 raise ValidationError(
-                    f"[parameters.benchmark]: {component} is annual; a benchmark needs monthly "
-                    "building blocks"
+                    f"{where}: {component} is annual; a benchmark needs monthly building blocks"
                 )
-    return BenchmarkSpec(name, found)
+    return found
 
 
 def _weights(value: object, where: str) -> dict[str, float]:
@@ -153,8 +162,7 @@ def _weights(value: object, where: str) -> dict[str, float]:
     return {str(name): float(weight) for name, weight in value.items()}
 
 
-def _changes(value: object) -> tuple[WeightChange, ...]:
-    where = "[parameters.benchmark] changes"
+def _changes(value: object, where: str) -> tuple[WeightChange, ...]:
     if not isinstance(value, list):
         raise ValidationError(f"{where} must be a list of tables with from and weights")
     out = []
@@ -291,13 +299,14 @@ def compare_blocks(
     """
     composite = spec.composite
     assert composite is not None  # the caller chose this comparison
-    ends = _month_ends(dates)
+    ends = month_ends(dates)
     left: dict[pd.Period, str] = {}
-    path: CompositePath | None = None
+    found: BlockPath | None = None
     portfolio, bench = _empty("portfolio"), _empty("benchmark")
     rf = None if risk_free is None else _empty("risk_free")
     if len(ends) > 1:
-        path, left = _block_path(composite, returns, ends)
+        found, left = block_path(composite, returns, ends)
+    path = None if found is None else found.path
     if path is not None:
         closes = pd.DatetimeIndex(path.level.index)
         every = _compound(twr_returns, closes, dates)
@@ -326,9 +335,17 @@ def _month(day: object) -> pd.Period:
     return pd.Period(pd.Timestamp(day), freq="M")  # type: ignore[arg-type]
 
 
-def _block_path(
+@dataclass(frozen=True)
+class BlockPath:
+    """A composite of blocks on the month ends its blocks cover, with the blocks' values."""
+
+    values: pd.DataFrame
+    path: CompositePath
+
+
+def block_path(
     composite: Composite, returns: pd.DataFrame, ends: Mapping[pd.Period, date]
-) -> tuple[CompositePath | None, dict[pd.Period, str]]:
+) -> tuple[BlockPath | None, dict[pd.Period, str]]:
     """Return the composite on the month ends its blocks cover, and the months they do not.
 
     The months left out can only be the first or the last ones: a gap between them raises.
@@ -351,20 +368,25 @@ def _block_path(
     growth = 1.0 + monthly[names].iloc[first : last + 2].fillna(0.0)
     growth.iloc[0] = 1.0  # the opening month end
     opening = index[first]
+    values = growth.cumprod().set_axis(index[first : last + 2])
     path = composite_level(
-        growth.cumprod().set_axis(index[first : last + 2]),
+        values,
         {name: w for name, w in zip(names, force.to_numpy()[first].tolist(), strict=True) if w > 0},
         rebalancing=composite.rebalancing,
         changes=[c for c in composite.changes if c.start > opening.date()],
     )
-    return path, dict.fromkeys([*months[1 : first + 1], *months[last + 2 :]], "block")
+    return BlockPath(values, path), dict.fromkeys(
+        [*months[1 : first + 1], *months[last + 2 :]], "block"
+    )
 
 
-def _month_ends(dates: Sequence[date]) -> dict[pd.Period, date]:
+def month_ends(
+    dates: Sequence[date], what: str = "a benchmark of building blocks"
+) -> dict[pd.Period, date]:
     """Return each month's last valuation date, from the first month closed to the last.
 
     The first and the last month may be incomplete, and are then left out; a gap between them
-    raises.
+    raises, saying ``what`` needs it.
     """
     last = {_month(d): d for d in dates}
     span = pd.period_range(min(last), max(last), freq="M")
@@ -376,13 +398,13 @@ def _month_ends(dates: Sequence[date]) -> dict[pd.Period, date]:
     for month in kept:
         if month not in last:
             raise ValidationError(
-                f"no valuation date in {month}: a benchmark of building blocks is compared month "
+                f"no valuation date in {month}: {what} is compared month "
                 "by month and needs one near every month's end"
             )
         if not closed[month]:
             raise ValidationError(
                 f"the last valuation date of {month} is {last[month]}, more than "
-                f"{MONTH_END_DAYS} days before the month's end: a benchmark of building blocks "
+                f"{MONTH_END_DAYS} days before the month's end: {what} "
                 "is compared from month end to month end"
             )
     return {month: last[month] for month in kept}

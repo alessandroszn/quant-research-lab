@@ -27,6 +27,7 @@ from qrlab.experiments.schema import InputSpec
 
 __all__ = [
     "BONDS",
+    "DOLLARS",
     "GOLD",
     "INPUTS",
     "INPUT_OF",
@@ -72,6 +73,8 @@ INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 
 BONDS = frozenset({"government_bond", "inflation_linked", "credit"})
 GOLD = "gold"
+DOLLARS = "share_factors"
+"""The share factors' months and currency, among the blocks' returns."""
 _BOND_FACTOR = {
     "EUR": "euro_gov_10y",
     "GBP": "uk_gov_10y",
@@ -134,7 +137,7 @@ def _held_classes(parameters: Mapping[str, object], blocks: list[str]) -> set[st
 def dollars(index: pd.DatetimeIndex) -> BuildingBlock:
     """Return a dollar held still: its return in another currency is the exchange rate's."""
     return BuildingBlock(
-        "share_factors", "The factors' dollar", "Il dollaro dei fattori", "cash", "USD", (),
+        DOLLARS, "The factors' dollar", "Il dollaro dei fattori", "cash", "USD", (),
         "model", "a dollar held still", "",
         lambda _data: pd.Series(0.0, index=index),
     )  # fmt: skip

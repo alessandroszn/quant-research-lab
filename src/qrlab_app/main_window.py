@@ -108,7 +108,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.check", ("model_check", "model_check_panel")),  # how far to trust the models (14.4)
     ("nav.shocks", ("shock_lab",)),  # what-if shocks (14.5a)
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
-    ("nav.explain", ("explain_lab",)),  # factors, attribution, luck (22.19)
+    ("nav.explain", ("explain_lab", "explain_portfolio")),  # factors, attribution, luck (22.19)
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
     ("nav.options", ("options_lab", "option_pricing", "vol_surface", "hedging_lab")),
@@ -345,6 +345,7 @@ class MainWindow(QMainWindow):
             dialogs,
             language,
             on_report=self.open_report,
+            currency=lambda: str(self.settings.starting_values().get("currency", "EUR")),
         )
         # Built at their first visit: thirteen of them took half a second (design note 22.13).
         self.kinds = kinds
@@ -1027,9 +1028,9 @@ class MainWindow(QMainWindow):
                 return self.analysis[position]
         raise KeyError(kind)
 
-    def open_report(self, path: Path) -> None:
-        """Show a report config created on the Portfolio screen, on the report's screen."""
-        screen = self.screen_for("portfolio_report")
+    def open_report(self, path: Path, kind: str) -> None:
+        """Show a config created on the Portfolio screen, on the screen of its kind."""
+        screen = self.screen_for(kind)
         screen.open_config(path)
         self.go_to(screen)
 

@@ -241,6 +241,12 @@ SHARED: Mapping[str, _Words] = {
 }
 """Codes with one meaning wherever they are written."""
 
+_VIEWS = {
+    "as_held": ("The portfolio as held", "Il portafoglio com'è stato"),
+    "today": ("Today's funds", "I fondi di oggi"),
+}
+"""The two views of the first question on a real portfolio (22.19b)."""
+
 CODES: Mapping[str, Mapping[str, _Words]] = {
     # ------------------------------------------------------------------------ blocks, history
     "asset_class": _CLASSES,
@@ -356,6 +362,29 @@ CODES: Mapping[str, Mapping[str, _Words]] = {
         "currency": ("Exchange rate", "Cambio"),
         "costs": ("Yearly costs", "Costi annui"),
         "total": ("The whole difference", "Tutta la differenza"),
+    },
+    "explain_portfolio.portfolio": {
+        "portfolio": ("Your portfolio", "Il tuo portafoglio"),
+        "reference": ("Reference", "Riferimento"),
+    },
+    "explain_portfolio.question": {
+        "factors": ("What does it depend on?", "Da cosa dipende?"),
+        "attribution": ("Why did it do better or worse?", "Perché è andato meglio o peggio?"),
+        "difference": ("Is the difference luck?", "La differenza è fortuna?"),
+    },
+    "explain_portfolio.view": _VIEWS,
+    "explain_portfolio.holding": _VIEWS,
+    "explain_portfolio.factor": FACTORS,
+    "explain_portfolio.warning": FACTORS,
+    "explain_portfolio.segment": _CLASSES,
+    "explain_portfolio.part": {
+        "weights": ("How much of each class", "Quanto di ogni classe"),
+        "choices": ("Which ones inside the class", "Quali dentro la classe"),
+        "currency": ("Exchange rate", "Cambio"),
+        "funds": ("Your funds against their blocks", "I tuoi fondi rispetto ai mattoni"),
+        "moves": ("What you bought and sold in the month", "Cosa hai comprato e venduto nel mese"),
+        "costs": ("Costs and taxes paid", "Costi e tasse pagati"),
+        "total": ("The whole difference in return", "Tutta la differenza di rendimento"),
     },
     # --------------------------------------------------------------------------- the studies
     "phase": {
@@ -680,6 +709,7 @@ NAME_COLUMNS: frozenset[str] = frozenset(
         "candidates",
         "contract",
         "explain_lab.warning",
+        "explain_portfolio.warning",
         "factor",
         "holding",
         "index",
@@ -771,6 +801,64 @@ PHRASES: tuple[_Words, ...] = (
         "it holds only blocks used as factors: its sensitivities are its weights by construction",
         "contiene solo mattoni usati come fattori: le sue sensibilità sono i suoi pesi, per "
         "costruzione",
+    ),
+    # -------------------------------------------------------------------- explain a portfolio
+    (
+        "whole months of transactions with the factors' data: {n}, at least {n} are needed",
+        "mesi interi di operazioni con i dati dei fattori: {0}, ne servono almeno {1}",
+    ),
+    ("whole months: {n}, at least {n} are needed", "mesi interi: {0}, ne servono almeno {1}"),
+    ("no fund is held on {d}", "nessun fondo in portafoglio il {0}"),
+    (
+        "months of prices shared by today's funds and the factors: {n}, at least {n} are needed; "
+        "the shortest history is {any}'s, from {d}",
+        "mesi di prezzi in comune fra i fondi di oggi e i fattori: {0}, ne servono almeno {1}; la "
+        "storia più corta è quella di {2}, da {3}",
+    ),
+    (
+        "months of prices shared by today's funds and the factors: {n}, at least {n} are needed; "
+        "the shortest history is {any}'s, without a whole month",
+        "mesi di prezzi in comune fra i fondi di oggi e i fattori: {0}, ne servono almeno {1}; la "
+        "storia più corta è quella di {2}, senza un mese intero",
+    ),
+    (
+        "the portfolio has no whole month yet, from one month's end to the next one's",
+        "il portafoglio non ha ancora un mese intero, dalla fine di un mese a quella del seguente",
+    ),
+    (
+        "the reference's blocks have no return in the portfolio's months",
+        "i mattoni del riferimento non hanno rendimenti nei mesi del portafoglio",
+    ),
+    (
+        "the funds' blocks have no return in its months",
+        "i mattoni dei fondi non hanno rendimenti nei suoi mesi",
+    ),
+    (
+        "the blocks file does not say what these are: {any}",
+        "il file dei mattoni non dice cosa sono questi: {0}",
+    ),
+    (
+        "annual blocks cannot explain months: {any}",
+        "i mattoni annuali non possono spiegare i mesi: {0}",
+    ),
+    (
+        "the reference's blocks have no return in {any}: left out",
+        "i mattoni del riferimento non hanno rendimenti in {0}: mesi rimasti fuori",
+    ),
+    (
+        "better or worse: {any} left out, the funds' blocks have no return",
+        "meglio o peggio: {0} fuori, i mattoni dei fondi non hanno rendimenti",
+    ),
+    (
+        "its prices leave out the income it pays: its return among today's funds is too low",
+        "i suoi prezzi non contano i proventi che paga: il suo rendimento fra i fondi di oggi è "
+        "troppo basso",
+    ),
+    (
+        "it is hedged to {any} and its blocks are not: the currency part shows a risk it does not "
+        "have, and the funds part takes it back",
+        "è coperto in {0} e i suoi mattoni no: la parte del cambio mostra un rischio che non ha, "
+        "e la parte dei fondi lo toglie",
     ),
     # ------------------------------------------------------------------------------- history
     ("not enough data: 1 periods, {n} needed", "dati insufficienti: 1 periodo, ne servono {0}"),

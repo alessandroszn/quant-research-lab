@@ -8,13 +8,14 @@ balance, in the base currency, as the report computed them. Nothing is valued tw
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
 
 from qrlab.blocks import (
+    CATALOGUE,
     BlockMapping,
     block_weights,
     cash_left_out,
@@ -28,9 +29,9 @@ from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.experiments.registry import Tagged
 from qrlab.instruments.identifiers import Isin
-from qrlab.instruments.master import FUND_TYPES, Instrument
+from qrlab.instruments.master import FUND_TYPES, AssetClass, Instrument
 
-__all__ = ["BLOCKS_NOTE", "block_outputs", "read_block_mapping"]
+__all__ = ["BLOCKS_NOTE", "block_outputs", "held_classes", "read_block_mapping"]
 
 BLOCKS_NOTE = (
     "The block weights say each holding in building blocks as typed in the blocks file: an "
@@ -50,6 +51,31 @@ def read_block_mapping(path: Path) -> BlockMapping:
     for code in mapping.funds:
         Isin(code)  # refuses a typo with its reason
     return mapping
+
+
+def held_classes(
+    traded: Collection[str], instruments: Mapping[str, Instrument], mapping: BlockMapping | None
+) -> set[str]:
+    """Return the asset classes of the funds ever traded, by ISIN code (design note 22.19b).
+
+    By the blocks a fund is said in, else by its master data: bonds, and commodities whose name
+    or benchmark says gold.
+    """
+    out: set[str] = set()
+    for code in traded:
+        if mapping is not None and code in mapping.funds:
+            out |= {CATALOGUE[name].asset_class for name in mapping.funds[code]}
+            continue
+        instrument = instruments.get(code)
+        if instrument is None:
+            continue
+        if instrument.asset_class is AssetClass.FIXED_INCOME:
+            out.add("government_bond")
+        elif instrument.asset_class is AssetClass.COMMODITY and (
+            "gold" in f"{instrument.name} {instrument.benchmark}".lower()
+        ):
+            out.add("gold")
+    return out
 
 
 def _values(context: CheckContext) -> tuple[dict[str, float], dict[str, float]]:

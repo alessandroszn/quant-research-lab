@@ -29,6 +29,7 @@ __all__ = [
     "WeightChange",
     "check_component_weights",
     "composite_level",
+    "weights_held",
     "weights_in_force",
 ]
 
@@ -173,6 +174,32 @@ def composite_level(
     return CompositePath(
         pd.Series(level, index=dates, name="composite"), _table(rows, list(targets.columns))
     )
+
+
+def weights_held(values: pd.DataFrame, path: CompositePath) -> pd.DataFrame:
+    """Return the weights the composite holds after the close of each date, trades included.
+
+    ``values`` are those the ``path`` was computed on (:func:`composite_level`). The row of a
+    date is what the next period starts with.
+    """
+    after = path.rebalancings.pivot_table(
+        index="date", columns="component", values="after", fill_value=0.0
+    )
+    dates = pd.DatetimeIndex(path.level.index)
+    names = [name for name in values.columns if name in after.columns]
+    prices = values[names].to_numpy(dtype="float64")
+    out = np.zeros((len(dates), len(names)))
+    traded = {day: i for i, day in enumerate(pd.DatetimeIndex(after.index))}
+    since, target = 0, np.zeros(len(names))
+    for i, day in enumerate(dates):
+        if day in traded:
+            since, target = i, after[names].to_numpy()[traded[day]]
+        held = target > 0
+        grown = np.where(held, target * np.divide(
+            prices[i], prices[since], out=np.ones(len(names)), where=held
+        ), 0.0)  # fmt: skip
+        out[i] = grown * (path.level.iloc[since] / path.level.iloc[i])
+    return pd.DataFrame(out, index=dates, columns=names)
 
 
 def _require(row: np.ndarray, held: np.ndarray, names: pd.Index, day: pd.Timestamp) -> None:

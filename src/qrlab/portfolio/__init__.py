@@ -11,6 +11,7 @@ Modules:
 - ``ledger``: :func:`replay` into a :class:`LedgerHistory`.
 - ``valuation``: :func:`value_portfolio`, :class:`PriceSeries`, :class:`EcbConverter`.
 - ``performance``: TWR, MWR (XIRR), P&L decomposition, contribution, currency effect.
+- ``contributions``: what each holding added to the return, by period and month (22.19b).
 - ``composite``: a benchmark of several components, with stated weights (design note 20.3).
 - ``broker_import``: broker exports through an explicit :class:`BrokerMapping`.
 - ``native``: the native qrlab transactions file, read without a mapping (phase 8.8).
@@ -28,7 +29,15 @@ from qrlab.portfolio.composite import (
     WeightChange,
     check_component_weights,
     composite_level,
+    weights_held,
     weights_in_force,
+)
+from qrlab.portfolio.contributions import (
+    COSTS,
+    Contributions,
+    holding_returns,
+    monthly_contributions,
+    period_contributions,
 )
 from qrlab.portfolio.ledger import (
     CashMovement,
@@ -70,12 +79,14 @@ from qrlab.portfolio.transactions import Transaction, TransactionKind
 from qrlab.portfolio.valuation import EcbConverter, PriceSeries, Valuation, value_portfolio
 
 __all__ = [
+    "COSTS",
     "NATIVE_COLUMNS",
     "NATIVE_MAPPING",
     "BrokerImport",
     "BrokerMapping",
     "CashMovement",
     "CompositePath",
+    "Contributions",
     "Cost",
     "CurrencyEffect",
     "EcbConverter",
@@ -104,15 +115,19 @@ __all__ = [
     "contribution_by_position",
     "currency_effect",
     "external_flows_by_date",
+    "holding_returns",
     "kind_columns",
     "load_broker_mapping",
     "money_weighted_return",
+    "monthly_contributions",
     "parse_broker_csv",
     "parse_native_csv",
+    "period_contributions",
     "pnl_breakdown",
     "replay",
     "time_weighted_returns",
     "value_portfolio",
+    "weights_held",
     "weights_in_force",
     "write_native_csv",
     "xirr",
