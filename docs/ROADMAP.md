@@ -857,6 +857,9 @@ terms are read in full when its step starts.
   countries, and what the check says next to each projection.
 - **22.15 A clear app:** done. A simple and a nerd version, a new Home, a page that explains the
   parts, flat pages, no flashing windows.
+- **22.16 More data:** done. 167 blocks, with the euro continued before 1999.
+- **22.17 The results in the app's language:** done. The words in the tables, the charts' lines and
+  months, the single values and the names in the answer, translated only when they are shown.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

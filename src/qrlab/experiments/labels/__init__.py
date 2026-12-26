@@ -24,7 +24,8 @@ import re
 from collections.abc import Mapping
 
 from qrlab.blocks import CATALOGUE
-from qrlab.experiments.labels import _derivatives, _lab, _portfolio, _research, _risk
+from qrlab.experiments.labels import _account, _derivatives, _lab, _portfolio, _research, _risk
+from qrlab.experiments.labels._cells import cell_words, is_known_cell, italian_date
 from qrlab.experiments.labels._notes import ADVICE_NOTE, KIND_NOTES, Note
 from qrlab.experiments.labels._scalars import SCALARS
 from qrlab.experiments.labels._words import (
@@ -60,10 +61,14 @@ __all__ = [
     "Note",
     "TableLabels",
     "Unit",
+    "cell_words",
     "column_label",
     "format_value",
+    "is_known_cell",
+    "italian_date",
     "kind_notes",
     "scalar_label",
+    "shown_value",
     "table_title",
 ]
 
@@ -74,6 +79,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     **_derivatives.TABLES,
     **_risk.TABLES,
     **_portfolio.TABLES,
+    **_account.TABLES,
     ("study_protection", "rolls"): _lab.TABLES[("history_lab", "rolls")],
 }
 """(kind, table) -> its title and the columns that differ from :data:`COMMON`."""
@@ -94,6 +100,7 @@ _BIN = re.compile(r"^bin_(?P<bin>\d+)$")
 _WEIGHT = re.compile(r"^weight_(?P<block>.+)$")
 _VALUE = re.compile(r"^value_(?P<ccy>[A-Z]{3})$")
 _AFTER = re.compile(r"^after_(?P<days>\d+)_days$")  # 22.10c: the what-if tables
+_REGIME = re.compile(r"^(?P<what>filtered|smoothed) regime (?P<n>\d+)$")  # 22.17
 _POINTS = re.compile(r"^volatility_(?P<way>plus|minus)_(?P<points>[\d.]+)$")
 _SERIES = {
     "real": ("real", "reale", M), "nominal": ("nominal", "nominale", M),
@@ -157,6 +164,14 @@ def column_label(kind: str, table: str, column: str) -> Label | None:
         return COMMON[column]
     if (rule := _rule(column)) is not None:
         return rule
+    if spec is not None and spec.others is not None and (match := _REGIME.match(column)):
+        n = match["n"]
+        if match["what"] == "smoothed":
+            return _l(
+                f"Regime {n}, with all the data", f"Regime {n}, con tutti i dati", spec.others
+            )
+        return _l(f"Regime {n}, with the data to that day",
+                  f"Regime {n}, con i dati fino a quel giorno", spec.others)  # fmt: skip
     if spec is not None and spec.others is not None:
         # A name in lower case is a config's; one in capitals (Mkt-RF) is the source's own.
         shown = readable_name(column) if column == column.lower() else column
@@ -199,6 +214,8 @@ def format_value(value: object, unit: Unit, language: str) -> str:
     """Write a value in its unit and language; text and missing values as they are."""
     if value is None:
         return ""
+    if isinstance(value, float) and math.isnan(value):  # an empty cell, of text or of numbers
+        return "—"
     lang = Language.IT if language == "it" else Language.EN
     style = style_for(lang)
     if unit is Unit.BOOL or isinstance(value, bool) or type(value).__name__ == "bool_":
@@ -218,8 +235,6 @@ def format_value(value: object, unit: Unit, language: str) -> str:
     if unit in (Unit.TEXT, Unit.NAME) or not isinstance(value, numbers.Real):
         return str(value)
     number = float(value)
-    if math.isnan(number):
-        return "—"
     if math.isinf(number):
         return "∞" if number > 0 else "-∞"
     if unit is Unit.PERCENT:
@@ -234,6 +249,44 @@ def format_value(value: object, unit: Unit, language: str) -> str:
     if unit is Unit.PVALUE:
         return format_number(number, 3, style=style)
     return format_significant(number, 4, style=style)
+
+
+_NOT_BLOCKS = frozenset({"inflation", "(unmapped)"})  # an own series keeps its key as it is
+
+
+def shown_value(
+    kind: str, table: str, column: str, value: object, unit: Unit, language: str
+) -> str:
+    """Write a value of a run for a reader: a recorded text in words, a number in its unit.
+
+    Parameters
+    ----------
+    kind, table, column
+        Where the value was written; a scalar has the table ``"scalars"`` (:func:`cell_words`).
+    value
+        The value as recorded.
+    unit
+        The unit of its column's or scalar's label.
+    language
+        ``"it"`` or ``"en"``.
+
+    Returns
+    -------
+    str
+        The text to show. A recorded text without words of its own is shown as
+        :func:`format_value` writes it.
+    """
+    if (
+        isinstance(value, str)
+        and unit in (Unit.TEXT, Unit.NAME)
+        and is_known_cell(kind, table, column, value)
+    ):
+        return cell_words(kind, table, column, value, language)
+    shown = format_value(value, unit, language)
+    if (unit is Unit.SETTING and shown == value) or (unit is Unit.BLOCK and shown in _NOT_BLOCKS):
+        # Not a setting's choice but a leg's name; the library's own rows among the blocks.
+        return cell_words(kind, table, column, shown, language)
+    return shown
 
 
 def kind_notes(kind: str, language: str) -> tuple[str, ...]:

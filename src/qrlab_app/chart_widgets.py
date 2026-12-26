@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.labels import italian_date
 from qrlab_app import preferences
 from qrlab_app.charts import ChartModel
 from qrlab_app.controls import show_when, small_button
@@ -45,9 +46,11 @@ from qrlab_app.theme import Palette, current_font_family, current_palette
 if TYPE_CHECKING:  # Matplotlib is imported with the first chart: it is slow (22.13)
     from matplotlib.backend_bases import MouseEvent
     from matplotlib.collections import PolyCollection
+    from matplotlib.dates import AutoDateLocator
     from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.text import Annotation
+    from matplotlib.ticker import Formatter
 
 __all__ = [
     "CHART_HEIGHTS",
@@ -80,6 +83,25 @@ _PLAIN_TICKS = 10  # points: the numbers on a plain chart's axes and legend
 _BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
 _MARK = "#D55E00"
 _LEGEND_WIDTH = 120  # characters: how much a row of the legend holds
+
+
+def _date_axis(locator: AutoDateLocator, language: str) -> Formatter:
+    """Return the dates' axis, its months in the language (``lug`` for ``Jul``, 22.17).
+
+    Matplotlib writes the months of the process's locale, English here. Setting another locale
+    would change the numbers of the whole program; the months are put in words afterwards.
+    """
+    import matplotlib.dates as mdates
+
+    class ItalianDates(mdates.ConciseDateFormatter):
+        def format_ticks(self, values: list[float]) -> list[str]:
+            labels = super().format_ticks(values)
+            return [italian_date(label) for label in labels]
+
+        def get_offset(self) -> str:
+            return italian_date(super().get_offset())
+
+    return ItalianDates(locator) if language == "it" else mdates.ConciseDateFormatter(locator)
 
 
 class ChartView(QWidget):
@@ -219,7 +241,7 @@ class ChartView(QWidget):
         else:
             locator = mdates.AutoDateLocator()
             axes.xaxis.set_major_locator(locator)
-            axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+            axes.xaxis.set_major_formatter(_date_axis(locator, self.language))
         axes.yaxis.set_major_formatter(
             FuncFormatter(lambda value, _: chart.axis_text(float(value), self.language))
         )

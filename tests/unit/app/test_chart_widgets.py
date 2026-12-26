@@ -22,11 +22,17 @@ from qrlab.experiments import run_experiment
 from qrlab.experiments.answers import ANSWERS
 from qrlab.experiments.headlines import chart_plan
 from qrlab.experiments.kinds import KINDS
-from qrlab.experiments.labels import Unit
-from qrlab_app.chart_widgets import COLOURS, ChartView
-from qrlab_app.charts import MAX_LINES, ChartModel, column_names
+from qrlab.experiments.labels import (
+    Unit,
+    column_label,
+    is_known_cell,
+    scalar_label,
+    shown_value,
+)
+from qrlab_app.chart_widgets import COLOURS, ChartView, _date_axis
+from qrlab_app.charts import MAX_LINES, ChartModel, _group_names, column_names
 from qrlab_app.viewmodels import ResultView, TableView, load_result
-from qrlab_app.widgets import ResultsPanel
+from qrlab_app.widgets import FrameModel, ResultsPanel, _scalar_row
 
 ROOT = Path(__file__).parents[3]
 CONFIGS = ROOT / "configs" / "experiments"
@@ -139,12 +145,82 @@ def test_which_outputs_are_charts(tmp_path: Path, name: str, expected: list[str]
         assert sorted(name for name, chart in drawn.items() if chart is not None) == expected
         for table in view.tables:
             _speaks(drawn[table.name], table.frame)
+        _names_its_groups(view, language)
     # Every example of a kind with a sentence gets one (design note 14.6b, R9).
     assert view.kind in ANSWERS
     assert view.answer is not None
+    assert _without_words(view) == []
 
 
-OWN_NAMES = {"const", "Mkt-RF", "SMB", "HML"}  # a source's own names, shown as they are
+def _names_its_groups(view: ResultView, language: str) -> None:
+    """Check that the main chart names its lines with the words of its table's cells."""
+    plan = view.chart
+    if plan is None or plan.by is None:
+        return
+    frame = next(t.frame for t in view.tables if t.name == plan.table)
+    chart = ChartModel.for_main(view.kind, plan, frame, language)
+    if chart is None:
+        return
+    for group in map(str, frame[plan.by].unique()):
+        if is_known_cell(view.kind, plan.table, plan.by, group):
+            words = shown_value(view.kind, plan.table, plan.by, group, Unit.TEXT, language)
+            assert any(line.startswith(words + " · ") for line in chart.columns), group
+
+
+# What stays as recorded in an Italian result (design note 22.17, section D), and why.
+STAYS = {
+    "name", "name_en", "name_it", "benchmark",  # a fund's or an index's own name
+    "sources",  # the names of the data sets
+    "issuer", "security",  # a company's own name
+    "description",  # typed in the config
+    "asset", "coefficient", "account",  # a source's own names, in capitals
+}  # fmt: skip
+CODES_OF_THE_WORLD = re.compile(
+    r"\d{4}(-\d{2}){0,2}"  # a year, a month, a day
+    r"|[A-Z]{2,3}"  # a country, a currency
+    r"|[A-Z]{2}[A-Z0-9]{9}\d"  # an ISIN
+    r"|[-+\d.,]+"  # a number written as text
+    r"|True|False|inf"
+)
+
+
+def _without_words(view: ResultView) -> list[tuple[str, str, str]]:
+    """Return the recorded texts an Italian table or list of values would show in English.
+
+    A new analysis that writes an English word without its Italian one fails here.
+    """
+    found = []
+    cells = [
+        (t.name, str(column), value)
+        for t in view.tables
+        for column, values in t.frame.reset_index().items()
+        for value in values.unique()
+    ]
+    cells += [("scalars", name, value) for name, value, _ in view.scalars]
+    for table, column, value in cells:
+        if not isinstance(value, str) or not value or CODES_OF_THE_WORLD.fullmatch(value):
+            continue
+        scalar = table == "scalars"
+        label = scalar_label(column) if scalar else column_label(view.kind, table, column)
+        unit = None if label is None else label.unit
+        if unit in (Unit.NAME, Unit.BLOCK):
+            continue  # a name of the config, or a block's own
+        if unit is Unit.SETTING:
+            if shown_value(view.kind, table, column, value, unit, "it") == value:
+                found.append((table, column, value))
+        elif column not in STAYS and not is_known_cell(view.kind, table, column, value):
+            found.append((table, column, value))
+    return found
+
+
+def test_the_guard_finds_an_english_word() -> None:
+    frame = pd.DataFrame({"note": ["not recovered by the end of the data", "a new sentence"]})
+    tables = (TableView("coverage", "descriptive", frame),)
+    view = ResultView(Path("out"), "succeeded", None, tables, (), (), None, kind="shock_lab")
+    assert _without_words(view) == [("coverage", "note", "a new sentence")]
+
+
+OWN_NAMES = {"Mkt-RF", "SMB", "HML"}  # a source's own names, shown as they are
 
 
 def _speaks(chart: ChartModel | None, frame: pd.DataFrame) -> None:
@@ -213,6 +289,73 @@ def test_names_that_read_the_same_stay_apart() -> None:
     assert names["calm"] == "Calm"
     assert len(set(names.values())) == 3
     assert names["least_risk"].endswith("(least_risk)")
+
+
+def test_the_lines_of_a_chart_are_in_the_language_of_the_app() -> None:
+    dates = ["2020-01-31", "2020-02-29"] * 2
+    frame = pd.DataFrame(
+        {"method": ["historical"] * 2 + ["filtered_historical"] * 2, "var": [0.1, 0.2, 0.3, 0.4]},
+        index=pd.Index(dates, name="date"),
+    )
+    lines = {}
+    for language in ("it", "en"):
+        said = _group_names("risk_report", "var_path", frame["method"], "", Unit.TEXT, language)
+        chart = ChartModel.from_dated_long(frame, "method", {"var": "VaR"}, said)
+        assert chart is not None
+        lines[language] = [name.split(" · ")[0] for name in chart.columns]
+    assert lines["it"] == ["Simulazione storica", "Simulazione storica filtrata"]
+    assert lines["en"] == ["Historical simulation", "Filtered historical simulation"]
+
+
+def test_the_curves_of_a_chart_are_in_the_language_of_the_app() -> None:
+    frame = pd.DataFrame(
+        {"hedger": ["Fixed dates"] * 2 + ["Heston's delta"] * 2, "width": [1.0, 2.0, 3.0, 4.0]},
+        index=pd.Index([0.1, 0.2, 0.1, 0.2], name="cost"),
+    )
+    said = _group_names("hedging_lab", "frontier", frame["hedger"], "", Unit.TEXT, "it")
+    chart = ChartModel.from_curves(frame, "hedger", "width", x_name="cost", group_names=said)
+    assert chart is not None
+    assert list(chart.columns) == ["Date fisse", "Delta di Heston"]
+
+
+def test_the_months_of_the_axis_are_in_the_language_of_the_app() -> None:
+    dates = [date(2020, month, 1) for month in (5, 6, 7, 8, 9)]
+    labels = {}
+    for language in ("it", "en"):
+        axis = _date_axis(mdates.AutoDateLocator(), language)  # type: ignore[no-untyped-call]
+        labels[language] = axis.format_ticks(mdates.date2num(dates).tolist())  # type: ignore[no-untyped-call]
+    assert labels["en"] == ["May", "Jun", "Jul", "Aug", "Sep"]
+    assert labels["it"] == ["mag", "giu", "lug", "ago", "set"]
+
+
+def test_the_cells_and_the_single_values_are_in_the_language_of_the_app(
+    qapp: QApplication,
+) -> None:
+    frame = pd.DataFrame(
+        {"method": ["filtered_historical"], "note": ["no exceedance: Z1 is not defined"]}
+    )
+    for language, words in (
+        ("it", ("Simulazione storica filtrata", "nessun superamento: Z1 non è definito")),
+        ("en", ("Filtered historical simulation", "no exceedance: Z1 is not defined")),
+    ):
+        model = FrameModel(frame, language, "risk_report", "var_es")
+        cells = [model.data(model.index(0, column)) for column in range(model.columnCount())]
+        assert tuple(cells) == words
+    # The model shows the words; the table keeps what the run recorded.
+    assert frame.loc[0, "method"] == "filtered_historical"
+    best = "RMW | cap 5 | cost 0 bp"
+    row = _scalar_row("study_volatility_managed", "dsr_best_variant", best, "", "it")
+    assert row == ("Variante migliore", "RMW | tetto 5 | costo 0 pb", "")
+
+
+def test_a_tab_keeps_the_and_sign_of_its_title(qapp: QApplication) -> None:
+    """Qt reads one "&" as a shortcut: "P&L" was shown as "PL"."""
+    frame = pd.DataFrame({"pnl_mid": [0.0, 1.0], "density": [0.1, 0.2]})
+    tables = (TableView("distribution", "descriptive", frame),)
+    view = ResultView(Path("out"), "success", None, tables, (), (), None, kind="hedging_lab")
+    panel = ResultsPanel("it", lambda _path: None)
+    panel.show_result(view)
+    assert "P&&L" in panel.tabs.tabText(0)
 
 
 def test_a_group_that_is_a_number_is_written_as_one() -> None:

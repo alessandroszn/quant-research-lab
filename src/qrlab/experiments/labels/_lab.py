@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from qrlab.experiments.labels._account import ACCOUNT, EXPOSURE
 from qrlab.experiments.labels._words import (
     _COPULA_FIT,
     _GRID_COLUMNS,
@@ -39,7 +40,12 @@ _PROBLEM = _l("Why it has no figures", "Perché non ha numeri", T)
 TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("future_lab", "assumptions"): TableLabels("Assumptions", "Ipotesi"),
     ("future_lab", "candidates"): TableLabels("Candidates' outcomes", "Esiti dei candidati"),
-    ("future_lab", "correlation"): TableLabels("Correlations", "Correlazioni", others=C),
+    ("future_lab", "correlation"): TableLabels(
+        "Correlations",
+        "Correlazioni",
+        {"inflation": _l("Inflation", "Inflazione", C)},
+        others=C,
+    ),
     ("future_lab", "copula_fit"): _COPULA_FIT,
     ("future_lab", "regime_fit"): _REGIME_FIT,
     ("future_lab", "regime_moments"): _REGIME_MOMENTS,
@@ -130,6 +136,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Path",
         "Percorso",
         {
+            **EXPOSURE,
             "net_without": _l(
                 "Net value without protection",
                 "Valore netto senza protezione",
@@ -242,7 +249,11 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         },
     ),
     ("asset_history", "summary"): TableLabels("Summary", "Sintesi"),
-    ("asset_history", "coverage"): TableLabels("Blocks and sources", "Mattoni e fonti"),
+    ("asset_history", "coverage"): TableLabels(
+        "Blocks and sources",
+        "Mattoni e fonti",
+        {"own_from": _l("Your file from", "Il tuo file dal", T)},
+    ),
     ("asset_history", "growth"): TableLabels("Growth of 1", "Crescita di 1", others=IDX),
     ("asset_history", "returns"): TableLabels("Returns", "Rendimenti", others=P),
     ("asset_history", "against_blocks"): TableLabels(
@@ -459,6 +470,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "The strategies side by side",
         "Le strategie a confronto",
         {
+            **ACCOUNT,
             "strategy": _STRATEGY,
             "sample": _l(
                 "Sample",

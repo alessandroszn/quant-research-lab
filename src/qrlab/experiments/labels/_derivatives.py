@@ -769,7 +769,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Le tue opzioni, una per una",
         {
             "leg": _l("Option", "Opzione", S),
-            "side": _l("You", "Tu", S),
+            "side": _l("You", "Tu", T),
             "quantity": _l("How many", "Quante", N),
             "type": _l("Type", "Tipo", S),
             "style": _l("Exercise", "Esercizio", S),

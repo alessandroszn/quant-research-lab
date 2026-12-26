@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **The results wholly in the app's language** (step 22.17, design note
+  `docs/design/22.17-all-in-italian.md`).
+  - **In the app:** the words that a run writes in its tables ("not recovered", `filtered_historical`,
+    "hedged at 20 %, every 5 days"), the lines and the months of the charts, the single values and the
+    names in the Italian answer. The codes read as words in English too.
+  - **Only when shown:** the runs' files, the HTML reports and the command line are the same to the
+    byte. A text the app does not know stays as recorded.
+  - **Headers and titles** that some optional tables of `portfolio_report`, and the tables of loans,
+    swaps, currency hedging and taxes, did not have.
+  - **In the library:** `cell_words`, `is_known_cell` and `shown_value` in `qrlab.experiments.labels`.
+    A test opens every example and fails on a text without words.
 - **Stochastic local volatility, a model between local volatility and Heston** (step 21.6, design note
   `docs/design/21.6-stochastic-local-volatility.md`).
   - **In the library:** `calibrate_leverage` finds by particles the function that makes Heston
@@ -560,6 +571,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Two texts of the app's results:** an empty cell in a column of text showed `nan` (now a dash), and a
+  tab's title lost its "&" ("PL" for "P&L").
 - **The app's details charts named their lines and axes by the tables' columns** (`local_volatility`,
   `mixing`), beside a table whose headers were translated. They now have the headers' words in the
   app's language, and percentages and money in their unit when every line has the same one. Names from

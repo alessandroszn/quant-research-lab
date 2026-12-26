@@ -25,7 +25,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from qrlab.experiments.labels import Label, Unit, column_label, format_value, scalar_label
+from qrlab.experiments.labels import (
+    Label,
+    Unit,
+    column_label,
+    scalar_label,
+    shown_value,
+)
 
 __all__ = [
     "DATED_LONG_CHARTS",
@@ -328,10 +334,11 @@ def _text(value: object) -> str:
 
 
 def _shown(kind: str, table: str, column: str, value: object, language: str) -> str:
-    """Return a naming cell in ``language``: a block by its name, anything else as text."""
+    """Return a naming cell in ``language``: a block by its name, a text in words (22.17)."""
     label = column_label(kind, table, column)
-    if label is not None and label.unit in (Unit.BLOCK, Unit.NAME):
-        return format_value(value, label.unit, language)
+    unit = Unit.TEXT if label is None else label.unit
+    if isinstance(value, str) or unit in (Unit.BLOCK, Unit.NAME):
+        return shown_value(kind, table, column, value, unit, language)
     return _text(value)
 
 

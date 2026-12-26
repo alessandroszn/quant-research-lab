@@ -35,7 +35,14 @@ from qrlab.experiments.headlines import (
     WIDE_CHARTS,
     ChartPlan,
 )
-from qrlab.experiments.labels import Label, Unit, column_label, format_value
+from qrlab.experiments.labels import (
+    Label,
+    Unit,
+    column_label,
+    format_value,
+    is_known_cell,
+    shown_value,
+)
 from qrlab_app.display import cell_text, date_text, readable_name, readable_names
 
 __all__ = ["MAX_LINES", "ChartModel", "column_names"]
@@ -75,11 +82,13 @@ def column_names(
     return names, {c: label.unit for c, label in labels.items() if label is not None}
 
 
-def _group_names(values: pd.Series, name: str, unit: Unit | None, language: str) -> dict[str, str]:
-    """Return the words of a long table's groups, by their text.
+def _group_names(
+    kind: str, table: str, values: pd.Series, name: str, unit: Unit | None, language: str
+) -> dict[str, str]:
+    """Return the words of a long table's groups, by their text, as its cells have them.
 
-    A number is written in its unit after the column's words (``Years 0.04``), unless two would
-    then read the same.
+    A number is written in its unit after the column's words (``Years 0.04``). Two groups that
+    would then read the same keep their text.
     """
     groups = list(dict.fromkeys(values))
     raw = [str(g) for g in groups]
@@ -87,7 +96,15 @@ def _group_names(values: pd.Series, name: str, unit: Unit | None, language: str)
         written = [f"{name} {format_value(g, unit, language)}" for g in groups]
         if len(set(written)) == len(raw):
             return dict(zip(raw, written, strict=True))
-    return readable_names(raw)
+    column = str(values.name)
+    shown = readable_names(raw)
+    said = {
+        g: shown_value(kind, table, column, g, unit or Unit.TEXT, language)
+        if unit is Unit.BLOCK or is_known_cell(kind, table, column, g)
+        else shown[g]
+        for g in raw
+    }
+    return said if len(set(said.values())) == len(raw) else shown
 
 
 def _shared_unit(columns: Sequence[str], units: Mapping[str, Unit]) -> Unit | None:
@@ -196,12 +213,18 @@ class ChartModel:
             return replace(chart, unit=_shared_unit(drawn, units))
         if (kind, table) in DATED_LONG_CHARTS:
             by = DATED_LONG_CHARTS[(kind, table)]
-            chart = cls.from_dated_long(frame, by, names)
+            if by not in frame.columns:
+                return None
+            groups = _group_names(kind, table, frame[by], names[by], units.get(by), language)
+            chart = cls.from_dated_long(frame, by, names, groups)
             held = [c for c in map(str, frame.columns) if c != by]
             return None if chart is None else replace(chart, unit=_shared_unit(held, units))
         if (kind, table) in CURVE_CHARTS:
             by, column = CURVE_CHARTS[(kind, table)]
-            chart = cls.from_curves(frame, by, column, x_name=x_name)
+            if by not in frame.columns:
+                return None
+            groups = _group_names(kind, table, frame[by], names[by], units.get(by), language)
+            chart = cls.from_curves(frame, by, column, x_name=x_name, group_names=groups)
             unit = units.get(column)
             return None if chart is None else replace(chart, unit=unit, x_unit=x_unit)
         if (kind, table) in WIDE_CHARTS:
@@ -217,20 +240,27 @@ class ChartModel:
             return None
         chart = cls.from_long(frame, by, columns, names, x_name=x_name, x_unit=x_unit,
                               unit=_shared_unit(columns, units),
-                              group_names=_group_names(frame[by], names[by], units.get(by),
-                                                       language))  # fmt: skip
+                              group_names=_group_names(kind, table, frame[by], names[by],
+                                                       units.get(by), language))  # fmt: skip
         if chart is None or (kind, table) not in LOG_AXES:
             return chart
         return replace(chart, log_x=True)
 
     @classmethod
     def from_curves(
-        cls, frame: pd.DataFrame, by: str, column: str, *, x_name: str
+        cls,
+        frame: pd.DataFrame,
+        by: str,
+        column: str,
+        *,
+        x_name: str,
+        group_names: Mapping[str, str] | None = None,
     ) -> ChartModel | None:
         """Return one line per value of ``by`` through its own points (width against cost, 21.5).
 
         The index is the x value, and the groups need not share theirs: the grid is every x of
-        the table, and a line is not a number at the others' values. ``None`` when a column is
+        the table, and a line is not a number at the others' values. ``group_names`` labels the
+        groups (by default their text as words). ``None`` when a column is
         missing, the index is not numbers, a group has one x twice, or there are fewer than two
         x values.
         """
@@ -243,7 +273,7 @@ class ChartModel:
             return None
         series: dict[str, tuple[float, ...]] = {}
         groups = list(dict.fromkeys(str(g) for g in frame[by]))
-        shown = readable_names(groups)
+        shown = readable_names(groups) if group_names is None else group_names
         for group in groups:
             rows = frame[frame[by].astype(str) == group]
             points = dict(zip((float(x) for x in rows.index), rows[column], strict=True))
@@ -254,11 +284,16 @@ class ChartModel:
 
     @classmethod
     def from_dated_long(
-        cls, frame: pd.DataFrame, by: str, names: Mapping[str, str]
+        cls,
+        frame: pd.DataFrame,
+        by: str,
+        names: Mapping[str, str],
+        group_names: Mapping[str, str] | None = None,
     ) -> ChartModel | None:
         """Return one line per value of ``by`` and numeric column, over the dates of the index.
 
-        ``names`` labels the columns (a column without a label keeps its name). A line that is
+        ``names`` labels the columns (a column without a label keeps its name) and
+        ``group_names`` the groups (by default their text as words). A line that is
         zero at every date is left out, and the chart opens on the first group. ``None`` when a
         group is not a dated series of its own or the groups do not share their dates.
         """
@@ -267,7 +302,7 @@ class ChartModel:
         dates: tuple[date, ...] = ()
         series: dict[str, tuple[float, ...]] = {}
         groups = list(dict.fromkeys(str(g) for g in frame[by]))
-        shown = readable_names(groups)
+        shown = readable_names(groups) if group_names is None else group_names
         for group in groups:
             rows = cls.from_frame(frame[frame[by].astype(str) == group].drop(columns=by), names)
             if rows is None or (dates and rows.dates != dates):
@@ -375,6 +410,32 @@ class ChartModel:
         return cls(dates, tuple(series), series)
 
     @classmethod
+    def for_main(
+        cls, kind: str, plan: ChartPlan, frame: pd.DataFrame, language: str
+    ) -> ChartModel | None:
+        """Return a run's main chart from its table, its lines named by the labels and words."""
+        names, units = column_names(kind, plan.table, frame, language)
+        marks = None if plan.markers is None else column_label(kind, plan.table, plan.markers)
+        x_unit = None
+        if plan.by is not None or pd.api.types.is_numeric_dtype(frame.index):
+            # a numeric axis: the index's own label and unit (17.1c)
+            x_unit = units.get(str(frame.index.name))
+        words = None
+        if plan.by is not None:
+            by = plan.by
+            words = _group_names(kind, plan.table, frame[by], names[by], units.get(by), language)
+        return cls.from_plan(
+            frame,
+            plan,
+            names,
+            unit=units.get(plan.lines[0]),
+            markers_label="" if marks is None else marks.text(language),
+            references=[(r.axis, r.text(language), value) for r, value in plan.references],
+            x_unit=x_unit,
+            group_names=words,
+        )
+
+    @classmethod
     def from_plan(
         cls,
         frame: pd.DataFrame,
@@ -385,16 +446,18 @@ class ChartModel:
         markers_label: str,
         references: Sequence[tuple[str, str, object]],
         x_unit: Unit | None = None,
+        group_names: Mapping[str, str] | None = None,
     ) -> ChartModel | None:
         """Return a kind's main chart as its plan declares it; ``names`` labels the lines.
 
+        ``group_names`` labels a long table's groups (by default their text as words).
         A line in the plan's ``flip`` is drawn with its sign changed and its label starts with
         a minus sign, so what is drawn is what is said.
         """
         if plan.by is not None:  # a long table over a numeric axis (17.1c)
             x_label = names.get(str(frame.index.name), str(frame.index.name))
             return cls.from_long(frame, plan.by, plan.lines, names, x_name=x_label,
-                                 x_unit=x_unit, unit=unit)  # fmt: skip
+                                 x_unit=x_unit, unit=unit, group_names=group_names)  # fmt: skip
         base = cls.from_frame(frame[list(plan.lines)])
         if base is None:  # a line per column over a numeric axis (22.10c), if it is one
             x_label = names.get(str(frame.index.name), str(frame.index.name))

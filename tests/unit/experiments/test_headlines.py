@@ -79,10 +79,10 @@ def test_a_row_filter_and_a_template(tmp_path: Path) -> None:
     })  # fmt: skip
     found = headlines(_run(tmp_path / "a", "model_check", tables={"coverage": coverage}))
     assert [(h.it, h.value) for h in found] == [
-        ("normal (orizzonte 1 a.): la banda del 90 % ha contenuto", 0.86),
-        ("blocks (orizzonte 5 a.): la banda del 90 % ha contenuto", 0.88),
+        ("Normale (orizzonte 1 a.): la banda del 90 % ha contenuto", 0.86),
+        ("Mesi passati riestratti (orizzonte 5 a.): la banda del 90 % ha contenuto", 0.88),
     ]
-    assert found[1].en == "blocks (5-year horizon): the 90% band held"
+    assert found[1].en == "Past months drawn again (5-year horizon): the 90% band held"
     # Only the candidates of the construction lab, not the constructed portfolios.
     portfolios = pd.DataFrame({"portfolio": ["mine", "hrp"], "source": ["candidate", "method"],
                                "annual_volatility": [0.09, 0.03]})  # fmt: skip

@@ -176,7 +176,8 @@ def test_the_run_says_what_it_did(run: tuple[Path, dict[str, Any]]) -> None:
     assert "Between local volatility and Heston, up_and_out_120 is worth from" in found.en
     assert "the quotes do not say where" in found.en
     assert "these models are off by at most" in found.en
-    assert "Tra volatilità locale e Heston, up_and_out_120 vale da" in found.it
+    # In words, as the tables show it (design note 22.17); the English sentence stays as recorded.
+    assert "Tra volatilità locale e Heston, «Up and out 120» vale da" in found.it
 
 
 def test_a_weight_that_misses_the_surface_gives_no_value(tmp_path: Path) -> None:
