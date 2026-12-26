@@ -38,6 +38,7 @@ _EN = {
     "nav.check": "Trust in the models",
     "nav.shocks": "What if",
     "nav.construction": "Construction",
+    "nav.explain": "Explain the results",
     "nav.backtests": "Backtests and studies",
     "nav.data": "Data",
     "nav.activity": "Activity",
@@ -60,6 +61,7 @@ _EN = {
     "nav.optimiser.question": "Portfolio weights by a construction method, in sample.",
     "nav.options.question": "What is an option worth, and how does its value move?",
     "nav.premia.question": "What does a unit of exposure to a factor earn across portfolios?",
+    "nav.explain.question": "What does a portfolio depend on, why did it do better, is it luck?",
     "nav.backtests.question": "Strategies tested on history, and the reproduced studies.",
     "nav.data.question": "The data files of this working folder: source, date and terms.",
     "nav.activity.question": "The analyses running now, and every analysis run so far.",
@@ -317,6 +319,8 @@ _EN = {
     "not quotes.",
     "help.nav.optimiser": "Portfolio optimisation on your returns: its figures are in sample, "
     "so they flatter what comes next.",
+    "help.nav.explain": "Portfolios against a reference: the factors they depend on, where the "
+    "difference in return comes from, and whether it may be luck.",
     "help.nav.backtests": "Backtests and studies: rules tested on the past, gross and net, with "
     "their timing and costs stated.",
     "help.nav.data": "The data in this working folder, where it came from and its terms; what "
@@ -788,6 +792,7 @@ _IT = {
     "nav.check": "Affidabilità dei modelli",
     "nav.shocks": "E se…",
     "nav.construction": "Costruzione",
+    "nav.explain": "Spiega i risultati",
     "nav.backtests": "Backtest e studi",
     "nav.data": "Dati",
     "nav.activity": "Attività",
@@ -810,6 +815,7 @@ _IT = {
     "nav.optimiser.question": "Pesi di portafoglio da un metodo di costruzione, in campione.",
     "nav.options.question": "Quanto vale un'opzione, e come si muove il suo valore?",
     "nav.premia.question": "Quanto rende un'unità di esposizione a un fattore tra i portafogli?",
+    "nav.explain.question": "Da cosa dipende un portafoglio, perché è andato meglio, è fortuna?",
     "nav.backtests.question": "Strategie provate sulla storia, e gli studi riprodotti.",
     "nav.data.question": "I file di dati di questa cartella: fonte, data e condizioni d'uso.",
     "nav.activity.question": "Le analisi in corso ora, e tutte quelle eseguite finora.",
@@ -1081,6 +1087,8 @@ _IT = {
     "strategie al variare dello spot: valori di modello, non quotazioni.",
     "help.nav.optimiser": "Ottimizzazione di portafoglio sui tuoi rendimenti: le cifre sono nel "
     "campione, quindi abbelliscono quello che verrà.",
+    "help.nav.explain": "Portafogli a confronto con un riferimento: i fattori da cui dipendono, da "
+    "dove viene la differenza di rendimento e se può essere fortuna.",
     "help.nav.backtests": "Backtest e studi: regole provate sul passato, al lordo e al netto, con "
     "tempi e costi dichiarati.",
     "help.nav.data": "I dati di questa cartella, da dove vengono e i loro termini d'uso; cosa "

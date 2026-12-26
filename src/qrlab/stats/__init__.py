@@ -46,7 +46,12 @@ from qrlab.stats.cross_section import (
     cross_sectional_premia,
     fama_macbeth,
 )
-from qrlab.stats.factors import FactorResult, FactorSet, factor_exposures
+from qrlab.stats.factors import (
+    FactorResult,
+    FactorSet,
+    factor_exposures,
+    factors_in_currency,
+)
 from qrlab.stats.multiple_testing import (
     Correction,
     CorrectionResult,
@@ -96,6 +101,7 @@ __all__ = [
     "contrast",
     "cross_sectional_premia",
     "factor_exposures",
+    "factors_in_currency",
     "fama_macbeth",
     "fixed_effects_ols",
     "grs_test",

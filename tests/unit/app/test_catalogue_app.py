@@ -71,8 +71,8 @@ def test_file_names() -> None:
 def test_readable_without_a_folder(qapp: QApplication) -> None:
     window = _window(None)
     page = window.catalogue
-    assert len(_shown(window)) == 84
-    assert page.count.text() == "84 of 84"
+    assert len(_shown(window)) == 87
+    assert page.count.text() == "87 of 87"
     one = page.cards["shock_lab"]
     assert one.badge.text() == ""  # nothing is known about a folder that is not open
     assert one.button.text() == "Try"

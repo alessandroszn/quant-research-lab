@@ -572,3 +572,56 @@ def test_the_command_line_prints_it(tmp_path: Path, capsys: pytest.CaptureFixtur
         "answer: The annual volatility is 8.2%; in the backtest, losses went past the VaR 4 "
         "times, against 3 expected."
     )  # the example's own numbers, as its cards show them
+
+
+# ------------------------------------------------------------------------- the explain lab (22.19)
+_REST = {"portfolio": ["mine"], "r_squared": [0.96], "unexplained": [0.0025], "lower": [-0.0079],
+         "upper": [0.0128]}  # fmt: skip
+_PARTS = {
+    "portfolio": ["mine"] * 4,
+    "part": ["weights", "choices", "currency", "total"],
+    "segment": ["gold", "equity", "USD", None],
+    "effect": [0.638, 0.066, 0.04, 0.744],
+}
+_SUMMARY = {"portfolio": ["mine", "reference"], "annualised_return": [0.085, 0.074]}
+
+
+def _luck(**change: list[float]) -> pd.DataFrame:
+    rows = {"portfolio": ["mine", "other"], "sharpe": [0.82, 1.4], "reference_sharpe": [0.76, 0.76],
+            "pvalue": [0.44, 0.01], "adjusted_pvalue": [0.44, 0.02]}  # fmt: skip
+    return pd.DataFrame({**rows, **change})
+
+
+def test_the_explain_lab_answers_what_was_asked(tmp_path: Path) -> None:
+    tables = {"unexplained": pd.DataFrame(_REST), "attribution": pd.DataFrame(_PARTS),
+              "summary": pd.DataFrame(_SUMMARY), "difference": _luck()}  # fmt: skip
+    folder = _run(tmp_path / "all", "explain_lab", tables=tables, parameters={"confidence": 0.95})
+    found = _check(answer(folder), folder)
+    assert found.en == (
+        "Mine made 8.5% a year, the reference 7.4%; what counted most is how much gold it holds "
+        "(63.8% over the whole period). The factors explain 96.0% of the movements of Mine; 0.3% a "
+        "year is left unexplained, and it may be zero (interval from -0.8% to 1.3%). Against the "
+        "reference (Sharpe ratio 0.76), the difference is larger than luck usually makes for Other "
+        "(1.40, p-value 0.020); it cannot be told from luck with these data for Mine (0.82, "
+        "p-value 0.440)."
+    )
+    assert "ha contato di più quanto tiene in oro (63,8 % su tutto il periodo)" in found.it
+    assert "I fattori spiegano il 96,0 % dei movimenti di Mine" in found.it
+    assert "con questi dati non si distingue dalla fortuna per Mine" in found.it
+
+    # Holm's p-value decides with several portfolios: 0.03 alone, 0.06 for the two
+    both = _luck(pvalue=[0.44, 0.03], adjusted_pvalue=[0.44, 0.06])
+    folder = _run(tmp_path / "two", "explain_lab", tables={"difference": both},
+                  parameters={"confidence": 0.95})  # fmt: skip
+    found = _check(answer(folder), folder)
+    assert "larger than luck" not in found.en
+    assert "for Mine (0.82, p-value 0.440) and Other" in found.en
+
+    clear = pd.DataFrame({**_REST, "lower": [0.001]})
+    folder = _run(tmp_path / "clear", "explain_lab", tables={"unexplained": clear})
+    assert "may be zero" not in _check(answer(folder), folder).en
+    assert answer(_run(tmp_path / "none", "explain_lab")) is None
+    lone = _run(tmp_path / "lone", "explain_lab", tables={"attribution": pd.DataFrame(_PARTS)})
+    assert answer(lone) is None  # without the returns
+    odd = {"attribution": pd.DataFrame(_PARTS), "summary": pd.DataFrame(_SUMMARY).iloc[1:]}
+    assert answer(_run(tmp_path / "odd", "explain_lab", tables=odd)) is None

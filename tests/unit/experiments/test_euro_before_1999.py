@@ -112,7 +112,7 @@ def test_the_choice_and_its_file_are_checked(tmp_path: Path) -> None:
 def test_every_analysis_on_blocks_takes_it(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     kinds = [k for k in BLOCK_KINDS if "currency" in KINDS[k].parameters]
-    assert len(kinds) == 7
+    assert len(kinds) == 8
     for name in kinds:
         assert "euro_before_1999" in KINDS[name].optional_parameters, name
         schema = KINDS[name].schema

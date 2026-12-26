@@ -102,13 +102,13 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
         "Past, future, crises", "Asset classes", "The past", "The future",
         "Trust in the models", "What if",
         "Build and research", "Construction", "Optimiser", "Options", "Factor premia",
-        "Backtests and studies",
+        "Explain the results", "Backtests and studies",
         "The app", "Data", "How it works",
     ]  # fmt: skip
     headings = [row for row, line in enumerate(window.rows) if not line.pages]
-    assert headings == [2, 7, 10, 16, 22]
+    assert headings == [2, 7, 10, 16, 23]
     assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
-    assert len(ALL_PAGES) == 9 + len(ANALYSIS_SCREENS) == 22
+    assert len(ALL_PAGES) == 9 + len(ANALYSIS_SCREENS) == 23
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only

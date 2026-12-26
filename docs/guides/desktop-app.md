@@ -41,7 +41,7 @@ first tick in *Settings*, turns that off: what is left is the easy version. The 
 
 ## What can I do
 
-Every analysis the program ships, 84 of them, each on a card with its question. *Try* copies it to the
+Every analysis the program ships, 87 of them, each on a card with its question. *Try* copies it to the
 working folder, already filled in, and runs it at once. The mark says what it needs:
 
 | Mark | Meaning | The button |
@@ -136,6 +136,7 @@ app follows Windows' light or dark mode.
 | Advanced research | Optimiser | `optimisation` |
 | Advanced research | Options | `options_lab`: a strategy of up to twelve options and the underlying, from a ready shape or leg by leg, with its result at every price drawn as you type (step 22.10c); `option_pricing`: options valued with Black-Scholes, Black-76, trees, Crank-Nicolson (American and barrier options too), Monte Carlo (with standard errors and variance reduction) or Heston's stochastic volatility (by COS, on a grid or on paths, American options and jumps in the price too), their Greeks, every value checked a second way, and the value's convergence (phases 17.1b, 17.2c, 17.3b, 17.6c); `vol_surface`: an implied-volatility surface fitted to synthetic or imported quotes, its static-arbitrage checks, Dupire's local volatility and values under it, and Heston calibrated to the same quotes with its stability, and the models between the two that keep the surface (phases 17.5c, 17.6c, step 21.6); `hedging_lab`: delta hedging simulated on discrete dates with costs, in a GBM or a Heston world, the P&L's distribution against the cost, every mean checked against an identity (phase 17.7a), and compared with a band around the delta, Leland's volatility, Heston's deltas and a second option (step 21.5) |
 | Advanced research | Factor premia | `fama_macbeth`: Fama-MacBeth regressions of Ken French portfolios on CAPM, FF3 or FF5 (with or without momentum), with Fama-MacBeth and Shanken errors side by side, the pricing errors and the cross-sectional R², and the joint tests of the pricing errors (GRS and the Fama-MacBeth χ²), in sample (phases 13.2b and 19.2); `fama_macbeth_characteristics`: the premium of log size, known a stated number of months before each return, across the 49 or 10 industries or the 25 size and book-to-market portfolios as they enter and leave, with the months left out listed, in sample (phase 19.3) |
+| Advanced research | Explain the results | `explain_lab`: one to four portfolios of building blocks (your own series too) against a reference, with three questions to turn on: the factors they depend on and what stays unexplained, where the difference in return comes from (weights, choices, exchange rates, costs), and whether the difference of the Sharpe ratios may be luck, with the years of data an answer would take; in sample (step 22.19) |
 | Advanced research | Backtests and studies | `backtest_lab` (up to six strategies and a benchmark on building blocks), `backtest` (one strategy on a returns file) and the studies |
 | Other | Data | the building blocks' data in words, by source, with their age and terms; under *Technical details*, every file of the raw store with its size and hash; the downloads; *Import a downloaded file* |
 | Other | What can I do | every analysis on a card, to try with one click |

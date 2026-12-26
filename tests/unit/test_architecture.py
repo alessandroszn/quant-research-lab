@@ -116,6 +116,7 @@ ALLOWED: dict[str, set[str]] = {
     "derivatives": {"core"},
     "lab": {
         "core",
+        "attribution",  # why one mix did better than another (22.19)
         "stats",
         "metrics",
         "risk",

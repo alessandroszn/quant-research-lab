@@ -45,6 +45,21 @@ def _said(text: str, column: str = "", kind: str = "", table: str = "") -> tuple
          "Liquidità in euro al suo massimo del 30 %", "Euro cash at its max 30%"),
         ("fama_macbeth", "assets", "asset", "equity_world / bonds",
          "Equity world / Bonds", "Equity world / Bonds"),
+        ("explain_lab", "warnings", "warning", "market and euro_gov_10y move almost together "
+         "(correlation 0.93): their two sensitivities are hard to tell apart",
+         "«Mercato azionario» e «Titoli di Stato in euro, 10 anni» si muovono quasi insieme "
+         "(correlazione 0,93): le loro due sensibilità sono difficili da distinguere",
+         "Share market and Euro government bonds, 10 years move almost together (correlation "
+         "0.93): their two sensitivities are hard to tell apart"),
+        ("explain_lab", "warnings", "warning", "the factor files run from 1990-07 to 2025-10: the "
+         "portfolios' other months are left out",
+         "i file dei fattori vanno da 1990-07 a 2025-10: gli altri mesi dei portafogli restano "
+         "fuori",
+         "the factor files run from 1990-07 to 2025-10: the portfolios' other months are left "
+         "out"),
+        ("explain_lab", "exposures", "factor", "value", "Valore", "Value"),
+        ("explain_lab", "attribution", "segment", "my own group", "my own group", "my own group"),
+        ("explain_lab", "summary", "portfolio", "reference", "Riferimento", "Reference"),
         ("shock_lab", "coverage", "note", "a sentence nobody knows",
          "a sentence nobody knows", "a sentence nobody knows"),
     ],

@@ -24,7 +24,15 @@ import re
 from collections.abc import Mapping
 
 from qrlab.blocks import CATALOGUE
-from qrlab.experiments.labels import _account, _derivatives, _lab, _portfolio, _research, _risk
+from qrlab.experiments.labels import (
+    _account,
+    _derivatives,
+    _explain,
+    _lab,
+    _portfolio,
+    _research,
+    _risk,
+)
 from qrlab.experiments.labels._cells import cell_words, is_known_cell, italian_date
 from qrlab.experiments.labels._notes import ADVICE_NOTE, KIND_NOTES, Note
 from qrlab.experiments.labels._scalars import SCALARS
@@ -38,6 +46,7 @@ from qrlab.experiments.labels._words import (
     M,
     N,
     P,
+    R,
     TableLabels,
     Unit,
     _l,
@@ -80,6 +89,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     **_risk.TABLES,
     **_portfolio.TABLES,
     **_account.TABLES,
+    **_explain.TABLES,
     ("study_protection", "rolls"): _lab.TABLES[("history_lab", "rolls")],
 }
 """(kind, table) -> its title and the columns that differ from :data:`COMMON`."""
@@ -94,6 +104,7 @@ def _block_name(block_id: str, language: str) -> str | None:
 
 _PERCENTILE = re.compile(r"^(?P<name>.+)_p(?P<q>5|25|50|75|95)$")
 _UPPER = re.compile(r"^P(?P<q>5|25|50|75|95)$")
+_EDGE = re.compile(r"^(?P<name>.+)_(?P<edge>lower|upper)$")  # 22.19: a block's interval
 _INSIDE = re.compile(r"^inside_(?P<band>\d+)$")
 _INTERVAL = re.compile(r"^(?P<mean>mean_)?interval_score_(?P<band>\d+)$")  # 22.14
 _BIN = re.compile(r"^bin_(?P<bin>\d+)$")
@@ -113,6 +124,11 @@ def _rule(column: str) -> Label | None:
     if match := _UPPER.match(column):
         q = match["q"]
         return _l(f"{q}th percentile", f"{q}° percentile", M)
+    if (match := _EDGE.match(column)) and match["name"] in CATALOGUE:
+        item = CATALOGUE[match["name"]]
+        low = match["edge"] == "lower"
+        return _l(f"{item.name_en}, interval {'from' if low else 'to'}",
+                  f"{item.name_it}, intervallo {'da' if low else 'a'}", R)  # fmt: skip
     if match := _PERCENTILE.match(column):
         name, q = match["name"], match["q"]
         shown = readable_name(name)

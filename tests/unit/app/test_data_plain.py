@@ -84,7 +84,8 @@ def test_the_datasets_by_name_with_the_details_folded(qapp: QApplication, tmp_pa
         for item in children
         for leaf in (range(item.childCount()) if item.childCount() else [0])
     ]
-    assert screen.summary.text().startswith(f"{len(names)} serie di dati per i mattoni")
+    # The explain lab's two factor files are listed, and no block is built on them (22.19)
+    assert screen.summary.text().startswith(f"{len(names) - 2} serie di dati per i mattoni")
     assert screen.needs.text() == "Ogni analisi qui ha i dati che le servono."
     assert screen.table.isHidden()  # bytes and SHA-256 under Details
     screen.details_button.click()

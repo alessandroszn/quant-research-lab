@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **"Explain the results": three questions on a portfolio against a reference** (step 22.19, design note
+  `docs/design/22.19-explain-the-results.md`).
+  - **What does it depend on?** The sensitivities to Kenneth French's share factors, turned from dollars into
+    the investor's currency, and to bonds and gold; what stays unexplained, with its interval; and the same over
+    moving windows.
+  - **Why did it do better or worse?** The difference in return split exactly into weights, choices inside each
+    class, exchange rates and yearly costs.
+  - **Is the difference luck?** Ledoit and Wolf's test on two Sharpe ratios, its interval, the smallest difference
+    these data could show and the years an answer would take.
+  - **In the app:** a page of its own, three cards (87 in all), the answer in a sentence for each question.
+  - **In the library:** the kind `explain_lab`, `qrlab.lab.explain`, `attribution` by class and currency,
+    `stats.factors_in_currency`, `metrics.sharpe_difference_interval`, `metrics.detectable_difference` and
+    `metrics.periods_to_detect`. New examples: `example_explain_lab.toml`, `example_explain_lab_attribution.toml`
+    and `example_explain_lab_luck.toml`, with two more synthetic files.
 - **"What can I do": every shipped analysis, to try with one click** (step 22.18, design note
   `docs/design/22.18-more-in-sight.md`).
   - **A page of 84 cards,** each with its question and a mark: ready, needs your funds, data to download

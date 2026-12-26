@@ -65,6 +65,7 @@ from qrlab.experiments.setting_names import (
     selector_field,
     setting_name,
 )
+from qrlab.experiments.starting_values import turned_on
 from qrlab_app.block_picker import BlockPicker
 from qrlab_app.controls import (
     Chips,
@@ -132,11 +133,15 @@ _CURRENCIES = (
 )  # fmt: skip
 """The currencies offered: those of the ECB's reference rates."""
 _CATALOGUE = frozenset(fact.id for fact in block_facts())
+_CASH = tuple(
+    (f.id, f.currency) for f in block_facts() if f.asset_class == "cash" and "-" in f.first_month
+)
+"""The monthly cash blocks, with their currency: what a return above cash is above."""
 _CLASS_OF = {fact.id: fact.asset_class for fact in block_facts()}
-_TOTALS = frozenset({"weights", "initial_weights", "target_weights", "against", "budgets",
-                     "market", "risk_budgets", "from"})  # fmt: skip
-_BY_BLOCK = frozenset({"weights", "means", "volatilities", "budgets", "by_block", "market",
-                       "risk_budgets", "from"})  # fmt: skip
+_TOTALS = frozenset({"weights", "reference", "initial_weights", "target_weights", "against",
+                     "budgets", "market", "risk_budgets", "from"})  # fmt: skip
+_BY_BLOCK = frozenset({"weights", "reference", "means", "volatilities", "budgets", "by_block",
+                       "market", "risk_budgets", "from"})  # fmt: skip
 _BY_COLUMN = frozenset({("initial_weights",), ("weights",)})
 _FROM_COLUMNS = frozenset(
     {("strategy", "asset"), ("strategy", "cash"), ("strategy", "assets"), ("losses", "fund_assets")}
@@ -184,6 +189,15 @@ class _Row:
     reset: QWidget | None = None
     name: QLabel | None = None
     children: list[_Row] = field(default_factory=list)
+
+
+def _switched(model: FormModel, path: FieldPath, spec: Field, on: bool) -> None:
+    """Turn an optional part on or off; some start from the examples' numbers (22.19)."""
+    model.include(path, spec, on)
+    names = tuple(str(step) for step in path)
+    for where, value in turned_on(model.kind.name, names).items() if on else ():
+        if model.value(where) in (None, "", {}):
+            model.put(where, value)
 
 
 class SettingsView(QWidget):
@@ -591,7 +605,7 @@ class SettingsView(QWidget):
                 switch = Switch(title, on=present)
                 switch.setToolTip(self._tip(spec, path))
                 switch.toggled.connect(
-                    lambda on: self._structure(lambda m: m.include(path, spec, on))
+                    lambda on: self._structure(lambda m: _switched(m, path, spec, on))
                 )
                 head.addWidget(switch)
                 self.editors[path] = switch
@@ -741,6 +755,9 @@ class SettingsView(QWidget):
             return None
         if keys in _FROM_BLOCKS:
             return [(x, self._label(x)) for x in self._blocks_of()] or None
+        if keys == ("risk_free",) and self._require().kind.name == "explain_lab":
+            currency = self._require().value(("parameters", "currency"))
+            return [(k, self._label(k)) for k, c in _CASH if c == currency] or None
         if keys in _FROM_HELD and self._require().kind.name in BLOCK_KINDS:
             return [(x, self._label(x)) for x in self._held()] or None
         if keys == _VARIED:

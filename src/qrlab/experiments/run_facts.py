@@ -201,7 +201,9 @@ def _first_day(p: Mapping[str, object]) -> date | None:
         inner = p.get(table)
         if isinstance(inner, Mapping):
             places.append(inner.get("window_start"))
-    if "candidates" not in p:  # in a projection ``start`` is its own first day, not history's
+    if (
+        "candidates" not in p or "reference" in p
+    ):  # in a projection ``start`` is its own first day, not history's
         places.append(p.get("start"))
     return next((x for x in places if type(x) is date), None)
 

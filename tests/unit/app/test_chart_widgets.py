@@ -60,6 +60,9 @@ CHARTABLE = {
     "example_shock_lab_stress.toml": [],
     "example_construction_lab.toml": [],
     "example_construction_lab_views.toml": [],
+    "example_explain_lab.toml": ["growth", "rolling"],  # 22.19
+    "example_explain_lab_attribution.toml": ["growth"],
+    "example_explain_lab_luck.toml": ["growth"],
     "example_fama_macbeth.toml": ["cumulative", "per_period"],  # 13.2b
     "example_backtest.toml": ["values", "weights"],
     "example_backtest_lab.toml": [

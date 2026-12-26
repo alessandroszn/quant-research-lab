@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from qrlab.experiments.labels._explain import FACTORS
 from qrlab.reporting.check_labels import CHECK_LABELS
 from qrlab.reporting.formatting import Language
 from qrlab.reporting.labels import LABELS
@@ -344,6 +345,18 @@ CODES: Mapping[str, Mapping[str, _Words]] = {
         "swe": ("Sweden", "Svezia"),
         "usa": ("United States", "Stati Uniti"),
     },
+    # ----------------------------------------------------------------------- the explain lab
+    "explain_lab.portfolio": {"reference": ("Reference", "Riferimento")},
+    "explain_lab.factor": FACTORS,
+    "explain_lab.warning": FACTORS,
+    "explain_lab.segment": _CLASSES,
+    "explain_lab.part": {
+        "weights": ("How much of each class", "Quanto di ogni classe"),
+        "choices": ("Which ones inside the class", "Quali dentro la classe"),
+        "currency": ("Exchange rate", "Cambio"),
+        "costs": ("Yearly costs", "Costi annui"),
+        "total": ("The whole difference", "Tutta la differenza"),
+    },
     # --------------------------------------------------------------------------- the studies
     "phase": {
         "in_sample": ("In sample", "Nel campione"),
@@ -666,6 +679,7 @@ NAME_COLUMNS: frozenset[str] = frozenset(
         "candidate",
         "candidates",
         "contract",
+        "explain_lab.warning",
         "factor",
         "holding",
         "index",
@@ -719,6 +733,45 @@ PHRASES: tuple[_Words, ...] = (
     ("{w}: {name} of {name} - {name}", "{0}: {1} di {2} - {3}"),
     ("value of {name} - {name}", "valore di {0} - {1}"),
     ("{name} of {name} - {name}", "{0} di {1} - {2}"),
+    # -------------------------------------------------------------------------- explain lab
+    (
+        "the factor files run from {d} to {d}: the portfolios' other months are left out",
+        "i file dei fattori vanno da {0} a {1}: gli altri mesi dei portafogli restano fuori",
+    ),
+    (
+        "{n} months for {n} coefficients: fewer than ten for each",
+        "{0} mesi per {1} coefficienti: meno di dieci per ognuno",
+    ),
+    (
+        "the moving windows have {n} months for {n} coefficients: fewer than ten for each",
+        "le finestre mobili hanno {0} mesi per {1} coefficienti: meno di dieci per ognuno",
+    ),
+    (
+        "no moving windows: they need more than {n} months, there are {n}",
+        "niente finestre mobili: servono più di {0} mesi, ce ne sono {1}",
+    ),
+    (
+        "{w} and {w} move almost together (correlation {n}): their two sensitivities are hard to "
+        "tell apart",
+        "«{0}» e «{1}» si muovono quasi insieme (correlazione {2}): le loro due sensibilità sono "
+        "difficili da distinguere",
+    ),
+    (
+        "it holds bonds and no factor stands for them: their return ends up in the unexplained "
+        "part",
+        "contiene obbligazioni e nessun fattore le rappresenta: il loro rendimento finisce nella "
+        "parte non spiegata",
+    ),
+    (
+        "it holds gold and no factor stands for it: its return ends up in the unexplained part",
+        "contiene oro e nessun fattore lo rappresenta: il suo rendimento finisce nella parte non "
+        "spiegata",
+    ),
+    (
+        "it holds only blocks used as factors: its sensitivities are its weights by construction",
+        "contiene solo mattoni usati come fattori: le sue sensibilità sono i suoi pesi, per "
+        "costruzione",
+    ),
     # ------------------------------------------------------------------------------- history
     ("not enough data: 1 periods, {n} needed", "dati insufficienti: 1 periodo, ne servono {0}"),
     ("not enough data: {n} periods, {n} needed", "dati insufficienti: {0} periodi, ne servono {1}"),

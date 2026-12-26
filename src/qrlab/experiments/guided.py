@@ -32,6 +32,7 @@ from qrlab.core.errors import ValidationError
 from qrlab.data.errors import DataNotFoundError
 from qrlab.data.store import RawStore
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _swaps as sw
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
@@ -254,6 +255,28 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
             "Confidenza dell'expected shortfall",
         ),
     ),
+    "explain_lab": (
+        _BLOCKS,
+        _CANDIDATES,
+        _q(
+            "reference",
+            Control.WEIGHTS,
+            "Compared with",
+            "Confrontati con",
+            "The reference's share of each block; together 100 %.",
+            "La quota di ogni mattone nel riferimento; insieme 100 %.",
+        ),
+        _CURRENCY,
+        _q("policy", F, "Rebalancing", "Ribilanciamento"),
+        _q("factors", F, "What do they depend on?", "Da cosa dipendono?"),
+        _q(
+            "attribution",
+            F,
+            "Why did they do better or worse?",
+            "Perché sono andati meglio o peggio?",
+        ),
+        _q("difference", F, "Is the difference luck?", "La differenza è fortuna?"),
+    ),
     "shock_lab": (
         _BLOCKS,
         _CANDIDATES,
@@ -472,6 +495,7 @@ BLOCK_KINDS = frozenset(
         "asset_history",
         "backtest_lab",
         "construction_lab",
+        "explain_lab",
         "future_lab",
         "history_lab",
         "model_check",
@@ -503,7 +527,8 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     EONIA and €STR, even when the block is not among the blocks (design note 17.7c); a table the
     kind would refuse adds nothing here, and the kind says what is wrong. A hedged block reads
     the cash blocks of both currencies, and a shock lab's swaps their curve's files (EIOPA's
-    with the ECB's, for the check), even without a history window (design note 22.8).
+    with the ECB's, for the check), even without a history window (design note 22.8). The
+    explain lab reads the cash and factor blocks too, and Kenneth French's files (22.19).
     """
     if kind not in BLOCK_KINDS:
         return StoredInputs()
@@ -533,6 +558,13 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
         )
     except ValidationError as exc:
         return StoredInputs(problem=str(exc))
+    files: tuple[str, ...] = ()
+    if kind == "explain_lab":
+        try:
+            needs = ff.needs(parameters)
+        except ValidationError as exc:  # a factor or cash block typed by hand
+            return StoredInputs(problem=str(exc))
+        datasets, files = sorted({*datasets, *needs.datasets}), needs.files
     if kind == "history_lab" and _cash_rate(parameters.get("protection")):
         cash = needed_datasets((_CASH_BLOCK,), currency="EUR", real=False)
         datasets = sorted({*datasets, *cash})
@@ -541,6 +573,11 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     for dataset in datasets:
         try:  # the blocks' loaders accept a file only under its own source
             found[b.INPUT_OF[dataset]] = store.latest(b.source_of(dataset), dataset).path
+        except DataNotFoundError:
+            missing.append(dataset)
+    for dataset in files:
+        try:
+            found[ff.INPUT_OF[dataset]] = store.latest(b.source_of(dataset), dataset).path
         except DataNotFoundError:
             missing.append(dataset)
     if curves:

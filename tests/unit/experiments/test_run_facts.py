@@ -233,3 +233,9 @@ def test_what_is_known_of_a_file(tmp_path: Path) -> None:
     assert file_facts(odd, {"delimiter": ";"}) == FileFacts("odd.csv", found=True)
     odd.write_text("date,a\n", "utf-8")
     assert file_facts(odd, FORMAT) == FileFacts("odd.csv", found=True, columns=("a",))
+
+
+def test_the_explain_lab_s_start_is_history_s() -> None:
+    p = {"blocks": ["euro_gov_10y"], "candidates": {}, "reference": {}, "start": date(1990, 1, 1)}
+    said = [f.en for f in run_facts("explain_lab", p)]
+    assert "The period asked starts before" in said

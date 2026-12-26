@@ -589,3 +589,42 @@ def test_the_lots_of_a_sale_on_the_page(page: Page, language: str) -> None:
     assert _wrong(view) is None, view.message.text()
     titles = {r.path: r.title for r in view.rows}
     assert titles[lots] == {"it": "Lotti di ogni vendita", "en": "Lots of each sale"}[language]
+
+
+# ------------------------------------------------------------------------- the explain lab (22.19)
+def test_a_question_turned_on_starts_from_the_examples(page: Page) -> None:
+    view = page.view("example_explain_lab.toml")
+    for part in ("attribution", "difference"):
+        switch = view.editors[("parameters", part)]
+        assert isinstance(switch, Switch)
+        switch.setChecked(True)
+    assert _value(view, "parameters", "attribution") == {}  # nothing to choose
+    wanted = {"block_length": 6, "hac_lags": 6, "resamples": 4999}
+    assert _value(view, "parameters", "difference") == wanted
+    assert _value(view, "experiment", "seed") == 1
+    assert _wrong(view) is None
+    # What the user typed is never replaced
+    _type(view, "3", "parameters", "difference", "block_length")
+    _type(view, "9", "experiment", "seed")
+    for on in (False, True):
+        switch = view.editors[("parameters", "difference")]
+        assert isinstance(switch, Switch)
+        switch.setChecked(on)
+    assert _value(view, "experiment", "seed") == 9
+    shares = page.view("example_explain_lab_luck.toml")
+    switch = shares.editors[("parameters", "factors")]
+    assert isinstance(switch, Switch)
+    switch.setChecked(True)
+    assert _value(shares, "parameters", "factors", "region") == "developed"
+
+
+def test_the_reference_is_typed_block_by_block_and_cash_is_offered(page: Page) -> None:
+    view = page.view("example_explain_lab_luck.toml")
+    path = ("parameters", "reference")
+    assert view.totals[path].text() == "Totale: 100,0 %"
+    _type(view, "10", *path, "us_equity")  # a chosen block the reference does not hold yet
+    assert _value(view, *path) == {"developed_equity": 0.6, "euro_gov_10y": 0.4, "us_equity": 0.1}
+    assert view.totals[path].property("state") == "off"
+    cash = view.editors[("parameters", "risk_free")]
+    assert isinstance(cash, Segments)
+    assert list(cash.buttons) == ["euro_cash"]  # not the yearly ones, nor another currency's

@@ -128,7 +128,7 @@ from qrlab.optimization.rebalancing import (
 from qrlab.simulation.losses import LossRules
 from qrlab.simulation.plan import TaxModel
 
-__all__ = ["GRID_KEYS", "KIND", "SCHEMA", "Outline", "grid_settings", "outline"]
+__all__ = ["GRID_KEYS", "KIND", "SCHEMA", "Outline", "grid_settings", "outline", "parse_policy"]
 
 _NAME = "backtest_lab"
 BENCHMARK = "benchmark"
@@ -236,7 +236,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     risk_free = text(parameters, "risk_free") if "risk_free" in parameters else None
     if risk_free is not None:
         _chosen([risk_free], names, "risk_free")
-    policy = _policy(parameters["policy"], "policy")
+    policy = parse_policy(parameters["policy"], "policy")
     hedging = hd.parse_hedging(
         parameters, blocks=[c.id for c in chosen], currency=currency, with_cost=True
     )
@@ -257,7 +257,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     if "benchmark" in parameters:
         spec = table(parameters, "benchmark", required={"weights"}, optional={"policy"})
         weights = FixedWeights(_weights(spec, "weights", names, "benchmark"))
-        own_policy = _policy(spec["policy"], "benchmark.policy") if "policy" in spec else policy
+        own_policy = (
+            parse_policy(spec["policy"], "benchmark.policy") if "policy" in spec else policy
+        )
         benchmark = Strategy(BENCHMARK, weights, own_policy)
     start = day(parameters, "start") if "start" in parameters else None
     end = day(parameters, "end") if "end" in parameters else None
@@ -310,7 +312,8 @@ def _weights(
     return weights
 
 
-def _policy(value: object, where: str) -> Policy | None:
+def parse_policy(value: object, where: str) -> Policy | None:
+    """Read when a portfolio trades; ``None`` is buy and hold."""
     if not isinstance(value, dict):
         raise ValidationError(f"{where} must be a table")
     kind = choice(value, "type", {"trade_on_signal", "calendar", "threshold", "buy_and_hold"})
@@ -345,7 +348,7 @@ def _strategies(
         rule = choice(spec, "rule", set(RULES))
         keys = {f.key for f in RULES[rule]}
         require_keys(spec, required={"rule", *keys}, optional={"policy"}, where=where)
-        own = _policy(spec["policy"], f"{where}.policy") if "policy" in spec else policy
+        own = parse_policy(spec["policy"], f"{where}.policy") if "policy" in spec else policy
         try:
             out.append(Strategy(str(name), _rule(rule, spec, names, where, financing), own))
         except ValidationError as exc:

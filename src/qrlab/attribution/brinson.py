@@ -126,7 +126,7 @@ def brinson_fachler(
         raise ValidationError("returns of -100 % or below cannot be linked")
     active = compounded_p - compounded_b
     if linking == "carino":
-        scale = _carino(total_p.to_numpy(), total_b.to_numpy(), compounded_p, compounded_b)
+        scale = carino_factors(total_p.to_numpy(), total_b.to_numpy(), compounded_p, compounded_b)
     else:
         scale = np.ones(len(wp))
     totals = pd.DataFrame(
@@ -161,6 +161,7 @@ def _log_ratio(p: float, b: float) -> float:
     return (math.log1p(p) - math.log1p(b)) / (p - b)
 
 
-def _carino(rp: np.ndarray, rb: np.ndarray, total_p: float, total_b: float) -> np.ndarray:
+def carino_factors(rp: np.ndarray, rb: np.ndarray, total_p: float, total_b: float) -> np.ndarray:
+    """Return Carino's factor of each period, which makes its effects add up over all of them."""
     k = np.array([_log_ratio(float(p), float(b)) for p, b in zip(rp, rb, strict=True)])
     return k / _log_ratio(total_p, total_b)

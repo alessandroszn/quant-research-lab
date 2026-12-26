@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _swaps as sw
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
@@ -171,6 +172,17 @@ NAMES: Names = {
     "policy.type": ("When to trade", "Quando operare"),
     "policies": ("Rebalancing rules to compare", "Regole di ribilanciamento da confrontare"),
     "reference": ("Rule the others are compared with", "Regola di confronto"),
+    # --- the explain lab (22.19)
+    "explain_lab:reference": ("Compared with", "Confrontati con"),
+    "explain_lab:risk_free": ("Cash the returns are above", "Liquidità di riferimento"),
+    "explain_lab:factors": ("What do they depend on?", "Da cosa dipendono?"),
+    "factors.shares": ("Share factors", "Fattori azionari"),
+    "factors.region": ("Markets of the share factors", "Mercati dei fattori azionari"),
+    "factors.blocks": ("Factors from blocks", "Fattori costruiti dai mattoni"),
+    "factors.window": ("Moving windows, in months", "Finestre mobili, in mesi"),
+    "attribution": ("Why did they do better or worse?", "Perché sono andati meglio o peggio?"),
+    "attribution.classes": ("Groups of your own", "Gruppi scelti da te"),
+    "difference": ("Is the difference luck?", "La differenza è fortuna?"),
     "every": ("Rebalance every", "Ribilancia ogni"),
     "band": ("Distance from target that triggers a trade", "Scostamento che fa scattare l'ordine"),
     "band_to": ("With a band, trade back to", "Con una banda, torna"),
@@ -179,6 +191,7 @@ NAMES: Names = {
     "rebalance_band": ("Or when a weight drifts by", "O quando un peso si scosta di"),
     # --- costs and taxes
     "costs": ("Trading costs", "Costi di negoziazione"),
+    "explain_lab:costs": ("Yearly cost of each portfolio", "Costo annuo di ogni portafoglio"),
     "proportional": ("Cost on each amount traded", "Costo su ogni importo scambiato"),
     "fixed": ("Fixed cost of each trade", "Costo fisso di ogni operazione"),
     "costs_bp": ("Trading costs to try", "Costi di negoziazione da provare"),
@@ -996,6 +1009,12 @@ CHOICES: Names = {
     "industries_49": ("49 industries", "49 settori"),
     "log_size": ("Size (log of the average firm)", "Dimensione (log dell'impresa media)"),
     "value": ("by market value", "per capitalizzazione"),
+    "shares=market": ("Market", "Mercato"),
+    "shares=size": ("Size (small companies)", "Dimensione (piccole imprese)"),
+    "shares=value": ("Value (cheap companies)", "Valore (imprese a buon prezzo)"),
+    "shares=profitability": ("Profitability", "Redditività"),
+    "shares=investment": ("Investment (cautious companies)", "Investimento (imprese prudenti)"),
+    "shares=momentum": ("Momentum (recent winners)", "Momentum (chi è salito di più)"),
     "equal": ("equal", "uguali"),
     "ew": ("Equal weights (1/N)", "Pesi uguali (1/N)"),
     "vw": ("Market weights", "Pesi di mercato"),
@@ -1090,6 +1109,7 @@ SECTION_TITLES: Names = {
     "shocks": ("Shocks", "Shock"),
     "risk": ("Risk measures", "Misure di rischio"),
     "checks": ("Checks", "Verifiche"),
+    "questions": ("The three questions", "Le tre domande"),
     "simulation": ("Simulation", "Simulazione"),
     "report": ("Report", "Report"),
     "files": ("How the files are written", "Come sono scritti i file"),
@@ -1261,6 +1281,15 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         checks: es_confidence stability
         data: inputs own_series
     """),
+    "explain_lab": _layout("""
+        portfolio: blocks candidates reference currency euro_before_1999
+        questions: factors attribution difference
+        period: start end
+        rebalancing: policy
+        costs: costs
+        method: confidence risk_free
+        data: inputs own_series
+    """),
     "shock_lab": _layout("""
         portfolio: blocks candidates value currency euro_before_1999
         shocks: shocks reverse
@@ -1373,6 +1402,8 @@ def input_name(name: str, language: str) -> str:
     """Return an input file's name: what the dataset is, or what the file holds."""
     if name in b.INPUTS:
         return dataset_name(b.INPUTS[name], language)
+    if name in ff.INPUTS:  # Kenneth French's factors (22.19)
+        return dataset_name(ff.INPUTS[name], language)
     if name in sw.CURVE_INPUTS:  # the swaps' curves (22.8)
         return dataset_name(sw.CURVE_INPUTS[name], language)
     curve = _CURVE.fullmatch(name)  # a study's own curves

@@ -31,6 +31,30 @@ DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
             "Emerging stock markets and factors (Kenneth R. French)",
             "Mercati azionari emergenti e fattori (Kenneth R. French)",
         ),
+        "Developed_5_Factors": (
+            "Five share factors, developed markets (Kenneth R. French)",
+            "Cinque fattori azionari, mercati sviluppati (Kenneth R. French)",
+        ),
+        "Developed_Mom_Factor": (
+            "Momentum factor, developed markets (Kenneth R. French)",
+            "Fattore momentum, mercati sviluppati (Kenneth R. French)",
+        ),
+        "Europe_5_Factors": (
+            "Five share factors, Europe (Kenneth R. French)",
+            "Cinque fattori azionari, Europa (Kenneth R. French)",
+        ),
+        "Europe_Mom_Factor": (
+            "Momentum factor, Europe (Kenneth R. French)",
+            "Fattore momentum, Europa (Kenneth R. French)",
+        ),
+        "F-F_Research_Data_5_Factors_2x3": (
+            "Five share factors, United States (Kenneth R. French)",
+            "Cinque fattori azionari, Stati Uniti (Kenneth R. French)",
+        ),
+        "F-F_Momentum_Factor": (
+            "Momentum factor, United States (Kenneth R. French)",
+            "Fattore momentum, Stati Uniti (Kenneth R. French)",
+        ),
         "Japan_3_Factors": (
             "Japanese stock market and factors (Kenneth R. French)",
             "Mercato azionario giapponese e fattori (Kenneth R. French)",

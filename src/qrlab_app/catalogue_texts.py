@@ -67,6 +67,24 @@ Black-Litterman: from the market's weights to yours, with two opinions and risk 
 Cosa cambia se aggiungo le mie opinioni?
 Black-Litterman: dai pesi del mercato ai tuoi, con due opinioni e limiti al rischio.
 
+explain_lab
+What does my portfolio depend on?
+How much it moves with shares, small companies, value and bonds, and what stays unexplained.
+Da cosa dipende il mio portafoglio?
+Quanto si muove con azioni, piccole imprese, valore e obbligazioni, e cosa resta senza spiegazione.
+
+explain_lab_attribution
+Why did it do better or worse than another?
+The difference in return split into weights, choices, exchange rates and costs.
+Perché è andato meglio o peggio di un altro?
+La differenza di rendimento divisa in pesi, scelte, cambi e costi.
+
+explain_lab_luck
+Is the better portfolio just lucky?
+A test on two Sharpe ratios, and how many years of data an answer would take.
+Il portafoglio migliore è solo fortunato?
+Un test su due indici di Sharpe, e quanti anni di dati servirebbero per saperlo.
+
 fama_macbeth
 Do markets pay for risk factors?
 25 groups of American shares against market, size and value.

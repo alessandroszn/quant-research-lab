@@ -56,6 +56,7 @@ HELP_PAGES: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "nav.optimiser": ("overfitting", "data-leakage", "numerical-errors"),
         "nav.options": ("numerical-errors",),
         "nav.premia": ("cross-sectional-tests", "overfitting"),
+        "nav.explain": ("overfitting", "currency-errors", "benchmark-mismatch"),
         "nav.backtests": (
             "look-ahead-bias",
             "overfitting",

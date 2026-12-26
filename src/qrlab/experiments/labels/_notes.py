@@ -275,6 +275,35 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "La tabella di stabilità mostra quanto di ogni peso è rumore della finestra.",
         ),
     ),
+    "explain_lab": (
+        Note(
+            "It describes past months: a sensitivity is not a forecast, and an unexplained return "
+            "is not skill.",
+            "Descrive mesi passati: una sensibilità non è una previsione, e un rendimento non "
+            "spiegato non è bravura.",
+        ),
+        Note(
+            "A difference that may be luck is not a proof that the two are equal.",
+            "Una differenza che può essere fortuna non prova che i due siano uguali.",
+        ),
+        Note(
+            "The factors are Kenneth French's, turned from dollars into your currency and before "
+            "costs; bonds and gold are blocks above cash.",
+            "I fattori sono di Kenneth French, convertiti dai dollari nella tua valuta e prima dei "
+            "costi; obbligazioni e oro sono mattoni oltre la liquidità.",
+        ),
+        Note(
+            "The currency part follows the currency an index is published in, not the countries "
+            "of its companies.",
+            "La parte del cambio segue la valuta in cui è pubblicato un indice, non i Paesi delle "
+            "sue imprese.",
+        ),
+        Note(
+            "Trading costs and taxes are not modelled.",
+            "I costi di negoziazione e le tasse non ci sono.",
+        ),
+        _BLOCKS,
+    ),
     "fama_macbeth_characteristics": (
         Note(
             "One regression a month on the portfolios present that month, on characteristics "
