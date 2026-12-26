@@ -28,7 +28,7 @@ from qrlab.experiments.labels import Unit, format_value
 from qrlab.experiments.simple_answers import SimpleComparison, SimpleRow
 from qrlab.experiments.workspace import enclosing_workspace
 from qrlab_app.chart_widgets import COLOURS, ChartView
-from qrlab_app.controls import ActionTile, PageArea
+from qrlab_app.controls import ActionTile, PageArea, show_when
 from qrlab_app.display import readable_name, readable_names
 from qrlab_app.screen_parts import age_text, data_summary
 from qrlab_app.simple import SimpleViewModel
@@ -215,10 +215,14 @@ class HomeScreen(QWidget):
         self.tiles = {
             "try": ActionTile("adjustments", tr("home.try", lang), tr("home.try_text", lang)),
             "funds": ActionTile("briefcase", tr("home.funds", lang), tr("home.funds_text", lang)),
+            "catalogue": ActionTile(
+                "search", tr("home.catalogue", lang), tr("home.catalogue_text", lang)
+            ),
             "crash": ActionTile("bolt", tr("home.crash", lang), tr("home.crash_text", lang)),
         }
         self.tiles["try"].clicked.connect(lambda: self.go_to_key("nav.try"))
         self.tiles["funds"].clicked.connect(lambda: self.go_to_key("nav.portfolios"))
+        self.tiles["catalogue"].clicked.connect(lambda: self.go_to_key("nav.catalogue"))
         self.tiles["crash"].clicked.connect(lambda: self.ask("crash"))
         tiles = QHBoxLayout()
         tiles.setSpacing(14)
@@ -260,6 +264,10 @@ class HomeScreen(QWidget):
         self.run_examples_button.setVisible(self.model.examples_to_run() > 0)
         self._draw_data()
         self.show_state()
+
+    def show_all(self, everything: bool) -> None:
+        """Show the way to the catalogue, a page of the advanced mode (design note 22.18)."""
+        show_when(self.tiles["catalogue"], everything)
 
     def _draw_head(self, there: bool) -> None:
         lang, selected = self.language, self.simple.lab.selected

@@ -97,16 +97,9 @@ def make_workspace(tmp: Path) -> Path:
     return root
 
 
-def nerd(settings: SettingsViewModel) -> SettingsViewModel:
-    """Choose the version with every page, unless the test's store has a choice (22.15)."""
-    if settings.store.get("version") is None:
-        settings.set_version("nerd")
-    return settings
-
-
 def make_settings(store: MemoryStore | None = None, system: str = "en_GB") -> SettingsViewModel:
     kept = store if store is not None else MemoryStore()
-    return nerd(SettingsViewModel(kept, system_language=system))
+    return SettingsViewModel(kept, system_language=system)
 
 
 def make_window(

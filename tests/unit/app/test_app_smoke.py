@@ -93,14 +93,22 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     root = _workspace(tmp_path)
     user = FakeUser(root)
     window = _window(user)
-    # Seven sections (22.12, option A; 22.15); Activity and Settings at the bottom.
+    # Every page in sight, under its section's name (22.18, B); two more at the bottom.
     sections = [window.navigation.item(r).text() for r in range(window.navigation.count())]
     assert sections == [
-        "Home", "My funds", "Try and compare", "Past, future, crises",
-        "Build and research", "Data", "How it works",
+        "Home", "What can I do",
+        "My funds", "My funds", "Report", "Risk and scenarios", "Projections",
+        "Try and compare", "Try a portfolio", "Compare",
+        "Past, future, crises", "Asset classes", "The past", "The future",
+        "Trust in the models", "What if",
+        "Build and research", "Construction", "Optimiser", "Options", "Factor premia",
+        "Backtests and studies",
+        "The app", "Data", "How it works",
     ]  # fmt: skip
+    headings = [row for row, line in enumerate(window.rows) if not line.pages]
+    assert headings == [2, 7, 10, 16, 22]
     assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
-    assert len(ALL_PAGES) == 8 + len(ANALYSIS_SCREENS)  # every page is still there
+    assert len(ALL_PAGES) == 9 + len(ANALYSIS_SCREENS) == 22
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only
@@ -115,33 +123,26 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     projections.refresh()
     assert "Open a working folder first" in projections.message.text()
     window.data.refresh()
-    window.history.refresh()
-    assert "Open a working folder first" in window.history.message.text()
+    window.activity.refresh()
+    assert "Open a working folder first" in window.activity.message.text()
 
     window.home.open_button.click()
     # Regression (22.12, B7): the folder's name on the button, the whole path in its tooltip.
     assert window.folder_button.text().strip() == root.name
     assert window.folder_button.toolTip() == str(root)
     assert window.folder_button.accessibleDescription() == str(root)
-    # Every page by a click: its section, then its tab; the tabs are the section's pages.
-    for row, (_, keys) in enumerate(SECTIONS):
+    # Every page by one click, without tabs; a section's name is not a page.
+    pages = [row for row in range(window.navigation.count()) if row not in headings]
+    everything = [key for _, keys in SECTIONS for key in keys]
+    for row, key in zip(pages, everything, strict=True):
         window.navigation.setCurrentRow(row)
-        assert window.tabs.isHidden() == (len(keys) == 1)
-        for tab, key in enumerate(keys):
-            if len(keys) > 1:
-                window.tabs.setCurrentIndex(tab)
-                assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
-                    tr(k, "en") for k in keys
-                ]
-            assert window.page_keys[window.stack.currentIndex()] == key
-            assert window.navigation.currentRow() == row
-            assert window.page_title.text() == tr(key, "en")
-            assert window.page_question.text()  # every page says what it is for
-    # A section opens on the page shown there last.
-    window.go_to_key("nav.check")
-    window.go_to(window.home)
-    window.navigation.setCurrentRow(3)
-    assert window.page_keys[window.stack.currentIndex()] == "nav.check"
+        assert window.tabs.isHidden()
+        assert window.page_keys[window.stack.currentIndex()] == key
+        assert window.navigation.currentRow() == row
+        assert window.page_title.text() == tr(key, "en")
+        assert window.page_question.text()  # every page says what it is for
+    for row in headings:
+        assert not window.navigation.item(row).flags() & Qt.ItemFlag.ItemIsEnabled
     for key, button in window.footer.items():
         button.click()
         assert window.page_keys[window.stack.currentIndex()] == key
@@ -184,19 +185,16 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     # History shows the run and opens its folder.
     window.go_to(window.home)
     window.go_to(window.activity)  # the queue and the history
-    assert window.history.table.rowCount() == 1
-    window.history.table.setCurrentCell(0, 0)
-    window.history.open_button.click()
-    assert user.opened[-1] == root / "results" / "projection"
-    opened = len(user.opened)
-    window.history.table.setCurrentCell(-1, -1)
-    window.history.open_button.click()
-    assert len(user.opened) == opened
+    assert len(window.activity.model.runs) == 1
+    menu = window.activity.menu_for(window.activity.model.runs[0])
+    user.opened.clear()
+    menu.actions()[2].trigger()  # the results folder
+    assert user.opened == [root / "results" / "projection"]
 
     # A config from the template is invalid until filled in; the error is shown.
     user.choice = "backtest"
     user.texts = ["mine"]
-    backtests.new_button.click()
+    backtests.new_from(choices=True)
     assert backtests.model.selected == root / "configs" / "mine.toml"
     backtests.validate_button.click()
     assert backtests.message.text().startswith("Not valid: ValidationError")
@@ -208,7 +206,7 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
     user.texts = [None]
     backtests.duplicate_button.click()
     user.choice = None
-    backtests.new_button.click()
+    backtests.new_from(choices=True)
     portfolio.refresh()
     assert portfolio.configs.count() == 0
     window.close()
@@ -544,9 +542,11 @@ def test_data_and_history_in_italian(qapp: QApplication, tmp_path: Path) -> None
     assert screen.configs.wordWrap()
     assert "UTC" in item.toolTip()
     assert item.toolTip().count(":") >= 2
-    window.history.refresh()
-    assert _cell(window.history.table, 0, 3) == "riuscita"
-    finished = _cell(window.history.table, 0, 0)
+    window.activity.refresh()
+    row = window.activity.runs.index(1)  # under its day
+    said = str(row.data(Qt.ItemDataRole.AccessibleTextRole))
+    assert ". riuscita. " in said
+    finished = str(row.data(Qt.ItemDataRole.ToolTipRole)).split("\n")[0]
     assert finished.count(":") == 1  # local time, without a zone (22.13, C4)
     assert finished[2] == "/"  # dd/mm/yyyy
     window.close()
@@ -580,7 +580,7 @@ def test_unsaved_edits_are_never_lost_silently(qapp: QApplication, tmp_path: Pat
     assert screen.configs.currentItem().text() == "Example savings projection\nnever run"
     # Since 22.12 (B6) the tooltip has the name, the full last run and the file.
     assert screen.configs.currentItem().toolTip().endswith("\nprojection.toml")
-    screen.new_button.click()  # cancelled at the question about unsaved edits
+    screen.new_from(choices=True)  # cancelled at the question about unsaved edits
     screen.duplicate_button.click()
     assert len(user.asked_save) == 3
 
@@ -1095,43 +1095,43 @@ def test_the_queue_screen_and_cancel(qapp: QApplication, tmp_path: Path) -> None
     assert screen.editor.isReadOnly()  # a queued config is not edited
     assert not screen.form.isEnabled()
 
-    # The Queue screen lists both; Cancel ends the selected one, the next one starts.
+    # Activity shows both on cards; Stop ends the first, and the next one starts.
     window.go_to(window.activity)
-    table = window.queue_screen.table
-    assert table.rowCount() == 2
-    assert [_cell(table, r, 3) for r in range(2)] == ["running", "waiting"]
-    window.queue_screen.cancel_button.click()  # nothing selected
-    table.setCurrentCell(0, 0)
-    window.queue_screen.cancel_button.click()
-    assert [_cell(table, r, 3) for r in range(2)] == ["cancelled", "running"]
-    assert _cell(table, 0, 5) == "Cancelled; there were no earlier results."
-    assert table.currentRow() == 0  # the selection stays
-    window.queue_screen.open_button.click()  # no output folder: nothing opens
-    assert user.opened == []
+    page = window.activity
+    first, last = (page.cards[id(entry)] for entry in window.queue.entries)
+    assert [c.badge.text() for c in (first, last)] == ["running", "waiting"]
+    assert [c.button.text() for c in (first, last)] == ["Stop", "Stop"]
+    assert first.line.text() == "Projections\nRunning for < 1 s"
+    assert last.line.text() == "Projections\nStarts when its turn comes"
+    first.button.click()
+    assert [c.badge.text() for c in (first, last)] == ["cancelled", "running"]
+    assert first.line.text() == "Projections\nCancelled; there were no earlier results."
     assert screen.message.text() == "Running… 0 s"  # second.toml, still selected
+    first.button.click()  # Put away
+    assert list(page.cards.values()) == [last]
 
-    # Cancel on the analysis screen; then the earlier outputs folder can be opened.
+    # Cancel on the analysis screen does the same.
     screen.cancel_button.click()
     assert screen.model.status == "cancelled"
     assert screen.message.text() == "Cancelled; there were no earlier results."
-    (root / "results" / "second").mkdir(parents=True)
-    table.setCurrentCell(1, 0)
-    window.queue_screen.open_button.click()
-    assert user.opened == [root / "results" / "second"]
     screen.cancel_button.clicked.emit()  # nothing active (the button is off): nothing
-    window.queue_screen.clear_button.click()
-    assert table.rowCount() == 0
+    last.button.click()
+    assert page.cards == {}
+    assert page.idle.isVisibleTo(page)
 
-    # A run that ends refreshes History; the live seconds go on the Queue screen.
+    # The live seconds go on the card; a run that ends without a record says so there.
     screen.run_button.click()
     clock = window.queue.entries[-1]
     assert clock.started is not None
     clock.started -= 5
     window.tick()
-    assert _cell(table, 0, 4) == "5"
+    (card,) = page.cards.values()
+    assert card.line.text() == "Projections\nRunning for 5 s"
     starter.handles[-1].outcome = Outcome(exit_code=1)
     window.tick()
     assert screen.message.text().startswith("Failed: The run's process ended unexpectedly")
+    assert "ended unexpectedly" in card.line.text()
+    assert card.button.text() == "Put away"
     window.close()
 
 

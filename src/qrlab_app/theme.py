@@ -291,6 +291,10 @@ QListWidget#navigation {{ background: {p.window}; border: none; outline: 0; }}
 QListWidget#navigation::item:selected {{ background: {p.info_bg}; color: {p.info_text};
     border: none; border-radius: 6px; font-weight: 600; }}
 QListWidget#navigation::item {{ padding: {px(9, 12)}; margin: 2px 8px; border-radius: 6px; }}
+QListWidget#navigation[dense="true"]::item {{ padding: {px(4, 12)}; margin: 0 8px; }}
+QListWidget#navigation[dense="true"]::item:disabled {{ color: {p.text_muted};
+    padding: {px(4, 8)}; margin-top: 8px; font-size: {size["caption"]}pt; font-weight: 600; }}
+QListView#runs {{ background: {p.window}; border: none; outline: 0; }}
 QToolButton#footer_button {{ text-align: left; padding: {px(6, 12)}; margin: 0 8px;
     border: none; border-radius: 6px; color: {p.text_secondary}; }}
 QToolButton#footer_button:hover {{ color: {p.text}; background: {p.surface_alt}; }}

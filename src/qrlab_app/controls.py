@@ -30,7 +30,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QFontMetrics, QIcon, QMouseEvent, QResizeEvent, QWheelEvent
+from PySide6.QtGui import QFocusEvent, QFontMetrics, QIcon, QMouseEvent, QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QCalendarWidget,
@@ -70,6 +70,7 @@ __all__ = [
     "ListPicker",
     "PageArea",
     "Segments",
+    "SideList",
     "Switch",
     "TextBox",
     "Ticks",
@@ -647,6 +648,22 @@ class ListPicker(QComboBox):
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         """Leave the wheel to the page."""
         event.ignore()
+
+
+class SideList(QListWidget):
+    """A side bar's list: only the user chooses a line.
+
+    Qt chooses the first line by itself when the list is focused and none is chosen. Coming back to
+    the window on Activity, which has no line, then opened Home (design note 22.18).
+    """
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
+        """Take the focus and leave the choice as it was."""
+        chosen = self.currentRow()
+        blocked = self.blockSignals(True)
+        super().focusInEvent(event)
+        self.setCurrentRow(chosen)
+        self.blockSignals(blocked)
 
 
 class ViewSwitch(QWidget):

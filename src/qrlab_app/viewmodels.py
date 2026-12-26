@@ -16,6 +16,7 @@ import tomli_w
 
 from qrlab.experiments import RunResult, load_config, validate_experiment
 from qrlab.experiments.answers import Answer, answer
+from qrlab.experiments.catalogue import uses_invented_data
 from qrlab.experiments.downloads import Fetcher, downloadable, web_fetcher
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.guided import BLOCK_KINDS, workspace_inputs
@@ -66,7 +67,7 @@ __all__ = [
     "load_result",
 ]
 
-VERSIONS = ("simple", "nerd")
+VERSIONS = ("easy", "advanced")
 """The two versions of the app: the easy one, and the one with every page in sight (22.15)."""
 
 MAX_RECENT = 8
@@ -420,6 +421,13 @@ class ExperimentViewModel:
         self.select(path)
         return path
 
+    @property
+    def invented(self) -> bool:
+        """Whether the selected analysis reads made-up files (design note 22.18, C)."""
+        root = self.workspace.root
+        chosen = self.selected
+        return root is not None and chosen is not None and uses_invented_data(chosen, root)
+
     def examples(self, kind_name: str) -> list[Path]:
         """Return the workspace's example configs of a kind (``example_*.toml``), by name."""
         return [
@@ -746,6 +754,8 @@ class SettingsViewModel:
         """Bind to a store."""
         self.store = store
         self.default_language = "it" if system_language.lower().startswith("it") else "en"
+        if store.get("version") in ("simple", "nerd"):  # the names until 22.18: it opens in full
+            store.set("version", "advanced")
 
     @property
     def language(self) -> str:
@@ -798,11 +808,11 @@ class SettingsViewModel:
 
     @property
     def version(self) -> str:
-        """The version of the app shown (design note 22.15): ``simple`` until ``nerd`` is chosen."""
-        return "nerd" if self.store.get("version") == "nerd" else "simple"
+        """The version of the app shown: ``advanced`` until ``easy`` is chosen (note 22.18, A)."""
+        return "easy" if self.store.get("version") == "easy" else "advanced"
 
     def set_version(self, version: str) -> None:
-        """Choose the easy version or the one with everything in sight."""
+        """Keep the choice between the easy version and the one with everything in sight."""
         if version not in VERSIONS:
             raise AppError("error.preference", name="version", value=version)
         self.store.set("version", version)
@@ -835,6 +845,18 @@ class SettingsViewModel:
         if value not in allowed or type(value) is not type(allowed[0]):
             raise AppError("error.preference", name=name, value=value)
         self.store.set(f"pref_{name}", str(value))
+
+    def reset(self) -> None:
+        """Put the settings back to their first values (design note 22.18, E).
+
+        The language, the folder of the reports, the working folders and the window's place stay.
+        """
+        for name in NAMES:
+            if name != "report_folder":
+                self.set_preference(name, getattr(Preferences(), name))
+        for name in STARTING_VALUES:
+            self.set_starting_value(name, None)
+        self.set_version("advanced")
 
     def starting_values(self) -> dict[str, object]:
         """Return the starting values chosen for new analyses; one unreadable is left out."""

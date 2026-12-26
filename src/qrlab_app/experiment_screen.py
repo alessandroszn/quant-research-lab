@@ -94,6 +94,8 @@ class ExperimentScreen(QWidget):
         self._loading = False
         # Opens a lab project on its own page; set by the window (design note 22.13).
         self.open_project: Callable[[str], None] = lambda name: None
+        # Leads to the catalogue; False without one: the page then asks (design note 22.18, C).
+        self.show_catalogue: Callable[[], bool] = lambda: False
         self._form_due = False  # the settings page still shows an earlier text
         self.everything = True  # the full version: see show_all
         self.configs = QListWidget()
@@ -150,6 +152,10 @@ class ExperimentScreen(QWidget):
         self.run_picker.currentIndexChanged.connect(self._run_picked)
         self.compare_button = QPushButton(tr("runs.compare", language))
         self.compare_button.clicked.connect(self._compare)
+        self.invented_note = QLabel(tr("catalogue.invented", language))
+        self.invented_note.setProperty("role", "banner")
+        self.invented_note.setWordWrap(True)
+        self.invented_note.setVisible(False)
         self.earlier_note = QLabel("")
         self.earlier_note.setProperty("role", "banner")
         self.earlier_note.setWordWrap(True)
@@ -164,6 +170,7 @@ class ExperimentScreen(QWidget):
         results_layout = QVBoxLayout(results_page)
         results_layout.setContentsMargins(0, 0, 0, 0)
         results_layout.addWidget(self.runs_row)
+        results_layout.addWidget(self.invented_note)
         results_layout.addWidget(self.earlier_note)
         results_layout.addWidget(self.results, 1)
 
@@ -247,6 +254,7 @@ class ExperimentScreen(QWidget):
         """Show a result in the Results tab, or the settings when there is none."""
         self.results.show_result(view)
         self.views.setCurrentIndex(self.RESULTS_VIEW if view is not None else self.SETTINGS_VIEW)
+        show_when(self.invented_note, view is not None and self.model.invented)
         self._fill_runs()
 
     def _fill_runs(self) -> None:
@@ -514,6 +522,12 @@ class ExperimentScreen(QWidget):
         self.show_state()
 
     def _new(self) -> None:
+        """Show this page's analyses in the catalogue; ask here where there is none."""
+        if not self.show_catalogue():
+            self.new_from(choices=True)
+
+    def new_from(self, *, choices: bool) -> None:
+        """Ask for a name and start an analysis: from an example too with ``choices``."""
         if not self.confirm_discard():
             return
         kinds = self.model.kind_names
@@ -525,7 +539,7 @@ class ExperimentScreen(QWidget):
         name = None if kind is None else self.dialogs.ask_text(tr("screen.new_name", self.language))
         if kind is None or name is None:
             return
-        examples = self.model.examples(kind)
+        examples = self.model.examples(kind) if choices else []
         if not examples:
             self._guard(lambda: self.model.new_from_template(kind, name))
             return

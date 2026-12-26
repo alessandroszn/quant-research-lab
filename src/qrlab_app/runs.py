@@ -204,9 +204,10 @@ class RunQueue:
         for entry in reversed(self.active()):  # the waiting ones first: none starts
             self.cancel(entry)
 
-    def clear_finished(self) -> None:
-        """Drop the finished entries from the list (the runs stay in History)."""
-        self.entries = [e for e in self.entries if e.state in ACTIVE]
+    def forget(self, entry: QueueEntry) -> None:
+        """Drop an entry that has ended from the list; an active one stays."""
+        if entry.state not in ACTIVE:
+            self.entries = [e for e in self.entries if e is not entry]
 
     # ----------------------------------------------------------------------- helpers
     def _unchanged(self, entry: QueueEntry) -> bool:

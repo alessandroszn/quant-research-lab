@@ -62,7 +62,12 @@ def made(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _simple(store: MemoryStore | None = None) -> SettingsViewModel:
-    return SettingsViewModel(store or MemoryStore(), system_language="en_GB")
+    return SettingsViewModel(store or MemoryStore({"version": "easy"}), system_language="en_GB")
+
+
+def _advanced(window: MainWindow, on: bool) -> None:
+    """Press the switch of the settings page."""
+    window.settings_screen.advanced.setChecked(on)
 
 
 def _opened(folder: Path, settings: SettingsViewModel | None = None) -> MainWindow:
@@ -84,13 +89,14 @@ def _numbers(page: QWidget) -> list[str]:
 # ------------------------------------------------------------------------- the two versions
 def test_each_version_lists_its_pages(qapp: QApplication) -> None:
     window = make_window(FakeUser(None), _simple())
-    assert window.version == "simple"  # until the user says otherwise
+    assert window.version == "easy"
     names = [window.navigation.item(r).text() for r in range(window.navigation.count())]
     assert names == ["Home", "My funds", "Try a portfolio", "Compare", "Data", "How it works"]
     pages = [key for _, keys in SIMPLE_SECTIONS for key in keys]
     assert len(pages) == 7
-    window.versions.buttons["nerd"].click()
-    assert window.navigation.count() == len(SECTIONS) == 7
+    _advanced(window, True)
+    assert len(SECTIONS) == 7
+    assert window.navigation.count() == 25  # twenty pages under five names of a section
     everything = [key for _, keys in SECTIONS for key in keys]
     assert sorted([*everything, *FOOTER]) == sorted(ALL_PAGES)
     assert set(pages) < set(everything)  # the easy version has no page of its own
@@ -98,53 +104,73 @@ def test_each_version_lists_its_pages(qapp: QApplication) -> None:
 
 
 def test_the_choice_survives_a_restart(qapp: QApplication) -> None:
-    store = MemoryStore()
+    store = MemoryStore({"version": "easy"})
     window = make_window(FakeUser(None), _simple(store))
-    window.versions.buttons["nerd"].click()
-    assert store.entries["version"] == "nerd"
-    window.versions.buttons["nerd"].click()  # a second click on the one in use
-    assert window.version == "nerd"
-    assert window.versions.value() == "nerd"
+    _advanced(window, True)
+    assert store.entries["version"] == "advanced"
+    _advanced(window, True)  # already on
+    assert window.version == "advanced"
     window.close()
     again = make_window(FakeUser(None), _simple(store))
-    assert again.version == "nerd"
-    assert again.versions.value() == "nerd"
+    assert again.version == "advanced"
+    assert again.settings_screen.advanced.isChecked()
     again.close()
     with pytest.raises(AppError):
         _simple().set_version("expert")
     store.entries["version"] = "expert"  # written by hand
-    assert _simple(store).version == "simple"
+    assert _simple(store).version == "advanced"
+
+
+@pytest.mark.parametrize("stored", [None, "simple", "nerd"])
+def test_the_app_opens_with_every_page(qapp: QApplication, stored: str | None) -> None:
+    # Before 22.18 the first start was the easy one, and "simple" was stored without being asked.
+    store = MemoryStore({} if stored is None else {"version": stored})
+    window = make_window(FakeUser(None), _simple(store))
+    assert window.version == "advanced"
+    assert window.settings_screen.advanced.isChecked()
+    assert store.entries.get("version") in (None, "advanced")
+    _advanced(window, False)  # an explicit choice, kept
+    window.close()
+    again = make_window(FakeUser(None), _simple(store))
+    assert again.version == "easy"
+    assert not again.settings_screen.advanced.isChecked()
+    again.close()
+
+
+def test_the_old_names_are_gone() -> None:
+    for language in ("en", "it"):
+        assert not [k for k, v in STRINGS[language].items() if "nerd" in v.casefold()]
 
 
 def test_a_page_the_easy_version_does_not_list(qapp: QApplication, made: Path) -> None:
-    store = MemoryStore()
+    store = MemoryStore({"version": "easy"})
     window = _opened(made, _simple(store))
     window.go_to_key("nav.shocks")  # an analysis opened from elsewhere
     assert _page(window) == "nav.shocks"
-    assert window.version == "nerd"
-    assert "version" not in store.entries  # for this session: the choice is the user's
-    window.versions.buttons["simple"].click()
+    assert window.version == "advanced"
+    assert store.entries["version"] == "easy"  # for this session: the choice is the user's
+    window.set_advanced(False)
     assert _page(window) == "nav.home"  # that page is not listed here
     window.go_to_key("nav.data")
-    window.versions.buttons["nerd"].click()
+    _advanced(window, True)
     assert _page(window) == "nav.data"  # a page both have stays in sight
-    assert window.navigation.currentRow() == 5
+    assert window.navigation.currentRow() == 23
     window.footer["nav.activity"].click()
-    window.versions.buttons["simple"].click()
+    _advanced(window, False)
     assert _page(window) == "nav.activity"
-    window.show_version("simple")  # the one shown: nothing happens
+    window.show_version("easy")  # the one shown: nothing happens
     assert _page(window) == "nav.activity"
     window.close()
 
 
 def test_the_last_page_does_not_change_the_version_chosen(qapp: QApplication, made: Path) -> None:
-    store = MemoryStore()
+    store = MemoryStore({"version": "easy"})
     window = _opened(made, _simple(store))
     window.go_to_key("nav.shocks")
     window.close()
     again = make_window(FakeUser(made), _simple(store))
     again.start()
-    assert again.version == "simple"
+    assert again.version == "easy"
     assert _page(again) == "nav.home"
     again.close()
 
@@ -152,26 +178,26 @@ def test_the_last_page_does_not_change_the_version_chosen(qapp: QApplication, ma
 def test_both_versions_show_the_same_numbers(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
     shown = {}
-    for version in ("simple", "nerd"):
+    for version in ("easy", "advanced"):
         window.show_version(version)
         for key in ("nav.home", "nav.compare", "nav.try"):
             window.go_to_key(key)
             page = window.stack.currentWidget()
             assert page is not None
             shown[version, key] = _numbers(page)
-    assert shown["simple", "nav.home"]
-    assert shown["simple", "nav.compare"]
+    assert shown["easy", "nav.home"]
+    assert shown["easy", "nav.compare"]
     for key in ("nav.home", "nav.compare", "nav.try"):
-        assert shown["simple", key] == shown["nerd", key]
+        assert shown["easy", key] == shown["advanced", key]
     window.close()
 
 
 def test_switching_keeps_what_was_not_saved(qapp: QApplication, made: Path) -> None:
     window = _opened(made)
-    window.show_version("nerd")
+    window.show_version("advanced")
     window.lab.model.set_text(window.lab.model.text + "# mine\n")
-    window.versions.buttons["simple"].click()
-    window.versions.buttons["nerd"].click()
+    _advanced(window, False)
+    _advanced(window, True)
     assert window.lab.model.dirty
     assert window.lab.model.text.endswith("# mine\n")
     window.lab.model.revert()
@@ -183,7 +209,7 @@ def test_the_easy_version_hides_and_never_loses_a_warning(qapp: QApplication, ma
     window.go_to_key("nav.compare")
     assert window.lab.views.currentIndex() == window.lab.BRIEF_VIEW
     assert all(b.isHidden() for b in window.lab.switch.buttons)
-    window.show_version("nerd")
+    window.show_version("advanced")
     assert [b.isHidden() for b in window.lab.switch.buttons] == [True, False, False]
     screen = window.screen_for("history_lab")
     screen.shown()
@@ -215,14 +241,15 @@ def test_the_shortcuts_follow_the_version(qapp: QApplication) -> None:
     assert "Ctrl+8" in window.footer["nav.settings"].toolTip()
     window.page_shortcuts[8].activated.emit()  # Ctrl+9: nothing here
     assert _page(window) == "nav.settings"
-    window.show_version("nerd")
+    window.show_version("advanced")
     assert "Ctrl+9" in window.footer["nav.settings"].toolTip()
     window.close()
 
 
 def test_every_way_in_is_reached_by_the_keyboard(qapp: QApplication) -> None:
     window = make_window(FakeUser(None), _simple())
-    for control in (window.navigation, window.folder_button, *window.versions.buttons.values(),
+    for control in (window.navigation, window.folder_button, window.settings_screen.advanced,
+                    window.settings_screen.groups, window.activity.list,
                     *window.home.tiles.values(), window.home.projects):  # fmt: skip
         assert control.focusPolicy() & Qt.FocusPolicy.TabFocus
         assert control.accessibleName() or control is window.navigation or control.text()  # type: ignore[attr-defined]
@@ -230,14 +257,14 @@ def test_every_way_in_is_reached_by_the_keyboard(qapp: QApplication) -> None:
 
 
 def test_a_new_language_keeps_the_version_and_warms_again(qapp: QApplication, made: Path) -> None:
-    store = MemoryStore({"version": "nerd"})
+    store = MemoryStore({"version": "advanced"})
     settings = _simple(store)
     shell = AppShell(kinds=KINDS, dialogs=FakeUser(made).dialogs(), settings=settings,
                      now=lambda: NOW, starter=InlineStarter(KINDS), settings_file="x")  # fmt: skip
     shell.window.home.open_folder(made)
     shell.window.warm_up()
     shell.rebuild("it")
-    assert shell.window.version == "nerd"
+    assert shell.window.version == "advanced"
     assert shell.window.warming.isActive()
     shell.window.close()
     assert not shell.window.warming.isActive()
@@ -330,7 +357,7 @@ def test_the_guide_explains_and_leads(qapp: QApplication) -> None:
             assert _page(window) == key
         else:
             assert part not in window.guide.buttons
-    assert window.version == "simple"  # nothing here needs the other version
+    assert window.version == "easy"  # nothing here needs the other version
     window.close()
 
 
@@ -522,7 +549,7 @@ def large_text(qapp: QApplication) -> Iterator[None]:
 @pytest.mark.usefixtures("large_text")
 def test_the_largest_text_fits_a_small_screen(qapp: QApplication, made: Path) -> None:
     """Regression: at 14 points the window could not be narrower than 1,672 pixels."""
-    settings = SettingsViewModel(MemoryStore({"version": "nerd"}), system_language="it_IT")
+    settings = SettingsViewModel(MemoryStore({"version": "advanced"}), system_language="it_IT")
     window = _opened(made, settings)
     window.resize(1280, 800)
     window.show()
@@ -530,6 +557,10 @@ def test_the_largest_text_fits_a_small_screen(qapp: QApplication, made: Path) ->
         window.go_to_key(key)
         qapp.processEvents()
         assert window.minimumSizeHint().width() <= 1280, key
+    window.catalogue.show_page("nav.options")  # the filters with one button more
+    window.go_to(window.catalogue)
+    qapp.processEvents()
+    assert window.minimumSizeHint().width() <= 1280
     assert window.width() == 1280
     assert window.navigation.horizontalScrollBar().maximum() == 0 or (
         not window.navigation.horizontalScrollBar().isVisible()

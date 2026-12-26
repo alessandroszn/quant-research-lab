@@ -157,11 +157,117 @@ SIMPLE_EN = {
         "they share, each number its own whole history."
     ),
     # the versions, the working folder, Home and the guide (design note 22.15)
-    "version.label": "Version of the app",
-    "version.simple": "Easy",
-    "version.nerd": "Nerd",
-    "version.simple_tip": "The pages you need to try and compare portfolios.",
-    "version.nerd_tip": "Every page, every setting and the files behind them.",
+    # the settings page (design note 22.18, E)
+    "settings.groups": "Groups of settings",
+    "settings.group.general": "General",
+    "settings.group.look": "Appearance",
+    "settings.group.numbers": "Numbers and charts",
+    "settings.group.analyses": "Analyses",
+    "settings.group.folders": "Folders",
+    "settings.group.about": "About",
+    "settings.language_note": "For the whole app, the results included.",
+    "settings.initial": "First values",
+    "settings.initial_note": (
+        "Puts the settings back as they were at the start. The language, the folders and the "
+        "data are not touched."
+    ),
+    "settings.reset": "Restore\N{HORIZONTAL ELLIPSIS}",
+    "settings.reset_ask": (
+        "Put appearance, numbers, charts, runs and starting values back to their first values? "
+        "The language, the folders and the data are not touched."
+    ),
+    "settings.theme_note": "Light, dark, or the one Windows uses.",
+    "settings.text_points_note": "For every word in the window.",
+    "settings.density_note": "More room is easier to click, less shows more at once.",
+    "settings.digits_note": "How many digits of a number the tables show. The files keep them all.",
+    "settings.chart_colours_note": "The safe and the soft ones can be told apart by everyone.",
+    "settings.chart_height_note": "How tall a chart is on the pages.",
+    "settings.parallel_runs_note": "More than one at a time ends sooner and uses more memory.",
+    "settings.report_note": "Where the window to save a report or a chart opens.",
+    "settings.recent_note": "Removing one from the list does not delete the folder.",
+    "settings.sample": "How numbers and lines look now, on invented values:",
+    "settings.sample_line": "Line {number}",
+    # the Activity page (design note 22.18, D)
+    "activity.now": "Now",
+    "activity.nothing": "Nothing is running.",
+    "activity.start": "Choose an analysis",
+    "activity.done": "Done",
+    "activity.running": "Running for {time}",
+    "activity.usually": "usually {time}",
+    "activity.waiting": "Starts when its turn comes",
+    "activity.stop": "Stop",
+    "activity.put_away": "Put away",
+    "activity.search": "Search for an analysis",
+    "activity.pages": "Every page",
+    "activity.outcomes": "Every outcome",
+    "activity.count": "{shown} of {count}",
+    "activity.no_match": "No analysis matches the search.",
+    "activity.today": "Today",
+    "activity.yesterday": "Yesterday",
+    "activity.no_day": "Without a date",
+    "activity.again": "Run it again",
+    "activity.again_ask": (
+        "Run {name} again, with its settings as they are now? The present result stays among its "
+        "earlier runs."
+    ),
+    "activity.folder": "Show the results folder",
+    "activity.copy_path": "Copy the folder's path",
+    # the catalogue of analyses (design note 22.18, C)
+    "nav.catalogue": "What can I do",
+    "nav.catalogue.question": "Every analysis, filled in. Try one: it is copied and it runs.",
+    "help.nav.catalogue": (
+        "Every analysis the program can do, filled in. Each card says what it needs. Nothing runs "
+        "by itself, and nothing you have is overwritten."
+    ),
+    "catalogue.search": "Search: shares, risk, options\N{HORIZONTAL ELLIPSIS}",
+    "catalogue.pages": "Every page",
+    "catalogue.statuses": "Whatever they need",
+    "catalogue.studies": "The project's studies",
+    "catalogue.studies_note": (
+        "Their questions and settings were fixed before looking at the results. They are copied "
+        "as they are: changing one makes another study."
+    ),
+    "catalogue.status.ready": "Ready",
+    "catalogue.status.ready.tip": "It needs no data, or its data are in your folder.",
+    "catalogue.status.own": "Needs your funds",
+    "catalogue.status.own.tip": "It reads your own purchases, sales or price files.",
+    "catalogue.status.download": "Data to download",
+    "catalogue.status.download.tip": "Some public data are not in your folder yet.",
+    "catalogue.status.invented": "Invented data",
+    "catalogue.status.invented.tip": (
+        "It works on made-up numbers: it shows how the analysis works, not what happened."
+    ),
+    "catalogue.try": "Try",
+    "catalogue.do.own": "Go to My funds",
+    "catalogue.do.download": "Go to Data",
+    "catalogue.missing": "Missing: {datasets}.",
+    "catalogue.exact": (
+        "It wants the very files the study was made with, and they are not here: {datasets}. A "
+        "download of today is a newer edition."
+    ),
+    "catalogue.empty_sheet": "From an empty sheet\N{HORIZONTAL ELLIPSIS}",
+    "catalogue.empty_sheet_tip": "A new analysis of this page with every value left to fill in.",
+    "catalogue.no_match": "No analysis matches the search.",
+    "catalogue.none_shipped": (
+        "This copy of the program comes without the filled-in analyses. Each page can still start "
+        "one from an empty sheet."
+    ),
+    "catalogue.refused": "The analysis could not be copied: {error}",
+    "catalogue.window": "It uses your files, on all the months they share: {start} to {end}.",
+    "catalogue.done": "You have already done this one: here is its result.",
+    "catalogue.invented": (
+        "Invented data: these numbers show how the analysis works, not what happened."
+    ),
+    "home.catalogue": "What can I do",
+    "home.catalogue_text": "All the analyses, ready to try.",
+    "data.wanted": "{question} You need: {datasets}.",
+    "data.download_these": "Download these",
+    "nav.section.program": "The app",
+    "settings.advanced": "Advanced mode",
+    "settings.advanced_note": (
+        "Every page, every setting and the files behind them. The app opens like this. Without it "
+        "only the pages to try and compare portfolios stay in sight."
+    ),
     "folder.none": "No folder open",
     "folder.button": "Working folder: {name}",
     "folder.tip": "It keeps your funds, portfolios, data and results.",
@@ -233,11 +339,11 @@ SIMPLE_EN = {
         "Prices, rates and inflation come from official sites, free of charge, with their "
         "source and date. When a file is missing the page says so and offers to download it."
     ),
-    "guide.versions": "Easy or Nerd",
+    "guide.versions": "Advanced mode",
     "guide.versions_text": (
-        "The switch at the bottom on the left. Easy shows the pages to try and compare "
-        "portfolios; Nerd adds every analysis, every setting and the files behind them. The "
-        "numbers are the same, and nothing is lost when you switch."
+        "The app opens with every analysis, every setting and the files behind them. Turn this "
+        "off in the settings to keep in sight only the pages to try and compare portfolios. The "
+        "numbers are the same, and nothing is lost when you change it."
     ),
     "guide.trust": "How far to trust the numbers",
     "guide.trust_text": (
@@ -398,11 +504,116 @@ SIMPLE_IT = {
         "ogni numero tutta la sua storia."
     ),
     # le versioni, la cartella di lavoro, la Home e la guida (nota di design 22.15)
-    "version.label": "Versione dell'app",
-    "version.simple": "Semplice",
-    "version.nerd": "Nerd",
-    "version.simple_tip": "Le pagine che servono per provare e confrontare portafogli.",
-    "version.nerd_tip": "Tutte le pagine, tutte le impostazioni e i file che ci sono dietro.",
+    # la pagina delle impostazioni (nota di design 22.18, E)
+    "settings.groups": "Gruppi di impostazioni",
+    "settings.group.general": "Generale",
+    "settings.group.look": "Aspetto",
+    "settings.group.numbers": "Numeri e grafici",
+    "settings.group.analyses": "Analisi",
+    "settings.group.folders": "Cartelle",
+    "settings.group.about": "Informazioni",
+    "settings.language_note": "Vale per tutto il programma, risultati compresi.",
+    "settings.initial": "Valori iniziali",
+    "settings.initial_note": (
+        "Rimette le impostazioni com'erano all'inizio. Lingua, cartelle e dati non si toccano."
+    ),
+    "settings.reset": "Ripristina\N{HORIZONTAL ELLIPSIS}",
+    "settings.reset_ask": (
+        "Rimettere aspetto, numeri, grafici, esecuzioni e valori di partenza com'erano "
+        "all'inizio? Lingua, cartelle e dati non si toccano."
+    ),
+    "settings.theme_note": "Chiaro, scuro o come Windows.",
+    "settings.text_points_note": "Vale per tutte le scritte della finestra.",
+    "settings.density_note": "Con più spazio si clicca meglio, con meno si vede più roba insieme.",
+    "settings.digits_note": "Quante cifre mostrano le tabelle. I file le tengono tutte.",
+    "settings.chart_colours_note": "Adatti al daltonismo e tenui si distinguono da tutti.",
+    "settings.chart_height_note": "Quanto è alto un grafico nelle pagine.",
+    "settings.parallel_runs_note": "Più di una alla volta finisce prima e usa più memoria.",
+    "settings.report_note": "Dove si apre la finestra per salvare un report o un grafico.",
+    "settings.recent_note": "Togliere una cartella dall'elenco non la cancella.",
+    "settings.sample": "Come si vedono adesso numeri e linee, su valori inventati:",
+    "settings.sample_line": "Linea {number}",
+    # la pagina Attività (nota di design 22.18, D)
+    "activity.now": "Adesso",
+    "activity.nothing": "Nessuna analisi in corso.",
+    "activity.start": "Scegli un'analisi",
+    "activity.done": "Già fatte",
+    "activity.running": "In corso da {time}",
+    "activity.usually": "di solito {time}",
+    "activity.waiting": "Parte quando arriva il suo turno",
+    "activity.stop": "Ferma",
+    "activity.put_away": "Togli",
+    "activity.search": "Cerca un'analisi",
+    "activity.pages": "Tutte le pagine",
+    "activity.outcomes": "Tutti gli esiti",
+    "activity.count": "{shown} di {count}",
+    "activity.no_match": "Nessuna analisi corrisponde alla ricerca.",
+    "activity.today": "Oggi",
+    "activity.yesterday": "Ieri",
+    "activity.no_day": "Senza data",
+    "activity.again": "Rifalla",
+    "activity.again_ask": (
+        "Rifare {name} con le sue impostazioni di adesso? Il risultato attuale resta tra le sue "
+        "esecuzioni precedenti."
+    ),
+    "activity.folder": "Mostra la cartella dei risultati",
+    "activity.copy_path": "Copia il percorso della cartella",
+    # il catalogo delle analisi (nota di design 22.18, C)
+    "nav.catalogue": "Cosa posso fare",
+    "nav.catalogue.question": "Tutte le analisi, già compilate. Provane una: si copia e parte.",
+    "help.nav.catalogue": (
+        "Tutte le analisi che il programma sa fare, già compilate. Ogni scheda dice cosa le serve. "
+        "Niente parte da solo e niente di tuo viene sovrascritto."
+    ),
+    "catalogue.search": "Cerca: azioni, rischio, opzioni\N{HORIZONTAL ELLIPSIS}",
+    "catalogue.pages": "Tutte le pagine",
+    "catalogue.statuses": "Qualunque cosa serva",
+    "catalogue.studies": "Gli studi del progetto",
+    "catalogue.studies_note": (
+        "Domande e impostazioni sono state decise prima di guardare i risultati. Si copiano così "
+        "come sono: cambiandone una si fa un altro studio."
+    ),
+    "catalogue.status.ready": "Pronta",
+    "catalogue.status.ready.tip": "Non le servono dati, oppure li hai già nella tua cartella.",
+    "catalogue.status.own": "Servono i tuoi fondi",
+    "catalogue.status.own.tip": "Legge i tuoi acquisti, le tue vendite o i tuoi file di prezzi.",
+    "catalogue.status.download": "Dati da scaricare",
+    "catalogue.status.download.tip": "Alcuni dati pubblici non sono ancora nella tua cartella.",
+    "catalogue.status.invented": "Dati inventati",
+    "catalogue.status.invented.tip": (
+        "Lavora su numeri inventati: mostra come funziona l'analisi, non cosa è successo."
+    ),
+    "catalogue.try": "Prova",
+    "catalogue.do.own": "Vai a I miei fondi",
+    "catalogue.do.download": "Vai ai Dati",
+    "catalogue.missing": "Mancano: {datasets}.",
+    "catalogue.exact": (
+        "Vuole proprio i file con cui è stato fatto lo studio, e qui non ci sono: {datasets}. "
+        "Scaricati oggi sarebbero un'edizione più nuova."
+    ),
+    "catalogue.empty_sheet": "Da un foglio vuoto\N{HORIZONTAL ELLIPSIS}",
+    "catalogue.empty_sheet_tip": "Una nuova analisi di questa pagina, con i valori da scrivere.",
+    "catalogue.no_match": "Nessuna analisi corrisponde alla ricerca.",
+    "catalogue.none_shipped": (
+        "Questa copia del programma non ha le analisi già compilate. Ogni pagina può comunque "
+        "iniziarne una da un foglio vuoto."
+    ),
+    "catalogue.refused": "Non sono riuscito a copiare l'analisi: {error}",
+    "catalogue.window": "Usa i tuoi file, su tutti i mesi in comune: dal {start} al {end}.",
+    "catalogue.done": "Questa l'hai già fatta: ecco il suo risultato.",
+    "catalogue.invented": (
+        "Dati inventati: questi numeri mostrano come funziona l'analisi, non cosa è successo."
+    ),
+    "home.catalogue": "Cosa posso fare",
+    "home.catalogue_text": "Tutte le analisi, pronte da provare.",
+    "data.wanted": "{question} Servono: {datasets}.",
+    "data.download_these": "Scarica questi",
+    "nav.section.program": "Il programma",
+    "settings.advanced": "Modalità avanzata",
+    "settings.advanced_note": (
+        "Tutte le pagine, tutte le impostazioni e i file che ci sono dietro. Il programma si apre "
+        "così. Senza, restano in vista solo le pagine per provare e confrontare portafogli."
+    ),
     "folder.none": "Nessuna cartella aperta",
     "folder.button": "Cartella di lavoro: {name}",
     "folder.tip": "Contiene i tuoi fondi, i portafogli, i dati e i risultati.",
@@ -476,11 +687,11 @@ SIMPLE_IT = {
         "Prezzi, tassi e inflazione vengono da siti ufficiali, gratuiti, con fonte e data. "
         "Quando manca un file la pagina lo dice e propone di scaricarlo."
     ),
-    "guide.versions": "Semplice o Nerd",
+    "guide.versions": "Modalità avanzata",
     "guide.versions_text": (
-        "L'interruttore in basso a sinistra. Semplice mostra le pagine per provare e "
-        "confrontare portafogli; Nerd aggiunge tutte le analisi, tutte le impostazioni e i file "
-        "che ci sono dietro. I numeri sono gli stessi, e cambiando non si perde niente."
+        "L'app si apre con tutte le analisi, tutte le impostazioni e i file che ci sono dietro. "
+        "Spegnila nelle impostazioni per tenere in vista solo le pagine per provare e "
+        "confrontare portafogli. I numeri sono gli stessi, e cambiando non si perde niente."
     ),
     "guide.trust": "Quanto fidarsi dei numeri",
     "guide.trust_text": (

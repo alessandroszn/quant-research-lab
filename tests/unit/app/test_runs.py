@@ -108,7 +108,9 @@ def test_one_at_a_time_in_order(tmp_path: Path, setup: tuple[RunQueue, FakeStart
     assert b.note_text("en") == "The run failed: RuntimeError: x"
     assert b.note_text("it") == "L'esecuzione non è riuscita: RuntimeError: x"
     assert queue.step() == []
-    queue.clear_finished()
+    queue.forget(a)
+    assert queue.entries == [b]
+    queue.forget(b)
     assert queue.entries == []
 
 

@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from app_helpers import nerd
 from qrlab.data.errors import FetchError
 from qrlab.experiments.kinds import KINDS
 from qrlab_app.download_widgets import DownloadRunner
@@ -91,8 +90,8 @@ def _window(folder: Path, fetcher: FakeFetcher) -> MainWindow:
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    window = MainWindow(kinds=KINDS, dialogs=dialogs, settings=nerd(SettingsViewModel(
-        Memory(), system_language="en_GB")), now=lambda: NOW, starter=Held(),
+    window = MainWindow(kinds=KINDS, dialogs=dialogs, settings=SettingsViewModel(
+        Memory(), system_language="en_GB"), now=lambda: NOW, starter=Held(),
         fetcher=lambda: fetcher)  # fmt: skip
     window.home.open_button.click()
     return window
