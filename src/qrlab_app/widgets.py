@@ -39,14 +39,15 @@ from PySide6.QtWidgets import (
 from qrlab.experiments.headlines import Headline
 from qrlab.experiments.history import HISTORY
 from qrlab.experiments.labels import (
+    Unit,
     column_label,
-    format_value,
     kind_notes,
     scalar_label,
+    shown_value,
     table_title,
 )
 from qrlab_app.chart_widgets import ChartView
-from qrlab_app.charts import ChartModel, column_names
+from qrlab_app.charts import ChartModel
 from qrlab_app.controls import PageArea
 from qrlab_app.display import cell_text, date_text, readable_name
 from qrlab_app.pdf import export_pdf
@@ -71,8 +72,8 @@ class FrameModel(QAbstractTableModel):
     """Read-only view of a DataFrame (index as the first column), formatted for a language.
 
     With the ``kind`` and ``table`` it came from, each column shows its label and its values
-    in their unit (:mod:`qrlab.experiments.labels`); a column without a label shows its name
-    and its values as recorded.
+    in their unit (:mod:`qrlab.experiments.labels`), a recorded text in words (22.17); a column
+    without a label shows its name, and its numbers as recorded.
     """
 
     def __init__(self, frame: pd.DataFrame, language: str, kind: str = "", table: str = "") -> None:
@@ -84,6 +85,7 @@ class FrameModel(QAbstractTableModel):
         # would also be read as data (design note 14.6b, R2: it showed as 0 % to 600 %).
         self._frame = frame.reset_index(drop=plain)
         self._language = language
+        self._kind, self._table = kind, table
         self._labels = [
             column_label(kind, table, str(column)) if kind else None
             for column in self._frame.columns
@@ -106,9 +108,11 @@ class FrameModel(QAbstractTableModel):
             return None
         value = self._frame.iloc[index.row(), index.column()]
         label = self._labels[index.column()]
-        if label is None:
+        if label is None and not (self._kind and isinstance(value, str)):
             return cell_text(value, self._language)
-        return format_value(value, label.unit, self._language)
+        unit = Unit.TEXT if label is None else label.unit
+        column = str(self._frame.columns[index.column()])
+        return shown_value(self._kind, self._table, column, value, unit, self._language)
 
     def headerData(  # noqa: N802
         self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
@@ -170,15 +174,18 @@ def fill_table(
     table.resizeColumnsToContents()
 
 
-def _scalar_row(name: str, value: object, tag: str, language: str) -> tuple[str, str, str]:
+def _scalar_row(
+    kind: str, name: str, value: object, tag: str, language: str
+) -> tuple[str, str, str]:
     """Return a scalar's label, its value in its unit and its tag (its name if undeclared)."""
     label = scalar_label(name)
     if label is None:
         return name, cell_text(value, language), tag
-    return label.text(language), format_value(value, label.unit, language), tag
+    shown = shown_value(kind, "scalars", name, value, label.unit, language)
+    return label.text(language), shown, tag
 
 
-def _card(headline: Headline, language: str) -> QFrame:
+def _card(kind: str, headline: Headline, language: str) -> QFrame:
     """Return one headline number as a card: its words, its value, its tag."""
     card = QFrame()
     card.setProperty("role", "card")
@@ -186,7 +193,7 @@ def _card(headline: Headline, language: str) -> QFrame:
     words = QLabel(headline.text(language))
     words.setProperty("role", "card_label")
     words.setWordWrap(True)
-    value = QLabel(format_value(headline.value, headline.unit, language))
+    value = QLabel(shown_value(kind, "", "", headline.value, headline.unit, language))
     value.setProperty("role", "value")
     tag = QLabel(tr_value("tag", headline.tag, language))
     tag.setProperty("badge", headline.tag)
@@ -322,11 +329,12 @@ class ResultsPanel(QWidget):
                 self.charts.append(chart_view)
                 widget = views
             title = table_title(view.kind, table.name, language) or table.name
+            title = title.replace("&", "&&")  # a tab reads "&" as a shortcut: "P&L" lost it
             self.tabs.addTab(widget, f"{title} · {tr_value('tag', table.tag, language)}")
         if view.scalars:
             scalars = striped(QTableWidget())
             rows = [
-                _scalar_row(name, value, tr_value("tag", tag, language), language)
+                _scalar_row(view.kind, name, value, tr_value("tag", tag, language), language)
                 for name, value, tag in view.scalars
             ]
             fill_table(scalars, tr("results.scalar_columns", language).split("|"), rows, language)
@@ -359,9 +367,9 @@ class ResultsPanel(QWidget):
             self.main_chart.hide()
             self.main_chart.deleteLater()
             self.main_chart = None
-        headlines = view.headlines if view is not None else ()
+        kind, headlines = ("", ()) if view is None else (view.kind, view.headlines)
         for position, headline in enumerate(headlines):
-            self.cards.addWidget(_card(headline, self._language), position // 3, position % 3)
+            self.cards.addWidget(_card(kind, headline, self._language), position // 3, position % 3)
         chart = self._main_chart_model(view)
         if chart is not None:
             self.main_chart = ChartView(chart, self._language)
@@ -378,23 +386,7 @@ class ResultsPanel(QWidget):
         if view is None or plan is None:
             return None
         table = next(t for t in view.tables if t.name == plan.table)
-        language = self._language
-        names, units = column_names(view.kind, plan.table, table.frame, language)
-        marks = None if plan.markers is None else column_label(view.kind, plan.table, plan.markers)
-        x_unit = None
-        index = str(table.frame.index.name)
-        if plan.by is not None or pd.api.types.is_numeric_dtype(table.frame.index):
-            # a numeric axis: the index's own label and unit (17.1c)
-            x_unit = units.get(index)
-        return ChartModel.from_plan(
-            table.frame,
-            plan,
-            names,
-            unit=units.get(plan.lines[0]),
-            markers_label="" if marks is None else marks.text(language),
-            references=[(r.axis, r.text(language), value) for r, value in plan.references],
-            x_unit=x_unit,
-        )
+        return ChartModel.for_main(view.kind, plan, table.frame, self._language)
 
     def output_name(self) -> str:
         """Return the name of the shown result's output folder (empty when none is shown)."""

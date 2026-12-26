@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from qrlab.experiments.labels import Unit, format_value
+from qrlab.experiments.labels import Unit, cell_words, format_value, is_known_cell
 
 __all__ = ["ANSWERS", "Answer", "SentenceWriter", "answer", "italian_article"]
 
@@ -111,6 +111,16 @@ class SentenceWriter:
             # "German government bonds, 10 years" would run into the sentence around it.
             return f"“{text}”" if self.en else f"«{text}»"
         return text
+
+    def words(self, kind: str, column: str, value: object) -> str:
+        """Write a recorded text: in Italian its words, set off by quotation marks (22.17).
+
+        The English sentence, which the command line prints too, keeps the text as recorded.
+        """
+        if self.en or not is_known_cell(kind, "", column, str(value)):
+            return self(value, Unit.TEXT)
+        self.quotes.append((value, Unit.TEXT))
+        return f"«{cell_words(kind, '', column, str(value), self.language)}»"
 
     def article(self, preposition: str, value: object, unit: Unit) -> str:
         """Write a value after its Italian article (*nel 37,2 %*)."""
@@ -300,8 +310,8 @@ def _model_check(record: _Record, folder: Path, w: SentenceWriter) -> str | None
             )
         else:
             span = f"{w(years, K)} ann{'o' if float(years) == 1 else 'i'}"  # type: ignore[arg-type]
-            held.append(f"{w.article('', _plain(row['observed']), P)} con "
-                        f"{w(_plain(row['method']), T)} ({span})")  # fmt: skip
+            method = w.words("model_check", "method", _plain(row["method"]))
+            held.append(f"{w.article('', _plain(row['observed']), P)} con {method} ({span})")
     if w.en:
         return (f"The {w(band, K)}% bands should hold {w(band, K)}% of the outcomes; they held "
                 f"{_series(held, 'en')}.")  # fmt: skip
@@ -319,7 +329,9 @@ def _model_check_panel(record: _Record, folder: Path, w: SentenceWriter) -> str 
     row = {str(k): _plain(v) for k, v in frame.iloc[0].items()}
     better = float(row["p_value"]) <= 0.05  # type: ignore[arg-type]
     band, years, dates = (w(row[k], K) for k in ("band", "horizon_years", "independent_origins"))
-    method, against = w(row["method"], T), w(row["against"], T)
+    method, against = (
+        w.words("model_check_panel", "method", row[k]) for k in ("method", "against")
+    )
     held, other = w(row["observed"], P), w(row["observed_against"], P)
     p_value = w(row["p_value"], PV)
     if w.en:
@@ -473,7 +485,8 @@ def _mixing_sentence(record: _Record, folder: Path, w: SentenceWriter) -> str:
             low, high = w(ranges["min"][name], M), w(ranges["max"][name], M)
             text = (f" Between local volatility and Heston, {name} is worth from {low} to {high}: "
                     "the quotes do not say where." if w.en
-                    else f" Tra volatilità locale e Heston, {name} vale da {low} a {high}: le "
+                    else f" Tra volatilità locale e Heston, "
+                    f"{w.words('vol_surface', 'contract', name)} vale da {low} a {high}: le "
                     "quotazioni non dicono dove.")  # fmt: skip
     if refused == 0:
         return text + (f" On the surface's own options these models are off by at most "
@@ -723,9 +736,10 @@ def _optimisation(record: _Record, folder: Path, w: SentenceWriter) -> str | Non
         return (f"In sample, the optimised portfolio ({w(method, T)}) has a mean return of "
                 f"{w(mean, P)} a year, a volatility of {w(volatility, P)} and {w(bets, R)} "
                 f"effective bets.")  # fmt: skip
-    return (f"Nel campione, il portafoglio ottimizzato ({w(method, T)}) ha un rendimento medio "
-            f"{w.article('di', mean, P)} l'anno, una volatilità {w.article('di', volatility, P)} "
-            f"e {w(bets, R)} scommesse effettive.")  # fmt: skip
+    said = w.words("optimisation", "method", method)
+    return (f"Nel campione, il portafoglio ottimizzato ({said}) ha un rendimento medio "
+            f"{w.article('di', mean, P)} l'anno, una volatilità "
+            f"{w.article('di', volatility, P)} e {w(bets, R)} scommesse effettive.")  # fmt: skip
 
 
 def _fama_macbeth(record: _Record, folder: Path, w: SentenceWriter) -> str | None:

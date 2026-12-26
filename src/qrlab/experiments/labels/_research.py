@@ -530,18 +530,14 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("fama_macbeth", "per_period"): TableLabels(
         "Cross-sectional coefficients, month by month",
         "Coefficienti cross-section, mese per mese",
-        {
-            name: _l(name, name, P)
-            for name in ("const", "Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
-        },
+        {"const": _l("Constant", "Costante", P)}
+        | {name: _l(name, name, P) for name in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")},
     ),
     ("fama_macbeth", "cumulative"): TableLabels(
         "Cross-sectional coefficients, summed over time",
         "Coefficienti cross-section, sommati nel tempo",
-        {
-            name: _l(name, name, P)
-            for name in ("const", "Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")
-        },
+        {"const": _l("Constant", "Costante", P)}
+        | {name: _l(name, name, P) for name in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom")},
     ),
     ("fama_macbeth_characteristics", "premia"): TableLabels(
         "Characteristic premia, per month",
@@ -578,8 +574,8 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
         "Cross-sectional coefficients, month by month",
         "Coefficienti cross-section, mese per mese",
         {
-            "const": _l("const", "const", N),
-            "log_size": _l("log_size", "log_size", N),
+            "const": _l("Constant", "Costante", N),
+            "log_size": _l("Log of size", "Logaritmo della dimensione", N),
             "portfolios": _l(
                 "Portfolios that month",
                 "Portafogli quel mese",
@@ -593,7 +589,10 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     ("fama_macbeth_characteristics", "cumulative"): TableLabels(
         "Cross-sectional coefficients, summed over time",
         "Coefficienti cross-section, sommati nel tempo",
-        {name: _l(name, name, N) for name in ("const", "log_size")},
+        {
+            "const": _l("Constant", "Costante", N),
+            "log_size": _l("Log of size", "Logaritmo della dimensione", N),
+        },
     ),
     ("fama_macbeth_characteristics", "assets"): TableLabels(
         "Test portfolios over the months they are in",

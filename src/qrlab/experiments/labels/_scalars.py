@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from qrlab.experiments.labels import _account
 from qrlab.experiments.labels._words import (
     COMMON,
     NM,
@@ -19,6 +20,7 @@ from qrlab.experiments.labels._words import (
 )
 
 SCALARS: Mapping[str, Label] = {
+    **_account.SCALARS,
     "trials": _l("Trials counted", "Prove contate", K),
     "best_strategy": _l("Best strategy", "Strategia migliore", NM),
     "best_net_return": _l(
@@ -289,6 +291,36 @@ SCALARS: Mapping[str, Label] = {
     "effective_number_of_bets": COMMON["effective_bets"],
     "mean_return_annual": _l("Mean return a year", "Rendimento medio annuo", P),
     "volatility_annual": _l("Volatility a year", "Volatilità annua", P),
+    "volatility_period": _l("Volatility a period", "Volatilità a periodo", P),
+    "var_historical": _l("Value at risk, historical", "Value at risk, storico", P),
+    "es_historical": _l("Expected shortfall, historical", "Expected shortfall, storico", P),
+    # the portfolio against its benchmark (the words of the report)
+    "compared_total": _l(
+        "Portfolio return over the benchmark's periods",
+        "Rendimento del portafoglio nei periodi del benchmark",
+        P,
+    ),
+    "benchmark_total": _l(
+        "Benchmark return over these periods", "Rendimento del benchmark in questi periodi", P
+    ),
+    "active_total": _l("Return above the benchmark", "Rendimento oltre il benchmark", P),
+    "tracking_error": _l("Tracking error", "Tracking error", P),
+    "information_ratio": _l("Information ratio", "Information ratio", R),
+    "beta": _l("Beta", "Beta", R),
+    "beta_se": _l("Standard error of beta", "Errore standard del beta", R),
+    "alpha_annual": _l("Alpha (annualised)", "Alpha (annualizzato)", P),
+    "alpha_annual_se": _l("Standard error of alpha", "Errore standard dell'alpha", P),
+    "r_squared": _l("R squared", "R quadro", R),
+    "up_capture": _l("Up capture", "Cattura dei rialzi", R),
+    "down_capture": _l("Down capture", "Cattura dei ribassi", R),
+    "up_months": _l("Months the benchmark rose", "Mesi in cui il benchmark è salito", K),
+    "down_months": _l("Months the benchmark fell", "Mesi in cui il benchmark è sceso", K),
+    # its projection
+    "projection_p_goal_se": COMMON["p_goal_se"],
+    "projection_terminal_mean_real": _l(
+        "Mean final wealth, real", "Patrimonio finale medio, reale", M
+    ),
+    "projection_annual_cost": _l("Yearly cost assumed", "Costo annuo ipotizzato", P),
     "garch_next_volatility_annual": _l(
         "GARCH volatility, next period, a year",
         "Volatilità GARCH del prossimo periodo, annua",

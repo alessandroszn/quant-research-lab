@@ -100,7 +100,7 @@ def test_larger_numbers_readable_labels_and_a_visible_focus() -> None:
 def test_cards_and_charts_have_names(qapp: QApplication) -> None:
     headline = Headline("balanced: chance of the goal", "balanced: probabilità dell'obiettivo",
                         0.5, Unit.PERCENT, "in_sample")  # fmt: skip
-    card = _card(headline, "it")
+    card = _card("future_lab", headline, "it")
     assert card.accessibleName() == "balanced: probabilità dell'obiettivo: 50,0 % (in campione)"
     labels = card.findChildren(QLabel)
     assert labels[0].property("role") == "card_label"

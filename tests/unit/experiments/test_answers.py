@@ -257,7 +257,7 @@ def test_model_check(tmp_path: Path) -> None:
     )
     assert found.it == (
         "Le bande del 90 % dovrebbero contenere il 90 % dei risultati; hanno contenuto l'86,2 % "
-        "con normal (1 anno) e l'88,0 % con blocks (5 anni)."
+        "con «Normale» (1 anno) e l'88,0 % con «Mesi passati riestratti» (5 anni)."
     )
     no_ninety = _run(tmp_path / "b", "model_check", tables={"coverage": coverage.iloc[:1]})
     assert answer(no_ninety) is None
@@ -507,7 +507,7 @@ def test_optimisation(tmp_path: Path) -> None:
         "year, a volatility of 1.5% and 1.37 effective bets."
     )
     assert found.it == (
-        "Nel campione, il portafoglio ottimizzato (minimum_variance) ha un rendimento medio "
+        "Nel campione, il portafoglio ottimizzato («Minima varianza») ha un rendimento medio "
         "del 2,8 % l'anno, una volatilità dell'1,5 % e 1,37 scommesse effettive."
     )
 
