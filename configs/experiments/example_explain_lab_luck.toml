@@ -1,0 +1,50 @@
+# Example experiment: whether a better Sharpe ratio may be luck (design note 22.19).
+# Run with: uv run qrlab run configs/experiments/example_explain_lab_luck.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch` (design note 14.1).
+
+[experiment]
+name = "example-explain-lab-luck"
+kind = "explain_lab"
+hypothesis = "descriptive"
+seed = 20261226
+
+[inputs]
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+kf_us = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+eonia = "../../examples/data/blocks/eonia.csv"
+estr = "../../examples/data/blocks/estr.csv"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "us_equity", "euro_gov_10y"]
+currency = "EUR"
+risk_free = "euro_cash"
+confidence = 0.95
+
+[parameters.candidates.mostly_shares]
+developed_equity = 0.5
+us_equity = 0.3
+euro_gov_10y = 0.2
+
+[parameters.candidates.calm]
+developed_equity = 0.3
+euro_gov_10y = 0.7
+
+[parameters.reference]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[parameters.policy]
+type = "calendar"
+every = 12
+
+[parameters.difference]
+block_length = 6
+hac_lags = 6
+resamples = 4999
+
+[output]
+directory = "../../results/example-explain-lab-luck"

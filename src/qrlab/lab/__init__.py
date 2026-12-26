@@ -13,6 +13,8 @@
   and the stability of the weights over resamples of the window (14.5b).
 - :mod:`qrlab.lab.plans`: contributions and withdrawals, the money-weighted return and cohorts
   at every start date (14.2b).
+- :mod:`qrlab.lab.explain`: what a mix depends on, why it did better than another and whether
+  that may be luck (22.19); import it by its own name.
 - :mod:`qrlab.lab.strategies` and :mod:`qrlab.lab.strategy_runs`: what a strategy decides each
   month, and several strategies side by side with their checks (22.10b); import these two by
   their own name.

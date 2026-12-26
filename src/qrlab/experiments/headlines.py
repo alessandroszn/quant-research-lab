@@ -150,9 +150,11 @@ the results' details chart them over the table's numeric index, one line per gro
 
 DATED_LONG_CHARTS: Mapping[tuple[str, str], str] = {
     ("backtest_lab", "weights"): "strategy",  # 22.10b: what each strategy held, month by month
+    ("explain_lab", "rolling"): "portfolio",  # 22.19: a line per factor, with its interval
 }
 """(kind, table) -> the grouping column of a long table over dates: one line per group and
-numeric column, the groups sharing their dates."""
+numeric column, the groups sharing their dates. The columns ``x_lower`` and ``x_upper`` are the
+band around ``x``, not lines."""
 
 CURVE_CHARTS: Mapping[tuple[str, str], tuple[str, str]] = {
     ("hedging_lab", "hedgers"): ("hedger", "sd_pnl"),  # 21.5: width against mean cost
@@ -195,6 +197,7 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "asset_history": MainChart("growth", r".+"),
     "backtest": MainChart("values", r"(gross|net)"),
     "backtest_lab": MainChart("net_values", r".+"),  # a line per strategy (22.10b)
+    "explain_lab": MainChart("growth", r".+"),  # a line per portfolio and the reference (22.19)
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart(
         "var_backtest", r"return|var|es", markers="exceedance", flip=("var", "es")
@@ -423,6 +426,26 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
     ),
     "construction_lab": (
         _rows("portfolios", "annual_volatility", ("portfolio",), where={"source": "candidate"}),
+    ),
+    "explain_lab": (  # one number for each question asked (22.19)
+        _rows("unexplained", "unexplained", ("portfolio",)),
+        _rows(
+            "attribution",
+            "effect",
+            ("portfolio",),
+            {"part": "total"},
+            "{names}: difference in return over the whole period",
+            "{names}: differenza di rendimento su tutto il periodo",
+        ),
+        _rows(
+            "difference",
+            "sharpe_difference",
+            ("portfolio",),
+            None,
+            "{names}: difference of the Sharpe ratios",
+            "{names}: differenza degli indici di Sharpe",
+        ),
+        _rows("unexplained", "r_squared", ("portfolio",)),
     ),
     "backtest_lab": (
         _rows("summary", "net_return", ("strategy",)),

@@ -21,6 +21,8 @@ are the bias-corrected estimators of :mod:`qrlab.metrics.moments`.
   :math:`|\hat\Delta-\Delta_0|/s(\hat\Delta)` (or the one-sided versions). It keeps its size
   better than the HAC test in short samples with fat tails or volatility clustering. The block
   length is explicit (their calibration, Algorithm 3.1, is not implemented).
+  :func:`sharpe_difference_interval` adds the symmetric interval from the same draws, and
+  :func:`detectable_difference` and :func:`periods_to_detect` say what a sample can show.
 - **Romano-Wolf on Sharpe ratios against a benchmark** (design note 13.1, step 13.1b): each
   column's difference with the benchmark gets the studentized test's statistic and draws, all
   on the same resampled rows, and :mod:`qrlab.stats.multiple_testing`'s stepdown adjusts the
@@ -70,13 +72,16 @@ __all__ = [
     "SharpeDifference",
     "SharpeDifferenceTest",
     "deflated_sharpe_ratio",
+    "detectable_difference",
     "expected_max_sharpe",
     "jkm_statistic",
+    "periods_to_detect",
     "probabilistic_sharpe",
     "probabilistic_sharpe_ratio",
     "romano_wolf_sharpe",
     "sharpe_difference_bootstrap",
     "sharpe_difference_hac",
+    "sharpe_difference_interval",
     "sharpe_difference_jkm",
     "sharpe_difference_studentized_bootstrap",
 ]
@@ -134,6 +139,8 @@ class SharpeDifferenceTest:
     n_resamples: int
     n: int
     method: str = "ledoit_wolf_studentized_bootstrap"
+    interval: tuple[float, float] | None = None
+    """From :func:`sharpe_difference_interval`: the differences the test would not refuse."""
 
 
 def probabilistic_sharpe(
@@ -273,6 +280,53 @@ def sharpe_difference_studentized_bootstrap(
     -----
     Not rejecting is not evidence that the two Sharpe ratios are equal.
     """
+    return _studentized_test(
+        first, second, alternative=alternative, null=null, block_length=block_length,
+        hac_lags=hac_lags, n_resamples=n_resamples, rng=rng, confidence=None,
+    )  # fmt: skip
+
+
+def sharpe_difference_interval(
+    first: pd.Series,
+    second: pd.Series,
+    *,
+    confidence: float,
+    block_length: int,
+    hac_lags: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+) -> SharpeDifferenceTest:
+    r"""Return the two-sided test of no difference together with the difference's interval.
+
+    The interval is symmetric, :math:`\hat\Delta \pm q\,s(\hat\Delta)`, with :math:`q` the
+    quantile of the absolute draws of :func:`sharpe_difference_studentized_bootstrap` that leaves
+    zero inside exactly when the p-value is above ``1 - confidence``. The other parameters are
+    that function's.
+    """
+    if type(confidence) is not float or not 0.0 < confidence < 1.0:
+        raise ValidationError(f"confidence must be a float in (0, 1), got {confidence!r}")
+    if type(n_resamples) is int and _interval_rank(confidence, n_resamples) > n_resamples:
+        raise ValidationError(
+            f"n_resamples = {n_resamples} are too few for a {confidence:.4g} interval"
+        )
+    return _studentized_test(
+        first, second, alternative="two-sided", null=0.0, block_length=block_length,
+        hac_lags=hac_lags, n_resamples=n_resamples, rng=rng, confidence=confidence,
+    )  # fmt: skip
+
+
+def _studentized_test(
+    first: pd.Series,
+    second: pd.Series,
+    *,
+    alternative: str,
+    null: float,
+    block_length: int,
+    hac_lags: int,
+    n_resamples: int,
+    rng: np.random.Generator,
+    confidence: float | None,
+) -> SharpeDifferenceTest:
     check_alternative(alternative)
     if type(null) not in (int, float) or not math.isfinite(null):
         raise ValidationError(f"null must be a finite number, got {null!r}")
@@ -292,6 +346,11 @@ def sharpe_difference_studentized_bootstrap(
     pairs = np.column_stack([a, b])[indices]  # (resamples, n, 2)
     resampled, resampled_se = _resampled_parts(pairs, block_length)
     draws = (resampled - difference) / resampled_se
+    interval = None
+    if confidence is not None:
+        rank = _interval_rank(confidence, n_resamples)
+        half = float(np.sort(np.abs(draws))[rank - 1]) * se
+        interval = (difference - half, difference + half)
     return SharpeDifferenceTest(
         sharpe_1=s1,
         sharpe_2=s2,
@@ -305,7 +364,42 @@ def sharpe_difference_studentized_bootstrap(
         hac_lags=hac_lags,
         n_resamples=n_resamples,
         n=n,
+        interval=interval,
     )
+
+
+def _interval_rank(confidence: float, n_resamples: int) -> int:
+    """Return which absolute draw, from the smallest, bounds the interval."""
+    return math.ceil((n_resamples + 1) * confidence - 1e-9)
+
+
+def detectable_difference(standard_error: float, *, alpha: float, power: float) -> float:
+    r"""Return the smallest true difference a two-sided test finds with probability ``power``.
+
+    With a normal statistic it is :math:`(z_{1-\alpha/2} + z_{power})\,s`. It is a property of
+    the sample's length and noise, not of the difference observed. ``power`` is above ``alpha``.
+    """
+    if not math.isfinite(standard_error) or standard_error <= 0.0:
+        raise ValidationError("the standard error must be a finite number above zero")
+    if not 0.0 < alpha < 1.0 or not alpha < power < 1.0:
+        raise ValidationError("alpha must be in (0, 1) and power in (alpha, 1)")
+    normal = scipy.stats.norm
+    return float(normal.ppf(1.0 - alpha / 2.0) + normal.ppf(power)) * standard_error
+
+
+def periods_to_detect(
+    difference: float, standard_error: float, *, n: int, alpha: float, power: float
+) -> float:
+    r"""Return how many periods a test needs to find a true difference as large as this one.
+
+    The standard error falls with the root of the sample, so :math:`n\,(d_{min}/d)^2` with
+    :math:`d_{min}` from :func:`detectable_difference`; infinite for no difference. It assumes
+    that the periods to come are like the sample's.
+    """
+    if type(n) is not int or n < 1 or not math.isfinite(difference):
+        raise ValidationError("n must be a positive int and the difference a finite number")
+    smallest = detectable_difference(standard_error, alpha=alpha, power=power)
+    return math.inf if difference == 0.0 else n * (smallest / difference) ** 2
 
 
 def romano_wolf_sharpe(

@@ -96,7 +96,7 @@ def test_each_version_lists_its_pages(qapp: QApplication) -> None:
     assert len(pages) == 7
     _advanced(window, True)
     assert len(SECTIONS) == 7
-    assert window.navigation.count() == 25  # twenty pages under five names of a section
+    assert window.navigation.count() == 26  # twenty-one pages under five names of a section
     everything = [key for _, keys in SECTIONS for key in keys]
     assert sorted([*everything, *FOOTER]) == sorted(ALL_PAGES)
     assert set(pages) < set(everything)  # the easy version has no page of its own
@@ -154,7 +154,7 @@ def test_a_page_the_easy_version_does_not_list(qapp: QApplication, made: Path) -
     window.go_to_key("nav.data")
     _advanced(window, True)
     assert _page(window) == "nav.data"  # a page both have stays in sight
-    assert window.navigation.currentRow() == 23
+    assert window.navigation.currentRow() == 24
     window.footer["nav.activity"].click()
     _advanced(window, False)
     assert _page(window) == "nav.activity"

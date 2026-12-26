@@ -12,7 +12,7 @@ from qrlab.experiments.kinds._limits import LIMIT_FIELDS
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 from qrlab.lab.strategies import COVARIANCES, TREND_SIGNALS
 
-__all__ = ["RULES", "SCHEMA"]
+__all__ = ["POLICIES", "RULES", "SCHEMA"]
 
 _WEIGHT = s.number(
     "weight", "A block's weight.", "Il peso di un blocco.", minimum=0.0, maximum=1.0,
@@ -43,7 +43,7 @@ def _lookback(en: str, it: str, minimum: int) -> Field:
     return s.integer("lookback", en, it, minimum=minimum, unit="months")
 
 
-_POLICIES: dict[str, tuple[Field, ...]] = {
+POLICIES: dict[str, tuple[Field, ...]] = {
     "trade_on_signal": (),
     "calendar": (
         s.integer(
@@ -78,10 +78,11 @@ _POLICIES: dict[str, tuple[Field, ...]] = {
     ),
     "buy_and_hold": (),
 }  # fmt: skip
+"""When a portfolio trades: the type and its settings."""
 
 
 def _policy(en: str, it: str, *, required: bool) -> Field:
-    return s.variant("policy", en, it, "type", _POLICIES, required=required)
+    return s.variant("policy", en, it, "type", POLICIES, required=required)
 
 
 _OWN_POLICY = _policy(

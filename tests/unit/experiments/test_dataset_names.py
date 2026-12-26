@@ -6,6 +6,7 @@ import pytest
 
 from qrlab.experiments.dataset_names import DATASET_NAMES, dataset_name
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _factor_files as ff
 
 
 @pytest.mark.parametrize(
@@ -27,7 +28,8 @@ def test_names_written_by_hand(dataset: str, language: str, expected: str) -> No
 
 
 def test_every_building_block_dataset_has_a_name() -> None:
-    for dataset in b.INPUTS.values():
+    read = {*b.INPUTS.values(), *ff.INPUTS.values()}  # the explain lab's factors too (22.19)
+    for dataset in sorted(read):
         for language in ("en", "it"):
             assert dataset_name(dataset, language) != dataset, (dataset, language)
-    assert set(DATASET_NAMES) <= set(b.INPUTS.values())  # no name for a dataset no block reads
+    assert set(DATASET_NAMES) <= read  # no name for a dataset no analysis on blocks reads

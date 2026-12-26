@@ -108,6 +108,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.check", ("model_check", "model_check_panel")),  # how far to trust the models (14.4)
     ("nav.shocks", ("shock_lab",)),  # what-if shocks (14.5a)
     ("nav.construction", ("construction_lab",)),  # risk and construction (14.5b)
+    ("nav.explain", ("explain_lab",)),  # factors, attribution, luck (22.19)
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
     ("nav.options", ("options_lab", "option_pricing", "vol_surface", "hedging_lab")),
@@ -136,7 +137,14 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.section.time", ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks")),
     (
         "nav.section.build",
-        ("nav.construction", "nav.optimiser", "nav.options", "nav.premia", "nav.backtests"),
+        (
+            "nav.construction",
+            "nav.optimiser",
+            "nav.options",
+            "nav.premia",
+            "nav.explain",
+            "nav.backtests",
+        ),
     ),
     ("nav.section.program", ("nav.data", "nav.guide")),
 )
@@ -213,6 +221,7 @@ NAV_ICONS: dict[str, str] = {
     "nav.optimiser": "chart-dots",
     "nav.options": "payoff",
     "nav.premia": "chart-dots",
+    "nav.explain": "zoom-in",
     "nav.backtests": "microscope",
     "nav.data": "database",
     "nav.guide": "info-circle",

@@ -39,6 +39,7 @@ from qrlab.data.store import RawStore
 from qrlab.experiments.config import load_config
 from qrlab.experiments.examples import BLOCK_FILES, SUPPORT_FOLDERS, SYNTHETIC_TERMS
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.simple import shared_window
 from qrlab.experiments.starting_values import Change, apply_starting_values
 from qrlab.experiments.workspace import RawFileEntry
@@ -241,13 +242,17 @@ def _whole_window(
         return {**parameters, "start": first, "end": last.date()}, (first, last.date())
     if "blocks" not in parameters or set(stored.values()) == {JST_DATASET}:
         return dict(parameters), None  # the annual history is read whole
+    factors = ff.needs(parameters) if kind == "explain_lab" else None
     window = shared_window(
-        parameters["blocks"],
+        parameters["blocks"] if factors is None else factors.blocks,
         root,
         currency=parameters["currency"],
         real=kind == "future_lab" or parameters.get("real") is True,
         euro_before_1999=str(parameters.get("euro_before_1999", NO_EURO_HISTORY)),
     )
+    if factors is not None:  # the config gives no dates: these are the months the run finds
+        until = min([window.end, *(_last_month(d, root).date() for d in factors.files)])
+        return dict(parameters), (window.start, until)
     ends = {"window_start": window.start, "window_end": window.end}
     out, _ = apply_starting_values(kind, parameters, ends)
     if kind == "future_lab":

@@ -15,6 +15,9 @@ The 25 size and book-to-market portfolios of 13.2b (``25_Portfolios_5x5_CSV.zip`
 from the synthetic US factors so that the three-factor model holds exactly: each portfolio's
 excess return is its fixed betas times the factors plus seeded noise, with no alpha. The
 ``fama_macbeth`` example should then find premia near the factors' means.
+
+The developed five factors and momentum of 22.19 keep the market, size, value and cash of the
+synthetic developed file, as the real files do, and draw the other three.
 """
 
 from __future__ import annotations
@@ -64,6 +67,8 @@ FILES = (
     "own_balanced_fund.csv",
     "own_balanced_fund_mapping.toml",
     "25_Portfolios_5x5_CSV.zip",
+    "Developed_5_Factors_CSV.zip",
+    "Developed_Mom_Factor_CSV.zip",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
@@ -121,6 +126,19 @@ def _ken_french(title: str, months: pd.DatetimeIndex, rng: np.random.Generator) 
         market, smb, hml = rng.normal([0.6, 0.1, 0.0], [4.0, 2.0, 2.0])
         lines.append(f"{month:%Y%m},{market:8.2f},{smb:8.2f},{hml:8.2f},{0.10:8.2f}")
     return "\r\n".join([*lines, "", "Synthetic data for the qrlab example; not real.", ""])
+
+
+def _more_factors(factors: str, rng: np.random.Generator) -> tuple[str, str]:
+    """Write the five-factor and the momentum file of a three-factor one (22.19)."""
+    rows = [line.split(",") for line in factors.split("\r\n")[3:] if line[:1].isdigit()]
+    drawn = rng.normal([0.2, 0.1, 0.5], [1.5, 1.5, 3.0], (len(rows), 3))
+    five = ["Synthetic developed five factors (qrlab example).", "", ",Mkt-RF,SMB,HML,RMW,CMA,RF"]
+    momentum = ["Synthetic developed momentum (qrlab example).", "", ",WML"]
+    for (month, market, smb, hml, rf), (rmw, cma, wml) in zip(rows, drawn, strict=True):
+        five.append(f"{month},{market},{smb},{hml},{rmw:8.2f},{cma:8.2f},{rf}")
+        momentum.append(f"{month},{wml:8.2f}")
+    end = ["", "Synthetic data for the qrlab example; not real.", ""]
+    return "\r\n".join([*five, *end]), "\r\n".join([*momentum, *end])
 
 
 def _portfolios(factors: str, rng: np.random.Generator) -> str:
@@ -372,6 +390,9 @@ def files() -> dict[str, bytes]:
     }
     portfolios = _portfolios(us, np.random.default_rng(_SEED + 3))  # its own stream
     base["25_Portfolios_5x5_CSV.zip"] = _zip("25_Portfolios_5x5.csv", portfolios)
+    five, momentum = _more_factors(developed, np.random.default_rng(_SEED + 4))  # its own stream
+    base["Developed_5_Factors_CSV.zip"] = _zip("Developed_5_Factors.csv", five)
+    base["Developed_Mom_Factor_CSV.zip"] = _zip("Developed_Mom_Factor.csv", momentum)
     return base | _funds(base)
 
 

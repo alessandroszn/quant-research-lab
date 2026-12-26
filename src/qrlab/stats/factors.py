@@ -2,8 +2,9 @@
 
 Inputs are **excess** returns (the portfolio's returns minus the factor file's risk-free
 rate) and factor returns **in the same currency** and frequency. Ken French factors are in USD:
-convert EUR returns first with :func:`qrlab.core.returns.convert_return_currency`, otherwise
-currency moves end up inside the betas. A series cannot carry its currency, so this is the
+convert EUR returns first with :func:`qrlab.core.returns.convert_return_currency`, or the
+factors into the investor's currency with :func:`factors_in_currency`; otherwise currency moves end
+up inside the betas. A series cannot carry its currency, so this is the
 caller's documented responsibility.
 
 Results report estimates, standard errors, t-statistics and p-values. They never label an
@@ -19,11 +20,13 @@ import pandas as pd
 
 from qrlab.core.calendar import require_periods_per_year
 from qrlab.core.errors import ValidationError
+from qrlab.core.series import NanPolicy, require_same_index, validate_frame, validate_series
 from qrlab.stats.regression import INTERCEPT, CovType, OlsResult, ols
 
-__all__ = ["FactorResult", "FactorSet", "factor_exposures"]
+__all__ = ["FactorResult", "FactorSet", "factor_exposures", "factors_in_currency"]
 
 MOMENTUM = "MOM"
+MARKET, RISK_FREE = "Mkt-RF", "RF"
 
 
 class FactorSet(Enum):
@@ -134,3 +137,38 @@ def factor_exposures(
         nobs=fit.nobs,
         regression=fit,
     )
+
+
+def factors_in_currency(
+    factors: pd.DataFrame, *, exchange: pd.Series, cash: pd.Series
+) -> pd.DataFrame:
+    r"""Return factor returns as an investor in another currency earns them.
+
+    The market is an investment: with the factor file's own rate, :math:`(1+m)(1+x)-1-c`, where
+    :math:`m` is ``Mkt-RF`` plus ``RF``. A long-short factor invests nothing at the start, so its
+    profit is only brought home at the period's rate, :math:`f(1+x)`.
+
+    Parameters
+    ----------
+    factors
+        Factor returns with ``Mkt-RF`` and ``RF``; every other column is a long-short factor.
+    exchange
+        The return of the factors' currency in the investor's, :math:`x` (0 when they agree).
+    cash
+        The return of the investor's own cash, :math:`c`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The same columns without ``RF``; ``Mkt-RF`` is now the market above ``cash``.
+    """
+    frame = validate_frame(factors, nan_policy=NanPolicy.RAISE, name="factors")
+    missing = [c for c in (MARKET, RISK_FREE) if c not in frame.columns]
+    if missing:
+        raise ValidationError(f"factor columns {missing} not found in {list(frame.columns)}")
+    growth = 1.0 + validate_series(exchange, nan_policy=NanPolicy.RAISE, name="exchange")
+    home = validate_series(cash, nan_policy=NanPolicy.RAISE, name="cash")
+    require_same_index(frame, growth, home)
+    out = frame.drop(columns=RISK_FREE).mul(growth, axis=0)
+    out[MARKET] = (1.0 + frame[MARKET] + frame[RISK_FREE]) * growth - 1.0 - home
+    return out

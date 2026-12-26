@@ -50,6 +50,7 @@ __all__ = ["MAX_LINES", "ChartModel", "column_names"]
 MAX_LINES = 8
 """Lines shown when a chart first opens; the others are one tick box away."""
 
+_MAX_BANDS = 2  # lines with an interval shown at first: more would cover each other
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _MINUS = "\N{MINUS SIGN}"  # before a line drawn with its sign changed
 _JOIN = " \N{MIDDLE DOT} "  # between a group and a column in a long table's line names
@@ -111,6 +112,12 @@ def _shared_unit(columns: Sequence[str], units: Mapping[str, Unit]) -> Unit | No
     """Return the unit of every one of ``columns``, or ``None`` when they differ."""
     found = {units.get(c) for c in columns}
     return next(iter(found)) if len(found) == 1 else None
+
+
+def _intervals(frame: pd.DataFrame) -> dict[str, tuple[str, str]]:
+    """Return the columns with an interval of their own: ``x`` -> ``x_lower`` and ``x_upper``."""
+    pairs = {str(c): (f"{c}_lower", f"{c}_upper") for c in frame.columns}
+    return {c: pair for c, pair in pairs.items() if set(pair) <= set(frame.columns)}
 
 
 @dataclass(frozen=True)
@@ -207,7 +214,9 @@ class ChartModel:
         names, units = column_names(kind, table, frame, language)
         index = str(frame.index.name)
         x_name, x_unit = names.get(index, ""), units.get(index)
-        chart = cls.from_frame(frame, names)
+        # A table with intervals is drawn with its bands, even with one group (22.19)
+        long = (kind, table) in DATED_LONG_CHARTS and bool(_intervals(frame))
+        chart = None if long else cls.from_frame(frame, names)
         if chart is not None:
             drawn = [c for c in map(str, frame.columns) if names[c] in chart.columns]
             return replace(chart, unit=_shared_unit(drawn, units))
@@ -294,28 +303,38 @@ class ChartModel:
 
         ``names`` labels the columns (a column without a label keeps its name) and
         ``group_names`` the groups (by default their text as words). A line that is
-        zero at every date is left out, and the chart opens on the first group. ``None`` when a
+        zero at every date is left out, and the chart opens on the first group. The columns
+        ``x_lower`` and ``x_upper`` are the band around the line ``x``. ``None`` when a
         group is not a dated series of its own or the groups do not share their dates.
         """
         if by not in frame.columns:
             return None
         dates: tuple[date, ...] = ()
         series: dict[str, tuple[float, ...]] = {}
+        bands: dict[str, tuple[Edges, ...]] = {}
+        around = _intervals(frame)
         groups = list(dict.fromkeys(str(g) for g in frame[by]))
         shown = readable_names(groups) if group_names is None else group_names
         for group in groups:
-            rows = cls.from_frame(frame[frame[by].astype(str) == group].drop(columns=by), names)
+            own = frame[frame[by].astype(str) == group].drop(columns=by)
+            edges = {names.get(c, c): own[list(pair)] for c, pair in around.items()}
+            rows = cls.from_frame(own.drop(columns=[e for p in around.values() for e in p]), names)
             if rows is None or (dates and rows.dates != dates):
                 return None
             dates = rows.dates
             for column in rows.columns:
                 if any(rows.series[column]):
-                    series[f"{shown[group]}{_JOIN}{column}"] = rows.series[column]
+                    line = column if len(groups) == 1 else f"{shown[group]}{_JOIN}{column}"
+                    series[line] = rows.series[column]
+                    if column in edges:
+                        low, high = (tuple(map(float, edges[column][c])) for c in edges[column])
+                        bands[line] = ((low, high),)
         if not series:
             return None
         first = next(iter(series)).rpartition(_JOIN)[0]
         opening = tuple(name for name in series if name.rpartition(_JOIN)[0] == first)
-        return cls(dates, tuple(series), series, opening=opening[:MAX_LINES])
+        most = _MAX_BANDS if bands else MAX_LINES
+        return cls(dates, tuple(series), series, bands, opening=opening[:most])
 
     @classmethod
     def from_wide(

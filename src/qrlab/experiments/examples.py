@@ -53,6 +53,8 @@ SUPPORT_FOLDERS = ("checks", "csv_mappings", "scenarios")
 BLOCK_FILES = {
     "F-F_Research_Data_Factors": "F-F_Research_Data_Factors_CSV.zip",
     "Developed_3_Factors": "Developed_3_Factors_CSV.zip",
+    "Developed_5_Factors": "Developed_5_Factors_CSV.zip",
+    "Developed_Mom_Factor": "Developed_Mom_Factor_CSV.zip",
     "eurofxref-hist": "eurofxref-hist.zip",
     "eonia": "eonia.csv",
     "estr": "estr.csv",

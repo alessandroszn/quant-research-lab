@@ -30,6 +30,7 @@ __all__ = [
     "apply_starting_values",
     "check_starting_values",
     "starting_name",
+    "turned_on",
 ]
 
 STARTING_VALUES = (
@@ -85,6 +86,7 @@ KEYS: Mapping[str, Mapping[str, _Paths]] = {
     "window_start": {
         "asset_history": (("start",),),
         "backtest_lab": (("start",),),
+        "explain_lab": (("start",),),
         "history_lab": (("start",),),
         "construction_lab": (("window_start",),),
         "future_lab": (("assumptions", "window_start"),),
@@ -93,6 +95,7 @@ KEYS: Mapping[str, Mapping[str, _Paths]] = {
     "window_end": {
         "asset_history": (("end",),),
         "backtest_lab": (("end",),),
+        "explain_lab": (("end",),),
         "history_lab": (("end",),),
         "construction_lab": (("window_end",),),
         "future_lab": (("assumptions", "window_end"),),
@@ -100,6 +103,22 @@ KEYS: Mapping[str, Mapping[str, _Paths]] = {
     },
 }
 """Per starting value and kind, the keys it fills (a path through nested tables)."""
+
+TURNED_ON: Mapping[tuple[str, tuple[str, ...]], Mapping[tuple[str, ...], object]] = {
+    ("explain_lab", ("parameters", "factors")): {
+        ("parameters", "factors"): {
+            "region": "developed",
+            "shares": ["market", "size", "value", "profitability", "investment", "momentum"],
+            "hac_lags": 6,
+        },
+    },
+    ("explain_lab", ("parameters", "difference")): {
+        ("parameters", "difference"): {"block_length": 6, "hac_lags": 6, "resamples": 4999},
+        ("experiment", "seed"): 1,
+    },
+}
+"""An optional part a form turns on -> what it starts from: the examples' own numbers, written
+where the user sees and can change them (design note 22.19). Other parts start empty."""
 
 _NAMES = {
     "currency": ("Currency", "Valuta"),
@@ -120,6 +139,11 @@ class Change:
     path: tuple[str, ...]
     old: object
     new: object
+
+
+def turned_on(kind: str, path: tuple[str, ...]) -> dict[tuple[str, ...], object]:
+    """Return the settings a form writes when it turns the part at ``path`` on; often none."""
+    return copy.deepcopy(dict(TURNED_ON.get((kind, path), {})))
 
 
 def starting_name(value: str, language: str) -> str:

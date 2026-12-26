@@ -861,9 +861,10 @@ terms are read in full when its step starts.
 - **22.17 The results in the app's language:** done. The words in the tables, the charts' lines and
   months, the single values and the names in the answer, translated only when they are shown.
 - **22.18 More in sight:** done. One advanced mode, on by default, with every page in the side bar; a
-  catalogue of the 84 shipped analyses to try with one click; new Activity and Settings pages.
-- **22.19 Three analyses that are missing:** what a portfolio depends on, why it did better or worse than
-  its benchmark, and whether the difference between two portfolios is more than luck.
+  catalogue of the shipped analyses to try with one click; new Activity and Settings pages.
+- **22.19 Three analyses that were missing:** done. A page that says what a portfolio depends on, why it
+  did better or worse than its reference, and whether the difference is more than luck. The real
+  portfolio, from its transactions, would be 22.19b.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

@@ -219,3 +219,36 @@ def test_the_files_of_hedges_and_swaps(tmp_path: Path) -> None:
 def test_block_kinds_are_the_kinds_with_block_inputs() -> None:
     with_inputs = {k for k, kind in KINDS.items() if set(b.INPUTS) <= set(kind.optional_inputs)}
     assert with_inputs == BLOCK_KINDS
+
+
+def test_the_explain_lab_reads_its_factors_too(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    typed: dict[str, object] = {
+        **BLOCKS,
+        "candidates": {"a": {"developed_equity": 1.0}},
+        "risk_free": "euro_cash",
+        "factors": {"region": "developed", "shares": ["market", "momentum"]},
+    }
+    asked = stored_inputs("explain_lab", typed, store)
+    names = {*asked.found, *asked.missing}
+    assert {"kf_developed", "ecb_fx", "yc_10y", "yc_9y"} <= set(asked.found)
+    assert {"factors_developed", "Developed_5_Factors"} & names
+    assert {"momentum_developed", "Developed_Mom_Factor"} & names
+    assert {"eonia", "estr"} <= names  # cash, which is not among the chosen blocks
+    alone = stored_inputs("explain_lab", {**typed, "factors": {}, "risk_free": "euro_cash"}, store)
+    assert not {"factors_developed", "Developed_5_Factors"} & {*alone.found, *alone.missing}
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        {"factors": {"region": "developed", "shares": ["market"], "blocks": ["nonsense"]}},
+        {"factors": {"region": "developed", "shares": ["market"], "blocks": [""]}},
+        {"risk_free": "nonsense"},
+    ],
+)
+def test_an_unknown_factor_or_cash_block_is_said(tmp_path: Path, typed: dict[str, object]) -> None:
+    settings = {**BLOCKS, "candidates": {}, "risk_free": "euro_cash", **typed}
+    result = stored_inputs("explain_lab", settings, _store(tmp_path))
+    assert "unknown building block" in result.problem
+    assert result.found == {}

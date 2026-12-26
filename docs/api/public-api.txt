@@ -2,11 +2,13 @@
 # a change here is a change of the public API and must be deliberate.
 qrlab.attribution.Attribution  class(by_period: 'pd.DataFrame', totals: 'pd.DataFrame', portfolio_return: 'float', benchmark_return: 'float', active_return: 'float', residual: 'float', linking: 'str', interaction: 'str') -> None
 qrlab.attribution.Attribution.effect_totals  method() -> 'pd.Series'
+qrlab.attribution.ClassAttribution  class(by_period: 'pd.DataFrame', totals: 'pd.Series', portfolio_returns: 'pd.Series', benchmark_returns: 'pd.Series', portfolio_return: 'float', benchmark_return: 'float', active_return: 'float') -> None
 qrlab.attribution.CurrencyAttribution  class(portfolio: 'CurrencySplit', benchmark: 'CurrencySplit', active: 'CurrencySplit') -> None
 qrlab.attribution.CurrencySplit  class(local: 'float', currency: 'float', cross: 'float') -> None
 qrlab.attribution.CurrencySplit.total  property
 qrlab.attribution.EFFECTS  constant tuple = ['allocation', 'selection', 'interaction']
 qrlab.attribution.FactorAttribution  class(betas: 'pd.Series', contributions: 'pd.Series', alpha: 'float', alpha_se: 'float', alpha_t: 'float', alpha_significant: 'bool', alpha_total: 'float', residual_total: 'float', active_total: 'float', r_squared: 'float', n_obs: 'int', cov_type: 'str') -> None
+qrlab.attribution.attribute_by_class  function(portfolio_weights: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', local_returns: 'pd.DataFrame', exchange_returns: 'pd.DataFrame', *, classes: 'Mapping[str, str]', currencies: 'Mapping[str, str]', portfolio_cost: 'float', benchmark_cost: 'float') -> 'ClassAttribution'
 qrlab.attribution.brinson_fachler  function(portfolio_weights: 'pd.DataFrame', portfolio_returns: 'pd.DataFrame', benchmark_weights: 'pd.DataFrame', benchmark_returns: 'pd.DataFrame', *, interaction: 'str', linking: 'str') -> 'Attribution'
 qrlab.attribution.currency_attribution  function(portfolio_weights: 'pd.Series', benchmark_weights: 'pd.Series', portfolio_local: 'pd.Series', benchmark_local: 'pd.Series', currency_returns: 'pd.Series') -> 'CurrencyAttribution'
 qrlab.attribution.factor_attribution  function(active: 'pd.Series', factors: 'pd.DataFrame', *, cov_type: 'CovType', hac_lags: 'int | None') -> 'FactorAttribution'
@@ -994,7 +996,7 @@ qrlab.metrics.CapmEstimate  class(alpha_annualised: 'float', beta: 'float', se_a
 qrlab.metrics.EULER_GAMMA  constant float = 0.5772156649015329
 qrlab.metrics.ProbabilisticSharpe  class(sharpe: 'float', benchmark: 'float', z: 'float', probability: 'float', skewness: 'float', kurtosis: 'float', n: 'int') -> None
 qrlab.metrics.SharpeDifference  class(sharpe_1: 'float', sharpe_2: 'float', difference: 'float', standard_error: 'float', z: 'float', pvalue: 'float', method: 'str', n: 'int') -> None
-qrlab.metrics.SharpeDifferenceTest  class(sharpe_1: 'float', sharpe_2: 'float', difference: 'float', null: 'float', standard_error: 'float', statistic: 'float', pvalue: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', method: 'str' = 'ledoit_wolf_studentized_bootstrap') -> None
+qrlab.metrics.SharpeDifferenceTest  class(sharpe_1: 'float', sharpe_2: 'float', difference: 'float', null: 'float', standard_error: 'float', statistic: 'float', pvalue: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', n: 'int', method: 'str' = 'ledoit_wolf_studentized_bootstrap', interval: 'tuple[float, float] | None' = None) -> None
 qrlab.metrics.SharpeDifferenceTest.method  attribute str = 'ledoit_wolf_studentized_bootstrap'
 qrlab.metrics.SharpeEstimate  class(value: 'float', standard_error: 'float', n: 'int', method: 'SharpeSE') -> None
 qrlab.metrics.SharpeSE  enum
@@ -1008,6 +1010,7 @@ qrlab.metrics.annualised_volatility  function(returns: 'pd.Series', *, periods_p
 qrlab.metrics.calmar_ratio  function(returns: 'pd.Series', *, periods_per_year: 'float') -> 'float'
 qrlab.metrics.capm_regression  function(excess_portfolio: 'pd.Series', excess_benchmark: 'pd.Series', *, periods_per_year: 'float') -> 'CapmEstimate'
 qrlab.metrics.deflated_sharpe_ratio  function(returns: 'pd.Series', *, n_trials: 'int', trial_sharpes: 'pd.Series | None', variance: 'float | None') -> 'ProbabilisticSharpe'
+qrlab.metrics.detectable_difference  function(standard_error: 'float', *, alpha: 'float', power: 'float') -> 'float'
 qrlab.metrics.down_capture  function(portfolio: 'pd.Series', benchmark: 'pd.Series', *, periods_per_year: 'float') -> 'float'
 qrlab.metrics.downside_deviation  function(returns: 'pd.Series', *, target: 'float', periods_per_year: 'float') -> 'float'
 qrlab.metrics.drawdown_episodes  function(returns: 'pd.Series') -> 'pd.DataFrame'
@@ -1023,11 +1026,13 @@ qrlab.metrics.jkm_statistic  function(sharpe_1: 'float', sharpe_2: 'float', *, r
 qrlab.metrics.max_drawdown  function(returns: 'pd.Series') -> 'float'
 qrlab.metrics.parametric_es  function(returns: 'pd.Series', *, confidence: 'float') -> 'float'
 qrlab.metrics.parametric_var  function(returns: 'pd.Series', *, confidence: 'float') -> 'float'
+qrlab.metrics.periods_to_detect  function(difference: 'float', standard_error: 'float', *, n: 'int', alpha: 'float', power: 'float') -> 'float'
 qrlab.metrics.probabilistic_sharpe  function(sharpe: 'float', *, n: 'int', skew: 'float', kurtosis: 'float', benchmark: 'float') -> 'ProbabilisticSharpe'
 qrlab.metrics.probabilistic_sharpe_ratio  function(returns: 'pd.Series', *, benchmark: 'float') -> 'ProbabilisticSharpe'
 qrlab.metrics.romano_wolf_sharpe  function(returns: 'pd.DataFrame', benchmark: 'pd.Series', *, null: 'float', alternative: 'str', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator', alpha: 'float') -> 'RomanoWolfTest'
 qrlab.metrics.sharpe_difference_bootstrap  function(first: 'pd.Series', second: 'pd.Series', *, mean_block_length: 'float', n_resamples: 'int', confidence: 'float', rng: 'np.random.Generator') -> 'BootstrapResult'
 qrlab.metrics.sharpe_difference_hac  function(first: 'pd.Series', second: 'pd.Series', *, hac_lags: 'int') -> 'SharpeDifference'
+qrlab.metrics.sharpe_difference_interval  function(first: 'pd.Series', second: 'pd.Series', *, confidence: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'SharpeDifferenceTest'
 qrlab.metrics.sharpe_difference_jkm  function(first: 'pd.Series', second: 'pd.Series') -> 'SharpeDifference'
 qrlab.metrics.sharpe_difference_studentized_bootstrap  function(first: 'pd.Series', second: 'pd.Series', *, alternative: 'str', null: 'float', block_length: 'int', hac_lags: 'int', n_resamples: 'int', rng: 'np.random.Generator') -> 'SharpeDifferenceTest'
 qrlab.metrics.sharpe_ratio  function(excess_returns: 'pd.Series', *, periods_per_year: 'float', se_method: 'SharpeSE') -> 'SharpeEstimate'
@@ -1326,6 +1331,7 @@ qrlab.stats.circular_block_bootstrap_indices  function(n: 'int', *, block_length
 qrlab.stats.contrast  function(result: 'PanelResult', weights: 'pd.Series') -> 'LinearContrast'
 qrlab.stats.cross_sectional_premia  function(excess_returns: 'pd.DataFrame', exposures: 'pd.DataFrame', *, intercept: 'bool', hac_lags: 'int') -> 'CrossSectionResult'
 qrlab.stats.factor_exposures  function(excess_returns: 'pd.Series', factors: 'pd.DataFrame', *, model: 'FactorSet', periods_per_year: 'float', cov_type: 'CovType', hac_lags: 'int | None', momentum_column: 'str | None') -> 'FactorResult'
+qrlab.stats.factors_in_currency  function(factors: 'pd.DataFrame', *, exchange: 'pd.Series', cash: 'pd.Series') -> 'pd.DataFrame'
 qrlab.stats.fama_macbeth  function(excess_returns: 'pd.DataFrame', factors: 'pd.DataFrame', *, intercept: 'bool', hac_lags: 'int') -> 'FamaMacBethResult'
 qrlab.stats.fixed_effects_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, entity: 'pd.Series', cluster: 'pd.Series') -> 'PanelResult'
 qrlab.stats.grs_test  function(excess_returns: 'pd.DataFrame', factors: 'pd.DataFrame') -> 'GRSResult'

@@ -622,6 +622,114 @@ def _backtest(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
             f"prima dei costi); la caduta massima è stata {w(fall, P)}.")  # fmt: skip
 
 
+_PARTS: Mapping[str, tuple[str, str]] = {
+    "weights": ("how much {of} it holds", "quanto tiene in {of}"),
+    "choices": ("which {of} it holds", "quali {of} tiene"),
+    "currency": ("the exchange rate of the {of}", "il cambio ({of})"),
+    "costs": ("the costs", "i costi"),
+}
+"""A part of the attribution inside the sentence (22.19)."""
+
+
+def _explain_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    """Answer each question asked: the first two for the first portfolio, luck for them all."""
+    said = [
+        x
+        for x in (_why(record, folder, w), _depends(record, folder, w), _luck(record, folder, w))
+        if x is not None
+    ]
+    return " ".join(said) or None
+
+
+def _depends(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    frame = _table(record, folder, "unexplained", "portfolio", "r_squared", "unexplained",
+                   "lower", "upper")  # fmt: skip
+    if frame is None:
+        return None
+    row = {str(k): _plain(v) for k, v in frame.iloc[0].items()}
+    low, high = float(row["lower"]), float(row["upper"])  # type: ignore[arg-type]
+    name, share, rest = w(row["portfolio"], NM), row["r_squared"], w(row["unexplained"], P)
+    edges = w(row["lower"], P), w(row["upper"], P)
+    zero = low <= 0.0 <= high
+    if w.en:
+        text = (f"The factors explain {w(share, P)} of the movements of {name}; {rest} a year is "
+                f"left unexplained")  # fmt: skip
+        return text + (f", and it may be zero (interval from {edges[0]} to {edges[1]})." if zero
+                       else f" (interval from {edges[0]} to {edges[1]}).")  # fmt: skip
+    text = (f"I fattori spiegano {w.article('', share, P)} dei movimenti di {name}; resta senza "
+            f"spiegazione {rest} l'anno")  # fmt: skip
+    return text + (f", che può essere zero (intervallo da {edges[0]} a {edges[1]})." if zero
+                   else f" (intervallo da {edges[0]} a {edges[1]}).")  # fmt: skip
+
+
+def _why(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    frame = _table(record, folder, "attribution", "portfolio", "part", "segment", "effect")
+    returns = _table(record, folder, "summary", "portfolio", "annualised_return")
+    if frame is None or returns is None:
+        return None
+    name = str(frame["portfolio"].iloc[0])
+    rows = frame[(frame["portfolio"] == name) & (frame["part"] != "total")]
+    made = {str(k): _plain(v) for k, v in
+            zip(returns["portfolio"], returns["annualised_return"], strict=True)}  # fmt: skip
+    if rows.empty or not {name, "reference"} <= set(made):
+        return None
+    top = max((r for _, r in rows.iterrows()), key=lambda r: abs(float(r["effect"])))
+    segment = top["segment"]
+    of = "" if pd.isna(segment) else _segment(w, str(segment))
+    part = _PARTS[str(top["part"])][not w.en].format(of=of)
+    own, other = w(made[name], P), w(made["reference"], P)
+    effect = w(_plain(top["effect"]), P)
+    if w.en:
+        return (f"{w(name, NM)} made {own} a year, the reference {other}; what counted most is "
+                f"{part} ({effect} over the whole period).")  # fmt: skip
+    return (f"{w(name, NM)} ha reso {own} l'anno, il riferimento {other}; ha contato di più "
+            f"{part} ({effect} su tutto il periodo).")  # fmt: skip
+
+
+def _segment(w: SentenceWriter, segment: str) -> str:
+    """Write a class, a currency or a group of the owner's inside the sentence."""
+    if is_known_cell("explain_lab", "attribution", "segment", segment):
+        w.quotes.append((segment, T))
+        said = cell_words("explain_lab", "attribution", "segment", segment, w.language)
+        return said[0].lower() + said[1:]
+    return w(segment, T)
+
+
+def _luck(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    frame = _table(record, folder, "difference", "portfolio", "sharpe", "reference_sharpe",
+                   "pvalue", "adjusted_pvalue")  # fmt: skip
+    confidence = _parameter(record, "confidence")
+    if frame is None or not isinstance(confidence, int | float):
+        return None
+    several = len(frame) > 1
+    column = "adjusted_pvalue" if several else "pvalue"
+    said = []
+    for real in (True, False):
+        rows = frame[(frame[column] <= 1.0 - confidence) == real]
+        if rows.empty:
+            continue
+        found = [
+            f"{w(_plain(r['portfolio']), NM)} ({w(_plain(r['sharpe']), R)}, p-value "
+            f"{w(_plain(r[column]), PV)})"
+            for _, r in rows.iterrows()
+        ]
+        names = _series(found, w.language)
+        if w.en:
+            said.append(f"is larger than luck usually makes for {names}" if real
+                        else f"cannot be told from luck with these data for {names}")  # fmt: skip
+        else:
+            said.append(
+                f"è più grande di quanto faccia di solito la fortuna per {names}"
+                if real
+                else f"con questi dati non si distingue dalla fortuna per {names}"
+            )
+    base = w(_plain(frame["reference_sharpe"].iloc[0]), R)
+    if w.en:
+        return (f"Against the reference (Sharpe ratio {base}), the difference "
+                f"{'; it '.join(said)}.")  # fmt: skip
+    return f"Rispetto al riferimento (indice di Sharpe {base}), la differenza {'; '.join(said)}."
+
+
 def _backtest_lab(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
     net, gross = _scalar(record, "best_net_return"), _scalar(record, "best_gross_return")
     chance, name = _scalar(record, "deflated_probability"), _scalar(record, "best_strategy")
@@ -796,6 +904,7 @@ ANSWERS: Mapping[str, _Template] = {
     "construction_lab": _construction_lab,
     "backtest": _backtest,
     "backtest_lab": _backtest_lab,
+    "explain_lab": _explain_lab,
     "portfolio_report": _portfolio_report,
     "risk_report": _risk_report,
     "scenario_analysis": _scenario_analysis,

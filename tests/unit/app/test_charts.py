@@ -178,3 +178,27 @@ def test_weights_of_several_strategies_over_the_same_dates() -> None:
         is None
     )
     assert ChartModel.from_dated_long(frame.reset_index(drop=True), "strategy", {}) is None
+
+
+def test_a_table_with_intervals_is_drawn_with_bands() -> None:
+    """Design note 22.19: the moving sensitivities, a line per factor with its interval."""
+    index = pd.Index(["2020-01-31", "2020-02-29"], name="date")
+    one = pd.DataFrame(
+        {"portfolio": "mine", "market": [0.5, 0.6], "market_lower": [0.4, 0.5],
+         "market_upper": [0.6, 0.7], "euro_gov_10y": [0.2, 0.3], "euro_gov_10y_lower": [0.1, 0.2],
+         "euro_gov_10y_upper": [0.3, 0.4], "size": [0.0, 0.1], "size_lower": [-0.1, 0.0],
+         "size_upper": [0.1, 0.2]},
+        index=index,
+    )  # fmt: skip
+    chart = ChartModel.for_table("explain_lab", "rolling", one, "it")
+    assert chart is not None
+    bonds = "Titoli di Stato in euro, 10 anni"
+    assert chart.columns == ("Mercato azionario", bonds, "Dimensione")
+    assert chart.bands["Mercato azionario"] == (((0.4, 0.5), (0.6, 0.7)),)
+    assert chart.opening == ("Mercato azionario", bonds)  # two bands at first
+    two = pd.concat([one, one.assign(portfolio="other", market=[0.8, 0.9])])
+    chart = ChartModel.for_table("explain_lab", "rolling", two, "en")
+    assert chart is not None
+    assert chart.columns[0] == "Mine \N{MIDDLE DOT} Share market"
+    assert chart.series["Other \N{MIDDLE DOT} Share market"] == (0.8, 0.9)
+    assert len(chart.bands) == 6
