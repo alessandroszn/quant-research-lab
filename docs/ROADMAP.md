@@ -863,8 +863,9 @@ terms are read in full when its step starts.
 - **22.18 More in sight:** done. One advanced mode, on by default, with every page in the side bar; a
   catalogue of the shipped analyses to try with one click; new Activity and Settings pages.
 - **22.19 Three analyses that were missing:** done. A page that says what a portfolio depends on, why it
-  did better or worse than its reference, and whether the difference is more than luck. The real
-  portfolio, from its transactions, would be 22.19b.
+  did better or worse than its reference, and whether the difference is more than luck.
+- **22.19b Explain my portfolio:** done. The same three questions on the real portfolio, from its
+  transactions, with the funds against their blocks, the moves and the costs apart.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

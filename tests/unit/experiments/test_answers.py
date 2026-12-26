@@ -625,3 +625,49 @@ def test_the_explain_lab_answers_what_was_asked(tmp_path: Path) -> None:
     assert answer(lone) is None  # without the returns
     odd = {"attribution": pd.DataFrame(_PARTS), "summary": pd.DataFrame(_SUMMARY).iloc[1:]}
     assert answer(_run(tmp_path / "odd", "explain_lab", tables=odd)) is None
+
+
+# -------------------------------------------------------------------- a real portfolio (22.19b)
+def test_a_real_portfolio_s_answers(tmp_path: Path) -> None:
+    views = pd.DataFrame({
+        "view": ["as_held", "today"], "r_squared": [0.967, 0.835], "unexplained": [-0.011, 0.03],
+        "lower": [-0.029, 0.01], "upper": [0.007, 0.05],
+    })  # fmt: skip
+    parts = pd.DataFrame({
+        "part": ["weights", "funds", "moves", "costs", "total"],
+        "segment": ["equity", "IE0000000012", None, None, None],
+        "name": [None, "My Fund", None, None, None],
+        "effect": [-0.011, -0.05, -0.002, 0.001, -0.062],
+    })  # fmt: skip
+    test = pd.DataFrame({"sharpe": [0.35], "reference_sharpe": [0.46], "pvalue": [0.353]})
+    tables = {"unexplained": views, "attribution": parts, "difference": test}
+    sure = {"confidence": 0.95}
+    folder = _run(tmp_path / "all", "explain_portfolio", tables=tables, parameters=sure)
+    found = _check(answer(folder), folder)
+    assert found.en == (
+        "The difference in return from the reference is -6.2% over the whole period; what counted "
+        "most is what My Fund did against its blocks (-5.0%). The factors explain 96.7% of the "
+        "movements of the portfolio as it was held; -1.1% a year is left unexplained, and it may "
+        "be zero (interval from -2.9% to 0.7%). The factors explain 83.5% of the movements of "
+        "today's funds at today's weights; 3.0% a year is left unexplained (interval from 1.0% to "
+        "5.0%). The difference between the Sharpe ratios (0.35, against 0.46 for the reference) "
+        "cannot be told from luck with these data: p-value 0.353."
+    )
+    assert "ha contato di più la distanza di My Fund dai suoi mattoni (-5,0 %)" in found.it
+    assert "dei movimenti del portafoglio com'è stato tenuto" in found.it
+    assert "dei movimenti dei fondi di oggi ai pesi di oggi" in found.it
+    assert "con questi dati non si distingue dalla fortuna" in found.it
+
+    # The largest part is a class, then the trades; the difference is beyond luck.
+    bigger = parts.assign(effect=[0.2, -0.05, -0.002, 0.001, 0.149])
+    folder = _run(tmp_path / "class", "explain_portfolio", tables={"attribution": bigger})
+    assert "ha contato di più quanto tiene in azioni (20,0 %)" in _check(answer(folder), folder).it
+    bigger = parts.assign(effect=[0.01, -0.05, -0.2, 0.001, -0.239])
+    folder = _run(tmp_path / "moves", "explain_portfolio", tables={"attribution": bigger})
+    assert "what was bought and sold (-20.0%)" in _check(answer(folder), folder).en
+    rare = {"difference": test.assign(pvalue=[0.01])}
+    folder = _run(tmp_path / "rare", "explain_portfolio", tables=rare, parameters=sure)
+    found = _check(answer(folder), folder)
+    assert "is larger than luck usually makes: p-value 0.010." in found.en
+    assert "è più grande di quanto faccia di solito la fortuna" in found.it
+    assert answer(_run(tmp_path / "none", "explain_portfolio")) is None

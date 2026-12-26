@@ -20,6 +20,7 @@ from qrlab.data.provenance import Provenance
 from qrlab.data.store import RawStore
 from qrlab.experiments import run_experiment
 from qrlab.experiments.benchmark_files import BenchmarkTyped
+from qrlab.experiments.examples import create_example_workspace
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds.portfolio_report import DECLARED_COST
 from qrlab.portfolio import NATIVE_COLUMNS
@@ -555,3 +556,115 @@ def test_an_unreadable_blocks_file(tmp_path: Path) -> None:
     (folder / "blocks.toml").write_text("[IE0000000012]\nworld_equity = 1.0\n", encoding="utf-8")
     with pytest.raises(AppError, match="world_equity"):
         model.select("mine")
+
+
+# ------------------------------------------------------------------- explain the results (22.19b)
+_EXPLAINED = ROOT / "examples" / "data" / "explained_portfolio"
+
+
+def _invented(tmp: Path, *left: str) -> PortfolioViewModel:
+    """Return the invented portfolio of the example, saved in a workspace with made-up data."""
+    root = tmp / "ws"
+    create_example_workspace(ROOT, root, now=NOW)
+    folder = root / "portfolios" / "mine"
+    folder.mkdir(parents=True)
+    for name in ("transactions.csv", "instruments.toml", "blocks.toml"):
+        if name not in left:
+            (folder / name).write_bytes((_EXPLAINED / name).read_bytes())
+    ws = WorkspaceViewModel()
+    ws.open(root)
+    model = PortfolioViewModel(ws, kinds=KINDS, now=lambda: NOW)
+    model.select("mine")
+    return model
+
+
+def _with_benchmark(model: PortfolioViewModel) -> None:
+    model.set_benchmark(name="60/40", rebalancing="yearly")
+    model.set_benchmark_weight("developed_equity", "60")
+    model.set_benchmark_weight("euro_gov_10y", "40")
+    assert model.save() is None
+
+
+def test_the_explanation_from_the_app_runs(tmp_path: Path) -> None:
+    model = _invented(tmp_path)
+    _with_benchmark(model)
+    path, asked = model.create_explanation("explained")
+    assert asked == ("factors", "attribution", "difference")
+    text = path.read_text(encoding="utf-8")
+    config = tomllib.loads(text)
+    assert config["experiment"]["seed"] == 1
+    assert config["experiment"]["name"] == "explained"
+    assert config["output"]["directory"] == "../results/explained"
+    assert config["parameters"]["risk_free"] == "euro_cash"
+    assert config["parameters"]["reference"] == {
+        "rebalancing": "yearly", "weights": {"developed_equity": 0.6, "euro_gov_10y": 0.4},
+    }  # fmt: skip
+    assert config["parameters"]["attribution"] == {}
+    assert config["parameters"]["factors"]["window"] == 36
+    given = {"factors_developed", "momentum_developed", "kf_developed", "kf_us", "ecb_fx", "eonia",
+             "estr", "yc_9y", "yc_10y"}  # fmt: skip
+    assert set(config["inputs"]["market_data"]) == given  # us_equity is only among its funds
+    assert "fx" in config["inputs"]  # it holds dollars
+
+    # Only the prices are left to the owner.
+    assert text.count("FILL-IN") - text.count("# ") <= 2
+    filled = text.replace('"../data/FILL-IN"', f'"{(_EXPLAINED / "prices.csv").as_posix()}"', 1)
+    filled = filled.replace(
+        'prices_mapping = "../data/FILL-IN"',
+        f'prices_mapping = "{(_EXPLAINED / "prices_mapping.toml").as_posix()}"',
+    )
+    extra = "".join(
+        f'\n[inputs.extra_prices{end}]\nusd = "{(_EXPLAINED / f"prices_usd{file}").as_posix()}"\n'
+        for end, file in (("", ".csv"), ("_mapping", "_mapping.toml"))
+    )
+    filled = filled.replace("\n[parameters]\n", f"{extra}\n[parameters]\n")
+    path.write_text(filled.replace("resamples = 4999", "resamples = 199"), encoding="utf-8")
+    result = run_experiment(path, kinds=KINDS, overwrite=False)
+    assert result.succeeded, result.record["error"]
+    with (result.output_dir / "questions.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["left_out"] for r in rows] == ["", "", "", ""]
+
+
+def test_only_the_questions_that_can_be_asked(tmp_path: Path) -> None:
+    model = _invented(tmp_path / "alone", "blocks.toml")
+    path, asked = model.create_explanation("alone")
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert asked == ("factors",)
+    assert "seed" not in config["experiment"]
+    assert "blocks" not in config["inputs"]
+    assert not {"reference", "attribution", "difference"} & set(config["parameters"])
+    assert "yc_10y" in config["inputs"]["market_data"]  # the bond fund, by its master data
+    with pytest.raises(AppError, match="already exists"):
+        model.create_explanation("alone")
+    _with_benchmark(model)
+    assert model.create_explanation("two")[1] == ("factors", "difference")
+    with pytest.raises(AppError, match="US government yield curve"):  # its bonds are American
+        model.create_explanation("dollars", currency="USD")
+    with pytest.raises(AppError) as no_cash:
+        model.create_explanation("krona", currency="ISK")
+    assert "no cash block is in ISK" in str(no_cash.value.values["error"])
+    model.add_block_row(X)
+    with pytest.raises(AppError) as unsaved:
+        model.create_explanation("three")
+    assert unsaved.value.key == "portfolio.save_first"
+
+
+def test_the_explanation_names_the_data_it_lacks(tmp_path: Path) -> None:
+    model = _filled(tmp_path)
+    assert model.save() is None
+    with pytest.raises(AppError) as missing:
+        model.create_explanation("explained", "it")
+    assert missing.value.key == "portfolio.explain_missing"
+    named = str(missing.value.values["datasets"])
+    assert named.count(",") >= 3
+    assert "Developed_5_Factors" not in named  # by its name, not its code
+    assert not (model.workspace.require() / "configs" / "explained.toml").exists()
+
+    dollars = {"id": "t9", "trade_date": "2026-01-05", "kind": "deposit", "account": "main",
+               "amount": "5", "amount_currency": "USD"}  # fmt: skip
+    model.add_transaction_with("deposit", dollars)
+    assert model.save() is None
+    with pytest.raises(AppError) as rates:
+        model.create_explanation("explained", "en")
+    assert "xchange" in str(rates.value.values["datasets"])

@@ -1,0 +1,48 @@
+# Synthetic master data of invented funds (made-up ISINs).
+[IE0000000012]
+name = "Invented World Equity UCITS ETF"
+instrument_type = "etf"
+asset_class = "equity"
+currency = "EUR"
+as_of = 2021-12-31
+domicile = "IE"
+replication = "physical_sampling"
+distribution = "accumulating"
+ter = "0.0020"
+benchmark = "Invented World Index"
+hedged_to = "none"
+inception = "unknown"
+fund_size = "unknown"
+source = "synthetic example"
+
+[IE0000000020]
+name = "Invented Euro Government Bond UCITS ETF"
+instrument_type = "etf"
+asset_class = "fixed_income"
+currency = "EUR"
+as_of = 2021-12-31
+domicile = "IE"
+replication = "physical_sampling"
+distribution = "accumulating"
+ter = "0.0015"
+benchmark = "Invented Euro Government 10 Year Index"
+hedged_to = "none"
+inception = "unknown"
+fund_size = "unknown"
+source = "synthetic example"
+
+[US0000001000]
+name = "Invented US Equity UCITS ETF"
+instrument_type = "etf"
+asset_class = "equity"
+currency = "USD"
+as_of = 2021-12-31
+domicile = "IE"
+replication = "physical_sampling"
+distribution = "accumulating"
+ter = "0.0010"
+benchmark = "Invented US Index"
+hedged_to = "none"
+inception = "unknown"
+fund_size = "unknown"
+source = "synthetic example"

@@ -581,6 +581,18 @@ _EN = {
         "{name} created with this portfolio's files. Fill in the price file, its mapping, the "
         "checks and the parameters, then Validate and Run."
     ),
+    "portfolio.explain": "Explain the results",
+    "portfolio.explain.tip": "What this portfolio depends on, why it did better or worse than its "
+    "benchmark, and whether that may be luck.",
+    "portfolio.explain_name": "File name for the new analysis (without .toml):",
+    "portfolio.explain_created": "{name} created with this portfolio's files and the stored data. "
+    "Add the price file and its mapping, then Validate and Run.",
+    "portfolio.explain_no_benchmark": "It asks only what the portfolio depends on: the other "
+    "questions need a benchmark (Benchmark tab).",
+    "portfolio.explain_no_blocks": "It does not ask why it did better or worse: that needs the "
+    "funds said in blocks (Building blocks tab).",
+    "portfolio.explain_missing": "This analysis needs data this working folder does not have: "
+    "{datasets}. Get them on the Data page, then try again.",
     "portfolio.unsaved": "Portfolio {name} has unsaved changes. Validate and save them?",
     "portfolio.no_selection": "No portfolio is selected.",
     "portfolio.bad_file": "Cannot read {name}: {error}",
@@ -1355,6 +1367,18 @@ _IT = {
         "{name} creata con i file di questo portafoglio. Inserisci il file dei prezzi, il suo "
         "mapping, i controlli e i parametri, poi Valida ed Esegui."
     ),
+    "portfolio.explain": "Spiega i risultati",
+    "portfolio.explain.tip": "Da cosa dipende questo portafoglio, perché è andato meglio o peggio "
+    "del benchmark, e se può essere fortuna.",
+    "portfolio.explain_name": "Nome del file della nuova analisi (senza .toml):",
+    "portfolio.explain_created": "{name} creata con i file di questo portafoglio e i dati "
+    "salvati. Aggiungi il file dei prezzi e il suo mapping, poi Valida ed Esegui.",
+    "portfolio.explain_no_benchmark": "Chiede solo da cosa dipende il portafoglio: le altre "
+    "domande hanno bisogno di un benchmark (scheda Benchmark).",
+    "portfolio.explain_no_blocks": "Non chiede perché è andato meglio o peggio: servono i fondi "
+    "detti in mattoni (scheda Mattoni).",
+    "portfolio.explain_missing": "A questa analisi servono dati che questa cartella non ha: "
+    "{datasets}. Scaricali nella pagina Dati, poi riprova.",
     "portfolio.unsaved": "Il portafoglio {name} ha modifiche non salvate. Validarle e salvarle?",
     "portfolio.no_selection": "Nessun portafoglio selezionato.",
     "portfolio.bad_file": "Impossibile leggere {name}: {error}",

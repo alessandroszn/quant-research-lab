@@ -76,14 +76,20 @@ class PortfolioScreen(QWidget):
         dialogs: Dialogs,
         language: str,
         *,
-        on_report: Callable[[Path], None],
+        on_report: Callable[[Path, str], None],
+        currency: Callable[[], str] = lambda: "EUR",
     ) -> None:
-        """Build the screen; ``on_report`` opens a report config it created."""
+        """Build the screen.
+
+        ``on_report`` opens a config it created, given its kind; ``currency`` is the one new
+        analyses start from.
+        """
         super().__init__()
         self.model = model
         self.dialogs = dialogs
         self.language = language
         self.on_report = on_report
+        self.currency = currency
         self.portfolios = QListWidget()
         self.portfolios.itemClicked.connect(self._selected)
         self.new_button = QPushButton(tr("portfolio.new", language))
@@ -136,6 +142,9 @@ class PortfolioScreen(QWidget):
         self.save_button = QPushButton(tr("portfolio.save", language))
         self.save_button.setProperty("role", "primary")
         self.report_button = QPushButton(tr("portfolio.create_report", language))
+        self.explain_button = QPushButton(tr("portfolio.explain", language))
+        self.explain_button.setToolTip(tr("portfolio.explain.tip", language))
+        self.explain_button.clicked.connect(self._explain)
         self.add_button.clicked.connect(self._add_transaction)
         self.add_instrument_button.clicked.connect(self._add_instrument)
         self.remove_button.clicked.connect(self._remove)
@@ -167,6 +176,7 @@ class PortfolioScreen(QWidget):
         file_row = QHBoxLayout()
         file_row.addWidget(self.save_button)
         file_row.addWidget(self.report_button)
+        file_row.addWidget(self.explain_button)
         centre_layout.addLayout(edit_row)
         centre_layout.addLayout(file_row)
         splitter = QSplitter()
@@ -378,7 +388,26 @@ class PortfolioScreen(QWidget):
             self.message.setText(exc.text(self.language))
             return
         self.message.setText(tr("portfolio.report_created", self.language, name=path.name))
-        self.on_report(path)
+        self.on_report(path, "portfolio_report")
+
+    def _explain(self) -> None:
+        name = self.dialogs.ask_text(tr("portfolio.explain_name", self.language))
+        if name is None:
+            return
+        try:
+            path, asked = self.model.create_explanation(
+                name, self.language, currency=self.currency()
+            )
+        except AppError as exc:
+            self.message.setText(exc.text(self.language))
+            return
+        said = tr("portfolio.explain_created", self.language, name=path.name)
+        if "difference" not in asked:
+            said += " " + tr("portfolio.explain_no_benchmark", self.language)
+        elif "attribution" not in asked:
+            said += " " + tr("portfolio.explain_no_blocks", self.language)
+        self.message.setText(said)
+        self.on_report(path, "explain_portfolio")
 
     # ------------------------------------------------------------------------ display
     def _guard(self, action: Callable[[], object]) -> bool:
@@ -474,6 +503,7 @@ class PortfolioScreen(QWidget):
             self.start_button,
             self.save_button,
             self.report_button,
+            self.explain_button,
         ):
             button.setEnabled(selected)
         self.benchmark_page.setEnabled(selected)

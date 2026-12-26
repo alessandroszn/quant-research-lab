@@ -133,6 +133,9 @@ _CURRENCIES = (
 )  # fmt: skip
 """The currencies offered: those of the ECB's reference rates."""
 _CATALOGUE = frozenset(fact.id for fact in block_facts())
+_MONTHLY = tuple(fact.id for fact in block_facts() if "-" in fact.first_month)
+_SOURCE_FILES = frozenset({"benchmark_data", "market_data"})
+"""Groups of files keyed by the lab's names for its sources."""
 _CASH = tuple(
     (f.id, f.currency) for f in block_facts() if f.asset_class == "cash" and "-" in f.first_month
 )
@@ -755,8 +758,10 @@ class SettingsView(QWidget):
             return None
         if keys in _FROM_BLOCKS:
             return [(x, self._label(x)) for x in self._blocks_of()] or None
-        if keys == ("risk_free",) and self._require().kind.name == "explain_lab":
-            currency = self._require().value(("parameters", "currency"))
+        explains = {"explain_lab": "currency", "explain_portfolio": "base_currency"}
+        if keys == ("risk_free",) and self._require().kind.name in explains:
+            named = explains[self._require().kind.name]
+            currency = self._require().value(("parameters", named))
             return [(k, self._label(k)) for k, c in _CASH if c == currency] or None
         if keys in _FROM_HELD and self._require().kind.name in BLOCK_KINDS:
             return [(x, self._label(x)) for x in self._held()] or None
@@ -975,7 +980,10 @@ class SettingsView(QWidget):
         line = QHBoxLayout(box)
         line.setContentsMargins(0, 0, 0, 0)
         there = set(self._entries(path))
-        names = [(x, self._label(x)) for x in self._blocks_of() if x not in there]
+        # A real portfolio has no list of chosen blocks: its reference can take any monthly one.
+        whole = self._require().kind.name == "explain_portfolio" and keys[-1] == "weights"
+        offered = _MONTHLY if whole else self._blocks_of()
+        names = [(x, self._label(x)) for x in offered if x not in there]
         classes = [(x, self._class(x)) for x in self._classes() if x not in there]
         read: Callable[[], str]
         if keys[-1] == "classes" and classes:
@@ -983,7 +991,9 @@ class SettingsView(QWidget):
             pick.show_whole()
             read = pick.value
             line.addWidget(pick)
-        elif names and (keys[-1] in ("bounds", "blocks") or any(k in _CATALOGUE for k in there)):
+        elif names and (
+            whole or keys[-1] in ("bounds", "blocks") or any(k in _CATALOGUE for k in there)
+        ):
             pick = Choice(names, "", blank=tr("form.pick_block", lang))
             pick.show_whole()
             read = pick.value
@@ -1314,7 +1324,8 @@ class SettingsView(QWidget):
         box, column = _column()
         for key in self._entries(path):
             here = (*path, key)
-            self._file(spec.item, here, key, column, row, self._cross(_removal(here, spec)))
+            named = input_name(key, self.language) if spec.key in _SOURCE_FILES else key
+            self._file(spec.item, here, named, column, row, self._cross(_removal(here, spec)))
         column.addWidget(self._adder(spec, path, path))
         self._put(row, box)
 

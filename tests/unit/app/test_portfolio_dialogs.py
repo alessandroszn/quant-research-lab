@@ -93,7 +93,7 @@ def test_cancel_changes_nothing(qapp: QApplication, tmp_path: Path) -> None:
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda path: None)
+    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda _path, _kind: None)
     screen.new_button.click()
     model.add_instrument()
     model.add_transaction("deposit")
@@ -120,7 +120,7 @@ def test_a_typed_block_redraws_after_its_own_signal(qapp: QApplication, tmp_path
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda path: None)
+    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda _path, _kind: None)
     screen.new_button.click()
     row = model.add_instrument()
     model.update_instrument(row, {"isin": "IE0000000012", "asset_class": "equity",
@@ -152,7 +152,7 @@ def test_the_benchmark_tab(qapp: QApplication, tmp_path: Path) -> None:
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda path: None)
+    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda _path, _kind: None)
     tab = screen.benchmark_page
     assert not tab.isEnabled()  # no portfolio yet
     screen.new_button.click()
@@ -221,7 +221,7 @@ def test_the_tab_of_what_the_funds_hold(qapp: QApplication, tmp_path: Path) -> N
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=pick, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda path: None)
+    screen = PortfolioScreen(model, dialogs, "it", on_report=lambda _path, _kind: None)
     tab = screen.holdings_page
     assert not tab.isEnabled()  # no portfolio yet
     screen.new_button.click()
@@ -309,7 +309,7 @@ def test_the_blocks_table_on_the_screen(qapp: QApplication, tmp_path: Path) -> N
         confirm=lambda q: True, ask_save=lambda q: "discard", inform=lambda m: None,
         open_path=lambda p: None, pick_file=lambda t: None, pick_save_file=lambda t, n: None,
     )  # fmt: skip
-    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda path: None)
+    screen = PortfolioScreen(model, dialogs, "en", on_report=lambda _path, _kind: None)
     screen.new_button.click()
     row = model.add_instrument()
     model.update_instrument(row, {"isin": "IE0000000012", "asset_class": "equity",

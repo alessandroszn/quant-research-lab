@@ -41,34 +41,27 @@ from qrlab.blocks import (
     NO_EURO_HISTORY,
     BlockHistory,
     BuildingBlock,
-    block,
     block_returns,
 )
-from qrlab.core.calendar import Frequency
 from qrlab.core.errors import ValidationError
 from qrlab.core.money import Money
 from qrlab.data.provenance import Dataset
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _explain_questions as q
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
-from qrlab.experiments.kinds._params import choice, day, number, table, text, whole
+from qrlab.experiments.kinds._params import day, number, text
 from qrlab.experiments.kinds._strategy_schema import POLICIES
 from qrlab.experiments.kinds.backtest_lab import parse_policy
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext, Tagged
 from qrlab.experiments.schema import FieldKind, KindSchema
 from qrlab.lab import hold
 from qrlab.lab.explain import (
-    BLOCK_LENGTHS,
     MIN_MONTHS,
-    POWER,
     attribution_table,
-    close_factors,
-    exposures,
     net_of_cost,
-    rolling_exposures,
-    sharpe_differences,
 )
 from qrlab.metrics import (
     annualised_arithmetic_return,
@@ -77,7 +70,6 @@ from qrlab.metrics import (
     max_drawdown,
 )
 from qrlab.optimization.rebalancing import CostModel
-from qrlab.stats import factors_in_currency
 
 __all__ = ["KIND", "MAX_PORTFOLIOS", "REFERENCE", "SCHEMA"]
 
@@ -85,23 +77,10 @@ _NAME = "explain_lab"
 REFERENCE = "reference"
 """The reference's name in the tables: no portfolio may have it."""
 MAX_PORTFOLIOS = 4
-_MAX_FACTORS = 12
-_PER_COEFFICIENT = 10  # months wanted for each coefficient
-_TOGETHER = 0.9  # correlation beyond which two factors are hard to tell apart
-_THE_SAME = 1.0 - 1e-9  # one factor twice: the regression has no answer
-_MIN_RESAMPLES = 199
-_QUESTIONS = ("factors", "attribution", "difference")
-_DOLLARS = "share_factors"  # the factors' months and currency, among the blocks' returns
 
 _NOTICE = (
     "Every number describes the past months it was computed on: a sensitivity is not a forecast "
     "and an unexplained return is not skill. Trading costs and taxes are not modelled."
-)
-_FACTORS = (
-    "The share factors are Kenneth French's, published in dollars and before costs, turned into "
-    "the run's currency: the market as an investment above the run's cash, the others as the "
-    "profit of a position that invests nothing. A factor built from a block is the block's "
-    "return minus cash. Errors are robust to autocorrelation (Newey-West, {lags} lags)."
 )
 _ATTRIBUTION = (
     "The attribution uses each month's starting weights and adds up exactly in every month; over "
@@ -111,28 +90,6 @@ _ATTRIBUTION = (
     "as dollars, whatever their countries, and the interest that a hedge would earn or cost is not "
     "separated."
 )
-_DIFFERENCE = (
-    "The test is Ledoit and Wolf's (2008), with {resamples} bootstrap samples of blocks of "
-    "{length} months. A high p-value does not say that the two are equal: it says that these data "
-    "cannot tell them apart. The smallest visible difference is the one this many months would "
-    "find {power:.0%} of the time. The years needed assume that the years to come look like these."
-)
-
-
-@dataclass(frozen=True)
-class _Factors:
-    region: str | None
-    shares: tuple[str, ...]
-    blocks: tuple[str, ...]
-    hac_lags: int
-    window: int | None
-
-
-@dataclass(frozen=True)
-class _Difference:
-    block_length: int
-    hac_lags: int
-    resamples: int
 
 
 @dataclass(frozen=True)
@@ -148,9 +105,9 @@ class _Parameters:
     risk_free: str | None
     start: date | None
     end: date | None
-    factors: _Factors | None
+    factors: q.Factors | None
     classes: Mapping[str, str] | None  # the owner's groups; None: no attribution asked
-    difference: _Difference | None
+    difference: q.Difference | None
     needs: ff.Needs
     euro_before_1999: str = NO_EURO_HISTORY
 
@@ -160,13 +117,11 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
     require_keys(
         parameters,
         required={"blocks", "currency", "candidates", "reference", "policy", "confidence"},
-        optional={*_QUESTIONS, "costs", "risk_free", "start", "end", "own_series",
+        optional={*q.QUESTIONS, "costs", "risk_free", "start", "end", "own_series",
                   "euro_before_1999"},
         where="[parameters]",
     )  # fmt: skip
-    asked = [name for name in _QUESTIONS if name in parameters]
-    if not asked:
-        raise ValidationError(f"ask at least one question: a table among {list(_QUESTIONS)}")
+    asked = q.asked(parameters)
     currency = text(parameters, "currency")
     if currency == NATIVE:
         raise ValidationError("the comparison is in one currency: set currency to an ISO code")
@@ -187,28 +142,14 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
                     f"{name} is the reference itself: there is no difference to explain or test"
                 )
     needs = ff.needs(parameters)
-    factors = _factors(parameters, needs) if "factors" in parameters else None
-    risk_free = _risk_free(parameters, currency)
+    factors = q.parse_factors(parameters, needs.factor_blocks)
+    risk_free = q.parse_risk_free(parameters, currency)
     if risk_free is None and ("factors" in parameters or "difference" in parameters):
         raise ValidationError(
             "factors and difference work on returns above cash: set risk_free to a cash block"
         )
-    difference = None
-    if "difference" in parameters:
-        spec = table(
-            parameters, "difference", required={"block_length", "hac_lags", "resamples"},
-            optional=set(),
-        )  # fmt: skip
-        difference = _Difference(
-            block_length=whole(spec, "block_length", minimum=1),
-            hac_lags=whole(spec, "hac_lags", minimum=0),
-            resamples=whole(spec, "resamples", minimum=_MIN_RESAMPLES),
-        )
-    confidence = number(parameters, "confidence")
-    if not 0.0 < confidence < 1.0:
-        raise ValidationError("confidence must be between 0 and 1")
-    if difference is not None and (difference.resamples + 1) * (1.0 - confidence) < 1.0 - 1e-9:
-        raise ValidationError(f"{difference.resamples} resamples are too few for {confidence:.4g}")
+    confidence = q.parse_confidence(parameters)
+    difference = q.parse_difference(parameters, confidence)
     policy = parameters["policy"]
     if isinstance(policy, dict) and policy.get("type") == "trade_on_signal":
         raise ValidationError("the portfolios hold fixed weights: there is no signal to trade on")
@@ -229,7 +170,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         start=start,
         end=end,
         factors=factors,
-        classes=_classes(parameters, names) if "attribution" in parameters else None,
+        classes=q.parse_classes(parameters, names),
         difference=difference,
         needs=needs,
         euro_before_1999=b.parse_euro_history(parameters),
@@ -252,75 +193,6 @@ def _costs(parameters: Mapping[str, object], names: list[str]) -> dict[str, floa
     if any(not 0.0 <= c < 1.0 for c in costs.values()):
         raise ValidationError("costs: a yearly cost is a fraction from 0 to less than 1")
     return {k: c for k, c in costs.items() if c}
-
-
-def _risk_free(parameters: Mapping[str, object], currency: str) -> str | None:
-    if "risk_free" not in parameters:
-        return None
-    item = block(text(parameters, "risk_free"))
-    wanted = ("cash", currency, Frequency.MONTHLY)
-    if (item.asset_class, item.currency, item.frequency) != wanted:
-        cash = [
-            k for k, c in CATALOGUE.items() if (c.asset_class, c.currency, c.frequency) == wanted
-        ]
-        raise ValidationError(
-            f"risk_free must be cash in {currency}, not {item.id}; choose from {cash}"
-        )
-    return item.id
-
-
-def _factors(parameters: Mapping[str, object], needs: ff.Needs) -> _Factors:
-    spec = table(
-        parameters, "factors", required={"shares", "hac_lags"},
-        optional={"region", "blocks", "window"},
-    )  # fmt: skip
-    shares = _names(spec["shares"], "factors.shares", list(ff.SHARES))
-    region = choice(spec, "region", set(ff.REGIONS)) if "region" in spec else None
-    if shares and region is None:
-        raise ValidationError(f"factors.region is needed: one of {sorted(ff.REGIONS)}")
-    if region is not None and not shares:
-        raise ValidationError("factors.region goes with share factors: choose some in shares")
-    if "blocks" in spec:
-        _names(spec["blocks"], "factors.blocks", list(CATALOGUE))
-    for name in needs.factor_blocks:
-        if block(name).asset_class in ("cash", "inflation"):
-            raise ValidationError(f"factors.blocks: {name} is not a risk to be explained by")
-        if block(name).frequency is Frequency.ANNUAL:
-            raise ValidationError(f"factors.blocks: {name} is annual, the factors are monthly")
-    if not shares and not needs.factor_blocks:
-        raise ValidationError("factors: choose at least one share factor or one block")
-    if len(shares) + len(needs.factor_blocks) > _MAX_FACTORS:
-        raise ValidationError(f"factors: at most {_MAX_FACTORS} together")
-    return _Factors(
-        region=region,
-        shares=tuple(k for k in ff.SHARES if k in shares),
-        blocks=needs.factor_blocks,
-        hac_lags=whole(spec, "hac_lags", minimum=0),
-        window=whole(spec, "window", minimum=MIN_MONTHS) if "window" in spec else None,
-    )
-
-
-def _names(value: object, where: str, known: list[str]) -> list[str]:
-    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-        raise ValidationError(f"{where} must be a list of names")
-    if unknown := sorted(set(value) - set(known)):
-        raise ValidationError(f"{where}: unknown {unknown}")
-    if len(set(value)) != len(value):
-        raise ValidationError(f"{where}: a name is listed twice")
-    return value
-
-
-def _classes(parameters: Mapping[str, object], names: list[str]) -> dict[str, str]:
-    spec = table(parameters, "attribution", required=set(), optional={"classes"})
-    value = spec.get("classes", {})
-    if not isinstance(value, dict):
-        raise ValidationError("attribution.classes must be a table: block = group")
-    if unknown := sorted(set(value) - set(names)):
-        raise ValidationError(f"attribution.classes: {unknown} are not chosen blocks")
-    groups = {str(k): text(value, k).strip() for k in value}
-    if not all(groups.values()):
-        raise ValidationError("attribution.classes: a group needs a name")
-    return groups
 
 
 def _check_inputs(parameters: object, given: frozenset[str]) -> None:
@@ -409,28 +281,33 @@ def _run(context: RunContext) -> ExperimentOutput:
         _NOTICE,
     ]
     if p.factors is not None:
-        factors = _factor_returns(p.factors, history, published, held)
-        more, found = _explain(p, p.factors, held, factors)
+        assert held.cash is not None  # the parser asks for a cash block
+        returns = history.returns
+        factors = q.factor_returns(
+            p.factors,
+            returns,
+            published,
+            exchange=None if published is None else returns[ff.DOLLARS],
+            cash=held.cash,
+        )
+        warnings += _missing_factors(p, p.factors)
+        more, found = q.explain(
+            held.excess.drop(columns=REFERENCE), factors, p.factors, confidence=p.confidence
+        )
         tables |= more
-        warnings += found
-        notice.append(_FACTORS.format(lags=p.factors.hac_lags))
+        warnings += [("", said) for said in found]
+        notice.append(q.FACTORS.format(lags=p.factors.hac_lags))
     if p.classes is not None:
         tables["attribution"] = _attribution(p, p.classes, held, history, datasets, data.own)
         notice.append(_ATTRIBUTION)
     if p.difference is not None:
         assert context.seed is not None  # the runner requires it (seed_needed)
-        excess = held.excess
-        result = sharpe_differences(
-            excess.drop(columns=REFERENCE), excess[REFERENCE],
-            block_length=p.difference.block_length, hac_lags=p.difference.hac_lags,
-            resamples=p.difference.resamples, confidence=p.confidence, seed=context.seed,
+        more, said = q.sharpe_test(
+            held.excess.drop(columns=REFERENCE), held.excess[REFERENCE], p.difference,
+            confidence=p.confidence, seed=context.seed,
         )  # fmt: skip
-        tables["difference"], tables["other_block_lengths"] = result.table, result.by_length
-        notice.append(
-            _DIFFERENCE.format(
-                resamples=p.difference.resamples, length=p.difference.block_length, power=POWER
-            )
-        )
+        tables |= more
+        notice.append(said)
     if len(p.candidates) > 1 and (p.factors is not None or p.difference is not None):
         notice.append(
             f"The corrected p-values allow for {len(p.candidates)} portfolios (Holm); a choice "
@@ -442,7 +319,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             f"{name}: {said}." if name else f"{said[0].upper()}{said[1:]}."
             for name, said in warnings
         )
-    shown = replace(history, blocks=tuple(x for x in history.blocks if x.id != _DOLLARS))
+    shown = replace(history, blocks=tuple(x for x in history.blocks if x.id != ff.DOLLARS))
     notice.extend(b.block_notices(shown, datasets, {}, own=False, cut_notes=[]))
     notice.extend(note for note in data.notes if note not in notice)
     notice.append(ADVICE)
@@ -488,84 +365,29 @@ def _summary(p: _Parameters, held: _Held) -> pd.DataFrame:
 
 def _left_out(p: _Parameters, history: BlockHistory) -> list[tuple[str, str]]:
     """Say when the factor files, not the blocks, limit the months."""
-    if _DOLLARS not in history.first:
+    if ff.DOLLARS not in history.first:
         return []
-    first = max(v for k, v in history.first.items() if k != _DOLLARS)
-    last = min(v for k, v in history.last.items() if k != _DOLLARS)
-    start, end = history.first[_DOLLARS], history.last[_DOLLARS]
+    first = max(v for k, v in history.first.items() if k != ff.DOLLARS)
+    last = min(v for k, v in history.last.items() if k != ff.DOLLARS)
+    start, end = history.first[ff.DOLLARS], history.last[ff.DOLLARS]
     if (p.start is None and start > first) or (p.end is None and end < last):
         return [("", f"the factor files run from {start:%Y-%m} to {end:%Y-%m}: "
                      "the portfolios' other months are left out")]  # fmt: skip
     return []
 
 
-def _factor_returns(
-    spec: _Factors, history: BlockHistory, published: pd.DataFrame | None, held: _Held
-) -> pd.DataFrame:
-    """Return every factor by month, in the run's currency, named as in the config."""
-    assert held.cash is not None  # the parser asks for a cash block
-    columns: dict[str, pd.Series] = {}
-    if published is not None:
-        returns = history.returns
-        converted = factors_in_currency(
-            published.loc[returns.index], exchange=returns[_DOLLARS], cash=held.cash
-        )
-        columns |= {name: converted[ff.SHARES[name]] for name in spec.shares}
-    columns |= {name: history.returns[name] - held.cash for name in spec.blocks}
-    return pd.DataFrame(columns)
-
-
-def _explain(
-    p: _Parameters, spec: _Factors, held: _Held, factors: pd.DataFrame
-) -> tuple[dict[str, pd.DataFrame], list[tuple[str, str]]]:
-    excess = held.excess.drop(columns=REFERENCE)
-    for one, other, _ in close_factors(factors, above=_THE_SAME):
-        raise ValidationError(f"{one} and {other} are the same factor here: leave one out")
-    found, rest = exposures(excess, factors, hac_lags=spec.hac_lags, confidence=p.confidence)
-    tables = {"exposures": found, "unexplained": rest}
-    warnings = _missing_factors(p, spec)
-    n, k = len(factors), factors.shape[1] + 1
-    if n < _PER_COEFFICIENT * k:
-        warnings.append(("", f"{n} months for {k} coefficients: fewer than ten for each"))
-    for one, other, value in close_factors(factors, above=_TOGETHER):
-        warnings.append(
-            ("", f"{one} and {other} move almost together (correlation {value:.2f}): "
-                 "their two sensitivities are hard to tell apart")
-        )  # fmt: skip
-    if spec.window is None:
-        return tables, warnings
-    if spec.window >= n:
-        warnings.append(("", f"no moving windows: they need more than {spec.window} months, "
-                             f"there are {n}"))  # fmt: skip
-        return tables, warnings
-    tables["rolling"] = rolling_exposures(
-        excess, factors, window=spec.window, hac_lags=spec.hac_lags, confidence=p.confidence
-    )
-    if spec.window < _PER_COEFFICIENT * k:
-        warnings.append(("", f"the moving windows have {spec.window} months for {k} coefficients: "
-                             "fewer than ten for each"))  # fmt: skip
-    return tables, warnings
-
-
-def _missing_factors(p: _Parameters, spec: _Factors) -> list[tuple[str, str]]:
+def _missing_factors(p: _Parameters, spec: q.Factors) -> list[tuple[str, str]]:
     """Say when a portfolio holds what no factor stands for, or nothing but factors."""
     classes = {name: CATALOGUE[name].asset_class for name in p.blocks}
     classes |= {o.key: o.asset_class for o in p.own}
-    covered = {block(name).asset_class for name in spec.blocks}
-    same = {*spec.blocks, p.risk_free}
+    same = {*(spec.blocks or ()), p.risk_free}
     if spec.region is not None and "market" in spec.shares:
         same.add(ff.MARKET_BLOCKS[spec.region])
     out = []
     for name, weights in p.candidates.items():
         held = {k for k, w in weights.items() if w > 0.0}
         kinds = {classes[k] for k in held}
-        for what, there, wanted in (
-            ("bonds and no factor stands for them: their",
-             kinds & ff.BONDS, covered & ff.BONDS),
-            ("gold and no factor stands for it: its", kinds & {ff.GOLD}, covered & {ff.GOLD}),
-        ):  # fmt: skip
-            if there and not wanted:
-                out.append((name, f"it holds {what} return ends up in the unexplained part"))
+        out += [(name, said) for said in q.missing_factors(kinds, spec.blocks)]
         if held <= same:
             out.append((name, "it holds only blocks used as factors: its sensitivities are its "
                               "weights by construction"))  # fmt: skip
@@ -655,68 +477,11 @@ SCHEMA = KindSchema(
             allow_empty=True,
             required=False,
         ),
-        s.number(
-            "confidence",
-            "Confidence of every interval; a test says luck when its p-value is above 1 minus it.",
-            "Confidenza di ogni intervallo; un test dice fortuna se il p-value supera 1 meno essa.",
-            minimum=0.0, maximum=1.0, open_minimum=True, open_maximum=True, unit="fraction",
-        ),
-        s.text(
-            "risk_free",
-            "The cash block of the run's currency; the questions on factors and on luck need it.",
-            "La liquidità nella valuta dell'analisi; serve alle domande su fattori e fortuna.",
-            required=False,
-        ),
+        q.CONFIDENCE_FIELD,
+        q.RISK_FREE_FIELD,
         b.START_FIELD,
         b.END_FIELD,
-        s.table(
-            "factors",
-            "What do they depend on? The return above cash explained by factors.",
-            "Da cosa dipendono? Il rendimento oltre la liquidità spiegato dai fattori.",
-            (
-                s.listing(
-                    "shares",
-                    "Share factors, by Fama and French; may be empty.",
-                    "Fattori azionari, di Fama e French; può essere vuoto.",
-                    s.choice("share", "A factor.", "Un fattore.", tuple(ff.SHARES)),
-                    allow_empty=True,
-                ),
-                s.choice(
-                    "region",
-                    "The markets the share factors are built on; needed with share factors.",
-                    "I mercati su cui sono costruiti i fattori azionari; serve se ce ne sono.",
-                    tuple(ff.REGIONS),
-                    required=False,
-                ),
-                s.listing(
-                    "blocks",
-                    "Factors built from blocks, as the block minus cash; absent, ten-year bonds "
-                    "and gold are added when a portfolio holds bonds or gold.",
-                    "Fattori costruiti dai blocchi, come blocco meno liquidità; se assente, titoli "
-                    "di Stato a dieci anni e oro si aggiungono se un portafoglio ha obbligazioni o "
-                    "oro.",
-                    s.choice("block", "A building block.", "Un blocco.", tuple(sorted(CATALOGUE))),
-                    allow_empty=True,
-                    required=False,
-                ),
-                s.integer(
-                    "hac_lags",
-                    "Months of autocorrelation the errors allow for (Newey-West).",
-                    "Mesi di autocorrelazione di cui tengono conto gli errori (Newey-West).",
-                    minimum=0,
-                    unit="months",
-                ),
-                s.integer(
-                    "window",
-                    "Optional: repeat over moving windows this long, usually 36 or 60 months.",
-                    "Facoltativo: ripeti su finestre mobili così lunghe, di solito 36 o 60 mesi.",
-                    minimum=MIN_MONTHS,
-                    unit="months",
-                    required=False,
-                ),
-            ),
-            required=False,
-        ),
+        q.FACTORS_FIELD,
         s.table(
             "attribution",
             "Why did they do better or worse? The difference in return split into its parts.",
@@ -737,36 +502,7 @@ SCHEMA = KindSchema(
             allow_empty=True,
             required=False,
         ),
-        s.table(
-            "difference",
-            "Is the difference real, or luck? A test on the two Sharpe ratios.",
-            "La differenza è vera o è fortuna? Un test sui due indici di Sharpe.",
-            (
-                s.integer(
-                    "block_length",
-                    f"Months drawn together; the test is repeated with "
-                    f"{', '.join(map(str, BLOCK_LENGTHS))}.",
-                    f"Mesi estratti insieme; il test è ripetuto con "
-                    f"{', '.join(map(str, BLOCK_LENGTHS))}.",
-                    minimum=1,
-                    unit="months",
-                ),
-                s.integer(
-                    "hac_lags",
-                    "Months of autocorrelation the error allows for (Newey-West).",
-                    "Mesi di autocorrelazione di cui tiene conto l'errore (Newey-West).",
-                    minimum=0,
-                    unit="months",
-                ),
-                s.integer(
-                    "resamples",
-                    f"Bootstrap samples (at least {_MIN_RESAMPLES}).",
-                    f"Campioni bootstrap (almeno {_MIN_RESAMPLES}).",
-                    minimum=_MIN_RESAMPLES,
-                ),
-            ),
-            required=False,
-        ),
+        q.DIFFERENCE_FIELD,
     ),
 )  # fmt: skip
 
@@ -784,7 +520,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=(*b.INPUTS, *ff.INPUTS),
-    optional_parameters=("costs", "risk_free", "start", "end", *_QUESTIONS, "own_series",
+    optional_parameters=("costs", "risk_free", "start", "end", *q.QUESTIONS, "own_series",
                          "euro_before_1999"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,

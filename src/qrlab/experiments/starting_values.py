@@ -104,18 +104,24 @@ KEYS: Mapping[str, Mapping[str, _Paths]] = {
 }
 """Per starting value and kind, the keys it fills (a path through nested tables)."""
 
-TURNED_ON: Mapping[tuple[str, tuple[str, ...]], Mapping[tuple[str, ...], object]] = {
-    ("explain_lab", ("parameters", "factors")): {
+_QUESTIONS: Mapping[str, Mapping[tuple[str, ...], object]] = {
+    "factors": {
         ("parameters", "factors"): {
             "region": "developed",
             "shares": ["market", "size", "value", "profitability", "investment", "momentum"],
             "hac_lags": 6,
         },
     },
-    ("explain_lab", ("parameters", "difference")): {
+    "difference": {
         ("parameters", "difference"): {"block_length": 6, "hac_lags": 6, "resamples": 4999},
         ("experiment", "seed"): 1,
     },
+}
+
+TURNED_ON: Mapping[tuple[str, tuple[str, ...]], Mapping[tuple[str, ...], object]] = {
+    (kind, ("parameters", question)): written
+    for kind in ("explain_lab", "explain_portfolio")
+    for question, written in _QUESTIONS.items()
 }
 """An optional part a form turns on -> what it starts from: the examples' own numbers, written
 where the user sees and can change them (design note 22.19). Other parts start empty."""

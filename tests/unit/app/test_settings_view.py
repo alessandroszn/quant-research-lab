@@ -628,3 +628,18 @@ def test_the_reference_is_typed_block_by_block_and_cash_is_offered(page: Page) -
     cash = view.editors[("parameters", "risk_free")]
     assert isinstance(cash, Segments)
     assert list(cash.buttons) == ["euro_cash"]  # not the yearly ones, nor another currency's
+
+
+def test_a_real_portfolio_s_form(page: Page) -> None:
+    """The explanation of a real portfolio (22.19b): its cash, its reference and its files."""
+    view = page.view("example_explain_portfolio.toml")
+    cash = view.editors["parameters", "risk_free"]
+    assert isinstance(cash, Segments)
+    assert list(cash.buttons) == ["euro_cash"]
+    weights = "parameters", "reference", "weights"
+    pick = view.adders[weights].findChild(Choice)
+    assert pick is not None  # any monthly block, not a name to type
+    assert view.adders[weights].findChild(QLineEdit) is None
+    names = [r.title for r in view.rows if r.path[:2] == ("inputs", "market_data")]
+    assert any("\N{EURO SIGN}STR" in text for text in names)  # the source, not its code
+    assert "estr" not in names

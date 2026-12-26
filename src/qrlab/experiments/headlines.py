@@ -151,6 +151,7 @@ the results' details chart them over the table's numeric index, one line per gro
 DATED_LONG_CHARTS: Mapping[tuple[str, str], str] = {
     ("backtest_lab", "weights"): "strategy",  # 22.10b: what each strategy held, month by month
     ("explain_lab", "rolling"): "portfolio",  # 22.19: a line per factor, with its interval
+    ("explain_portfolio", "rolling"): "view",
 }
 """(kind, table) -> the grouping column of a long table over dates: one line per group and
 numeric column, the groups sharing their dates. The columns ``x_lower`` and ``x_upper`` are the
@@ -198,6 +199,7 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "backtest": MainChart("values", r"(gross|net)"),
     "backtest_lab": MainChart("net_values", r".+"),  # a line per strategy (22.10b)
     "explain_lab": MainChart("growth", r".+"),  # a line per portfolio and the reference (22.19)
+    "explain_portfolio": MainChart("growth", r".+"),
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart(
         "var_backtest", r"return|var|es", markers="exceedance", flip=("var", "es")
@@ -446,6 +448,20 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
             "{names}: differenza degli indici di Sharpe",
         ),
         _rows("unexplained", "r_squared", ("portfolio",)),
+    ),
+    "explain_portfolio": (  # the same, and the two returns that never mix (22.19b)
+        _rows("unexplained", "unexplained", ("view",)),
+        _rows("attribution", "effect", ("part",), {"part": "total"}, "{names}", "{names}"),
+        _rows(
+            "difference",
+            "sharpe_difference",
+            (),
+            None,
+            "Difference of the Sharpe ratios",
+            "Differenza degli indici di Sharpe",
+        ),
+        _scalar("twr_total"),
+        _scalar("mwr"),
     ),
     "backtest_lab": (
         _rows("summary", "net_return", ("strategy",)),

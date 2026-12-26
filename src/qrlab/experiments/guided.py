@@ -413,6 +413,13 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         _q("value", F, "Value of the portfolio", "Valore del portafoglio"),
         _q("currency", F, "Currency", "Valuta"),
     ),
+    "explain_portfolio": (
+        _q("base_currency", F, "Currency", "Valuta"),
+        _q("reference", F, "Compared with", "Confrontato con"),
+        _q("factors", F, "What does it depend on?", "Da cosa dipende?"),
+        _q("attribution", F, "Why did it do better or worse?", "Perché è andato meglio o peggio?"),
+        _q("difference", F, "Is the difference luck?", "La differenza è fortuna?"),
+    ),
     "portfolio_report": (
         _q("title", F, "Title of the report", "Titolo del report"),
         _q("base_currency", F, "Currency of the report", "Valuta del report"),

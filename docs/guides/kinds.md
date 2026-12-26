@@ -2032,6 +2032,67 @@ Seed: required with difference, refused otherwise.
    :no-index:
 ```
 
+### `explain_portfolio`
+
+*What a real portfolio depends on, why it did better or worse than a reference, and whether the difference may be luck, from its transactions.*
+
+**Inputs**
+
+- `transactions` (required): The transactions: a broker export (mapped) or a native qrlab transactions file.
+- `prices` (required): The price file (CSV or xlsx), read with prices_mapping; columns are ISINs.
+- `prices_mapping` (required): The mapping (TOML) of the prices file.
+- `instruments` (required): The instruments file (TOML): master data of every instrument.
+- `transactions_mapping` (optional): The mapping (TOML) of a broker export; only with transactions_format = mapped.
+- `fx` (optional): The ECB eurofxref-hist zip; with fx_max_age_days. Absent: every amount in base currency.
+- `blocks` (optional): Your mapping (TOML) of each held fund and cash currency to building blocks of the Lab.
+- `total_returns` (optional): A price file of total-return series per held position, with total_returns_mapping.
+- `total_returns_mapping` (optional): The mapping (TOML) of the total_returns file.
+- `extra_prices` (a group of files, one per key): More price files, one per key (e.g. usd), each with its extra_prices_mapping.
+- `extra_prices_mapping` (a group of files, one per key): The mapping (TOML) of each extra price file, with the same keys.
+- `market_data` (a group of files, one per key): The source files of the blocks and of the factors, named as in the lab (e.g. kf_developed, factors_developed).
+
+**Parameters**
+
+| Key | Type | Required | Unit, choices or range | Meaning |
+|---|---|---|---|---|
+| `transactions_format` | choice | yes | `mapped`, `native` | How transactions is read: mapped (a broker export) or native (a qrlab file). |
+| `base_currency` | currency | yes |  | Currency the portfolio is valued in. |
+| `flow_timing` | choice | yes | `start`, `end` | Whether external flows count at the start or the end of their day. |
+| `max_price_age_days` | integer | yes | days; ≥ 0 | Oldest acceptable price, in calendar days. |
+| `fx_max_age_days` | integer | no | days; ≥ 0 | Oldest acceptable ECB rate, in calendar days; with the fx input. Absent: no fx. |
+| `reference` | table | no |  | What it is compared with: a mix of building blocks. Better or worse, and luck, need it. |
+| `reference.weights` | map of number | yes | keys: text | The weight of each block; they add up to 1. |
+| `reference.rebalancing` | choice | no | `never`, `monthly`, `quarterly`, `yearly` | When the benchmark goes back to its weights, at the end of the calendar period. |
+| `reference.changes` | records | no | may be empty | New weights from later dates, in order. |
+| `reference.changes[].from` | date | yes |  | They apply from the first valuation date on or after it. |
+| `reference.changes[].weights` | map of number | no | keys: text | The weight of each component: a column of the benchmark files, or a building block. They add up to 1. |
+| `confidence` | number | yes | fraction; > 0 and < 1 | Confidence of every interval; a test says luck when its p-value is above 1 minus it. |
+| `risk_free` | text | no |  | The cash block of the run's currency; the questions on factors and on luck need it. |
+| `factors` | table | no |  | What do they depend on? The return above cash explained by factors. |
+| `factors.shares` | list of choice | yes | may be empty | Share factors, by Fama and French; may be empty. |
+| `factors.region` | choice | no | `developed`, `europe`, `us` | The markets the share factors are built on; needed with share factors. |
+| `factors.blocks` | list of choice | no | may be empty | Factors built from blocks, as the block minus cash; absent, ten-year bonds and gold are added when a portfolio holds bonds or gold. |
+| `factors.hac_lags` | integer | yes | months; ≥ 0 | Months of autocorrelation the errors allow for (Newey-West). |
+| `factors.window` | integer | no | months; ≥ 36 | Optional: repeat over moving windows this long, usually 36 or 60 months. |
+| `attribution` | table | no | may be empty | Why did it do better or worse? The difference in return split into its parts. Needs the blocks file. |
+| `attribution.classes` | map of text | no | keys: text; may be empty | Optional: put blocks in groups of your own, block = group; the others keep their asset class. |
+| `difference` | table | no |  | Is the difference real, or luck? A test on the two Sharpe ratios. |
+| `difference.block_length` | integer | yes | months; ≥ 1 | Months drawn together; the test is repeated with 1, 3, 6, 12. |
+| `difference.hac_lags` | integer | yes | months; ≥ 0 | Months of autocorrelation the error allows for (Newey-West). |
+| `difference.resamples` | integer | yes | ≥ 199 | Bootstrap samples (at least 199). |
+| `distributions` | map of records | no | keys: isin | Per fund ISIN, the distributions that adjust its prices for returns. Absent: prices are used as they are. |
+| `distributions.<key>[].ex_date` | date | yes |  | Ex-dividend date. |
+| `distributions.<key>[].per_unit` | number | yes | currency units; > 0 | Gross amount per unit, in the price file's currency. |
+| `distributions.<key>[].currency` | currency | yes |  | Currency of the amount. |
+
+Seed: required with difference, refused otherwise.
+
+```{eval-rst}
+.. automodule:: qrlab.experiments.kinds.explain_portfolio
+   :no-members:
+   :no-index:
+```
+
 ### `options_lab`
 
 *Options strategies: any legs, strikes by price, percentage or delta, what-ifs, fees and checks.*

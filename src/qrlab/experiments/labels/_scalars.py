@@ -400,6 +400,13 @@ SCALARS: Mapping[str, Label] = {
     "critical_findings": _l("Critical findings", "Problemi critici", K),
     "end_value": _l("Value at the end", "Valore alla fine", M),
     "twr_total": _l("Time-weighted return", "Rendimento TWR", P),
+    "mwr": _l(
+        "Money-weighted return, a year",
+        "Rendimento MWR, all'anno",
+        P,
+        "It depends on when money was paid in and taken out; it is never compared here.",
+        "Dipende da quando hai versato e prelevato; qui non si confronta mai con altro.",
+    ),
     "unexplained_weight": _l("Weight not explained", "Peso non spiegato", P),
     "lookthrough_funds": _l("Funds looked through", "Fondi analizzati in trasparenza", K),
     "block_mapped_share": _l("Share mapped to blocks", "Quota mappata sui mattoni", P),

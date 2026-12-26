@@ -25,8 +25,8 @@ GENERAL = (
     "portfolio_report", "risk_report", "scenario_analysis", "projection", "optimisation",
     "backtest", "asset_history", "history_lab", "future_lab", "model_check",
     "model_check_panel", "shock_lab",
-    "construction_lab", "backtest_lab", "explain_lab", "options_lab", "option_pricing",
-    "vol_surface",
+    "construction_lab", "backtest_lab", "explain_lab", "explain_portfolio",
+    "options_lab", "option_pricing", "vol_surface",
     "hedging_lab", "fama_macbeth", "fama_macbeth_characteristics",
 )  # fmt: skip
 STUDIES = (

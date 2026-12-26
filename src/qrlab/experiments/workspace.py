@@ -233,12 +233,16 @@ def config_template(
     inputs: Mapping[str, str] | None = None,
     parameters: Mapping[str, str] | None = None,
     groups: Mapping[str, Mapping[str, str]] | None = None,
+    seed: int | None = None,
+    name: str = "my-experiment",
 ) -> str:
     """Return a skeleton config for ``kind``: every required key, values left to fill in.
 
     ``inputs`` (paths, relative to the config) and ``parameters`` (TOML values, e.g.
     ``'"native"'``) are written filled in instead (phase 8.8); their names must be the kind's.
-    ``groups`` does the same for the input groups: the files by key (design note 20.3).
+    ``groups`` does the same for the input groups: the files by key (design note 20.3), and
+    ``seed`` for the seed of a kind that needs one with some settings and ``name`` for
+    the experiment and its folder of results (22.19b).
     """
     given_inputs = dict(inputs or {})
     given_groups = dict(groups or {})
@@ -272,11 +276,13 @@ def config_template(
         "# Fill in every value, then Validate. Paths are relative to this file.",
         "",
         "[experiment]",
-        'name = "my-experiment"',
+        f"name = {json.dumps(name)}",
         f'kind = "{kind.name}"',
         'hypothesis = "State the question before running"',
     ]
-    if kind.needs_seed:
+    if seed is not None:
+        lines.append(f"seed = {seed}")
+    elif kind.needs_seed:
         lines.append("seed = 1")
     elif kind.seed_needed is not None:
         lines.append(f"# seed = 1  # {kind.seed_when}")
@@ -296,5 +302,5 @@ def config_template(
     lines += ["", "[parameters]"]
     lines += [parameter_line(name, False) for name in kind.parameters]
     lines += [parameter_line(name, True) for name in kind.optional_parameters]
-    lines += ["", "[output]", 'directory = "../results/my-experiment"', ""]
+    lines += ["", "[output]", f'directory = "../results/{name}"', ""]
     return "\n".join(lines)

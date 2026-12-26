@@ -1,0 +1,21 @@
+# Invented prices of an invented portfolio (design note 22.19b), in EUR.
+file_format = "csv"
+skip_rows = 0
+value_affixes = []
+missing_tokens = []
+date_column = "Date"
+date_format = "%Y-%m-%d"
+delimiter = ","
+decimal_separator = "."
+thousands_separator = ""
+encoding = "utf-8"
+currency = "EUR"
+frequency = "daily"
+
+[columns."IE0000000012"]
+instrument = "IE0000000012"
+price_type = "price"
+
+[columns."IE0000000020"]
+instrument = "IE0000000020"
+price_type = "price"

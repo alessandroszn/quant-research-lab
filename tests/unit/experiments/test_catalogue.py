@@ -72,8 +72,8 @@ def _write(config: dict[str, object], root: Path, name: str) -> Path:
 def test_every_shipped_analysis_is_listed() -> None:
     examples = list((ROOT / "configs" / "experiments").glob("example_*.toml"))
     studies = list((ROOT / "configs" / "studies").glob("*.toml"))
-    assert (len(examples), len(studies)) == (66, 21)
-    assert len(ITEMS) == 87  # no two have the same name
+    assert (len(examples), len(studies)) == (67, 21)
+    assert len(ITEMS) == 88  # no two have the same name
     assert {i.path for i in ITEMS.values()} == {*examples, *studies}
     assert sum(i.study for i in ITEMS.values()) == 21
     assert {i.kind for i in ITEMS.values()} <= set(KINDS)
@@ -82,14 +82,14 @@ def test_every_shipped_analysis_is_listed() -> None:
 
 # ------------------------------------------------------------------------------ the marks
 def test_marks_with_none_some_and_all_of_the_data(tmp_path: Path) -> None:
-    # Counted by hand on the 66 examples: 27 read no file, 7 are about the user's own files, 9 have
+    # Counted by hand on the 67 examples: 27 read no file, 8 are about the user's own files, 9 have
     # only made-up files, and the other 23 read public data.
     nothing = Counter(item_state(i, {}, tmp_path).status for i in ITEMS.values())
-    assert nothing == {"ready": 27, "own": 7, "invented": 9, "download": 23 + 21}
+    assert nothing == {"ready": 27, "own": 8, "invented": 9, "download": 23 + 21}
 
     root, newest = _workspace(tmp_path / "all")
     every = Counter(item_state(i, newest, root).status for i in ITEMS.values() if not i.study)
-    assert every == {"ready": 27 + 23, "own": 7, "invented": 9}
+    assert every == {"ready": 27 + 23, "own": 8, "invented": 9}
 
     root, newest = _workspace(tmp_path / "some", without={"hicp_euro_area"})
     assert item_state(ITEMS["history_lab"], newest, root) == ItemState(

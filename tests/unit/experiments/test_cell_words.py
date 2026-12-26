@@ -60,6 +60,20 @@ def _said(text: str, column: str = "", kind: str = "", table: str = "") -> tuple
         ("explain_lab", "exposures", "factor", "value", "Valore", "Value"),
         ("explain_lab", "attribution", "segment", "my own group", "my own group", "my own group"),
         ("explain_lab", "summary", "portfolio", "reference", "Riferimento", "Reference"),
+        ("explain_portfolio", "warnings", "holding", "today", "I fondi di oggi", "Today's funds"),
+        ("explain_portfolio", "attribution", "part", "moves",
+         "Cosa hai comprato e venduto nel mese", "What you bought and sold in the month"),
+        ("explain_portfolio", "questions", "left_out", "months of prices shared by today's funds "
+         "and the factors: 9, at least 36 are needed; the shortest history is My Fund's, from "
+         "2021-04",
+         "mesi di prezzi in comune fra i fondi di oggi e i fattori: 9, ne servono almeno 36; la "
+         "storia più corta è quella di My Fund, da 2021-04",
+         "months of prices shared by today's funds and the factors: 9, at least 36 are needed; "
+         "the shortest history is My Fund's, from 2021-04"),
+        ("explain_portfolio", "warnings", "warning", "the reference's blocks have no return in "
+         "2021-11, 2021-12: left out",
+         "i mattoni del riferimento non hanno rendimenti in 2021-11, 2021-12: mesi rimasti fuori",
+         "the reference's blocks have no return in 2021-11, 2021-12: left out"),
         ("shock_lab", "coverage", "note", "a sentence nobody knows",
          "a sentence nobody knows", "a sentence nobody knows"),
     ],

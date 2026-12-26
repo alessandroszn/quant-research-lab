@@ -183,6 +183,17 @@ NAMES: Names = {
     "attribution": ("Why did they do better or worse?", "Perché sono andati meglio o peggio?"),
     "attribution.classes": ("Groups of your own", "Gruppi scelti da te"),
     "difference": ("Is the difference luck?", "La differenza è fortuna?"),
+    "explain_portfolio:base_currency": ("Currency of the analysis", "Valuta dell'analisi"),
+    "explain_portfolio:reference": ("Compared with", "Confrontato con"),
+    "reference.rebalancing": ("Back to its weights", "Torna ai suoi pesi"),
+    "reference.changes": ("New weights from a date", "Pesi nuovi da una data"),
+    "reference.changes.from": ("From", "Dal"),
+    "explain_portfolio:risk_free": ("Cash the returns are above", "Liquidità di riferimento"),
+    "explain_portfolio:factors": ("What does it depend on?", "Da cosa dipende?"),
+    "explain_portfolio:attribution": (
+        "Why did it do better or worse?",
+        "Perché è andato meglio o peggio?",
+    ),
     "every": ("Rebalance every", "Ribilancia ogni"),
     "band": ("Distance from target that triggers a trade", "Scostamento che fa scattare l'ordine"),
     "band_to": ("With a band, trade back to", "Con una banda, torna"),
@@ -769,6 +780,10 @@ CHOICES: Names = {
     "benchmark.rebalancing=monthly": ("every month", "ogni mese"),
     "benchmark.rebalancing=quarterly": ("every quarter", "ogni trimestre"),
     "benchmark.rebalancing=yearly": ("every year", "ogni anno"),
+    "reference.rebalancing=never": ("never: the weights drift", "mai: i pesi seguono i mercati"),
+    "reference.rebalancing=monthly": ("every month", "ogni mese"),
+    "reference.rebalancing=quarterly": ("every quarter", "ogni trimestre"),
+    "reference.rebalancing=yearly": ("every year", "ogni anno"),
     "monthly": ("monthly", "mensili"),
     "weekly": ("weekly", "settimanali"),
     "daily": ("daily", "giornalieri"),
@@ -1057,6 +1072,7 @@ INPUTS: Names = {
         "Come si leggono gli altri file del benchmark",
     ),
     "benchmark_data": ("Data of the benchmark's blocks", "Dati dei mattoni del benchmark"),
+    "market_data": ("Data of the blocks and factors", "Dati dei mattoni e dei fattori"),
     "factors": ("Factors", "Fattori"),
     "factors_mapping": ("How the factors are read", "Come si leggono i fattori"),
     "extra_prices": ("More price files", "Altri file di prezzi"),
@@ -1289,6 +1305,14 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         costs: costs
         method: confidence risk_free
         data: inputs own_series
+    """),
+    "explain_portfolio": _layout("""
+        portfolio: base_currency reference
+        questions: factors attribution difference
+        method: confidence risk_free flow_timing
+        checks: max_price_age_days fx_max_age_days
+        costs: distributions
+        data: inputs transactions_format
     """),
     "shock_lab": _layout("""
         portfolio: blocks candidates value currency euro_before_1999
