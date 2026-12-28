@@ -234,7 +234,7 @@ qrlab.data.BANK_OF_ENGLAND_DATASETS  constant mappingproxy
 qrlab.data.BUNDESBANK_SERIES  constant mappingproxy
 qrlab.data.CPI_DATASETS  constant tuple = ['CUUR0000SA0_1921_1930', 'CUUR0000SA0_1931_1940', 'CUUR0000SA0_1941_1950', 'CUUR0000SA0_1951_1960', 'CUUR0000SA0_1961_1970', 'CUUR0000SA0_1971_1980', 'CUUR0000SA0_1981_1990', 'CUUR0000SA0_1991_2000', 'CUUR0000SA0_2001_2010', 'CUUR0000SA0_2011_2020', 'CUUR0000SA0_2021_2030']
 qrlab.data.ColumnSpec  class(instrument: 'str', price_type: 'PriceType') -> None
-qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]', source: 'HandSource | None' = None, end_at_blank_row: 'bool' = False) -> None
+qrlab.data.CsvMapping  class(date_column: 'str', date_format: 'str', delimiter: 'str | None', decimal_separator: 'str', thousands_separator: 'str | None', encoding: 'str | None', currency: 'Currency', frequency: 'Frequency', columns: 'Mapping[str, ColumnSpec]', file_format: 'FileFormat', sheet: 'str | None', skip_rows: 'int', value_affixes: 'tuple[str, ...]', missing_tokens: 'tuple[str, ...]', source: 'HandSource | None' = None, end_at_blank_row: 'bool' = False, states: 'Mapping[str, StatedCell]' = <factory>) -> None
 qrlab.data.CsvMapping.end_at_blank_row  attribute bool = False
 qrlab.data.DataNotFoundError  exception(inherited)
 qrlab.data.Dataset  class(data: 'pd.DataFrame', provenance: 'Provenance', frequency: 'Frequency', unit: 'Unit', return_kind: 'ReturnKind | None', currency: 'Currency | None', availability: 'str', notes: 'tuple[str, ...]' = <factory>, available_from: 'pd.Series | None' = None, status: 'pd.Series | None' = None) -> None
@@ -263,6 +263,8 @@ qrlab.data.ParseError  exception(inherited)
 qrlab.data.Poster  class(*args, **kwargs)
 qrlab.data.Poster.post  method(url: 'str', body: 'bytes', *, content_type: 'str') -> 'bytes'
 qrlab.data.PriceData  class(dataset: 'Dataset', price_types: 'Mapping[str, PriceType]') -> None
+qrlab.data.PriceLayout  class(key: 'str', mapping: 'CsvMapping', text: 'str') -> None
+qrlab.data.PriceLayout.source  property
 qrlab.data.PriceType  enum
 qrlab.data.PriceType.TOTAL_RETURN  member = 'total_return'
 qrlab.data.PriceType.PRICE  member = 'price'
@@ -275,6 +277,7 @@ qrlab.data.RawStore.latest  method(source: 'str', dataset: 'str') -> 'StoredFile
 qrlab.data.RawStore.put  method(content: 'bytes', provenance: 'Provenance') -> 'StoredFile'
 qrlab.data.RawStore.read  method(stored: 'StoredFile') -> 'bytes'
 qrlab.data.RawStore.vintages  method(source: 'str', dataset: 'str') -> 'list[StoredFile]'
+qrlab.data.RecognisedPrices  class(layout: 'PriceLayout', currency: 'Currency', isin: 'str', name: 'str', prices: 'pd.Series') -> None
 qrlab.data.RetryingFetcher  class(inner: 'Fetcher', *, attempts: 'int', first_delay_seconds: 'float', max_delay_seconds: 'float', sleep: 'Callable[[float], None]', on_retry: 'Callable[[str, int, FetchError, float], None] | None' = None) -> 'None'
 qrlab.data.RetryingFetcher.attempts  property
 qrlab.data.RetryingFetcher.fetch  method(url: 'str') -> 'bytes'
@@ -282,6 +285,7 @@ qrlab.data.RetryingFetcher.first_delay_seconds  property
 qrlab.data.RetryingFetcher.inner  property
 qrlab.data.RetryingFetcher.max_delay_seconds  property
 qrlab.data.RetryingFetcher.post  method(url: 'str', body: 'bytes', *, content_type: 'str') -> 'bytes'
+qrlab.data.StatedCell  class(label: 'str | None' = None, row: 'int | None' = None, sheet: 'str | None' = None) -> None
 qrlab.data.StoredFile  class(path: 'Path', provenance: 'Provenance') -> None
 qrlab.data.Unit  enum
 qrlab.data.Unit.RETURN  member = 'return'
@@ -294,6 +298,7 @@ qrlab.data.UrlFetcher  class(*, timeout_seconds: 'float') -> 'None'
 qrlab.data.UrlFetcher.fetch  method(url: 'str') -> 'bytes'
 qrlab.data.UrlFetcher.post  method(url: 'str', body: 'bytes', *, content_type: 'str') -> 'bytes'
 qrlab.data.cpi_index  function(parts: 'Sequence[Dataset]') -> 'pd.Series'
+qrlab.data.csv_mapping_of  function(raw: 'Mapping[str, Any]', path: 'str') -> 'CsvMapping'
 qrlab.data.download  function(fetcher: 'Fetcher', store: 'RawStore', *, url: 'str', source: 'str', dataset: 'str', terms: 'str', now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_bank_of_england  function(fetcher: 'Fetcher', store: 'RawStore', dataset: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_bundesbank_series  function(fetcher: 'Fetcher', store: 'RawStore', name: 'str', *, now: 'Callable[[], datetime]') -> 'StoredFile'
@@ -309,9 +314,11 @@ qrlab.data.download_uk_cpi  function(fetcher: 'Fetcher', store: 'RawStore', *, n
 qrlab.data.download_us_curve  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.download_us_real_curve  function(fetcher: 'Fetcher', store: 'RawStore', *, now: 'Callable[[], datetime]') -> 'StoredFile'
 qrlab.data.eiopa_dataset  function(day: 'date') -> 'str'
+qrlab.data.first_difference  function(one: 'pd.Series', other: 'pd.Series') -> 'pd.Timestamp | None'
 qrlab.data.fx_rate  function(dataset: 'Dataset', *, quote: 'Currency', on: 'date') -> 'FxRate'
 qrlab.data.hand_source  function(key: 'object') -> 'HandSource'
 qrlab.data.import_local_file  function(path: 'Path', store: 'RawStore', *, dataset: 'str', now: 'Callable[[], datetime]', source: 'str' = 'user', terms: 'str' = 'user-supplied file; stays in the git-ignored data folder') -> 'StoredFile'
+qrlab.data.join_prices  function(parts: 'Sequence[pd.Series]') -> 'pd.Series'
 qrlab.data.load_csv_mapping  function(path: 'Path') -> 'CsvMapping'
 qrlab.data.parse_bundesbank_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_cpi  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
@@ -334,9 +341,13 @@ qrlab.data.parse_uk_curve  function(content: 'bytes', provenance: 'Provenance') 
 qrlab.data.parse_us_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_us_real_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
 qrlab.data.parse_yield_curve  function(content: 'bytes', provenance: 'Provenance') -> 'Dataset'
+qrlab.data.price_layouts  constant _lru_cache_wrapper
+qrlab.data.price_mapping_text  function(layout: 'PriceLayout', *, isin: 'str', currency: 'Currency') -> 'str'
 qrlab.data.read_spreadsheetml_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
+qrlab.data.read_stated  function(content: 'bytes', mapping: 'CsvMapping', *, only: 'Sequence[str]' = ('isin', 'currency', 'name')) -> 'dict[str, str]'
 qrlab.data.read_xlsx_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int', last_row: 'int | None' = None) -> 'list[list[object]]'
 qrlab.data.read_xlsx_values_rows  function(content: 'bytes', *, sheet: 'str', skip_rows: 'int') -> 'list[list[object]]'
+qrlab.data.recognise_prices  function(content: 'bytes', *, layouts: 'Sequence[PriceLayout] | None' = None) -> 'tuple[RecognisedPrices, ...]'
 qrlab.derivatives.ADI_SCHEMES  constant dict
 qrlab.derivatives.AdiScheme  constant _LiteralGenericAlias
 qrlab.derivatives.Asian  class(average: 'Average', fixings: 'int') -> None

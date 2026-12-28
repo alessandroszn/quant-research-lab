@@ -1,0 +1,51 @@
+# Mapping for the NAV history of an Amundi ETF, the official NAV (design note 22.5c).
+#
+# The file: the fund's page on amundietf.it -> "Performance passate" -> series "NAV ufficiale",
+# period "TUTTO" -> the XLS export (an xlsx). Downloaded by you, by hand, for strictly personal
+# use (see the data-sources guide). Keep it under data/.
+#
+# Layout seen on 2026-12-19 (16 files): sheet "NAV Storiche" for the 15 ETFs and "Serie
+# storica dei prezzi" for the gold ETC (change the sheet below for an ETC); 26 preamble rows
+# with the fund's name, ISIN, index, replication, currency ("Valuta di riferimento"), merger
+# date ("Data di fusione") and period; the header in row 27: an empty cell, then
+# "Data, NAV ufficiale, NAV ribilanciato, Attivi in gestione (mln)"; one row per day, oldest
+# first; dates are text ("16/12/2016"), NAVs are numbers. After a blank row come a source line
+# and legal notices, which end_at_blank_row leaves out. A second sheet, "Performance", is not
+# read.
+#
+# Why "xlsx_values": the workbook's stylesheet writes colours as "0xffffff", which openpyxl
+# refuses; the cell values are sound, so they are read without the styles.
+#
+# What to know before using it:
+# - The export holds at most ten years: it started on 16/12/2016 for the older funds.
+# - Before the merger date in the preamble, the NAV is that of the absorbed fund (for example
+#   a Lyxor fund); the rows do not mark it.
+# - For a distributing fund the official NAV falls on each distribution day: its returns are
+#   price returns. Use amundi_nav_reinvested.toml for such a fund.
+#
+# REPLACE the instrument below (a made-up ISIN) with your fund's ISIN, as in instruments.toml,
+# and the currency with the file's "Valuta di riferimento" (USD for the gold ETC and the US
+# Treasury fund, JPY for MSCI Japan).
+
+source = "amundi"             # the source whose terms were read (design note 15.3)
+file_format = "xlsx_values"
+sheet = "NAV Storiche"   # "Serie storica dei prezzi" in an ETC's file
+skip_rows = 26
+end_at_blank_row = true       # the source line and the notices after the table
+date_column = "Data"
+date_format = "%d/%m/%Y"
+decimal_separator = "."
+thousands_separator = ""
+value_affixes = []
+missing_tokens = []           # none seen; an unexpected token stops the import
+currency = "EUR"
+frequency = "daily"
+
+[states]                      # what the file says of its own fund (design note 22.20)
+isin = { label = "Codice ISIN" }
+currency = { label = "Valuta di riferimento" }
+name = { label = "Nome del fondo" }
+
+[columns."NAV ufficiale"]
+instrument = "LU0000000013"
+price_type = "nav"

@@ -173,7 +173,10 @@ def value_portfolio(
                     f"{isin.code}: price currency {series.currency} differs from "
                     f"position currency {position.currency}"
                 )
-            price, used = series.price_on(day, max_price_age_days)
+            try:
+                price, used = series.price_on(day, max_price_age_days)
+            except DataNotFoundError as exc:
+                raise DataNotFoundError(f"{isin.code}: {exc}") from exc
             if used != day:
                 stale.append((isin, day, used))
             local = Money(position.quantity * price, position.currency)

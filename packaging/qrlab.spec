@@ -29,6 +29,8 @@ datas.append(
 datas.append(
     (str(ROOT / "src" / "qrlab" / "instruments" / "issuer_files"), "qrlab/instruments/issuer_files")
 )
+# The layouts of the price files, read by qrlab.data.price_layouts (design note 22.20).
+datas.append((str(ROOT / "src" / "qrlab" / "data" / "price_files"), "qrlab/data/price_files"))
 # The examples, in the repository's layout under examples/ (design note 14.6b, step R5): Home's
 # "Open the examples" makes a workspace from them (qrlab_app.examples). All synthetic.
 for config in sorted((ROOT / "configs" / "experiments").glob("example_*.toml")):

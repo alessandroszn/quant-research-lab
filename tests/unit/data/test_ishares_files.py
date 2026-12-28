@@ -75,6 +75,8 @@ def _workbook(storico: list[str], extra: str = "") -> bytes:
         + '<ss:Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
         + '<ss:Worksheet ss:Name="Introduzione"><ss:Table>'
         + _row(("String", "iShares Example UCITS ETF"))
+        + _row(("String", "Valuta della serie"), ("String", "USD"))
+        + _row(("String", "ISIN"), ("String", "IE0000000012"))
         + "</ss:Table></ss:Worksheet>"
         + '<ss:Worksheet ss:Name="Storico"><ss:Table>' + "".join(storico)
         + "</ss:Table></ss:Worksheet></ss:Workbook>"

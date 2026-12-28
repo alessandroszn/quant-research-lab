@@ -23,6 +23,7 @@ from pathlib import Path
 import tomli_w
 
 from qrlab.core.errors import ValidationError
+from qrlab.experiments._copies import store_copy
 from qrlab.instruments.holdings import HoldingsOf
 from qrlab.instruments.identifiers import Isin
 from qrlab.instruments.layouts import holdings_layouts, recognise_holdings
@@ -237,18 +238,6 @@ def check_holdings_choices(
     return None
 
 
-def _store(folder: Path, name: str, content: bytes) -> Path:
-    """Write ``content`` as ``name``, or beside it when that name holds something else."""
-    path = folder / name
-    if path.is_file() and path.read_bytes() != content:
-        digest = hashlib.sha256(content).hexdigest()[:8]
-        path = folder / f"{Path(name).stem}-{digest}{Path(name).suffix}"
-    if not path.is_file():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
-    return path
-
-
 def write_holdings_choices(folder: Path, choices: Mapping[str, HoldingsChoice]) -> None:
     """Copy the new files into the folder, unchanged, then write the choices.
 
@@ -264,7 +253,7 @@ def write_holdings_choices(folder: Path, choices: Mapping[str, HoldingsChoice]) 
     for isin, choice in sorted(choices.items()):
         file = choice.file
         if choice.content is not None:
-            stored = _store(base / HOLDINGS_FOLDER, Path(file).name, choice.content)
+            stored = store_copy(base / HOLDINGS_FOLDER, Path(file).name, choice.content)
             file = f"{HOLDINGS_FOLDER}/{stored.name}"
         table[isin] = {
             "file": file,
@@ -292,7 +281,7 @@ def holdings_inputs(folder: Path, choices: Mapping[str, HoldingsChoice]) -> Hold
     for isin, choice in sorted(choices.items()):
         layout = layouts[choice.layout]
         files[isin] = base / choice.file
-        mappings[isin] = _store(
+        mappings[isin] = store_copy(
             base / HOLDINGS_FOLDER, f"{layout.key}.toml", layout.text.encode("utf-8")
         )
         columns = layout.mapping.columns

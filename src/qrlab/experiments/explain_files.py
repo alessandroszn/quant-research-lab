@@ -25,15 +25,17 @@ from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds._portfolio_blocks import held_classes, read_block_mapping
 from qrlab.experiments.kinds.explain_portfolio import market_inputs
-from qrlab.experiments.portfolios import BLOCKS_FILE, NATIVE_COLUMNS, read_portfolio
+from qrlab.experiments.portfolios import BLOCKS_FILE, NATIVE_COLUMNS, Rows, read_portfolio
+from qrlab.experiments.price_files import MAX_PRICE_AGE_DAYS
 from qrlab.experiments.starting_values import turned_on
 from qrlab.instruments import instrument_from_fields
 
-__all__ = ["ExplainInputs", "explain_inputs"]
+__all__ = ["RATES", "ExplainInputs", "explain_inputs", "needs_rates", "newest_rates"]
 
+RATES = FX_DATASET
+"""The dataset of the exchange rates, as :func:`explain_inputs` names it when it is missing."""
 _KIND = "explain_portfolio"
 _WINDOW = 36  # months of a moving window
-_MAX_AGE_DAYS = 5  # a long weekend: Easter has four days without a price or a rate
 _CURRENCY_COLUMNS = tuple(name for name in NATIVE_COLUMNS if name.endswith("_currency"))
 
 
@@ -74,6 +76,19 @@ def _cash_block(currency: str) -> str:
     raise ValidationError(f"no cash block is in {currency}: choose another currency")
 
 
+def needs_rates(transactions: Rows, instruments: Rows, currency: str) -> bool:
+    """Whether a fund traded or an amount is in another currency than the analysis."""
+    traded = {row["isin"] for row in transactions if row["isin"]}
+    used = {fund["currency"] for fund in instruments if fund["isin"] in traded}
+    used |= {row[column] for row in transactions for column in _CURRENCY_COLUMNS}
+    return bool(used - {"", currency})
+
+
+def newest_rates(workspace: Path) -> Path | None:
+    """Return the newest stored file of the exchange rates, ``None`` without one."""
+    return _newest(RawStore(Path(workspace) / "data"), FX_DATASET)
+
+
 def explain_inputs(folder: Path, workspace: Path, *, currency: str) -> ExplainInputs:
     """Return the settings and the files to explain the portfolio saved in ``folder``.
 
@@ -102,7 +117,7 @@ def explain_inputs(folder: Path, workspace: Path, *, currency: str) -> ExplainIn
         "transactions_format": "native",
         "base_currency": currency,
         "flow_timing": "start",
-        "max_price_age_days": _MAX_AGE_DAYS,
+        "max_price_age_days": MAX_PRICE_AGE_DAYS,
         "confidence": 0.95,
         "risk_free": _cash_block(currency),
         "factors": {**_starting("factors"), "window": _WINDOW},
@@ -131,12 +146,10 @@ def explain_inputs(folder: Path, workspace: Path, *, currency: str) -> ExplainIn
             missing.append(of[name])
         else:
             found[name] = file
-    used = {instruments[isin].currency.code for isin in traded if isin in instruments}
-    used |= {row[column] for row in transactions for column in _CURRENCY_COLUMNS}
     fx = None
-    if used - {"", currency}:
-        parameters["fx_max_age_days"] = _MAX_AGE_DAYS
-        fx = _newest(store, FX_DATASET)
+    if needs_rates(transactions, rows, currency):
+        parameters["fx_max_age_days"] = MAX_PRICE_AGE_DAYS
+        fx = newest_rates(workspace)
         if fx is None and FX_DATASET not in missing:
             missing.append(FX_DATASET)
     return ExplainInputs(

@@ -300,6 +300,11 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
     ),
     (r"Ignored columns: (.+)\.", "Colonne ignorate: {0}.", {}),
     (
+        r"(\S+): its prices come from (\d+) files of the same source, joined where they agree\.",
+        "{0}: i suoi prezzi vengono da {1} file della stessa fonte, uniti dove coincidono.",
+        {},
+    ),
+    (
         r"Rows reversed from the file's newest-first order\.",
         "Righe invertite rispetto all'ordine del file, dalla più recente.",
         {},

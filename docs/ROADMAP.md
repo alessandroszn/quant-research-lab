@@ -866,6 +866,8 @@ terms are read in full when its step starts.
   did better or worse than its reference, and whether the difference is more than luck.
 - **22.19b Explain my portfolio:** done. The same three questions on the real portfolio, from its
   transactions, with the funds against their blocks, the moves and the costs apart.
+- **22.20 Prices in My funds:** done. The downloaded price files are chosen once per fund, checked and joined to
+  the older ones, and every analysis of the portfolio finds them.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

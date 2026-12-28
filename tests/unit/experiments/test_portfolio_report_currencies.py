@@ -232,7 +232,7 @@ def test_an_isin_in_two_price_files(tmp_path: Path) -> None:
     config.write_text(text, encoding="utf-8")
     record, _ = _run(config)
     assert record["status"] == "failure"
-    assert "US0000000119 is in two price files" in str(record["error"])
+    assert "US0000000119 is in 2 price files" in str(record["error"])
 
 
 def test_an_fx_sidecar_must_match_the_file(tmp_path: Path) -> None:

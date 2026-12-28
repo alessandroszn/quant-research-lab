@@ -994,7 +994,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             *([local_provenance(files["blocks"], dataset="blocks")] if "blocks" in files else []),
         ],
         instruments=instruments,
-        import_notes=list(imported.notes),
+        import_notes=[*imported.notes, *valued.price_notes],
         return_frequency=(Frequency.MONTHLY, 12.0) if p.monthly else None,
         checks=checks,
         lookthrough=lookthrough,

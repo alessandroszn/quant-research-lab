@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Prices in My funds: choose the file once, every analysis finds it** (step 22.20, design note
+  `docs/design/22.20-prices-in-my-funds.md`).
+  - **A new tab, *Prices*,** with a row per fund. The app recognises the downloaded file (Euronext, Amundi,
+    Vanguard, iShares), shows its dates and says what is missing: prices that start too late, stop too early,
+    have a hole, or are far from what you paid.
+  - **A newer file continues the older ones** when they share a day and agree on every shared day. The files are
+    kept as downloaded and never overwritten.
+  - ***Explain the results* is ready to run,** and *Create report config* has the prices, the exchange rates and a copy
+    of the example's thresholds, marked as examples.
+  - **In the library:** `data.recognise_prices`, `price_layouts`, `join_prices` and `price_mapping_text`,
+    `experiments.price_files`, the optional table `[states]` of a price mapping, and the mapping
+    `amundi_etc_nav.toml`. The report and the explanation accept a fund in several price files of the same source.
 - **"Explain the results" on the real portfolio, from its transactions** (step 22.19b, design note
   `docs/design/22.19b-explain-my-portfolio.md`).
   - **What does it depend on?** Twice: the portfolio as it was held, and today's funds at today's weights over
@@ -616,6 +628,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Money paid in or taken out on a day without prices stopped the report and the explanation** ("flow on
+  2023-03-05 is not on a valuation date"). Those days are now valuation dates, at the latest price known
+  within `max_price_age_days`. A run that was accepted gives the same numbers.
+- **A report made from My funds is named after its file:** two of them had the same folder of results, and the
+  second was refused.
+- **"Latest price … is from …" names its fund.**
 - **Activity and Settings jumped to Home** when the window was left and used again: with no line chosen
   in the side bar, Qt chose the first one.
 - **Two texts of the app's results:** an empty cell in a column of text showed `nan` (now a dash), and a

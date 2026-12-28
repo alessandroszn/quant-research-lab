@@ -25,6 +25,9 @@ missing_tokens = []
 currency = "EUR"
 frequency = "daily"
 
+[states]                      # what the file says of its own fund (design note 22.20)
+name = { row = 4 }
+
 [columns."Market price (EUR)"]
 instrument = "IE0000000012"
 price_type = "price"
