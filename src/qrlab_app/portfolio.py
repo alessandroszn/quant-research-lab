@@ -64,6 +64,7 @@ from qrlab.experiments.portfolios import (
 )
 from qrlab.experiments.price_files import (
     MAX_PRICE_AGE_DAYS,
+    MAX_PRICE_GAP_DAYS,
     PRICES_FILE,
     FundPrices,
     PriceChoice,
@@ -543,6 +544,7 @@ class PortfolioViewModel:
             groups |= by_fund
             parameters["base_currency"] = json.dumps(currency)
             parameters["max_price_age_days"] = str(MAX_PRICE_AGE_DAYS)
+            parameters["max_price_gap_days"] = str(MAX_PRICE_GAP_DAYS)
             if needs_rates(self.transactions, self.instruments, currency):
                 rates = newest_rates(self.workspace.require())
                 if rates is None:

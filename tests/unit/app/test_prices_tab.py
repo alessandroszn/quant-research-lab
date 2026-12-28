@@ -112,7 +112,7 @@ def test_the_report_gets_its_prices_and_the_examples_thresholds(tmp_path: Path) 
     assert inputs["checks"] == "../portfolios/mine/checks.toml"
     assert not {"extra_prices", "fx"} & set(inputs)
     assert parameters == {"transactions_format": "native", "base_currency": "EUR",
-                          "max_price_age_days": 5}  # fmt: skip
+                          "max_price_age_days": 5, "max_price_gap_days": 14}  # fmt: skip
     checks = model.folder() / "mine" / "checks.toml"
     ours = tomllib.loads(checks.read_text(encoding="utf-8"))
     example = tomllib.loads((ROOT / "configs/checks/example.toml").read_text(encoding="utf-8"))

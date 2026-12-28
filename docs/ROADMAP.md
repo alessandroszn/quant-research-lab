@@ -868,6 +868,8 @@ terms are read in full when its step starts.
   transactions, with the funds against their blocks, the moves and the costs apart.
 - **22.20 Prices in My funds:** done. The downloaded price files are chosen once per fund, checked and joined to
   the older ones, and every analysis of the portfolio finds them.
+- **22.21 Holes in the funds' prices:** done. A few days without a price no longer refuse the report or the
+  explanation: those days are left out, or the month is closed at the latest price, and the run says which.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

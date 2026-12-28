@@ -22,7 +22,14 @@ from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.user_csv import PriceData, PriceType
 from qrlab.portfolio.ledger import replay
 from qrlab.portfolio.transactions import TransactionKind
-from qrlab.portfolio.valuation import EcbConverter, PriceSeries, value_portfolio
+from qrlab.portfolio.valuation import (
+    EcbConverter,
+    PriceSeries,
+    days_without_prices,
+    has_recent_prices,
+    price_holes,
+    value_portfolio,
+)
 from support.portfolio import D0, D1, D2, D3, EUR, USD, X, Y, eur_only, money, toy_transactions, tx
 
 K = TransactionKind
@@ -243,3 +250,37 @@ def test_converter_must_return_base_currency() -> None:
 
     with pytest.raises(ValidationError, match="base currency"):
         value_portfolio(history, TOY_PRICES, wrong, dates=[D0], max_price_age_days=0)
+
+
+# ------------------------------------------------------------- holes in the prices (note 22.21)
+def test_a_hole_starts_when_the_price_is_too_old_and_ends_with_the_next() -> None:
+    start = date(2026, 1, 1)
+    for gap, hole in ((6, False), (7, True), (14, True), (15, False)):
+        days = [start, date(2026, 1, 1 + gap)]
+        found = price_holes(days, max_price_age_days=5, max_price_gap_days=14)
+        assert found == ((days[0], days[1]),) * hole
+    assert price_holes([], max_price_age_days=5, max_price_gap_days=14) == ()
+    assert price_holes([start], max_price_age_days=5, max_price_gap_days=14) == ()
+
+
+def test_the_days_in_a_hole_of_a_security_held() -> None:
+    """X is bought on D0; Y never. Only the days of X's hole after its age limit are named."""
+    history = replay(toy_transactions(), base=EUR, to_base=eur_only)
+    day = [date.fromordinal(D1.toordinal() + n) for n in range(10)]
+    holed = _series({day[0]: 50.0, day[8]: 55.0})
+    looked = [date(2026, 1, 1), *day]
+    found = days_without_prices(
+        history, {X: holed, Y: holed}, looked, max_price_age_days=5, max_price_gap_days=14
+    )
+    assert found == {day[6]: (X,), day[7]: (X,)}
+    assert not days_without_prices(
+        history, {X: holed}, looked, max_price_age_days=5, max_price_gap_days=7
+    )
+    assert not days_without_prices(  # prices that end are not a hole
+        history, {X: _series({day[0]: 50.0})}, looked, max_price_age_days=5, max_price_gap_days=14
+    )
+    known = [has_recent_prices(history, {X: holed}, d, max_price_age_days=5) for d in day[4:9]]
+    assert known == [True, True, False, False, True]
+    before = date(2026, 1, 1)  # nothing is held yet
+    assert has_recent_prices(history, {}, before, max_price_age_days=5)
+    assert not has_recent_prices(history, {}, D1, max_price_age_days=5)

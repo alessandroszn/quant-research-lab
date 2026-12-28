@@ -4,13 +4,19 @@ Prices and FX rates may be carried forward from an earlier date only within an e
 maximum age; every carried-forward value is recorded, and anything older raises. Valuation
 uses *price* or *NAV* series: total-return series are refused, because dividends are booked
 as cash in the ledger and would otherwise be counted twice.
+
+Some funds have no price for a few days. :func:`days_without_prices` finds the days on which a
+security held cannot be valued though its prices go on later: without an external flow such a day
+can be left out of the valuation dates, and the time-weighted return over the whole period does
+not change (design note 22.21).
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from itertools import pairwise
 
@@ -26,7 +32,15 @@ from qrlab.data.user_csv import PriceData, PriceType
 from qrlab.instruments.identifiers import Isin
 from qrlab.portfolio.ledger import LedgerHistory, ToBase
 
-__all__ = ["EcbConverter", "PriceSeries", "Valuation", "value_portfolio"]
+__all__ = [
+    "EcbConverter",
+    "PriceSeries",
+    "Valuation",
+    "days_without_prices",
+    "has_recent_prices",
+    "price_holes",
+    "value_portfolio",
+]
 
 _EUR = Currency("EUR")
 
@@ -192,6 +206,83 @@ def value_portfolio(
         cash[day] = cash_total
         totals[day] = cash_total + sum(values.values(), Decimal(0))
     return Valuation(history.base, totals, positions, cash, tuple(stale))
+
+
+def price_holes(
+    days: Sequence[date], *, max_price_age_days: int, max_price_gap_days: int
+) -> tuple[tuple[date, date], ...]:
+    """Return the holes in a security's priced ``days``: the day before and the day after each.
+
+    Inside a hole the latest price becomes older than ``max_price_age_days``. Two prices more
+    than ``max_price_gap_days`` apart are not a hole: something else is missing.
+    """
+    _check_age(max_price_age_days, "max_price_age_days")
+    _check_age(max_price_gap_days, "max_price_gap_days")
+    return tuple(
+        (before, after)
+        for before, after in pairwise(days)
+        if max_price_age_days + 1 < (after - before).days <= max_price_gap_days
+    )
+
+
+def days_without_prices(
+    history: LedgerHistory,
+    prices: Mapping[Isin, PriceSeries],
+    dates: Sequence[date],
+    *,
+    max_price_age_days: int,
+    max_price_gap_days: int,
+) -> dict[date, tuple[Isin, ...]]:
+    """Return the ``dates`` on which a security held is in a hole of its prices, with which ones.
+
+    Only holes (:func:`price_holes`) count: prices that start after the security was bought, or
+    that end while it is held, are not here, and :func:`value_portfolio` refuses those days.
+
+    Parameters
+    ----------
+    history
+        Result of :func:`qrlab.portfolio.ledger.replay`.
+    prices
+        Price series per instrument.
+    dates
+        The days to look at, in increasing order.
+    max_price_age_days
+        Oldest acceptable price, in calendar days before a date.
+    max_price_gap_days
+        Longest hole, in calendar days from the price before it to the price after it.
+    """
+    found: dict[date, list[Isin]] = {}
+    for isin, series in sorted(prices.items(), key=lambda item: item[0].code):
+        for before, after in price_holes(
+            _priced_days(series),
+            max_price_age_days=max_price_age_days,
+            max_price_gap_days=max_price_gap_days,
+        ):
+            first = bisect_right(dates, before + timedelta(days=max_price_age_days))
+            for day in dates[first : bisect_left(dates, after)]:
+                if any(key[1] == isin for key in history.state_on(day).positions):
+                    found.setdefault(day, []).append(isin)
+    return {day: tuple(found[day]) for day in sorted(found)}
+
+
+def has_recent_prices(
+    history: LedgerHistory,
+    prices: Mapping[Isin, PriceSeries],
+    day: date,
+    *,
+    max_price_age_days: int,
+) -> bool:
+    """Whether every security held on ``day`` has a price no older than ``max_price_age_days``."""
+    for _, isin in history.state_on(day).positions:
+        days = _priced_days(prices[isin]) if isin in prices else []
+        place = bisect_right(days, day)
+        if place == 0 or (day - days[place - 1]).days > max_price_age_days:
+            return False
+    return True
+
+
+def _priced_days(series: PriceSeries) -> list[date]:
+    return [stamp.date() for stamp in pd.DatetimeIndex(series.prices.dropna().index)]
 
 
 def _latest(series: pd.Series, day: date, max_age_days: int, *, label: str) -> tuple[Decimal, date]:

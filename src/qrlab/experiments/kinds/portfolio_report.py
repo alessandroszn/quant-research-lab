@@ -13,6 +13,11 @@ Parameters (required): ``transactions_format``, ``title``, ``base_currency``, ``
 (``monthly``/``none``), ``generated_at`` (date-time with time zone) and ``target_weights`` (a
 table, possibly empty).
 
+``max_price_gap_days``, optional (design note 22.21): a day on which a fund held has no price
+within ``max_price_age_days`` is not a valuation date, when it falls in a hole of the fund's prices
+no longer than this, in calendar days from one price to the next. A day with an external flow is
+still refused, and so is every such day without the parameter. The notes name the days left out.
+
 Besides ``report.html`` and ``check_findings.csv``, the run writes the series behind the
 report's figures (design note 12.3a): ``value.csv`` (the value in the base currency on each
 valuation date, column ``value_<currency>``) and, when there is at least one period,
@@ -329,6 +334,7 @@ _OPTIONAL_PARAMETERS = (
     "tax",
     "distributions",
     "benchmark",
+    "max_price_gap_days",
 )
 
 
@@ -348,6 +354,7 @@ class _Parameters:
     language: Language
     timing: FlowTiming
     max_price_age_days: int
+    max_price_gap_days: int | None
     monthly: bool
     generated_at: datetime
     targets: Mapping[str, float] | None
@@ -362,6 +369,12 @@ class _Parameters:
     benchmark: BenchmarkSpec | None
 
     @property
+    def against_blocks(self) -> bool:
+        """Whether the benchmark is made of monthly blocks: compared month by month."""
+        composite = None if self.benchmark is None else self.benchmark.composite
+        return composite is not None and composite.source == BLOCKS
+
+    @property
     def reading(self) -> ValueSettings:
         """How the portfolio is read and valued."""
         return ValueSettings(
@@ -370,6 +383,7 @@ class _Parameters:
             timing=self.timing,
             max_price_age_days=self.max_price_age_days,
             fx_max_age_days=self.fx_max_age_days,
+            max_price_gap_days=self.max_price_gap_days,
         )
 
 
@@ -423,6 +437,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         if choice(parameters, "flow_timing", {"start", "end"}) == "start"
         else FlowTiming.END_OF_DAY,
         max_price_age_days=whole(parameters, "max_price_age_days", minimum=0),
+        max_price_gap_days=whole(parameters, "max_price_gap_days", minimum=1)
+        if "max_price_gap_days" in parameters
+        else None,
         monthly=choice(parameters, "return_frequency", {"monthly", "none"}) == "monthly",
         generated_at=moment(parameters, "generated_at"),
         targets={str(k): float(v) for k, v in targets.items()} or None,
@@ -867,7 +884,7 @@ def _csv_cell(cell: object, kind: ColumnKind) -> object:
 def _run(context: RunContext) -> ExperimentOutput:
     p: _Parameters = context.parameters  # type: ignore[assignment]
     files = context.inputs
-    valued = read_portfolio(context, p.reading)
+    valued = read_portfolio(context, p.reading, by_month=p.against_blocks)
     imported, history, prices = valued.imported, valued.history, valued.prices
     dates, valuation, twr = valued.dates, valued.valuation, valued.twr
     instruments, to_base, fx_rates = valued.instruments, valued.to_base, valued.fx

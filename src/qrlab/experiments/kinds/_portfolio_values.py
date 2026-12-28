@@ -3,7 +3,8 @@
 The transactions (a broker export or a native file), the price files, the funds' master data and
 the ECB rates become the ledger's history, its value on every date with prices from the first
 transaction on and on the days of the external flows, and the time-weighted return of every period
-(design notes 2.1, 7.4a, 22.19b, 22.20).
+(design notes 2.1, 7.4a, 22.19b, 22.20). Days in a short hole of a fund's prices can be left out,
+and a month without prices in its last days closed at the latest ones (design note 22.21).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from qrlab.data.price_layouts import join_prices
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceData, load_csv_mapping, parse_price_csv
 from qrlab.experiments.kinds._params import local_provenance
+from qrlab.experiments.kinds._portfolio_benchmark import MONTH_END_DAYS, months_without_an_end
 from qrlab.experiments.kinds._studies import raw_provenance
 from qrlab.experiments.registry import RunContext
 from qrlab.instruments.identifiers import Isin
@@ -35,7 +37,14 @@ from qrlab.portfolio.performance import (
     external_flows_by_date,
     time_weighted_returns,
 )
-from qrlab.portfolio.valuation import EcbConverter, PriceSeries, Valuation, value_portfolio
+from qrlab.portfolio.valuation import (
+    EcbConverter,
+    PriceSeries,
+    Valuation,
+    days_without_prices,
+    has_recent_prices,
+    value_portfolio,
+)
 
 __all__ = [
     "ValueSettings",
@@ -48,6 +57,8 @@ __all__ = [
     "valuation_dates",
 ]
 
+_SHOWN = 6  # the most days a sentence lists
+
 
 @dataclass(frozen=True)
 class ValueSettings:
@@ -58,6 +69,7 @@ class ValueSettings:
     timing: FlowTiming
     max_price_age_days: int
     fx_max_age_days: int | None  # None: every amount is in the base currency
+    max_price_gap_days: int | None = None  # None: a day in a hole of the prices is refused
 
 
 @dataclass(frozen=True)
@@ -177,8 +189,74 @@ def valuation_dates(
     return sorted(priced | set(flow_days))
 
 
-def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfolio:
-    """Read the files, replay the transactions and value them."""
+def _without_holes(
+    history: LedgerHistory,
+    prices: Mapping[Isin, PriceSeries],
+    dates: list[date],
+    flow_days: Iterable[date],
+    settings: ValueSettings,
+) -> tuple[list[date], list[str]]:
+    """Leave out the days in a short hole of a fund's prices (design note 22.21, A).
+
+    A day with an external flow stays: its value is needed, and the valuation refuses it.
+    """
+    age = settings.max_price_age_days
+    if settings.max_price_gap_days is None:
+        return dates, []
+    found = days_without_prices(
+        history, prices, dates, max_price_age_days=age,
+        max_price_gap_days=settings.max_price_gap_days,
+    )  # fmt: skip
+    needed = set(flow_days)
+    of: dict[str, list[date]] = {}
+    for day, isins in found.items():
+        for isin in isins if day not in needed else ():
+            of.setdefault(isin.code, []).append(day)
+    left = {day for days in of.values() for day in days}
+    return [day for day in dates if day not in left], [
+        f"{code}: its latest price was more than {age} days old on {_listed(days)}. The portfolio "
+        "is not valued then, and a fall and a recovery on those days are not seen."
+        for code, days in sorted(of.items())
+    ]
+
+
+def _with_month_ends(
+    history: LedgerHistory,
+    prices: Mapping[Isin, PriceSeries],
+    dates: list[date],
+    max_price_age_days: int,
+) -> tuple[list[date], list[str]]:
+    """Add the last day of the months without a date near their end (design note 22.21, B).
+
+    Only where every security held has a price recent enough on that day.
+    """
+    ends = [month.end_time.date() for month in months_without_an_end(dates)]
+    added = [
+        day for day in ends
+        if has_recent_prices(history, prices, day, max_price_age_days=max_price_age_days)
+    ]  # fmt: skip
+    if not added:
+        return dates, []
+    return sorted({*dates, *added}), [
+        f"No price in the last {MONTH_END_DAYS} days of the month: the portfolio is valued at the "
+        f"latest prices on {_listed(added)}."
+    ]
+
+
+def _listed(days: Sequence[date]) -> str:
+    if len(days) > _SHOWN:
+        return f"{days[0]} … {days[-1]} ({len(days)} days)"
+    return ", ".join(day.isoformat() for day in days)
+
+
+def read_portfolio(
+    context: RunContext, settings: ValueSettings, *, by_month: bool = False
+) -> ValuedPortfolio:
+    """Read the files, replay the transactions and value them.
+
+    ``by_month`` says that the portfolio is looked at from month end to month end: then a month
+    without prices in its last days is closed at the latest ones.
+    """
     files = context.inputs
     to_base, fx_description, fx_provenance, rates = _converter(context, settings)
     export = files["transactions"]
@@ -217,6 +295,10 @@ def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfo
     dates = valuation_dates(
         price_dates, flows, first=min(t.trade_date for t in imported.transactions)
     )
+    dates, notes = _without_holes(history, prices, dates, flows, settings)
+    if by_month:
+        dates, closed = _with_month_ends(history, prices, dates, settings.max_price_age_days)
+        notes += closed
     valuation = value_portfolio(
         history, prices, to_base, dates=dates, max_price_age_days=settings.max_price_age_days
     )
@@ -235,11 +317,14 @@ def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfo
         fx_description=fx_description,
         price_provenance=price_provenance,
         fx_provenance=fx_provenance,
-        price_notes=tuple(
-            f"{isin.code}: its prices come from {len(parts)} files of the same source, joined "
-            "where they agree."
-            for isin, parts in sorted(found.items(), key=lambda item: item[0].code)
-            if len(parts) > 1
+        price_notes=(
+            *(
+                f"{isin.code}: its prices come from {len(parts)} files of the same source, joined "
+                "where they agree."
+                for isin, parts in sorted(found.items(), key=lambda item: item[0].code)
+                if len(parts) > 1
+            ),
+            *notes,
         ),
     )
 

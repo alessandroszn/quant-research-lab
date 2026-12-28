@@ -68,7 +68,9 @@ __all__ = [
     "compare",
     "compare_blocks",
     "compare_files",
+    "ends_after_holes",
     "month_ends",
+    "months_without_an_end",
     "parse_benchmark",
     "parse_composite",
 ]
@@ -388,14 +390,8 @@ def month_ends(
     The first and the last month may be incomplete, and are then left out; a gap between them
     raises, saying ``what`` needs it.
     """
-    last = {_month(d): d for d in dates}
-    span = pd.period_range(min(last), max(last), freq="M")
-    closed = {
-        month: month in last and (month.end_time.date() - last[month]).days <= MONTH_END_DAYS
-        for month in span
-    }
-    kept = [m for m in span if closed[m] or m not in (span[0], span[-1])]
-    for month in kept:
+    last, closed = _closings(dates)
+    for month in closed:
         if month not in last:
             raise ValidationError(
                 f"no valuation date in {month}: {what} is compared month "
@@ -407,7 +403,40 @@ def month_ends(
                 f"{MONTH_END_DAYS} days before the month's end: {what} "
                 "is compared from month end to month end"
             )
-    return {month: last[month] for month in kept}
+    return {month: last[month] for month in closed}
+
+
+def months_without_an_end(dates: Sequence[date]) -> list[pd.Period]:
+    """Return the months whose last valuation date is too far from their end (note 22.21).
+
+    The first and the last month, which may be incomplete, are never among them.
+    """
+    return [month for month, near in _closings(dates)[1].items() if not near]
+
+
+def ends_after_holes(dates: Sequence[date]) -> tuple[dict[pd.Period, date], pd.Period | None]:
+    """Return the months' last valuation dates after the last month without one, and that month.
+
+    Without such a month they are those of :func:`month_ends`, and ``None``.
+    """
+    last, closed = _closings(dates)
+    holes = [month for month, near in closed.items() if not near]
+    hole = holes[-1] if holes else None
+    return {m: last[m] for m in closed if hole is None or m > hole}, hole
+
+
+def _closings(dates: Sequence[date]) -> tuple[dict[pd.Period, date], dict[pd.Period, bool]]:
+    """Return each month's last date, and whether it is near the month's end.
+
+    The first and the last month are among the second only when it is.
+    """
+    last = {_month(d): d for d in dates}
+    span = pd.period_range(min(last), max(last), freq="M")
+    near = {
+        month: month in last and (month.end_time.date() - last[month]).days <= MONTH_END_DAYS
+        for month in span
+    }
+    return last, {m: near[m] for m in span if near[m] or m not in (span[0], span[-1])}
 
 
 def _compound(returns: pd.Series, ends: pd.Index, dates: Sequence[date]) -> pd.Series:

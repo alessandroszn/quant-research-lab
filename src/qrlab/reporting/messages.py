@@ -300,6 +300,20 @@ _ENTRIES: tuple[tuple[str, str, Mapping[int, Mapping[str, str]]], ...] = (
     ),
     (r"Ignored columns: (.+)\.", "Colonne ignorate: {0}.", {}),
     (
+        r"(\S+): its latest price was more than (\d+) days old on (.+)\. The portfolio is not "
+        r"valued then, and a fall and a recovery on those days are not seen\.",
+        "{0}: il suo ultimo prezzo era vecchio di più di {1} giorni il {2}. In quei giorni il "
+        "portafoglio non è valutato, e una discesa seguita da una risalita non si vede.",
+        {},
+    ),
+    (
+        r"No price in the last (\d+) days of the month: the portfolio is valued at the latest "
+        r"prices on (.+)\.",
+        "Nessun prezzo negli ultimi {0} giorni del mese: il portafoglio è valutato agli ultimi "
+        "prezzi noti il {1}.",
+        {},
+    ),
+    (
         r"(\S+): its prices come from (\d+) files of the same source, joined where they agree\.",
         "{0}: i suoi prezzi vengono da {1} file della stessa fonte, uniti dove coincidono.",
         {},

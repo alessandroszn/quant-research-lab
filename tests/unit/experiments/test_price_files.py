@@ -266,7 +266,21 @@ def test_prices_that_start_late_stop_early_or_have_a_hole(tmp_path: Path) -> Non
     old = _look(tmp_path, rows, (X, full), (Y, OLD))[1]
     assert (old.problem, old.problem_day) == ("old", date(2026, 12, 24))  # 18 + 5 is still good
     hole = _look(tmp_path, rows, (X, full), (Y, OLD | {"2026-12-31": 1.0}))[1]
-    assert (hole.problem, hole.problem_day) == ("gap", date(2026, 12, 24))
+    assert (hole.problem, hole.left_out) == ("", 7)  # 24 to 30 December, 13 days in all
+
+
+def test_a_long_hole_and_money_paid_in_during_one(tmp_path: Path) -> None:
+    rows = [*BOUGHT, _trade(3, "2026-12-17", isin=Y)]
+    days = [f"{d:%Y-%m-%d}" for d in pd.date_range("2026-12-14", "2027-01-05")]
+    full = dict.fromkeys(days, 100.0)
+    for end, said in (("2027-01-01", ""), ("2027-01-02", "gap")):  # 14 and 15 days after the 18th
+        row = _look(
+            tmp_path, rows, (X, full), (Y, OLD | dict.fromkeys(days[days.index(end) :], 1.0))
+        )[1]
+        assert (row.problem, row.left_out) == (said, 0 if said else 8)
+    rows.append(_row(4, "2026-12-26", "deposit", amount="100", amount_currency="EUR"))
+    row = _look(tmp_path, rows, (X, full), (Y, OLD | {"2026-12-31": 1.0, "2027-01-05": 1.0}))[1]
+    assert (row.problem, row.problem_day, row.left_out) == ("flow", date(2026, 12, 26), 2)
 
 
 def test_a_fund_sold_needs_no_more_prices(tmp_path: Path) -> None:

@@ -354,15 +354,78 @@ def _cash(row: dict[str, str]) -> float:
     return sign * amount - paid
 
 
-def test_a_missing_month_of_prices_is_refused(tmp_path: Path) -> None:
+def _moved(day: str, new: str) -> dict[str, bytes]:
+    """Return the example's price files with a day's prices dated ``new``."""
+    out = {}
+    for name in ("prices.csv", "prices_usd.csv"):
+        text = (DATA / name).read_text("utf-8")
+        assert f"\n{day}," in text
+        out[name] = text.replace(f"\n{day},", f"\n{new},").encode()
+    return out
+
+
+def _as_held(run: dict[str, Any]) -> dict[str, Any]:
+    """Leave out the numbers of today's funds."""
+    return {name: item[item["view"] != "today"]
+            if isinstance(item, pd.DataFrame) and "view" in item.columns else item
+            for name, item in run.items()}  # fmt: skip
+
+
+def _same_tables(one: dict[str, Any], two: dict[str, Any]) -> None:
+    names = {name for name, item in one.items() if isinstance(item, pd.DataFrame)}
+    assert names == {name for name, item in two.items() if isinstance(item, pd.DataFrame)}
+    for name in names:
+        pd.testing.assert_frame_equal(one[name], two[name], rtol=1e-12, atol=1e-13)
+
+
+def test_a_month_ends_at_its_last_price(tmp_path: Path) -> None:
+    """June's last prices, dated 4 days before its end: with 5 days accepted nothing changes."""
+    given = {"max_price_age_days = 3": "max_price_age_days = 5"}
+    files = _moved("2018-06-29", "2018-06-26")
+    run = _run(tmp_path / "early", given, files)
+    plain = _run(tmp_path / "plain", given)
+    # Today's dollar fund is converted at the rate of its price's day, which is another one.
+    _same_tables(_as_held(run), _as_held(plain))
+    assert run["questions"]["months"].tolist() == plain["questions"]["months"].tolist()
+    assert "the portfolio is valued at the latest prices on 2018-06-30." in run["notice"]
+    assert f"{WORLD} has no price in the last 3 days of 2018-06: among today" in run["notice"]
+
+
+def test_the_months_before_an_end_without_a_price_are_left_out(tmp_path: Path) -> None:
+    """The same prices with 3 days accepted: what comes after July 2018 is still explained."""
+    run = _run(tmp_path, files=_moved("2018-06-29", "2018-06-26"))
+    assert run["months"] == 41.0  # August 2018 to December 2021
+    said = "the portfolio's months up to 2018-07 are left out: at the end of 2018-06 its latest"
+    assert run["warnings"]["warning"].iloc[0].startswith(said)
+    assert set(_questions(run).values()) == {""}
+    parts = run["attribution"]
+    total = parts.loc[parts["part"] == "total", "effect"].item()
+    assert parts.loc[parts["part"] != "total", "effect"].sum() == pytest.approx(total)
+
+
+def test_a_missing_month_of_prices_leaves_the_months_after_it(tmp_path: Path) -> None:
     def without(name: str) -> bytes:
         lines = (DATA / name).read_text("utf-8").splitlines()
         return "\n".join(x for x in lines if not x.startswith("2018-06")).encode()
 
     files = _transactions(lambda rows: [r for r in rows if r["trade_date"][:7] != "2018-06"])
     files |= {name: without(name) for name in ("prices.csv", "prices_usd.csv")}
-    said = _fails(tmp_path, files=files)
-    assert "no valuation date in 2018-06: a real portfolio is compared month by month" in said
+    assert _run(tmp_path, files=files)["months"] == 41.0
+
+
+def test_the_days_in_a_hole_of_one_fund_are_left_out(tmp_path: Path) -> None:
+    """The euro funds have a price on 24 August 2020, the dollar fund only a week before."""
+    text = (DATA / "prices.csv").read_text("utf-8")
+    line = next(x for x in text.splitlines() if x.startswith("2020-08-31"))
+    extra = line.replace("2020-08-31", "2020-08-24")
+    files = {"prices.csv": text.replace(line, f"{extra}\n{line}").encode()}
+    assert f"{US}: latest price for 2020-08-24 is from 2020-08-17" in _fails(
+        tmp_path / "refused", files=files
+    )
+    with_gap = {"max_price_age_days = 3": "max_price_age_days = 3\nmax_price_gap_days = 14"}
+    run = _run(tmp_path / "holed", with_gap, files)
+    _same_tables(run, _run(tmp_path / "plain"))
+    assert f"{US}: its latest price was more than 3 days old on 2020-08-24" in run["notice"]
 
 
 # --------------------------------------------------------------- the funds said in blocks

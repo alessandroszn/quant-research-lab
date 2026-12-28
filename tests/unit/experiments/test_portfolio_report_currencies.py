@@ -202,6 +202,28 @@ def test_without_fx_a_foreign_amount_still_raises(tmp_path: Path) -> None:
     assert "fx input" in str(record["error"])
 
 
+def test_a_hole_in_one_fund_s_prices_by_hand(tmp_path: Path) -> None:
+    """The euro fund has a price on 20 February, the dollar fund none since January (22.21)."""
+    config = _setup(tmp_path, with_eur_fund=True)
+    csv = tmp_path / "prices_eur.csv"
+    text = csv.read_text(encoding="utf-8")
+    csv.write_text(text.replace("27/02/2026", "20/02/2026;55,00\n27/02/2026"), encoding="utf-8")
+    refused, _ = _run(config)
+    assert f"{USD_FUND}: latest price for 2026-02-20 is from 2026-01-30" in str(refused["error"])
+
+    again = _setup(tmp_path / "gap", with_eur_fund=True)
+    (tmp_path / "gap" / "prices_eur.csv").write_bytes(csv.read_bytes())
+    toml = again.read_text(encoding="utf-8").replace('language = "en"', 'language = "it"')
+    toml = toml.replace("max_price_age_days = 0", "max_price_age_days = 0\nmax_price_gap_days = 28")
+    again.write_text(toml, encoding="utf-8")
+    record, html = _run(again)
+    assert record["status"] == "success", record["error"]
+    assert record["scalars"]["end_value"]["value"] == 2500.0  # type: ignore[index]
+    value = (tmp_path / "gap" / "out" / "value.csv").read_text(encoding="utf-8")
+    assert "2026-02-20" not in value
+    assert f"{USD_FUND}: il suo ultimo prezzo era vecchio di più di 0 giorni il 2026-02-20" in html
+
+
 # ------------------------------------------------------------------------- validation
 def test_fx_max_age_days_goes_with_the_fx_input(tmp_path: Path) -> None:
     with pytest.raises(ValidationError, match="fx_max_age_days"):

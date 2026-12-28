@@ -4,8 +4,14 @@ The portfolio is read as ``portfolio_report`` reads it, from its transactions, p
 rates and master data, and valued on every date with prices. Its monthly returns are the
 time-weighted ones, from the last valuation of a month to the next one's; both must fall at most
 :data:`~qrlab.experiments.kinds._portfolio_benchmark.MONTH_END_DAYS` days before the month's end.
-The first and the last month may be incomplete, and are then left out. The questions are those of
-``explain_lab``, each a table of settings; at least one is needed:
+The first and the last month may be incomplete, and are then left out.
+
+Holes in the prices (design note 22.21): a month without prices in its last days is closed at the
+latest ones, no older than ``max_price_age_days``; when they are older, only the months after it
+are kept, and the run says so. With ``max_price_gap_days`` the days in a shorter hole of a fund's
+prices are not valuation dates.
+
+The questions are those of ``explain_lab``, each a table of settings; at least one is needed:
 
 - ``factors``: what does it depend on? Two answers: the portfolio **as held**, on its real
   monthly returns, and **today's funds** at today's weights, brought back to them every month,
@@ -61,13 +67,14 @@ from qrlab.experiments.kinds import _explain_questions as q
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
-from qrlab.experiments.kinds._months import calendar_ends, last_run, monthly_returns
+from qrlab.experiments.kinds._months import calendar_ends, early_ends, last_run, monthly_returns
 from qrlab.experiments.kinds._params import choice, table, text, whole
 from qrlab.experiments.kinds._portfolio_benchmark import (
     BLOCKS,
+    MONTH_END_DAYS,
     Composite,
     block_path,
-    month_ends,
+    ends_after_holes,
     parse_composite,
 )
 from qrlab.experiments.kinds._portfolio_blocks import held_classes, read_block_mapping
@@ -116,6 +123,10 @@ _YEAR = 12
 _ROUNDING = 1e-14  # a part this small in every month is a sum that should be zero
 _SHOWN = 6  # the most months a sentence lists
 
+_LOST = (
+    "the portfolio's months up to {until} are left out: at the end of {hole} its latest prices are "
+    "too old"
+)
 _NOTICE = (
     "Every number describes the past months it was computed on: a sensitivity is not a forecast "
     "and an unexplained return is not skill. The returns are time-weighted, after the costs and "
@@ -159,7 +170,10 @@ class _Parameters:
 _REQUIRED = (
     "transactions_format", "base_currency", "flow_timing", "max_price_age_days", "confidence",
 )  # fmt: skip
-_OPTIONAL = ("fx_max_age_days", "risk_free", "reference", *q.QUESTIONS, "distributions")
+_OPTIONAL = (
+    "max_price_gap_days", "fx_max_age_days", "risk_free", "reference", *q.QUESTIONS,
+    "distributions",
+)  # fmt: skip
 
 
 def _parse(parameters: Mapping[str, object]) -> _Parameters:
@@ -175,6 +189,9 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         max_price_age_days=whole(parameters, "max_price_age_days", minimum=0),
         fx_max_age_days=whole(parameters, "fx_max_age_days", minimum=0)
         if "fx_max_age_days" in parameters
+        else None,
+        max_price_gap_days=whole(parameters, "max_price_gap_days", minimum=1)
+        if "max_price_gap_days" in parameters
         else None,
     )
     typed = parameters.get("factors")
@@ -323,8 +340,10 @@ class _Held:
         return self.months.returns.set_axis(self.index).rename(PORTFOLIO)
 
 
-def _whole_months(valued: ValuedPortfolio, timing: FlowTiming) -> _Held | None:
-    """Return the portfolio's whole months, or ``None`` when there is none.
+def _whole_months(
+    valued: ValuedPortfolio, timing: FlowTiming
+) -> tuple[_Held | None, list[tuple[str, str]]]:
+    """Return the portfolio's whole months, ``None`` when there is none, and what was left out.
 
     A portfolio emptied for good is read until then; one that starts again is refused, because
     nothing links the months before with those after.
@@ -339,9 +358,10 @@ def _whole_months(valued: ValuedPortfolio, timing: FlowTiming) -> _Held | None:
             f"the portfolio was emptied on {gone[0]} and started again later: the months before "
             "and after cannot be linked"
         )
-    ends = month_ends(used, "a real portfolio")
+    ends, hole = ends_after_holes(used)
+    lost = [] if hole is None else [("", _LOST.format(until=hole + 1, hole=hole))]
     if len(ends) < 2:
-        return None
+        return None, lost
     found = period_contributions(
         valued.history, valued.valuation, valued.to_base, flow_timing=timing
     )
@@ -349,7 +369,7 @@ def _whole_months(valued: ValuedPortfolio, timing: FlowTiming) -> _Held | None:
     index = calendar_ends(months.returns.index)
     assert months.opening is not None  # monthly_contributions sets it
     starts = pd.concat([months.opening.to_frame().T, months.weights.iloc[:-1]]).set_axis(index)
-    return _Held(months, starts, ends)
+    return _Held(months, starts, ends), lost
 
 
 def _common(index: pd.DatetimeIndex, *others: pd.Series | pd.DataFrame) -> pd.DatetimeIndex:
@@ -367,9 +387,9 @@ def _named(months: pd.DatetimeIndex) -> str:
 def _run(context: RunContext) -> ExperimentOutput:
     p = context.parameters
     assert isinstance(p, _Parameters)
-    valued = read_portfolio(context, p.reading)
+    valued = read_portfolio(context, p.reading, by_month=True)
     mapping = read_block_mapping(context.inputs["blocks"]) if "blocks" in context.inputs else None
-    held = _whole_months(valued, p.reading.timing)
+    held, lost = _whole_months(valued, p.reading.timing)
     traded = {t.isin.code for t in valued.imported.transactions if t.isin is not None}
     known = {isin.code: instrument for isin, instrument in valued.instruments.items()}
     kinds = held_classes(traded, known, mapping)
@@ -386,7 +406,7 @@ def _run(context: RunContext) -> ExperimentOutput:
     names = [*_known_blocks(p), *((factors.blocks or ()) if factors is not None else ()), *said]
     data = _load(context, p, names)
     market = _Market(data, p.base)
-    out = _Answers()
+    out = _Answers(warnings=lost)
     reference, starts = _reference(p, held, market)
     cash = None if p.risk_free is None else market.returns([p.risk_free])[p.risk_free].dropna()
     notice = [_span(valued, held), _NOTICE]
@@ -398,6 +418,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         _as_held(p, factors, held, frame, cash, out)
         if _today(context, p, factors, valued, frame, cash, out):
             notice.append(_TODAY.format(day=valued.dates[-1]))
+            notice += _early_closes(p, valued)
         if any(not row["left_out"] for row in out.questions):
             notice.append(q.FACTORS.format(lags=factors.hac_lags))
     if p.classes is not None:
@@ -740,7 +761,22 @@ def _monthly(
         )
         fresh = (at >= 0) & (age.dt.days.to_numpy() <= (values.fx_max_age_days or 0))
         level = (level * rate.to_numpy()[np.maximum(at, 0)])[fresh]
-    return monthly_returns(level)
+    return monthly_returns(level, max_age_days=values.max_price_age_days)
+
+
+def _early_closes(p: _Parameters, valued: ValuedPortfolio) -> list[str]:
+    """Name the months today's funds close with an older price (design note 22.21, B)."""
+    held = {isin for _, isin in valued.valuation.positions[valued.dates[-1]]}
+    age = p.reading.max_price_age_days
+    out = []
+    for isin in sorted(held, key=lambda i: i.code):
+        level = valued.prices[isin].prices.dropna()
+        if len(months := early_ends(level, max_age_days=age)):
+            out.append(
+                f"{isin.code} has no price in the last {MONTH_END_DAYS} days of {_named(months)}: "
+                "among today's funds that month ends at its latest price."
+            )
+    return out
 
 
 def _known(series: pd.Series) -> pd.DatetimeIndex:
@@ -911,7 +947,7 @@ SCHEMA = KindSchema(
         *(
             _FIELDS[name]
             for name in ("transactions_format", "base_currency", "flow_timing",
-                         "max_price_age_days", "fx_max_age_days")
+                         "max_price_age_days", "max_price_gap_days", "fx_max_age_days")
         ),
         s.table(
             "reference",
