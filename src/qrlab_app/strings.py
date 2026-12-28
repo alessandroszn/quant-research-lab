@@ -547,8 +547,16 @@ _EN = {
         "a newer file and add it."
     ),
     "prices.gap": (
-        "There is a hole: on {day} you held this fund and its latest price is more than {days} "
-        "days old."
+        "There is a hole of more than {gap} days: on {day} you held this fund and its latest price "
+        "is more than {days} days old. Look at the file, or add another one."
+    ),
+    "prices.flow": (
+        "On {day} you paid money in or took it out, and this fund's latest price is more than "
+        "{days} days old: the value of that day is needed and is not known."
+    ),
+    "prices.left_out": (
+        "Days without a price from the last {days} days: {count}. The portfolio is not valued "
+        "then: its total return does not change."
     ),
     "prices.ended": (
         "Every price file ends before your first transaction, {day}: add a newer one, with that "
@@ -1423,8 +1431,16 @@ _IT = {
         "Scarica un file più nuovo e aggiungilo."
     ),
     "prices.gap": (
-        "C'è un buco: il {day} avevi questo fondo e il suo ultimo prezzo era vecchio di più di "
-        "{days} giorni."
+        "C'è un buco di più di {gap} giorni: il {day} avevi questo fondo e il suo ultimo prezzo "
+        "era vecchio di più di {days} giorni. Controlla il file, o aggiungine un altro."
+    ),
+    "prices.flow": (
+        "Il {day} hai versato o prelevato denaro, e l'ultimo prezzo di questo fondo era vecchio di "
+        "più di {days} giorni: il valore di quel giorno serve e non si conosce."
+    ),
+    "prices.left_out": (
+        "Giorni senza un prezzo degli ultimi {days} giorni: {count}. In quei giorni il portafoglio "
+        "non è valutato: il rendimento totale non cambia."
     ),
     "prices.ended": (
         "Tutti i file dei prezzi finiscono prima del tuo primo movimento, il {day}: aggiungine "

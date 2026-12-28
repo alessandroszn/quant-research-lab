@@ -601,6 +601,7 @@ NAMES: Names = {
     "language": ("Language", "Lingua"),
     "generated_at": ("Date and time printed", "Data e ora stampate"),
     "max_price_age_days": ("Oldest price accepted", "Prezzo più vecchio accettato"),
+    "max_price_gap_days": ("Longest hole in the prices", "Buco più lungo nei prezzi"),
     "fx_max_age_days": ("Oldest exchange rate accepted", "Cambio più vecchio accettato"),
     "lookthrough_treatment": ("How funds' holdings are weighted", "Come si pesano le posizioni"),
     "holdings": ("Funds with a holdings file", "Fondi con il file delle posizioni"),
@@ -1165,7 +1166,8 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         portfolio: base_currency target_weights flow_timing benchmark
         risk: risk projection
         costs: tax distributions
-        checks: max_price_age_days fx_max_age_days lookthrough_treatment holdings tracking
+        checks: max_price_age_days max_price_gap_days fx_max_age_days \
+            lookthrough_treatment holdings tracking
         report: title language return_frequency generated_at
     """),
     "backtest": _layout("""
@@ -1310,7 +1312,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         portfolio: base_currency reference
         questions: factors attribution difference
         method: confidence risk_free flow_timing
-        checks: max_price_age_days fx_max_age_days
+        checks: max_price_age_days max_price_gap_days fx_max_age_days
         costs: distributions
         data: inputs transactions_format
     """),

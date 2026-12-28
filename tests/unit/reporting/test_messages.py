@@ -75,6 +75,20 @@ WRAPPERS = {"column 1: 1"}
         ),
         ("Ignored columns: ['Descrizione'].", "Colonne ignorate: ['Descrizione']."),
         (
+            "IE0000000012: its latest price was more than 5 days old on 2026-12-08, 2026-12-09. "
+            "The portfolio is not valued then, and a fall and a recovery on those days are "
+            "not seen.",
+            "IE0000000012: il suo ultimo prezzo era vecchio di più di 5 giorni il 2026-12-08, "
+            "2026-12-09. In quei giorni il portafoglio non è valutato, e una discesa seguita da "
+            "una risalita non si vede.",
+        ),
+        (
+            "No price in the last 3 days of the month: the portfolio is valued at the latest "
+            "prices on 2026-12-31.",
+            "Nessun prezzo negli ultimi 3 giorni del mese: il portafoglio è valutato agli ultimi "
+            "prezzi noti il 2026-12-31.",
+        ),
+        (
             "IE0000000012: its prices come from 2 files of the same source, "
             "joined where they agree.",
             "IE0000000012: i suoi prezzi vengono da 2 file della stessa fonte, "

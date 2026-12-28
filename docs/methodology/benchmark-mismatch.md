@@ -72,8 +72,9 @@ index_eur = convert_return_currency(
   - **Several components** (step 20.3): the weights add up to 1 and are never rescaled, and the
     rebalancing rule must be stated, because the answer depends on it. Building blocks run from
     month end to month end, so with them the TWR is compounded between the last valuation dates of
-    two months, each at most three days before its month's end. Otherwise the run stops, naming
-    the date. The months left out are listed, with the reason.
+    two months, each at most three days before its month's end. A month without prices in its last
+    days is valued on its last day at the latest ones, within the staleness limit, and the report
+    says so (step 22.21). With older prices the run stops, naming the date. The months left out are listed, with the reason.
   - **Costs:** a composite pays none, and the report says so.
 
 ## What guards it

@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from qrlab.experiments.price_files import (
     ENOUGH_MONTHS,
     MAX_PRICE_AGE_DAYS,
+    MAX_PRICE_GAP_DAYS,
     FundPrices,
     known_price_sources,
 )
@@ -190,7 +191,10 @@ class PricesTab(QWidget):
             lines.append(tr(key, lang, name=fund.choice.name, files=files))
         if fund.problem and fund.problem_day is not None:
             lines.append(tr(f"prices.{fund.problem}", lang, days=MAX_PRICE_AGE_DAYS,
+                            gap=MAX_PRICE_GAP_DAYS,
                             day=date_text(fund.problem_day, lang)))  # fmt: skip
+        elif fund.left_out:
+            lines.append(tr("prices.left_out", lang, count=fund.left_out, days=MAX_PRICE_AGE_DAYS))
         if fund.far_from_paid and fund.paid_gap is not None and fund.paid_on is not None:
             lines.append(tr("prices.far", lang, gap=share_text(fund.paid_gap, lang),
                             day=date_text(fund.paid_on, lang)))  # fmt: skip

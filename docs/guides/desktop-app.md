@@ -250,7 +250,11 @@ has its holdings file. No broker export is needed. The screen has six tabs:
     agree on every day they share. Otherwise nothing is joined, and the first day that differs is shown. Older
     files are kept, so a history longer than the site's own can be built up;
   - under the table, what is missing for the current fund: prices that start too late, stop too early or have
-    a hole while you held it, and whether there are 36 whole months of them;
+    a long hole while you held it, and whether there are 36 whole months of them;
+  - **a few days without a price are no problem** (step 22.21). When a fund you hold has none for more than 5 days, and
+    the next one comes within 14 days of the last, the portfolio is not valued on those days: its total return does
+    not change. The tab says how many there are. A deposit or a withdrawal on one of them still stops the analysis,
+    because that day's value is needed;
   - for a fund that pays dividends choose *Non-Adjusted* on Euronext's page: the dividends come from your
     transactions. A file that no layout reads can still be added in the analysis, with its own mapping.
 - **Building blocks** (phase 15.2):
@@ -313,6 +317,9 @@ change, and with the funds' prices chosen nothing is left to add: press *Run*. I
 | Is the difference luck? | a benchmark and 36 whole months of transactions |
 
 - **A question without enough history is left out,** and the first table of the results says why.
+- **A month without a price in its last three days** ends at the latest one, when it is at most 5 days old (step
+  22.21). The total return is exact; the split between that month and the next is approximate, and the notice names the
+  month. With an older price, only the months after it are explained, and a warning says so.
 - **The difference in return** is split into weights, choices and exchange rates, as on typed portfolios, and into
   three parts only a real one has: your funds against their blocks, what you bought and sold during the month,
   and the costs and taxes you paid. They add up exactly.

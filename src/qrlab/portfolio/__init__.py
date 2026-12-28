@@ -9,7 +9,9 @@ Modules:
 
 - ``transactions``: :class:`Transaction` and :class:`TransactionKind`.
 - ``ledger``: :func:`replay` into a :class:`LedgerHistory`.
-- ``valuation``: :func:`value_portfolio`, :class:`PriceSeries`, :class:`EcbConverter`.
+- ``valuation``: :func:`value_portfolio`, :class:`PriceSeries`, :class:`EcbConverter`, and the
+  holes in the prices (:func:`price_holes`, :func:`days_without_prices`,
+  :func:`has_recent_prices`).
 - ``performance``: TWR, MWR (XIRR), P&L decomposition, contribution, currency effect.
 - ``contributions``: what each holding added to the return, by period and month (22.19b).
 - ``composite``: a benchmark of several components, with stated weights (design note 20.3).
@@ -76,7 +78,15 @@ from qrlab.portfolio.performance import (
     xirr,
 )
 from qrlab.portfolio.transactions import Transaction, TransactionKind
-from qrlab.portfolio.valuation import EcbConverter, PriceSeries, Valuation, value_portfolio
+from qrlab.portfolio.valuation import (
+    EcbConverter,
+    PriceSeries,
+    Valuation,
+    days_without_prices,
+    has_recent_prices,
+    price_holes,
+    value_portfolio,
+)
 
 __all__ = [
     "COSTS",
@@ -114,7 +124,9 @@ __all__ = [
     "composite_level",
     "contribution_by_position",
     "currency_effect",
+    "days_without_prices",
     "external_flows_by_date",
+    "has_recent_prices",
     "holding_returns",
     "kind_columns",
     "load_broker_mapping",
@@ -124,6 +136,7 @@ __all__ = [
     "parse_native_csv",
     "period_contributions",
     "pnl_breakdown",
+    "price_holes",
     "replay",
     "time_weighted_returns",
     "value_portfolio",

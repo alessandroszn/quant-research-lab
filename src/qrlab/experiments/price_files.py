@@ -51,6 +51,7 @@ __all__ = [
     "ENOUGH_MONTHS",
     "FAR_FROM_PAID",
     "MAX_PRICE_AGE_DAYS",
+    "MAX_PRICE_GAP_DAYS",
     "PRICES_FILE",
     "PRICES_FOLDER",
     "FundPrices",
@@ -73,6 +74,9 @@ PRICES_FILE = "prices.toml"
 PRICES_FOLDER = "prices"
 MAX_PRICE_AGE_DAYS = 5
 """Oldest price a new analysis accepts: a long weekend, Easter's four days without a price."""
+MAX_PRICE_GAP_DAYS = 14
+"""Longest hole a new analysis leaves out, from one price to the next (design note 22.21): the
+longest among the files first looked at was of 11 days."""
 ENOUGH_MONTHS = MIN_MONTHS
 """Months of prices the question on today's funds needs."""
 FAR_FROM_PAID = 0.05
@@ -128,8 +132,10 @@ class FundPrices:
     a fraction of the file's, and ``paid_on`` its day; ``None`` when no trade can be compared.
     ``problem`` is ``""`` or why the portfolio cannot be valued with these prices: ``"none"`` (no
     file, for a fund that was held), ``"late"`` (they start after the fund was held), ``"old"``
-    (they stop while it is still held), ``"gap"``, or ``"ended"`` (every file ends before the
-    first transaction); ``problem_day`` is the first such day.
+    (they stop while it is still held), ``"gap"`` (a hole longer than
+    :data:`MAX_PRICE_GAP_DAYS`), ``"flow"`` (money came in or went out inside a hole), or
+    ``"ended"`` (every file ends before the first transaction); ``problem_day`` is the first such
+    day. ``left_out`` counts the days in shorter holes, on which the portfolio is not valued.
     """
 
     isin: str
@@ -144,6 +150,7 @@ class FundPrices:
     paid_on: date | None = None
     problem: str = ""
     problem_day: date | None = None
+    left_out: int = 0
 
     @property
     def enough_months(self) -> bool:
@@ -498,15 +505,15 @@ def _looked_at(
     if prices is not None:
         days = [d.date() for d in prices.index]
         gap, on = _paid_gap(row.isin, prices, trades)
-        months = last_run(monthly_returns(prices).notna())
+        months = last_run(monthly_returns(prices, max_age_days=MAX_PRICE_AGE_DAYS).notna())
         out = replace(
             row, first=days[0], last=days[-1], days=len(days), months=len(months), paid_gap=gap,
             paid_on=on,
         )  # fmt: skip
     if held is None or (row.choice is not None and prices is None):
         return out
-    problem, day = held.problem(row.isin)
-    return replace(out, problem=problem, problem_day=day)
+    problem, day, left_out = held.problem(row.isin)
+    return replace(out, problem=problem, problem_day=day, left_out=left_out)
 
 
 def _paid_gap(
@@ -532,6 +539,7 @@ class _Held:
     def __init__(self, trades: Sequence[Transaction], series: Mapping[str, pd.Series]) -> None:
         self.days = {isin: [d.date() for d in s.index] for isin, s in series.items()}
         flows = {t.trade_date for t in trades if t.kind.is_external_flow}
+        self.flows = flows
         first = min(t.trade_date for t in trades)
         try:
             self.dates = valuation_dates(
@@ -543,11 +551,14 @@ class _Held:
             self.ended = first
         self.trades = sorted(trades, key=lambda t: t.trade_date)
 
-    def problem(self, isin: str) -> tuple[str, date | None]:
-        """Return the first valuation day the fund is held on without a recent price."""
+    def problem(self, isin: str) -> tuple[str, date | None, int]:
+        """Return the first day the fund's value is needed and not known, and the days left out.
+
+        They are the days it is held on in a hole of its prices, up to the problem.
+        """
         moves = [t for t in self.trades if t.isin is not None and t.isin.code == isin]
         priced = self.days.get(isin, [])
-        units, at = Decimal(0), 0
+        units, at, left_out = Decimal(0), 0, 0
         for day in self.dates:
             while at < len(moves) and moves[at].trade_date <= day:
                 units = _after(units, moves[at])
@@ -556,14 +567,21 @@ class _Held:
                 continue
             place = bisect_right(priced, day)
             if not priced:
-                return "none", day
+                return "none", day, left_out
             if self.ended is not None:
-                return "ended", self.ended
+                return "ended", self.ended, left_out
             if place == 0:
-                return "late", day
-            if (day - priced[place - 1]).days > MAX_PRICE_AGE_DAYS:
-                return ("old" if place == len(priced) else "gap"), day
-        return "", None
+                return "late", day, left_out
+            if (day - priced[place - 1]).days <= MAX_PRICE_AGE_DAYS:
+                continue
+            if place == len(priced):
+                return "old", day, left_out
+            if (priced[place] - priced[place - 1]).days > MAX_PRICE_GAP_DAYS:
+                return "gap", day, left_out
+            if day in self.flows:
+                return "flow", day, left_out
+            left_out += 1
+        return "", None, left_out
 
 
 def _after(units: Decimal, move: Transaction) -> Decimal:

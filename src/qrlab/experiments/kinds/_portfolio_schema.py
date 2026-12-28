@@ -893,6 +893,17 @@ SCHEMA = KindSchema(
             minimum=0,
             unit="days",
         ),
+        integer(
+            "max_price_gap_days",
+            "Longest hole in a fund's prices, in calendar days from one price to the next, whose "
+            "days are left out of the valuation. Absent: a day without a recent price is refused.",
+            "Buco più lungo nei prezzi di un fondo, in giorni di calendario da un prezzo al "
+            "successivo, i cui giorni si saltano. Assente: un giorno senza un prezzo recente è "
+            "rifiutato.",
+            minimum=1,
+            unit="days",
+            required=False,
+        ),
         choice(
             "return_frequency",
             "Frequency of the TWR returns shown: monthly or none.",

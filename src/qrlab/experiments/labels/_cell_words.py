@@ -808,6 +808,12 @@ PHRASES: tuple[_Words, ...] = (
         "mesi interi di operazioni con i dati dei fattori: {0}, ne servono almeno {1}",
     ),
     ("whole months: {n}, at least {n} are needed", "mesi interi: {0}, ne servono almeno {1}"),
+    (
+        "the portfolio's months up to {d} are left out: at the end of {d} its latest prices are "
+        "too old",
+        "i mesi del portafoglio fino a {0} sono esclusi: alla fine di {1} i suoi ultimi prezzi "
+        "sono troppo vecchi",
+    ),
     ("no fund is held on {d}", "nessun fondo in portafoglio il {0}"),
     (
         "months of prices shared by today's funds and the factors: {n}, at least {n} are needed; "

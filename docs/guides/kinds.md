@@ -56,6 +56,7 @@ implement them are not.
 | `language` | choice | yes | `it`, `en` | Language of the report. |
 | `flow_timing` | choice | yes | `start`, `end` | Whether external flows count at the start or the end of their day. |
 | `max_price_age_days` | integer | yes | days; ≥ 0 | Oldest acceptable price, in calendar days. |
+| `max_price_gap_days` | integer | no | days; ≥ 1 | Longest hole in a fund's prices, in calendar days from one price to the next, whose days are left out of the valuation. Absent: a day without a recent price is refused. |
 | `return_frequency` | choice | yes | `monthly`, `none` | Frequency of the TWR returns shown: monthly or none. |
 | `generated_at` | datetime | yes |  | When the report is dated, with a time zone. |
 | `target_weights` | map of number | yes | keys: text; may be empty | Target weight per ISIN or cash, for the drift checks; empty for none. |
@@ -2059,6 +2060,7 @@ Seed: required with difference, refused otherwise.
 | `base_currency` | currency | yes |  | Currency the portfolio is valued in. |
 | `flow_timing` | choice | yes | `start`, `end` | Whether external flows count at the start or the end of their day. |
 | `max_price_age_days` | integer | yes | days; ≥ 0 | Oldest acceptable price, in calendar days. |
+| `max_price_gap_days` | integer | no | days; ≥ 1 | Longest hole in a fund's prices, in calendar days from one price to the next, whose days are left out of the valuation. Absent: a day without a recent price is refused. |
 | `fx_max_age_days` | integer | no | days; ≥ 0 | Oldest acceptable ECB rate, in calendar days; with the fx input. Absent: no fx. |
 | `reference` | table | no |  | What it is compared with: a mix of building blocks. Better or worse, and luck, need it. |
 | `reference.weights` | map of number | yes | keys: text | The weight of each block; they add up to 1. |

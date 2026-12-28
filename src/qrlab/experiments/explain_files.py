@@ -26,7 +26,7 @@ from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds._portfolio_blocks import held_classes, read_block_mapping
 from qrlab.experiments.kinds.explain_portfolio import market_inputs
 from qrlab.experiments.portfolios import BLOCKS_FILE, NATIVE_COLUMNS, Rows, read_portfolio
-from qrlab.experiments.price_files import MAX_PRICE_AGE_DAYS
+from qrlab.experiments.price_files import MAX_PRICE_AGE_DAYS, MAX_PRICE_GAP_DAYS
 from qrlab.experiments.starting_values import turned_on
 from qrlab.instruments import instrument_from_fields
 
@@ -118,6 +118,7 @@ def explain_inputs(folder: Path, workspace: Path, *, currency: str) -> ExplainIn
         "base_currency": currency,
         "flow_timing": "start",
         "max_price_age_days": MAX_PRICE_AGE_DAYS,
+        "max_price_gap_days": MAX_PRICE_GAP_DAYS,
         "confidence": 0.95,
         "risk_free": _cash_block(currency),
         "factors": {**_starting("factors"), "window": _WINDOW},

@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import tomllib
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -868,6 +869,27 @@ def test_a_composite_of_blocks_by_hand(tmp_path: Path) -> None:
     findings = pd.read_csv(out / "check_findings.csv")
     beta = findings[findings["check"] == "risk.beta"]
     assert float(beta["observed"].iloc[0]) == pytest.approx(_scalar(record, "beta"), abs=1e-9)
+
+
+def test_with_blocks_a_month_ends_at_its_last_price(tmp_path: Path) -> None:
+    """March's price dated four days before its end: the same months by hand (note 22.21)."""
+    config = _with_blocks(tmp_path)
+    text = config.read_text(encoding="utf-8")
+    prices = Path(tomllib.loads(text)["inputs"]["prices"])
+    moved = prices.read_text(encoding="utf-8").replace("31/03/2026", "27/03/2026")
+    prices.write_text(moved, encoding="utf-8")
+    refused, _ = _run(config)
+    assert "last valuation date of 2026-03 is 2026-03-27" in str(refused["error"])
+    config = _with_blocks(tmp_path / "older")
+    text = config.read_text(encoding="utf-8")
+    Path(tomllib.loads(text)["inputs"]["prices"]).write_text(moved, encoding="utf-8")
+    text = text.replace("max_price_age_days = 0", "max_price_age_days = 4")
+    config.write_text(text, encoding="utf-8")
+    record, out = _run(config)
+    assert record["status"] == "success", record["error"]
+    table = pd.read_csv(out / "benchmark.csv", index_col=0)
+    assert table.index.tolist() == ["2026-02-27", "2026-03-31", "2026-04-30", "2026-05-29"]
+    assert table["portfolio"].tolist() == pytest.approx(list(RETURNS_A), abs=1e-10)
 
 
 def test_with_blocks_the_other_checks_keep_the_whole_portfolio(tmp_path: Path) -> None:

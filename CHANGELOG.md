@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **A few days without a price no longer refuse the report or the explanation** (step 22.21, design note
+  `docs/design/22.21-holes-in-prices.md`).
+  - **Days left out:** with the new optional setting `max_price_gap_days`, a day on which a fund held is in a hole of
+    its prices is not a valuation date. The total return does not change. A day with a deposit or a withdrawal is
+    still refused. My funds writes 14 in the analyses it makes.
+  - **Months closed at the latest price,** no older than `max_price_age_days`, in the explanation and in the report
+    against building blocks. When it is older, the explanation keeps the months after it.
+  - The notes and the notice name the fund, the days and the months.
+  - **In the library:** `portfolio.price_holes`, `days_without_prices` and `has_recent_prices`.
 - **Prices in My funds: choose the file once, every analysis finds it** (step 22.20, design note
   `docs/design/22.20-prices-in-my-funds.md`).
   - **A new tab, *Prices*,** with a row per fund. The app recognises the downloaded file (Euronext, Amundi,
@@ -610,6 +619,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **"What do today's funds depend on?" counts more months** (step 22.21). A month whose last price is up to
+  `max_price_age_days` old now counts, where the limit was three days. Only funds with such a month are affected: their
+  history is longer and their sensitivities change slightly.
 - **One advanced mode, on by default** (step 22.18). A tick in *Settings* replaces the two buttons of the
   side bar, and every page is in the side bar under its section's name. The app opens with every page
   also where the simple version was stored; turning the tick off is remembered.
