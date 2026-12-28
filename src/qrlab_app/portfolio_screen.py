@@ -6,7 +6,8 @@ show :class:`qrlab_app.portfolio.PortfolioViewModel` and forward edits to it; ev
 every file is the library's. The building blocks (15.2b) are a table edited in place, with the
 library's suggestion beside each fund, never applied. The benchmark (20.3) has its own tab,
 :class:`qrlab_app.benchmark_tab.BenchmarkTab`, and so do the funds' holdings files (20.6),
-:class:`qrlab_app.holdings_tab.HoldingsTab`.
+:class:`qrlab_app.holdings_tab.HoldingsTab`, and their prices (22.20),
+:class:`qrlab_app.prices_tab.PricesTab`.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from qrlab_app.portfolio_forms import (
     kind_name,
     transaction_cells,
 )
+from qrlab_app.prices_tab import PricesTab
 from qrlab_app.strings import tr
 from qrlab_app.viewmodels import AppError
 from qrlab_app.widgets import Dialogs, FirstStep
@@ -123,6 +125,10 @@ class PortfolioScreen(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(self.transactions, tr("portfolio.transactions", language))
         self.tabs.addTab(self.instruments, tr("portfolio.instruments", language))
+        self.prices_page = PricesTab(
+            model, dialogs, language, on_message=lambda text: self.message.setText(text)
+        )
+        self.tabs.addTab(self.prices_page, tr("portfolio.prices", language))
         self.tabs.addTab(blocks_page, tr("portfolio.blocks", language))
         self.blocks_page = blocks_page
         self.benchmark_page = BenchmarkTab(
@@ -334,6 +340,9 @@ class PortfolioScreen(QWidget):
         if self.tabs.currentWidget() is self.holdings_page:
             self.holdings_page.remove_current()
             return
+        if self.tabs.currentWidget() is self.prices_page:
+            self.prices_page.remove_current()
+            return
         if self.tabs.currentWidget() is self.blocks_page:
             if self.blocks.currentRow() >= 0:
                 self.model.remove_block_row(self.blocks.currentRow())
@@ -383,11 +392,11 @@ class PortfolioScreen(QWidget):
         if name is None:
             return
         try:
-            path = self.model.create_report(name, self.language)
+            path = self.model.create_report(name, self.language, currency=self.currency())
         except AppError as exc:
             self.message.setText(exc.text(self.language))
             return
-        self.message.setText(tr("portfolio.report_created", self.language, name=path.name))
+        self.message.setText(self._created("portfolio.report", path))
         self.on_report(path, "portfolio_report")
 
     def _explain(self) -> None:
@@ -401,13 +410,22 @@ class PortfolioScreen(QWidget):
         except AppError as exc:
             self.message.setText(exc.text(self.language))
             return
-        said = tr("portfolio.explain_created", self.language, name=path.name)
+        said = self._created("portfolio.explain", path)
         if "difference" not in asked:
             said += " " + tr("portfolio.explain_no_benchmark", self.language)
         elif "attribution" not in asked:
             said += " " + tr("portfolio.explain_no_blocks", self.language)
         self.message.setText(said)
         self.on_report(path, "explain_portfolio")
+
+    def _created(self, key: str, path: Path) -> str:
+        """Say what a new config holds, and which funds' prices are not enough yet."""
+        end = "_ready" if self.model.prices else "_created"
+        said = tr(f"{key}{end}", self.language, name=path.name)
+        short = self.model.short_prices() if self.model.prices else []
+        if short:
+            said += " " + tr("prices.short", self.language, funds=", ".join(short))
+        return said
 
     # ------------------------------------------------------------------------ display
     def _guard(self, action: Callable[[], object]) -> bool:
@@ -429,10 +447,13 @@ class PortfolioScreen(QWidget):
             "blocks": self.blocks_page,
             "benchmark": self.benchmark_page,
             "holdings": self.holdings_page,
+            "prices": self.prices_page,
         }
         self.tabs.setCurrentWidget(pages.get(problem.table, table))
         if problem.table == "holdings":
             self.holdings_page.select(str(problem.values["isin"]))
+        if problem.table == "prices":
+            self.prices_page.select(str(problem.values["isin"]))
         name = tr(f"portfolio.{problem.table}", self.language)
         error = tr(problem.key, self.language, **problem.values)
         if problem.row is None:
@@ -467,6 +488,7 @@ class PortfolioScreen(QWidget):
         self._render_blocks()
         self.benchmark_page.render_model()
         self.holdings_page.render_model()
+        self.prices_page.render_model()
         self._enable()
 
     def _render_blocks(self) -> None:
@@ -508,3 +530,4 @@ class PortfolioScreen(QWidget):
             button.setEnabled(selected)
         self.benchmark_page.setEnabled(selected)
         self.holdings_page.setEnabled(selected)
+        self.prices_page.setEnabled(selected)

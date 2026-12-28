@@ -341,7 +341,9 @@ class MainWindow(QMainWindow):
             run_examples=self.run_examples,
         )
         self.portfolios = PortfolioScreen(
-            PortfolioViewModel(self.workspace, kinds=kinds, now=now),
+            PortfolioViewModel(
+                self.workspace, kinds=kinds, now=now, examples_source=examples_source
+            ),
             dialogs,
             language,
             on_report=self.open_report,

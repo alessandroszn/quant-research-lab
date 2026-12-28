@@ -93,6 +93,15 @@ from qrlab.data.open_asset_pricing import (
     parse_signal_doc,
 )
 from qrlab.data.open_asset_pricing import REVISION as OSAP_REVISION
+from qrlab.data.price_layouts import (
+    PriceLayout,
+    RecognisedPrices,
+    first_difference,
+    join_prices,
+    price_layouts,
+    price_mapping_text,
+    recognise_prices,
+)
 from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.sheets import (
     FileFormat,
@@ -112,9 +121,12 @@ from qrlab.data.user_csv import (
     CsvMapping,
     PriceData,
     PriceType,
+    StatedCell,
+    csv_mapping_of,
     import_local_file,
     load_csv_mapping,
     parse_price_csv,
+    read_stated,
 )
 
 __all__ = [
@@ -140,14 +152,18 @@ __all__ = [
     "ParseError",
     "Poster",
     "PriceData",
+    "PriceLayout",
     "PriceType",
     "Provenance",
     "RawStore",
+    "RecognisedPrices",
     "RetryingFetcher",
+    "StatedCell",
     "StoredFile",
     "Unit",
     "UrlFetcher",
     "cpi_index",
+    "csv_mapping_of",
     "download",
     "download_bank_of_england",
     "download_bundesbank_series",
@@ -163,9 +179,11 @@ __all__ = [
     "download_us_curve",
     "download_us_real_curve",
     "eiopa_dataset",
+    "first_difference",
     "fx_rate",
     "hand_source",
     "import_local_file",
+    "join_prices",
     "load_csv_mapping",
     "parse_bundesbank_curve",
     "parse_cpi",
@@ -188,7 +206,11 @@ __all__ = [
     "parse_us_curve",
     "parse_us_real_curve",
     "parse_yield_curve",
+    "price_layouts",
+    "price_mapping_text",
     "read_spreadsheetml_rows",
+    "read_stated",
     "read_xlsx_rows",
     "read_xlsx_values_rows",
+    "recognise_prices",
 ]

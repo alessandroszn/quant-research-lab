@@ -75,6 +75,12 @@ WRAPPERS = {"column 1: 1"}
         ),
         ("Ignored columns: ['Descrizione'].", "Colonne ignorate: ['Descrizione']."),
         (
+            "IE0000000012: its prices come from 2 files of the same source, "
+            "joined where they agree.",
+            "IE0000000012: i suoi prezzi vengono da 2 file della stessa fonte, "
+            "uniti dove coincidono.",
+        ),
+        (
             "security, not issuer (no issuer map)",
             "titolo, non emittente (nessuna mappa degli emittenti)",
         ),

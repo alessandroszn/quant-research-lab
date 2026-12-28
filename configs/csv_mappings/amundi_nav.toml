@@ -41,6 +41,11 @@ missing_tokens = []           # none seen; an unexpected token stops the import
 currency = "EUR"
 frequency = "daily"
 
+[states]                      # what the file says of its own fund (design note 22.20)
+isin = { label = "Codice ISIN" }
+currency = { label = "Valuta di riferimento" }
+name = { label = "Nome del fondo" }
+
 [columns."NAV ufficiale"]
 instrument = "LU0000000013"
 price_type = "nav"

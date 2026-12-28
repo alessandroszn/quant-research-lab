@@ -514,6 +514,88 @@ _EN = {
         "The benchmark needs data this working folder does not have: {datasets}. Get them on the "
         "Data page, then create the report."
     ),
+    "portfolio.prices": "Prices",
+    "prices.hint": (
+        "For each fund, the file with its prices, downloaded by you: every analysis of this "
+        "portfolio then finds them. Files recognised: {sources}. Before you download, choose the "
+        "first date on the page. A newer file is added to the older ones, which are kept."
+    ),
+    "prices.fund": "Fund",
+    "prices.source": "Source",
+    "prices.currency": "Currency",
+    "prices.first": "From",
+    "prices.last": "To",
+    "prices.days": "Days",
+    "prices.paid": "Against your trades",
+    "prices.choose": "Choose or add a file…",
+    "prices.pick": "Price file of {fund}",
+    "prices.chosen": "File recognised. Look at the dates, then save.",
+    "prices.added": "File added to the older ones: they agree on the days they share. Now save.",
+    "prices.kept": "New analyses will not use these prices any more. The files stay in the folder.",
+    "prices.named": "In the file: {name}.",
+    "prices.named_files": "In the newest of its {files} files: {name}.",
+    "prices.none": (
+        "You held this fund from {day}, and it has no prices: without a file the portfolio "
+        "cannot be valued."
+    ),
+    "prices.late": (
+        "These prices start after {day}, when you already held the fund. Download the file "
+        "again and choose an earlier first date."
+    ),
+    "prices.old": (
+        "On {day} you hold this fund and its last price is more than {days} days old. Download "
+        "a newer file and add it."
+    ),
+    "prices.gap": (
+        "There is a hole: on {day} you held this fund and its latest price is more than {days} "
+        "days old."
+    ),
+    "prices.ended": (
+        "Every price file ends before your first transaction, {day}: add a newer one, with that "
+        "day or a later one."
+    ),
+    "prices.far": (
+        "On {day} the price of your trade is {gap} away from the file's. It may be another "
+        "fund's file, or a price adjusted for a split or for dividends."
+    ),
+    "prices.months": (
+        "Whole months of returns in a row: {months}. The question on what today's funds "
+        "depend on needs {needed}: choose an earlier first date on the page, or add an older file."
+    ),
+    "prices.enough": "Whole months of returns in a row: {months}. Enough for every question.",
+    "prices.short": "The prices do not cover the days you held: {funds}. Look at the Prices tab.",
+    "prices.error_unknown": (
+        "This is not a price file I can read (I know: {sources}). Nothing was changed. "
+        "Details: {error}"
+    ),
+    "prices.error_isin": ("This is another fund's file: {name}, {stated}. Nothing was changed."),
+    "prices.error_currency": (
+        "This file is in {has}, and you bought the fund in {need}. Use a file in {need}: for a "
+        "fund bought in Milan, Euronext's."
+    ),
+    "prices.error_source": (
+        "This fund has files from {old}, and this one is from {new}: two sources are never "
+        "joined. To change source, remove the fund's prices first (Remove selected row)."
+    ),
+    "prices.error_known": "This file is already there.",
+    "prices.error_apart": (
+        "This file goes from {new_first} to {new_last}, the ones you have from {old_first} to "
+        "{old_last}: they share no day. Download one that overlaps them."
+    ),
+    "prices.error_differs": (
+        "On {day} the files you have say {old} and this one says {new}: they cannot be joined. "
+        "After a split, or with adjusted prices, remove the fund's prices and start from the "
+        "new file."
+    ),
+    "prices.problem_missing": (
+        "a price file of {isin} is no longer in the folder: remove its prices and choose it again."
+    ),
+    "prices.problem_changed": (
+        "a price file of {isin} in the folder has changed since you chose it: remove its prices "
+        "and choose it again."
+    ),
+    "prices.problem_layout": "this version does not read the price file of {isin}: choose another.",
+    "prices.problem_no_fund": "{isin} has prices but is not among the instruments.",
     "portfolio.holdings": "What the funds hold",
     "holdings.hint": (
         "For each fund, the file with its holdings, downloaded by you from the issuer's website. "
@@ -581,12 +663,19 @@ _EN = {
         "{name} created with this portfolio's files. Fill in the price file, its mapping, the "
         "checks and the parameters, then Validate and Run."
     ),
+    "portfolio.report_ready": (
+        "{name} created with this portfolio's files and prices. The thresholds of the checks are "
+        "the example's, not advice: look at them. Fill in the other settings, then Validate and "
+        "Run."
+    ),
     "portfolio.explain": "Explain the results",
     "portfolio.explain.tip": "What this portfolio depends on, why it did better or worse than its "
     "benchmark, and whether that may be luck.",
     "portfolio.explain_name": "File name for the new analysis (without .toml):",
     "portfolio.explain_created": "{name} created with this portfolio's files and the stored data. "
     "Add the price file and its mapping, then Validate and Run.",
+    "portfolio.explain_ready": "{name} created with this portfolio's files, its prices and the "
+    "stored data. Press Run.",
     "portfolio.explain_no_benchmark": "It asks only what the portfolio depends on: the other "
     "questions need a benchmark (Benchmark tab).",
     "portfolio.explain_no_blocks": "It does not ask why it did better or worse: that needs the "
@@ -1299,6 +1388,97 @@ _IT = {
         "Al benchmark servono dati che questa cartella non ha: {datasets}. Scaricali nella pagina "
         "Dati, poi crea il report."
     ),
+    "portfolio.prices": "Prezzi",
+    "prices.hint": (
+        "Per ogni fondo, il file con i suoi prezzi, scaricato da te: ogni analisi di questo "
+        "portafoglio li trova da sola. File riconosciuti: {sources}. Prima di scaricare, scegli "
+        "la prima data nella pagina. Un file più nuovo si aggiunge ai vecchi, che restano."
+    ),
+    "prices.fund": "Fondo",
+    "prices.source": "Fonte",
+    "prices.currency": "Valuta",
+    "prices.first": "Dal",
+    "prices.last": "Al",
+    "prices.days": "Giorni",
+    "prices.paid": "Rispetto ai tuoi scambi",
+    "prices.choose": "Scegli o aggiungi un file…",
+    "prices.pick": "File dei prezzi di {fund}",
+    "prices.chosen": "File riconosciuto. Guarda le date, poi salva.",
+    "prices.added": "File aggiunto ai vecchi: nei giorni in comune sono uguali. Ora salva.",
+    "prices.kept": (
+        "Le nuove analisi non useranno più questi prezzi. I file restano nella cartella."
+    ),
+    "prices.named": "Nel file: {name}.",
+    "prices.named_files": "Nel più nuovo dei suoi {files} file: {name}.",
+    "prices.none": (
+        "Hai questo fondo dal {day} e non ha prezzi: senza un file il portafoglio non si può "
+        "valutare."
+    ),
+    "prices.late": (
+        "Questi prezzi iniziano dopo il {day}, quando avevi già il fondo. Scarica di nuovo il "
+        "file scegliendo una prima data più lontana."
+    ),
+    "prices.old": (
+        "Il {day} hai questo fondo e il suo ultimo prezzo è vecchio di più di {days} giorni. "
+        "Scarica un file più nuovo e aggiungilo."
+    ),
+    "prices.gap": (
+        "C'è un buco: il {day} avevi questo fondo e il suo ultimo prezzo era vecchio di più di "
+        "{days} giorni."
+    ),
+    "prices.ended": (
+        "Tutti i file dei prezzi finiscono prima del tuo primo movimento, il {day}: aggiungine "
+        "uno più nuovo, con quel giorno o uno dopo."
+    ),
+    "prices.far": (
+        "Il {day} il prezzo del tuo scambio è lontano {gap} da quello del file. Può essere il "
+        "file di un altro fondo, o un prezzo corretto per un frazionamento o per i dividendi."
+    ),
+    "prices.months": (
+        "Mesi interi di rendimenti di fila: {months}. «Da cosa dipendono i fondi di oggi» ne "
+        "chiede {needed}: scegli una prima data più lontana nella pagina, o aggiungi un file più "
+        "vecchio."
+    ),
+    "prices.enough": "Mesi interi di rendimenti di fila: {months}. Bastano per ogni domanda.",
+    "prices.short": (
+        "I prezzi non coprono i giorni in cui avevi: {funds}. Guarda la scheda Prezzi."
+    ),
+    "prices.error_unknown": (
+        "Questo non è un file di prezzi che so leggere (conosco: {sources}). Non è cambiato "
+        "niente. Dettagli: {error}"
+    ),
+    "prices.error_isin": (
+        "Questo è il file di un altro fondo: {name}, {stated}. Non è cambiato niente."
+    ),
+    "prices.error_currency": (
+        "Questo file è in {has} e tu hai comprato il fondo in {need}. Usa un file in {need}: per "
+        "un fondo comprato a Milano, quello di Euronext."
+    ),
+    "prices.error_source": (
+        "Questo fondo ha file di {old} e questo è di {new}: due fonti non si uniscono mai. Per "
+        "cambiare fonte togli prima i prezzi del fondo (Rimuovi la riga selezionata)."
+    ),
+    "prices.error_known": "Questo file c'è già.",
+    "prices.error_apart": (
+        "Questo file va dal {new_first} al {new_last}, quelli che hai dal {old_first} al "
+        "{old_last}: non hanno giorni in comune. Scaricane uno che si sovrapponga."
+    ),
+    "prices.error_differs": (
+        "Il {day} i file che hai dicono {old} e questo dice {new}: non si possono unire. Dopo un "
+        "frazionamento, o con prezzi corretti, togli i prezzi del fondo e riparti dal file nuovo."
+    ),
+    "prices.problem_missing": (
+        "un file dei prezzi di {isin} non è più nella cartella: togli i suoi prezzi e sceglilo "
+        "di nuovo."
+    ),
+    "prices.problem_changed": (
+        "un file dei prezzi di {isin} nella cartella è cambiato da quando l'hai scelto: togli i "
+        "suoi prezzi e sceglilo di nuovo."
+    ),
+    "prices.problem_layout": (
+        "questa versione non legge il file dei prezzi di {isin}: scegline un altro."
+    ),
+    "prices.problem_no_fund": "{isin} ha dei prezzi ma non è tra i fondi.",
     "portfolio.holdings": "Cosa contengono i fondi",
     "holdings.hint": (
         "Per ogni fondo, il file con i titoli che contiene, scaricato da te dal sito "
@@ -1367,12 +1547,19 @@ _IT = {
         "{name} creata con i file di questo portafoglio. Inserisci il file dei prezzi, il suo "
         "mapping, i controlli e i parametri, poi Valida ed Esegui."
     ),
+    "portfolio.report_ready": (
+        "{name} creata con i file e i prezzi di questo portafoglio. Le soglie dei controlli sono "
+        "quelle dell'esempio, non un consiglio: guardale. Completa le altre impostazioni, poi "
+        "Valida ed Esegui."
+    ),
     "portfolio.explain": "Spiega i risultati",
     "portfolio.explain.tip": "Da cosa dipende questo portafoglio, perché è andato meglio o peggio "
     "del benchmark, e se può essere fortuna.",
     "portfolio.explain_name": "Nome del file della nuova analisi (senza .toml):",
     "portfolio.explain_created": "{name} creata con i file di questo portafoglio e i dati "
     "salvati. Aggiungi il file dei prezzi e il suo mapping, poi Valida ed Esegui.",
+    "portfolio.explain_ready": "{name} creata con i file di questo portafoglio, i suoi prezzi e "
+    "i dati salvati. Premi Esegui.",
     "portfolio.explain_no_benchmark": "Chiede solo da cosa dipende il portafoglio: le altre "
     "domande hanno bisogno di un benchmark (scheda Benchmark).",
     "portfolio.explain_no_blocks": "Non chiede perché è andato meglio o peggio: servono i fondi "

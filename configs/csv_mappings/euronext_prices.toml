@@ -32,6 +32,9 @@ missing_tokens = []           # none seen; an unexpected token stops the import
 currency = "EUR"
 frequency = "daily"
 
+[states]                      # what the file says of its own fund (design note 22.20)
+name = { row = 1 }            # the exchange's code of the fund, not its name
+
 [columns."Close"]
 instrument = "IE0000000012"
 price_type = "price"

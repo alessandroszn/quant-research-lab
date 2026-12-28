@@ -26,6 +26,11 @@ missing_tokens = ["--"]   # a day without a NAV is written "--"
 currency = "USD"
 frequency = "daily"
 
+[states]                  # what the file says of its own fund (design note 22.20)
+isin = { sheet = "Introduzione", label = "ISIN" }
+currency = { sheet = "Introduzione", label = "Valuta della serie" }
+name = { sheet = "Introduzione", row = 1 }
+
 [columns."NAV"]
 instrument = "IE0000000012"
 price_type = "nav"

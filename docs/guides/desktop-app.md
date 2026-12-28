@@ -229,8 +229,8 @@ leaves the language and the folders alone. A sample number and a small chart sho
 
 A portfolio is a folder `portfolios/<name>/` with `transactions.csv`, the native qrlab file,
 and `instruments.toml`, `blocks.toml` once building blocks are typed, `benchmark.toml` once a
-benchmark is chosen and `holdings.toml` once a fund has its holdings file. No broker export is
-needed. The screen has five tabs:
+benchmark is chosen, `prices.toml` once a fund has its price file and `holdings.toml` once a fund
+has its holdings file. No broker export is needed. The screen has six tabs:
 
 - **Instruments:** one row per fund, with ISIN, name, type, asset class, currency, the date of
   the facts and, where known, domicile, replication, distribution, TER, benchmark, hedging,
@@ -238,6 +238,21 @@ needed. The screen has five tabs:
   `unknown` and `none` mean what they mean in the TOML file.
 - **Transactions:** one row per transaction, its kind picked from a list. Only the cells its
   kind uses can be edited; the others are greyed out.
+- **Prices** (step 22.20):
+  - one row per fund. *Choose or add a file…* takes the price file you downloaded, Euronext's, Amundi's,
+    Vanguard's or iShares' ({doc}`data-sources`). The app recognises it and shows its source, currency, first
+    and last day. **Choose the first date on the page before you download:** Euronext's gives five days
+    otherwise;
+  - three checks that it is the right file: the ISIN, when the file states it; the currency, which must be the
+    one you bought the fund in; and the largest distance between the prices of your trades and the file's on
+    the same day. Above 5 % the app warns you and leaves the choice to you: a split does it too;
+  - **a newer file continues the older ones.** They must come from the same source, share at least one day and
+    agree on every day they share. Otherwise nothing is joined, and the first day that differs is shown. Older
+    files are kept, so a history longer than the site's own can be built up;
+  - under the table, what is missing for the current fund: prices that start too late, stop too early or have
+    a hole while you held it, and whether there are 36 whole months of them;
+  - for a fund that pays dividends choose *Non-Adjusted* on Euronext's page: the dividends come from your
+    transactions. A file that no layout reads can still be added in the analysis, with its own mapping.
 - **Building blocks** (phase 15.2):
   - each fund (its ISIN) and the cash in each currency (`EUR`) said in building blocks of the
     Portfolio Lab, one row per block, with a holding's shares adding up to 1, typed in the
@@ -279,12 +294,16 @@ needed. The screen has five tabs:
   the rows sorted by date.
 
 *Create report config* writes a `portfolio_report` config with the portfolio's files and
-`transactions_format = "native"`, and opens it on the Portfolio report screen. There you fill
-in the price file, its mapping, the checks and the parameters, then Validate and Run.
+`transactions_format = "native"`, and opens it on the Portfolio report screen. With the funds' prices
+chosen it also has them, the exchange rates when something is in another currency, and
+the thresholds of the checks: a copy of the example's in the portfolio's folder, `checks.toml`, with the
+volatility on 252 days a year. **They are examples, not recommendations:** change them there, and later
+reports use yours. You fill in the other parameters, then Validate and Run. Without prices you also add the
+price file, its mapping and the checks.
 
 **Explain the results** (step 22.19b) writes an `explain_portfolio` config with the portfolio's files and
 the newest stored files of the blocks and of the factors. Its settings are filled in, in sight and free to
-change; only the price file and its mapping are left to add. It answers what the portfolio can already answer:
+change, and with the funds' prices chosen nothing is left to add: press *Run*. It answers what the portfolio can already answer:
 
 | Question | What it needs |
 |---|---|
@@ -339,13 +358,13 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
 1. **Download** the two exports from the fund's page on a Vanguard Europe website:
    - *Download* under *Holdings details*;
    - *Download … prices* under *Prices and distribution*.
-2. **Copy the price mappings** `configs/csv_mappings/vanguard_prices_market_eur.toml` (and,
-   if you want the NAV, `vanguard_prices_nav_usd.toml`) into your workspace. Replace the
-   made-up ISIN with your fund's.
+2. **Choose the prices file** in *My funds*, tab *Prices*: the app reads the column in the currency you bought
+   in. In a config written by hand, copy `configs/csv_mappings/vanguard_prices_market_eur.toml` (or
+   `vanguard_prices_nav_usd.toml` for the NAV), replace the made-up ISIN with your fund's and give it as
+   `prices_mapping`.
 3. **Choose the holdings file** in *My funds*, tab *What the funds hold*. In a config written by
    hand, use `vanguard_holdings.toml` as the fund's `holdings_mapping`, with `as_of` set to the
    date in the file's preamble ("As at …"): another date stops the run.
-4. **In the report config,** the price mapping goes in `prices_mapping`.
 
 **An iShares fund, step by step** (Italian website; see {doc}`data-sources` about its terms).
 
@@ -353,13 +372,13 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
    - *Informazioni dettagliate sulle partecipazioni e dati analitici*, the holdings CSV;
    - *Scarica*, next to the fund's name, the fund-data file (`.xls`, really an XML
      spreadsheet, with the NAV history).
-2. **Copy `configs/csv_mappings/ishares_nav.toml`** into your workspace. Replace the made-up
-   ISIN with your fund's, and the currency with your share class's.
+2. **Choose the fund-data file** in *My funds*, tab *Prices*. In a config written by hand, copy
+   `configs/csv_mappings/ishares_nav.toml`, replace the made-up ISIN with your fund's and the currency
+   with your share class's, and give it as `prices_mapping`.
 3. **In the report config:**
    - the holdings CSV is chosen in *My funds*, tab *What the funds hold*. In a config written by
      hand, `ishares_holdings_it.toml` is the fund's `holdings_mapping`, with `as_of` set to the
-     date on the CSV's first line: another date stops the run;
-   - the NAV mapping goes in `prices_mapping`.
+     date on the CSV's first line: another date stops the run.
 
    A country name the mapping does not list stops the run with its line: add it to the
    mapping's `country_values`.

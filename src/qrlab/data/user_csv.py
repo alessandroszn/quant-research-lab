@@ -18,11 +18,12 @@ import io
 import re
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -48,12 +49,15 @@ __all__ = [
     "CsvMapping",
     "PriceData",
     "PriceType",
+    "StatedCell",
+    "csv_mapping_of",
     "import_local_file",
     "load_csv_mapping",
     "parse_date",
     "parse_decimal",
     "parse_number",
     "parse_price_csv",
+    "read_stated",
 ]
 
 _INSTRUMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
@@ -98,6 +102,31 @@ class ColumnSpec:
             raise ValidationError(f"instrument id {self.instrument!r} is not a valid identifier")
         if not isinstance(self.price_type, PriceType):
             raise ValidationError(f"price_type must be a PriceType, got {self.price_type!r}")
+
+
+STATED = ("isin", "currency", "name")
+"""What a mapping may say a file states of itself (design note 22.20)."""
+
+
+@dataclass(frozen=True)
+class StatedCell:
+    """Where a spreadsheet states something of its fund (design note 22.20).
+
+    Either next to a ``label``, in the first filled cell after it on the same row, or in the
+    first filled cell of a ``row`` (1 is the sheet's first). ``sheet`` is the sheet to look in,
+    ``None`` for the one with the prices.
+    """
+
+    label: str | None = None
+    row: int | None = None
+    sheet: str | None = None
+
+    def __post_init__(self) -> None:
+        """Ask for one of the two places."""
+        if (self.label is None) == (self.row is None):
+            raise ValidationError("a stated cell needs either a label or a row")
+        if self.row is not None and (type(self.row) is not int or self.row < 1):
+            raise ValidationError(f"row must be an int from 1, got {self.row!r}")
 
 
 @dataclass(frozen=True)
@@ -148,6 +177,10 @@ class CsvMapping:
         When true, the table ends at the first empty row after the header, and the rows after
         it (an issuer's source line and notices) are ignored and counted in the notes. False by
         default: every row after the header is read (design note 22.5c).
+    states
+        Where the file states its fund's ``isin``, ``currency`` and ``name``
+        (:class:`StatedCell`), in a spreadsheet only. A file that states another currency than
+        the mapping's is refused (design note 22.20).
     """
 
     date_column: str
@@ -166,6 +199,7 @@ class CsvMapping:
     missing_tokens: tuple[str, ...]
     source: HandSource | None = None
     end_at_blank_row: bool = False
+    states: Mapping[str, StatedCell] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Validate the mapping as a whole."""
@@ -215,6 +249,10 @@ class CsvMapping:
         instruments = [spec.instrument for spec in self.columns.values()]
         if len(set(instruments)) != len(instruments):
             raise ValidationError("instrument identifiers must be unique")
+        if unknown := sorted(set(self.states) - set(STATED)):
+            raise ValidationError(f"states: unexpected keys {unknown}")
+        if self.states and self.file_format is FileFormat.CSV:
+            raise ValidationError("states is for spreadsheets, not for a CSV file")
 
     def _check_csv(self) -> None:
         if self.delimiter not in _DELIMITERS:
@@ -244,6 +282,12 @@ def parse_price_csv(content: bytes, provenance: Provenance, mapping: CsvMapping)
     and are not filled. Dates must be strictly increasing or strictly decreasing; a decreasing
     file is reversed and the reversal is noted.
     """
+    if "currency" in mapping.states:
+        stated = read_stated(content, mapping, only=("currency",))["currency"]
+        if stated != mapping.currency.code:
+            raise ParseError(
+                f"the file says its currency is {stated}, the mapping {mapping.currency}"
+            )
     numbered, after_end = _price_rows(content, mapping)
     header = [_cell(value).strip() for value in numbered[0][1]]
     for required in (mapping.date_column, *mapping.columns):
@@ -330,6 +374,39 @@ def parse_price_csv(content: bytes, provenance: Provenance, mapping: CsvMapping)
     return PriceData(dataset=dataset, price_types=price_types)
 
 
+def read_stated(
+    content: bytes, mapping: CsvMapping, *, only: Sequence[str] = STATED
+) -> dict[str, str]:
+    """Return what the file states of its fund, by the keys of the mapping's ``states``.
+
+    ``only`` limits the answer to some of them.
+
+    Raises
+    ------
+    ParseError
+        When a stated cell is not there or is empty.
+    """
+    sheets: dict[str, list[list[object]]] = {}
+    out = {}
+    for name, cell in mapping.states.items():
+        if name not in only:
+            continue
+        sheet = cell.sheet or str(mapping.sheet)
+        if sheet not in sheets:
+            sheets[sheet] = _sheet_rows(content, mapping.file_format, sheet, 0)
+        rows = [[_cell(value).strip() for value in row] for row in sheets[sheet]]
+        if cell.row is not None:
+            texts = [t for t in rows[cell.row - 1] if t] if cell.row <= len(rows) else []
+        else:
+            at = next((row for row in rows if cell.label in row), [])
+            texts = [t for t in at[at.index(str(cell.label)) + 1 :] if t] if at else []
+        if not texts:
+            where = f"row {cell.row}" if cell.label is None else f"{cell.label!r}"
+            raise ParseError(f"the file does not state its {name} at {where} of sheet {sheet!r}")
+        out[name] = texts[0]
+    return out
+
+
 def load_csv_mapping(path: Path) -> CsvMapping:
     """Load a :class:`CsvMapping` from a TOML file (see ``configs/csv_mappings/``).
 
@@ -337,7 +414,11 @@ def load_csv_mapping(path: Path) -> CsvMapping:
     The optional ``source`` names a source of :data:`~qrlab.data.hand_sources.HAND_SOURCES`.
     """
     with Path(path).open("rb") as handle:
-        raw = tomllib.load(handle)
+        return csv_mapping_of(tomllib.load(handle), str(path))
+
+
+def csv_mapping_of(raw: Mapping[str, Any], path: str) -> CsvMapping:
+    """Return the mapping a TOML file holds; ``path`` names it in the messages."""
     if "file_format" not in raw:
         raise ValidationError(f"{path}: missing keys ['file_format']")
     try:
@@ -349,7 +430,7 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         "decimal_separator", "thousands_separator", "currency", "frequency", "columns",
     }  # fmt: skip
     expected |= {"delimiter", "encoding"} if file_format is FileFormat.CSV else {"sheet"}
-    optional = {"source", "end_at_blank_row"}
+    optional = {"source", "end_at_blank_row", "states"}
     _check_keys({k: v for k, v in raw.items() if k not in optional}, expected, str(path))
     source = hand_source(raw["source"]) if "source" in raw else None
     columns: dict[str, ColumnSpec] = {}
@@ -385,7 +466,14 @@ def load_csv_mapping(path: Path) -> CsvMapping:
         else raw["missing_tokens"],
         source=source,
         end_at_blank_row=raw.get("end_at_blank_row", False),
+        states={name: _stated_cell(name, cell) for name, cell in raw.get("states", {}).items()},
     )
+
+
+def _stated_cell(name: str, raw: object) -> StatedCell:
+    if not isinstance(raw, Mapping) or not set(raw) <= {"label", "row", "sheet"}:
+        raise ValidationError(f"states.{name} takes label or row, and sheet, got {raw!r}")
+    return StatedCell(**raw)
 
 
 _USER_TERMS = "user-supplied file; stays in the git-ignored data folder"
@@ -429,14 +517,8 @@ def _price_rows(content: bytes, mapping: CsvMapping) -> tuple[list[tuple[int, li
     With ``end_at_blank_row`` the rows after the first empty row that follows the header are
     left out; the second value counts the non-empty ones among them.
     """
-    if mapping.file_format is FileFormat.XLSX:
-        body = read_xlsx_rows(content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows)
-    elif mapping.file_format is FileFormat.XLSX_VALUES:
-        body = read_xlsx_values_rows(content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows)
-    elif mapping.file_format is FileFormat.SPREADSHEETML:
-        body = read_spreadsheetml_rows(
-            content, sheet=str(mapping.sheet), skip_rows=mapping.skip_rows
-        )
+    if mapping.file_format is not FileFormat.CSV:
+        body = _sheet_rows(content, mapping.file_format, str(mapping.sheet), mapping.skip_rows)
     else:
         try:
             text = content.decode(str(mapping.encoding))
@@ -460,6 +542,17 @@ def _price_rows(content: bytes, mapping: CsvMapping) -> tuple[list[tuple[int, li
     if not rows:
         raise ParseError("file has no header")
     return rows, after_end
+
+
+def _sheet_rows(
+    content: bytes, file_format: FileFormat, sheet: str, skip_rows: int
+) -> list[list[object]]:
+    """Return one sheet's rows after the first ``skip_rows``, in the declared format."""
+    if file_format is FileFormat.XLSX:
+        return read_xlsx_rows(content, sheet=sheet, skip_rows=skip_rows)
+    if file_format is FileFormat.XLSX_VALUES:
+        return read_xlsx_values_rows(content, sheet=sheet, skip_rows=skip_rows)
+    return read_spreadsheetml_rows(content, sheet=sheet, skip_rows=skip_rows)
 
 
 def _cell(value: object) -> str:

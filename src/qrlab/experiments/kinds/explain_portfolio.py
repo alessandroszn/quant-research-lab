@@ -61,10 +61,10 @@ from qrlab.experiments.kinds import _explain_questions as q
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._frames import ADVICE
+from qrlab.experiments.kinds._months import calendar_ends, last_run, monthly_returns
 from qrlab.experiments.kinds._params import choice, table, text, whole
 from qrlab.experiments.kinds._portfolio_benchmark import (
     BLOCKS,
-    MONTH_END_DAYS,
     Composite,
     block_path,
     month_ends,
@@ -323,10 +323,6 @@ class _Held:
         return self.months.returns.set_axis(self.index).rename(PORTFOLIO)
 
 
-def _calendar(index: pd.Index) -> pd.DatetimeIndex:
-    return pd.DatetimeIndex(index) + pd.offsets.MonthEnd(0)
-
-
 def _whole_months(valued: ValuedPortfolio, timing: FlowTiming) -> _Held | None:
     """Return the portfolio's whole months, or ``None`` when there is none.
 
@@ -350,7 +346,7 @@ def _whole_months(valued: ValuedPortfolio, timing: FlowTiming) -> _Held | None:
         valued.history, valued.valuation, valued.to_base, flow_timing=timing
     )
     months = monthly_contributions(found, list(ends.values()))
-    index = _calendar(months.returns.index)
+    index = calendar_ends(months.returns.index)
     assert months.opening is not None  # monthly_contributions sets it
     starts = pd.concat([months.opening.to_frame().T, months.weights.iloc[:-1]]).set_axis(index)
     return _Held(months, starts, ends)
@@ -432,6 +428,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         for r in out.questions
         if r["left_out"]
     ]
+    notice.extend(valued.price_notes)
     notice.extend(_block_notices(names, market))
     notice.append(ADVICE)
     return ExperimentOutput(
@@ -511,7 +508,7 @@ def _reference(
     if found is None:
         return None, None
     returns = found.path.level.pct_change().iloc[1:]
-    index = _calendar(returns.index)
+    index = calendar_ends(returns.index)
     starts = weights_held(found.values, found.path).iloc[:-1].set_axis(index)
     return returns.set_axis(index).rename(REFERENCE), starts
 
@@ -687,7 +684,7 @@ def _today(
         axis=1,
     )
     names = _names(valued.instruments)
-    shared = _last_run(months.notna().all(axis=1))
+    shared = last_run(months.notna().all(axis=1))
     index = _common(shared, factors)
     first = {i: f"{m[0]:%Y-%m}" if len(m := _known(months[i.code])) else "" for i in isins}
     rows = [
@@ -731,7 +728,7 @@ def _monthly(
 ) -> pd.Series:
     """Return a series' monthly returns in the base currency, by calendar month end.
 
-    A month counts when its last level is at most :data:`MONTH_END_DAYS` days before its end, and
+    A month counts when its last level is close enough to its end (:func:`monthly_returns`), and
     has an exchange rate no older than the run accepts.
     """
     level = level.dropna().astype("float64")
@@ -743,32 +740,11 @@ def _monthly(
         )
         fresh = (at >= 0) & (age.dt.days.to_numpy() <= (values.fx_max_age_days or 0))
         level = (level * rate.to_numpy()[np.maximum(at, 0)])[fresh]
-    if len(level) == 0:
-        return pd.Series([], index=pd.DatetimeIndex([]), dtype="float64")
-    period = pd.DatetimeIndex(level.index).to_period("M")
-    last = pd.DatetimeIndex(pd.Series(level.index, index=level.index).groupby(period).last())
-    ends = _calendar(last)
-    close = (ends - last).days <= MONTH_END_DAYS
-    known = level.loc[last[close]].set_axis(ends[close])
-    if len(known) == 0:
-        return pd.Series([], index=pd.DatetimeIndex([]), dtype="float64")
-    known = known.reindex(pd.date_range(known.index[0], known.index[-1], freq="ME"))
-    return (known / known.shift(1) - 1.0).iloc[1:]
+    return monthly_returns(level)
 
 
 def _known(series: pd.Series) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(series.dropna().index)
-
-
-def _last_run(known: pd.Series) -> pd.DatetimeIndex:
-    """Return the last unbroken run of months that are known."""
-    index = pd.DatetimeIndex(known.index)
-    good = np.flatnonzero(known.to_numpy())
-    if len(good) == 0:
-        return index[:0]
-    gaps = np.flatnonzero(np.diff(good) > 1)
-    first = good[gaps[-1] + 1] if len(gaps) else good[0]
-    return index[first : good[-1] + 1]
 
 
 # ------------------------------------------------------------------- better or worse, and luck
@@ -805,7 +781,7 @@ def _attribution(
     other = reference_starts.loc[index].reindex(columns=blocks, fill_value=0.0)
     base, local = market.returns(blocks).reindex(index), market.local(blocks).reindex(index)
     needed = (mix.loc[index] != 0.0) | (other != 0.0)
-    index = _last_run(~(needed & base[blocks].isna()).any(axis=1))
+    index = last_run(~(needed & base[blocks].isna()).any(axis=1))
     if len(index) == 0:
         out.left_out("attribution", "", 0, "the funds' blocks have no return in its months")
         return False

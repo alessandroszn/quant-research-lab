@@ -147,6 +147,22 @@ def check_portfolio(
     return problem
 
 
+def read_transactions(
+    transactions: Rows, instruments: Rows, *, now: Callable[[], datetime]
+) -> list[Transaction]:
+    """Return the rows as the library's transactions, in date order.
+
+    Raises
+    ------
+    ValidationError
+        When :func:`check_portfolio` finds a problem.
+    """
+    read, problem = _read(transactions, instruments, now)
+    if read is None or problem is not None:
+        raise ValidationError(f"{problem}")
+    return read[0]
+
+
 def write_portfolio(
     folder: Path, transactions: Rows, instruments: Rows, *, now: Callable[[], datetime]
 ) -> None:

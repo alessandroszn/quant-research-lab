@@ -2,12 +2,13 @@
 
 The transactions (a broker export or a native file), the price files, the funds' master data and
 the ECB rates become the ledger's history, its value on every date with prices from the first
-transaction on, and the time-weighted return of every period (design notes 2.1, 7.4a, 22.19b).
+transaction on and on the days of the external flows, and the time-weighted return of every period
+(design notes 2.1, 7.4a, 22.19b, 22.20).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -16,6 +17,7 @@ from qrlab.core.money import Currency, Money
 from qrlab.data.ecb import FX_DATASET, parse_ecb_fx
 from qrlab.data.ecb import SOURCE as ECB_SOURCE
 from qrlab.data.ecb import TERMS as ECB_TERMS
+from qrlab.data.price_layouts import join_prices
 from qrlab.data.provenance import Dataset, Provenance
 from qrlab.data.user_csv import PriceData, load_csv_mapping, parse_price_csv
 from qrlab.experiments.kinds._params import local_provenance
@@ -43,6 +45,7 @@ __all__ = [
     "group_keys",
     "read_portfolio",
     "read_total_returns",
+    "valuation_dates",
 ]
 
 
@@ -73,6 +76,7 @@ class ValuedPortfolio:
     fx_description: str
     price_provenance: list[Provenance]
     fx_provenance: list[Provenance]
+    price_notes: tuple[str, ...] = ()
 
 
 def group_keys(names: frozenset[str], group: str) -> set[str]:
@@ -132,6 +136,47 @@ def _converter(
     return converter, f"ECB reference rates, max age {age} days", [provenance], rates
 
 
+@dataclass(frozen=True)
+class _Prices:
+    """One file's prices of a security, and the source its mapping names."""
+
+    source: str | None
+    series: PriceSeries
+
+
+def _one_series(isin: Isin, parts: Sequence[_Prices]) -> PriceSeries:
+    """Return a security's prices, joining the files of one source (design note 22.20, C)."""
+    first = parts[0]
+    if len(parts) == 1:
+        return first.series
+    alike = {(p.source, p.series.currency, p.series.price_type) for p in parts}
+    if len(alike) > 1 or first.source is None:
+        raise ValidationError(
+            f"{isin.code} is in {len(parts)} price files: they are joined only when their mappings "
+            "name the same source, the same currency and the same kind of price"
+        )
+    try:
+        joined = join_prices([p.series.prices for p in parts])
+    except ValidationError as exc:
+        raise ValidationError(f"{isin.code}: {exc}") from exc
+    return PriceSeries(joined, first.series.currency, first.series.price_type)
+
+
+def valuation_dates(
+    price_days: Iterable[date], flow_days: Iterable[date], *, first: date
+) -> list[date]:
+    """Return the days a portfolio is valued on, in order.
+
+    They are the days with a price from the ``first`` transaction on, and the days money came in
+    or went out: the time-weighted return needs the value there, at the latest price known
+    (design note 22.20, D).
+    """
+    priced = {d for d in price_days if d >= first}
+    if not priced:
+        raise ValidationError("no price dates on or after the first transaction")
+    return sorted(priced | set(flow_days))
+
+
 def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfolio:
     """Read the files, replay the transactions and value them."""
     files = context.inputs
@@ -154,7 +199,7 @@ def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfo
         (f"prices_{key}", path, mappings[key])
         for key, path in sorted(context.group("extra_prices").items())
     ]
-    prices: dict[Isin, PriceSeries] = {}
+    found: dict[Isin, list[_Prices]] = {}
     price_provenance: list[Provenance] = []
     price_dates: set[date] = set()
     for dataset, price_file, mapping in price_files:
@@ -162,23 +207,21 @@ def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfo
         provenance = local_provenance(price_file, dataset=dataset, source=price_mapping.source)
         data = parse_price_csv(price_file.read_bytes(), provenance, price_mapping)
         for column in data.dataset.data.columns:
-            isin = Isin(column)
-            if isin in prices:
-                raise ValidationError(f"{isin.code} is in two price files")
-            prices[isin] = PriceSeries.from_price_data(data, column)
+            source = None if price_mapping.source is None else price_mapping.source.key
+            given = _Prices(source, PriceSeries.from_price_data(data, column))
+            found.setdefault(Isin(column), []).append(given)
         price_provenance.append(provenance)
         price_dates |= {d.date() for d in data.dataset.data.index}
-    first = min(t.trade_date for t in imported.transactions)
-    dates = sorted(d for d in price_dates if d >= first)
-    if not dates:
-        raise ValidationError("no price dates on or after the first transaction")
+    prices = {isin: _one_series(isin, parts) for isin, parts in found.items()}
+    flows = external_flows_by_date(history)
+    dates = valuation_dates(
+        price_dates, flows, first=min(t.trade_date for t in imported.transactions)
+    )
     valuation = value_portfolio(
         history, prices, to_base, dates=dates, max_price_age_days=settings.max_price_age_days
     )
     instruments = {i.isin: i for i in load_instruments(files["instruments"])}
-    twr = time_weighted_returns(
-        valuation, external_flows_by_date(history), flow_timing=settings.timing
-    )
+    twr = time_weighted_returns(valuation, flows, flow_timing=settings.timing)
     return ValuedPortfolio(
         imported=imported,
         history=history,
@@ -192,6 +235,12 @@ def read_portfolio(context: RunContext, settings: ValueSettings) -> ValuedPortfo
         fx_description=fx_description,
         price_provenance=price_provenance,
         fx_provenance=fx_provenance,
+        price_notes=tuple(
+            f"{isin.code}: its prices come from {len(parts)} files of the same source, joined "
+            "where they agree."
+            for isin, parts in sorted(found.items(), key=lambda item: item[0].code)
+            if len(parts) > 1
+        ),
     )
 
 

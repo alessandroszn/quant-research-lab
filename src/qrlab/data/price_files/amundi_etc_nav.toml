@@ -1,0 +1,30 @@
+# Mapping for the NAV history of an Amundi ETC (gold), the official NAV (design note 22.20).
+#
+# The same file and the same rules as amundi_nav.toml, except the name of the sheet: "Serie
+# storica dei prezzi" in the one ETC file seen on 2026-12-19. Read that file's notes first.
+#
+# REPLACE the instrument below (a made-up ISIN) with your ETC's ISIN, as in instruments.toml, and
+# the currency with the file's "Valuta di riferimento".
+
+source = "amundi"             # the source whose terms were read (design note 15.3)
+file_format = "xlsx_values"
+sheet = "Serie storica dei prezzi"
+skip_rows = 26
+end_at_blank_row = true       # the source line and the notices after the table
+date_column = "Data"
+date_format = "%d/%m/%Y"
+decimal_separator = "."
+thousands_separator = ""
+value_affixes = []
+missing_tokens = []           # none seen; an unexpected token stops the import
+currency = "USD"
+frequency = "daily"
+
+[states]                      # what the file says of its own fund (design note 22.20)
+isin = { label = "Codice ISIN" }
+currency = { label = "Valuta di riferimento" }
+name = { label = "Nome del fondo" }
+
+[columns."NAV ufficiale"]
+instrument = "LU0000000013"
+price_type = "nav"
