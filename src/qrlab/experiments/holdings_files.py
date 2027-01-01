@@ -18,7 +18,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import tomli_w
 
@@ -180,7 +180,9 @@ def read_holdings_choices(folder: Path) -> dict[str, HoldingsChoice]:
             raise ValidationError(f"{HOLDINGS_FILE}: [{code}] needs exactly {sorted(_KEYS)}")
         file = str(raw["file"])
         parts = file.split("/")
-        if len(parts) != 2 or parts[0] != HOLDINGS_FOLDER or parts[1] != Path(parts[1]).name:
+        # A backslash is a folder on Windows and part of a name elsewhere: refused everywhere.
+        name = PureWindowsPath(parts[-1]).name
+        if len(parts) != 2 or parts[0] != HOLDINGS_FOLDER or parts[1] != name:
             raise ValidationError(f"{HOLDINGS_FILE}: [{code}] file must be in {HOLDINGS_FOLDER}/")
         if type(raw["as_of"]) is not date:
             raise ValidationError(f"{HOLDINGS_FILE}: [{code}] as_of must be a date")

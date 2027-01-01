@@ -219,6 +219,7 @@ def test_files_that_can_no_longer_be_used(tmp_path: Path) -> None:
     [
         (('name = "TESTETFMI Historical price"', 'title = "x"'), "needs exactly"),
         (("prices/", "../"), "must be in prices/"),
+        (("prices/", "prices/..\\\\"), "must be in prices/"),  # a folder on Windows only
         (("first = 2026-12-16", 'first = "x"'), "must be dates"),
         (("sha256", "digest"), "a file of"),
         ((X, "IE0000000013"), "ISIN"),
