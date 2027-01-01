@@ -37,7 +37,8 @@ TIMINGS = ROOT / ".test-timings.json"
 SPLIT_SECONDS = 20.0  # a file longer than this is split into parts of about this length
 BATCH_SECONDS = 12.0  # short files go together: starting pytest costs a few seconds
 UNKNOWN_SECONDS = 4.0  # a file never timed
-PYTEST = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider")
+PYTEST = (sys.executable, "-P", "-m", "pytest", "-q", "-p", "no:cacheprovider")
+"""``-P`` leaves the current folder off Python's path, as ``uv run pytest`` and GitHub do."""
 
 
 @dataclass(frozen=True)

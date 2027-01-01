@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import qrlab.experiments.ledger as ledger_module
+from ledger_writer import add_trials
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.ledger import (
     LEDGER,
@@ -22,13 +23,6 @@ from qrlab.experiments.ledger import (
 )
 
 
-def _add(folder: str, writer: int, lines: int) -> None:
-    for number in range(lines):
-        append_trial(Path(folder), name=f"run-{writer}", config_sha256=f"{writer}-{number}",
-                     status="success", when="2026-12-31T10:00:00+00:00")  # fmt: skip
-        count_trials(Path(folder), "run-0")  # a reader among the writers
-
-
 def _record(folder: Path, name: str, sha: str, finished: str = "2026-12-31T09:00:00+00:00") -> None:
     folder.mkdir(parents=True)
     content = {"experiment": {"name": name}, "config": {"sha256": sha},
@@ -39,7 +33,7 @@ def _record(folder: Path, name: str, sha: str, finished: str = "2026-12-31T09:00
 @pytest.mark.integration
 def test_eight_writers_at_once_leave_200_whole_lines(tmp_path: Path) -> None:
     context = multiprocessing.get_context("spawn")
-    writers = [context.Process(target=_add, args=(str(tmp_path), w, 25)) for w in range(8)]
+    writers = [context.Process(target=add_trials, args=(str(tmp_path), w, 25)) for w in range(8)]
     for writer in writers:
         writer.start()
     for writer in writers:
@@ -54,7 +48,7 @@ def test_eight_writers_at_once_leave_200_whole_lines(tmp_path: Path) -> None:
 
 
 def test_a_cut_line_is_named_and_never_skipped(tmp_path: Path) -> None:
-    _add(str(tmp_path), 0, 2)
+    add_trials(str(tmp_path), 0, 2)
     path = tmp_path / LEDGER
     with path.open("ab") as handle:
         handle.write(b'0"}\n')
@@ -75,7 +69,7 @@ def test_a_line_left_without_its_end_does_not_spoil_the_next(tmp_path: Path) -> 
 
 
 def test_the_repair_keeps_the_old_file_and_puts_back_what_the_records_know(tmp_path: Path) -> None:
-    _add(str(tmp_path), 0, 1)
+    add_trials(str(tmp_path), 0, 1)
     path = tmp_path / LEDGER
     with path.open("ab") as handle:
         handle.write(b'{"config_sha256": "lost\n\xff\n')
