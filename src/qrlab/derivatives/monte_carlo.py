@@ -42,6 +42,7 @@ import zlib
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Literal
 
 import numpy as np
@@ -49,7 +50,7 @@ from scipy.special import ndtri
 from scipy.stats import norm, qmc
 from scipy.stats import t as student_t
 
-from qrlab.core.errors import ValidationError
+from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.derivatives.contracts import (
     ExerciseStyle,
     OptionContract,
@@ -86,6 +87,12 @@ MAX_CELLS = 2**23
 """At most this many normals in one value (paths x steps x replications), refused before any
 is drawn."""
 _SOBOL_BITS = 30  # SciPy's default resolution: points are k / 2**30
+_SOBOL_START = (
+    (0.0, 0.5, 0.75, 0.25, 0.375, 0.875, 0.625, 0.125),
+    (0.0, 0.5, 0.25, 0.75, 0.375, 0.875, 0.125, 0.625),
+    (0.0, 0.5, 0.25, 0.75, 0.625, 0.125, 0.875, 0.375),
+)
+"""The first eight unscrambled Sobol points on three axes (Joe and Kuo's numbers, by hand)."""
 Cash = Sequence[tuple[float, float]]
 
 
@@ -187,6 +194,18 @@ def pseudo_normals(rng: np.random.Generator, paths: int, dimensions: int) -> np.
     return np.asarray(rng.standard_normal((paths, dimensions)), dtype=float)
 
 
+@cache
+def _check_sobol_table() -> None:
+    """Refuse to go on when SciPy cannot read its table of Sobol direction numbers.
+
+    SciPy then prints a warning and returns points that are all zero: wrong prices with no
+    error. It happened in a packaged program that lacked the file. Checked once per process.
+    """
+    start = qmc.Sobol(d=len(_SOBOL_START), scramble=False).random_base2(3)
+    if not np.array_equal(start, np.transpose(_SOBOL_START)):
+        raise QrlabError("SciPy's table of Sobol points is missing or damaged: reinstall")
+
+
 def sobol_normals(rng: np.random.Generator, points: int, dimensions: int) -> np.ndarray:
     """Return one scrambling of ``points`` Sobol points as standard normals.
 
@@ -196,6 +215,7 @@ def sobol_normals(rng: np.random.Generator, points: int, dimensions: int) -> np.
     if points < 1 or points & (points - 1):
         raise ValidationError(f"Sobol points must be a power of two, got {points}")
     _cells(points, dimensions)
+    _check_sobol_table()
     engine = qmc.Sobol(d=dimensions, scramble=True, bits=_SOBOL_BITS, rng=rng)
     uniform = engine.random_base2(int(math.log2(points))) + 2.0 ** -(_SOBOL_BITS + 1)
     return np.asarray(ndtri(uniform), dtype=float)

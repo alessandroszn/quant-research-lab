@@ -11,7 +11,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
 ROOT = Path(SPECPATH).parent  # noqa: F821 - SPECPATH is defined by PyInstaller
 
@@ -19,6 +19,9 @@ ROOT = Path(SPECPATH).parent  # noqa: F821 - SPECPATH is defined by PyInstaller
 # their metadata a frozen run would fail.
 METADATA = ["quant-research-lab", "numpy", "pandas", "scipy", "statsmodels", "matplotlib"]
 datas = [item for name in METADATA for item in copy_metadata(name)]
+# SciPy's table of Sobol direction numbers. PyInstaller's own hooks miss it, and without it
+# SciPy only prints a warning and returns points that are all zero.
+datas += collect_data_files("scipy.stats", includes=["_sobol_direction_numbers.npz"])
 # The window's icon (design note 12.4), next to the app's modules as in the source tree.
 datas.append((str(ROOT / "src" / "qrlab_app" / "resources" / "qrlab.png"), "qrlab_app/resources"))
 # The Tabler outline icons and their MIT licence (design note 14.6b, step R1).
