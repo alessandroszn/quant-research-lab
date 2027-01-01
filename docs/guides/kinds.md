@@ -125,8 +125,17 @@ implement them are not.
 | `tax(country = it).custody` | map of variant | no | keys: text | Per account, where it is held, for the stamp duty and the IVAFE. Absent: no wealth taxes. |
 | `tax(country = it).custody.<key>.where` | choice | yes | `italy`, `abroad`, `abroad_privileged` | Selects the fields below. |
 | `tax(country = it).custody.<key>(where = italy).statements` | choice | yes | `year`, `quarter`, `month` | How often the intermediary sends statements: year, quarter or month. |
+| `tax(country = it).custody.<key>(where = italy).cash` | table | no |  | Only if it is also a current account: the fixed 34.20 euro a year, not due when the average balances with the bank are 5,000 euro or less. Absent: its cash is not computed. |
+| `tax(country = it).custody.<key>(where = italy).cash.bank` | text | yes |  | The bank's name: accounts with the same name share the 5,000 euro limit. |
+| `tax(country = it).custody.<key>(where = italy).cash.statements` | choice | yes | `year`, `quarter`, `month` | How often the intermediary sends statements: year, quarter or month. |
 | `tax(country = it).custody.<key>(where = abroad).share` | number | yes | fraction; > 0 and ≤ 1 | The investor's share of the account, above 0 and up to 1. |
+| `tax(country = it).custody.<key>(where = abroad).cash` | table | no |  | Only if it is also a current account: the fixed 34.20 euro a year, not due when the average balances with the bank are 5,000 euro or less. Absent: its cash is not computed. |
+| `tax(country = it).custody.<key>(where = abroad).cash.bank` | text | yes |  | The bank's name: accounts with the same name share the 5,000 euro limit. |
+| `tax(country = it).custody.<key>(where = abroad).foreign_wealth_tax` | map of number | no | keys: integer | Per year, the wealth tax paid abroad on this account, in euro (deducted from the IVAFE). |
 | `tax(country = it).custody.<key>(where = abroad_privileged).share` | number | yes | fraction; > 0 and ≤ 1 | The investor's share of the account, above 0 and up to 1. |
+| `tax(country = it).custody.<key>(where = abroad_privileged).cash` | table | no |  | Only if it is also a current account: the fixed 34.20 euro a year, not due when the average balances with the bank are 5,000 euro or less. Absent: its cash is not computed. |
+| `tax(country = it).custody.<key>(where = abroad_privileged).cash.bank` | text | yes |  | The bank's name: accounts with the same name share the 5,000 euro limit. |
+| `tax(country = it).custody.<key>(where = abroad_privileged).foreign_wealth_tax` | map of number | no | keys: integer | Per year, the wealth tax paid abroad on this account, in euro (deducted from the IVAFE). |
 | `tax(country = ch).marginal_rate` | number | yes | fraction; ≥ 0 and < 1 | Marginal income tax rate, in [0, 1). |
 | `tax(country = ch).wealth_tax_rate` | number | yes | fraction; ≥ 0 and < 1 | Wealth tax rate, in [0, 1). |
 | `tax(country = ch).net_income` | map of number | yes | keys: integer; may be empty | Net income by year (year = amount), for the safe-haven check; may be empty. |

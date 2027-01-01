@@ -186,16 +186,13 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Cost by lots in projections and backtests | 20.5 | Both keep one average cost per asset. FIFO or LIFO needs the lots of every path. |
 | British matching rules and the American wash-sale rule | 20.5 | United Kingdom: same day, then the next 30 days, then an average-cost pool. United States: a loss is deferred when the same security is bought back within 30 days. Neither fits the configurable model's settings. |
 | Italian *piani di risparmio* (PIR) | 20.5 | First in, first out at the average cost of each purchase year (D.Lgs. 117/2026, art. 209, comma 11), with the five-year holding rule. |
+| The closing date of a cash account | 20.1 Stamp duty on cash | An account counts as open until the end of the year, because the ledger has no closing. A `closed` date in `custody` would stop its days and its average there. |
 
 ## Moved into the roadmap
 
 | Idea | Raised in | Phase | Notes |
 |---|---|---|---|
 | Expected-shortfall backtests and Basel zones in the portfolio report | 11.4, 16.1 EVT | 20.4 | Since 19.1 the kind `risk_report` has both: Acerbi and Székely (2014) test ES itself, and the zones classify the VaR exceptions. The portfolio report has them since 20.4. |
-| Stamp duty and IVAFE from 2027 | 11.3 | 20.1 | The testo unico D.Lgs. 123/2025 applies from 1 January 2027 (D.L. 200/2025); its articles must be checked before those years are computed. |
-| Italian stamp duty and IVAFE on cash | 11.3 | 20.2 | The fixed €34.20 on current accounts and savings books (Italy and abroad) depends on average balances by account, which the ledger does not hold. |
-| The foreign wealth-tax credit in the IVAFE | 11.3 | 20.2 | A wealth tax paid abroad on the same products is deducted up to the IVAFE; it needs a per-year input. |
-| The Agenzia's monthly average rates for the IVAFE | 11.3 | 20.2 | The return converts foreign values at the provvedimento's monthly averages; the report uses the ECB rate of the day. |
 | A benchmark for each asset class, with a Brinson attribution | 11.2, 20.3 | — | The composite benchmark is done (20.3). `qrlab.attribution` has Brinson's model; the report would need each fund's class and the benchmark's return in each. |
 | A yearly cost, bands, short or leveraged components in the benchmark | 20.3 | — | The composite pays no cost and holds positive weights only. |
 | Capture ratios in the lab's comparisons | 20.3 | — | The portfolio report shows them; the lab's candidates have no benchmark of their own. |

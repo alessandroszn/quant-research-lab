@@ -1,11 +1,14 @@
 """Italian stamp duty and IVAFE (design note 11.3), with hand values.
 
-Stamp duty (2 per mille, days / 365, rounded to €0.10 down up to €0.05, minimum €1):
+Stamp duty (2 per mille, days / days of the year, rounded to the cent and then to €0.10, down
+up to €0.05, minimum €1; circolare 48/E divides 2012 by 366 and prints both roundings):
 
 - €10,000 held all of 2025 on yearly statements: 0.002 x 10,000 = €20.00;
 - the same on quarterly statements: 20 x 90/365 = 4.93 -> 4.90, 20 x 91/365 = 4.99 -> 5.00,
   20 x 92/365 = 5.04 -> 5.00 twice: €19.90;
-- an account opened on 2 December 2024: 20 x 30/365 = 1.64 -> 1.60;
+- €40,000 on quarterly statements in 2024: 80 x 91/366 = 19.89 -> 19.90 twice, 80 x 92/366 =
+  20.11 -> 20.10 twice: €80.00;
+- an account opened on 2 December 2024: 20 x 30/366 = 1.64 -> 1.60;
 - an account opened on 20 December 2025 with €1,000: 2 x 12/365 = 0.07 -> 0.10 -> €1.00.
 
 IVAFE (0.20 %, days held / days of the year, ownership share):
@@ -96,6 +99,39 @@ def test_stamp_duty_quarterly() -> None:
     assert result.years[-1].stamp_duty == Decimal("19.90")  # type: ignore[attr-defined]
 
 
+def test_stamp_duty_in_a_leap_year() -> None:
+    txs = [_deposit(date(2023, 12, 1)), _buy(date(2023, 12, 1), "800", "50")]
+    ends = [date(2023, 12, 31), date(2024, 3, 31), date(2024, 6, 30), date(2024, 9, 30),
+            date(2024, 12, 31)]  # fmt: skip
+    quarterly = {"main": Custody(Where.ITALY, Statements.QUARTER, None)}
+    result = _run(txs, {date(2023, 12, 1): 50.0} | dict.fromkeys(ends, 50.0), custody=quarterly,
+                  as_of=date(2024, 12, 31))  # fmt: skip
+    amounts = [i.amount for i in _items(result, 2024, "stamp_duty")]  # type: ignore[attr-defined]
+    assert amounts == [Decimal("19.90"), Decimal("19.90"), Decimal("20.10"), Decimal("20.10")]
+
+
+@pytest.mark.parametrize(
+    ("value", "rate", "days", "year_days", "cents", "duty"),
+    [
+        # circolare 48/E, examples 9, 10 and 13: 1 per mille in 2012, 1.5 in 2013
+        (40000, "0.001", 91, 366, "9.95", "9.90"),
+        (40000, "0.001", 92, 366, "10.05", "10.00"),
+        (40000, "0.001", 184, 366, "20.11", "20.10"),
+        (50000, "0.001", 91, 366, "12.43", "12.40"),
+        (50000, "0.001", 92, 366, "12.57", "12.60"),
+        (10000, "0.0015", 91, 365, "3.74", "3.70"),
+        (10000, "0.0015", 92, 365, "3.78", "3.80"),
+        (10000, "0.0015", 184, 365, "7.56", "7.60"),
+    ],
+)
+def test_the_printed_examples_of_the_circular(
+    value: int, rate: str, days: int, year_days: int, cents: str, duty: str
+) -> None:
+    raw = Decimal(rate) * value * days / year_days
+    assert raw.quantize(Decimal("0.01")) == Decimal(cents)
+    assert round_stamp_duty(raw) == Decimal(duty)
+
+
 def test_monthly_periods_and_the_minimum() -> None:
     txs = [_deposit(date(2025, 12, 20)), _buy(date(2025, 12, 20), "20", "50")]
     monthly = {"main": Custody(Where.ITALY, Statements.MONTH, None)}
@@ -111,7 +147,9 @@ def test_monthly_periods_and_the_minimum() -> None:
         ("3.7397", "3.70"),
         ("3.7808", "3.80"),
         ("4.05", "4.00"),
-        ("4.0501", "4.10"),
+        ("4.0501", "4.00"),  # 4.05 to the cent first
+        ("4.0550", "4.10"),
+        ("10.0546", "10.00"),  # example 9 of the circular: (10,05) 10
         ("0", "0.00"),
     ],
 )
@@ -187,10 +225,10 @@ def test_a_split_scales_the_lot() -> None:
 # ------------------------------------------------------------------------------ the years
 def test_years_outside_the_checked_rules_are_not_computed() -> None:
     txs = [_deposit(date(2013, 12, 2)), _buy(date(2013, 12, 2), "10", "50")]
-    prices = {date(2013, 12, 2): 50.0} | {date(y, 12, 31): 50.0 for y in range(2013, 2028)}
-    result = _run(txs, prices, custody=ITALY, as_of=date(2028, 3, 1))
-    assert result.not_computed == (2013, 2027)  # type: ignore[attr-defined]
-    assert [y.year for y in result.years] == list(range(2014, 2027))  # type: ignore[attr-defined]
+    prices = {date(2013, 12, 2): 50.0} | {date(y, 12, 31): 50.0 for y in range(2013, 2029)}
+    result = _run(txs, prices, custody=ITALY, as_of=date(2029, 3, 1))
+    assert result.not_computed == (2013, 2028)  # type: ignore[attr-defined]
+    assert [y.year for y in result.years] == list(range(2014, 2028))  # type: ignore[attr-defined]
     current = _run(txs, prices, custody=ITALY, as_of=date(2025, 12, 30))
     assert current.years[-1].year == 2024  # type: ignore[attr-defined]  # 2025 has not ended
 

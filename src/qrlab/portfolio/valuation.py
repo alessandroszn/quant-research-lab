@@ -13,6 +13,8 @@ not change (design note 22.21).
 
 from __future__ import annotations
 
+import calendar
+import copy
 from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -116,6 +118,49 @@ class EcbConverter:
         """Convert ``amount`` to the base currency at the rate of ``on``."""
         in_eur = amount.amount / self._rate(amount.currency, on)
         return Money(in_eur * self._rate(self._base, on), self._base)
+
+    def at_monthly_average(self, amount: Money, on: date) -> Money:
+        """Convert ``amount`` at the mean of the daily rates of the month of ``on``.
+
+        The Agenzia delle Entrate's monthly rates for the main currencies are this mean,
+        published with four or five decimals (design note 20.1); here it is not rounded.
+        Raises when the rates do not cover the month within ``max_age_days`` of both its ends,
+        or miss a day in between.
+        """
+        in_eur = amount.amount / self._monthly(amount.currency, on)
+        return Money(in_eur * self._monthly(self._base, on), self._base)
+
+    def unrecorded(self) -> EcbConverter:
+        """Return a copy whose carried-forward rates do not join :attr:`stale_uses`.
+
+        For daily balances, where every weekend uses Friday's rate; ``max_age_days`` still holds.
+        """
+        out = copy.copy(self)
+        out._stale = []
+        return out
+
+    def _monthly(self, currency: Currency, on: date) -> Decimal:
+        if currency == _EUR:
+            return Decimal(1)
+        if currency.code not in self._fx.columns:
+            raise DataNotFoundError(f"no ECB rate for {currency.code}")
+        first = on.replace(day=1)
+        last = on.replace(day=calendar.monthrange(on.year, on.month)[1])
+        rates = self._fx[currency.code].loc[pd.Timestamp(first) : pd.Timestamp(last)]
+        days = [pd.Timestamp(d).date() for d in rates.index]
+        covered = (
+            bool(days)
+            and (days[0] - first).days <= self._max_age
+            and (last - days[-1]).days <= self._max_age
+            and not rates.isna().any()
+        )
+        if not covered:
+            raise DataNotFoundError(
+                f"no {currency.code} average of {on:%Y-%m}: the ECB file does not cover the "
+                f"whole month within {self._max_age} days of its first and last day"
+            )
+        # repr() gives the published digits, as in _latest.
+        return sum((Decimal(repr(float(r))) for r in rates), Decimal(0)) / len(days)
 
     def _rate(self, currency: Currency, on: date) -> Decimal:
         if currency == _EUR:

@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Stamp duty and IVAFE: 2027, cash, the foreign credit and the monthly rates** (steps 20.1 and
+  20.2, design note `docs/design/20.1-wealth-taxes-2027-and-cash.md`).
+  - **2027 is computed.** The testo unico D.Lgs. 123/2025 keeps the same rules for a natural
+    person, and the published 2027 budget law (L. 242/2026) changes the duty of companies only. The
+    report names its articles.
+  - **Current accounts:** an optional `cash` in an account's `custody` computes the fixed €34.20
+    a year, from the average balance of the ledger's daily cash. Nothing is due up to €5,000 with
+    one bank. The report shows each average, to compare with the bank's.
+  - **A wealth tax paid abroad:** an optional `foreign_wealth_tax` (year = euro) lowers the IVAFE
+    of that account, before the €12 threshold.
+  - **The IVAFE on securities now uses the monthly average rate,** as the tax return asks:
+    `EcbConverter.at_monthly_average`, the mean of the ECB's daily rates. It changes past
+    results by little (0.35 % for dollars in December 2025).
+  - **`wealth_tax_years.csv` gains four columns at the end:** `stamp_duty_cash`, `ivafe_cash`,
+    `credit` and `ivafe_net`. `ivafe_payable` is now after the credit. Without `custody` nothing
+    changes. No new dependency.
+  - **Fixed, by cents:** the stamp duty of quarterly and monthly statements, and of accounts
+    opened during the year, divides by 366 in leap years, and is rounded to the cent before the
+    €0.10. The examples of circolare 48/E of 2012 are now tests.
 - **Faster runs, clearer pages, more data** (step 22.22, design note `docs/design/22.22-faster-clearer-richer.md`).
   - **A process waits, ready,** in the app: short analyses answer in 0.1 to 1.1 s instead of 3 to 5. The results are the
     same, byte for byte. A setting turns it off.

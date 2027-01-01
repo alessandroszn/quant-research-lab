@@ -659,6 +659,50 @@ _PROJECTION = table(
 )
 
 # --------------------------------------------------------------------------- tax
+_STATEMENTS = choice(
+    "statements",
+    "How often the intermediary sends statements: year, quarter or month.",
+    "Ogni quanto l'intermediario invia gli estratti: year, quarter o month.",
+    tuple(s.value for s in Statements),
+)
+_BANK = text(
+    "bank",
+    "The bank's name: accounts with the same name share the 5,000 euro limit.",
+    "Il nome della banca: i conti con lo stesso nome condividono il limite di 5.000 euro.",
+)
+_CASH_HELP = (
+    "Only if it is also a current account: the fixed 34.20 euro a year, not due when the average "
+    "balances with the bank are 5,000 euro or less. Absent: its cash is not computed.",
+    "Solo se è anche un conto corrente: i 34,20 euro fissi l'anno, non dovuti se le giacenze "
+    "medie presso la banca non superano 5.000 euro. Assente: la liquidità non è calcolata.",
+)
+_ABROAD = (
+    number(
+        "share",
+        "The investor's share of the account, above 0 and up to 1.",
+        "La quota del conto dell'investitore, sopra 0 e fino a 1.",
+        minimum=0.0,
+        maximum=1.0,
+        open_minimum=True,
+        unit=_FRACTION,
+    ),
+    table("cash", *_CASH_HELP, (_BANK,), required=False),
+    mapping(
+        "foreign_wealth_tax",
+        "Per year, the wealth tax paid abroad on this account, in euro (deducted from the IVAFE).",
+        "Per anno, la patrimoniale pagata all'estero su questo conto, in euro (si detrae "
+        "dall'IVAFE).",
+        FieldKind.INTEGER,
+        number(
+            "amount",
+            "The amount paid for that year, in euro.",
+            "L'importo pagato per quell'anno, in euro.",
+            minimum=0.0,
+            unit="EUR",
+        ),
+        required=False,
+    ),
+)
 _ITALY = (
     choice(
         "regime",
@@ -694,35 +738,11 @@ _ITALY = (
             "where",
             {
                 Where.ITALY.value: (
-                    choice(
-                        "statements",
-                        "How often the intermediary sends statements: year, quarter or month.",
-                        "Ogni quanto l'intermediario invia gli estratti: year, quarter o month.",
-                        tuple(s.value for s in Statements),
-                    ),
+                    _STATEMENTS,
+                    table("cash", *_CASH_HELP, (_BANK, _STATEMENTS), required=False),
                 ),
-                Where.ABROAD.value: (
-                    number(
-                        "share",
-                        "The investor's share of the account, above 0 and up to 1.",
-                        "La quota del conto dell'investitore, sopra 0 e fino a 1.",
-                        minimum=0.0,
-                        maximum=1.0,
-                        open_minimum=True,
-                        unit=_FRACTION,
-                    ),
-                ),
-                Where.ABROAD_PRIVILEGED.value: (
-                    number(
-                        "share",
-                        "The investor's share of the account, above 0 and up to 1.",
-                        "La quota del conto dell'investitore, sopra 0 e fino a 1.",
-                        minimum=0.0,
-                        maximum=1.0,
-                        open_minimum=True,
-                        unit=_FRACTION,
-                    ),
-                ),
+                Where.ABROAD.value: _ABROAD,
+                Where.ABROAD_PRIVILEGED.value: _ABROAD,
             },
         ),
         required=False,

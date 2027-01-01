@@ -251,6 +251,58 @@ def test_ivafe_by_hand_in_english(tmp_path: Path) -> None:
     assert "total is 12 euro or less." in html  # the apostrophe is escaped in HTML
 
 
+# Design 20.1: €8,000 come in on 2 January 2025 and €2,000 buy the ETF: 6,000 stay all year.
+# Cash abroad: 34.20 x 364/365 = 34.11; with the ETF's 3.99 the IVAFE is 38.10, and 30.00 paid
+# abroad leave 8.10, which is not above 12. In Italy a yearly statement: 34.11 too.
+@pytest.mark.parametrize(
+    ("custody", "taxes", "years"),
+    [
+        (
+            ABROAD_CUSTODY + 'cash = { bank = "Broker" }\nforeign_wealth_tax = { 2025 = 30.0 }\n',
+            ["ivafe", "ivafe_cash"],
+            [0.0, 3.99, 0.0, 0.0, 34.11, 30.0, 8.10],
+        ),
+        (
+            ITALY_CUSTODY + 'cash = { bank = "Bank", statements = "year" }\n',
+            ["stamp_duty", "stamp_duty_cash"],
+            [4.0, 0.0, 0.0, 34.11, 0.0, 0.0, 0.0],
+        ),
+    ],
+)
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_cash_and_the_foreign_credit(
+    tmp_path: Path, custody: str, taxes: list[str], years: list[float], language: str
+) -> None:
+    config = _held(tmp_path, custody)
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace('language = "it"', f'language = "{language}"'), encoding="utf-8")
+    export = tmp_path / "export.csv"
+    rows = export.read_text(encoding="utf-8")
+    export.write_text(rows.replace("EUR;2.000,00", "EUR;8.000,00"), encoding="utf-8")
+    record, out = _run(config)
+    assert record["status"] == "success", record["error"]
+    items = pd.read_csv(out / "wealth_tax_items.csv")
+    assert items["tax"].tolist() == taxes
+    assert items["value"].tolist() == pytest.approx([2000.0, 6000.0])
+    assert pd.isna(items["rate"].iloc[1])
+    assert items["amount"].iloc[1] == pytest.approx(34.11)
+    table = pd.read_csv(out / "wealth_tax_years.csv")
+    assert table.columns.tolist() == [
+        "year", "stamp_duty", "ivafe", "ivafe_payable", "stamp_duty_cash", "ivafe_cash", "credit",
+        "ivafe_net",
+    ]  # fmt: skip
+    assert table.iloc[0, 1:].tolist() == pytest.approx(years)
+    html = (out / "report.html").read_text(encoding="utf-8")
+    abroad = "ivafe" in taxes
+    names = {
+        "it": ("Conti correnti: conto-principale", "Bollo sui conti", "una convenzione riserva"),
+        "en": ("Current accounts: conto-principale", "Stamp duty, cash", "when a tax treaty"),
+    }[language]
+    assert names[0] in html
+    assert names[1] in html
+    assert (names[2] in html) == abroad
+
+
 @pytest.mark.parametrize(
     ("custody", "match"),
     [
@@ -258,6 +310,8 @@ def test_ivafe_by_hand_in_english(tmp_path: Path) -> None:
          r"accounts are held: \['conto-principale'\]"),
         ('\n[parameters.tax.custody."conto-principale"]\nwhere = "abroad"\n',
          r"missing \['share'\]"),
+        (ITALY_CUSTODY + 'cash = { bank = "Bank" }\n', "statements"),
+        (ABROAD_CUSTODY + "foreign_wealth_tax = { 2031 = 5.0 }\n", "2031"),
     ],
 )  # fmt: skip
 def test_custody_errors(tmp_path: Path, custody: str, match: str) -> None:

@@ -18,6 +18,7 @@ from qrlab.tax.italy import (
     italian_tax_report,
 )
 from qrlab.tax.italy_wealth import (
+    CashAccount,
     Custody,
     Statements,
     WealthItem,
@@ -47,6 +48,7 @@ __all__ = [
     "ITALY",
     "REGIMES",
     "SWITZERLAND",
+    "CashAccount",
     "Category",
     "ColumnKind",
     "CostMethod",
