@@ -1094,7 +1094,9 @@ qrlab.portfolio.Contributions  class(returns: 'pd.Series', parts: 'pd.DataFrame'
 qrlab.portfolio.Cost  class(trade_date: 'date', account: 'str', kind: 'TransactionKind', amount_base: 'Decimal') -> None
 qrlab.portfolio.CurrencyEffect  class(local_return: 'float', fx_return: 'float', base_return: 'float', fx_effect: 'float') -> None
 qrlab.portfolio.EcbConverter  class(fx: 'Dataset', *, base: 'Currency', max_age_days: 'int') -> 'None'
+qrlab.portfolio.EcbConverter.at_monthly_average  method(amount: 'Money', on: 'date') -> 'Money'
 qrlab.portfolio.EcbConverter.stale_uses  property
+qrlab.portfolio.EcbConverter.unrecorded  method() -> 'EcbConverter'
 qrlab.portfolio.ExternalFlow  class(trade_date: 'date', account: 'str', kind: 'TransactionKind', amount_base: 'Decimal') -> None
 qrlab.portfolio.FlowTiming  enum
 qrlab.portfolio.FlowTiming.START_OF_DAY  member = 'start_of_day'
@@ -1374,6 +1376,7 @@ qrlab.stats.studentized_bootstrap_pvalue  function(statistic: 'float', draws: 'n
 qrlab.stats.two_way_fixed_effects_ols  function(y: 'pd.Series', x: 'pd.DataFrame', *, entity: 'pd.Series', time: 'pd.Series', cluster: 'pd.Series', tol: 'float' = 1e-12, max_iterations: 'int' = 10000) -> 'PanelResult'
 qrlab.stats.wald  function(result: 'PanelResult', restrictions: 'pd.DataFrame', values: 'pd.Series | None' = None) -> 'WaldTest'
 qrlab.tax.CUSTOM  constant CustomRegime
+qrlab.tax.CashAccount  class(bank: 'str', statements: 'Statements | None') -> None
 qrlab.tax.Category  enum
 qrlab.tax.Category.CAPITAL_INCOME  member = 'redditi_di_capitale'
 qrlab.tax.Category.OTHER_INCOME  member = 'redditi_diversi'
@@ -1392,7 +1395,8 @@ qrlab.tax.CostMethod.AVERAGE  member = 'average'
 qrlab.tax.CostMethod.FIFO  member = 'fifo'
 qrlab.tax.CostMethod.LIFO  member = 'lifo'
 qrlab.tax.CostMethod.SPECIFIC  member = 'specific'
-qrlab.tax.Custody  class(where: 'Where', statements: 'Statements | None', share: 'Decimal | None') -> None
+qrlab.tax.Custody  class(where: 'Where', statements: 'Statements | None', share: 'Decimal | None', cash: 'CashAccount | None' = None, foreign_wealth_tax: 'tuple[tuple[int, Decimal], ...]' = ()) -> None
+qrlab.tax.Custody.foreign_wealth_tax  attribute tuple = []
 qrlab.tax.CustomRegime  class(inherited)
 qrlab.tax.CustomRegime.country  attribute str = 'custom'
 qrlab.tax.CustomRegime.keys  attribute frozenset = ['description', 'exempt_after_months', 'gains_allowance', 'gains_rate', 'income_rate', 'loss_carry_years', 'losses', 'wealth_tax_rate']
@@ -1459,9 +1463,14 @@ qrlab.tax.TaxReport  class(country: 'str', as_of: 'date', checked_on: 'date', so
 qrlab.tax.TaxReport.title  attribute str = 'tax_title'
 qrlab.tax.TaxTable  class(title: 'str', columns: 'tuple[TaxColumn, ...]', rows: 'tuple[tuple[Cell, ...], ...]', file: 'str | None' = None, index: 'str | None' = None, note: 'str | None' = None, shown_when_empty: 'bool' = True) -> None
 qrlab.tax.TaxTable.shown_when_empty  attribute bool = True
-qrlab.tax.WealthItem  class(year: 'int', account: 'str', tax: 'str', holding: 'Isin | None', period_end: 'date', value: 'Decimal', days: 'int', rate: 'Decimal', amount: 'Decimal') -> None
-qrlab.tax.WealthTaxes  class(items: 'tuple[WealthItem, ...]', years: 'tuple[WealthYear, ...]', not_computed: 'tuple[int, ...]' = <factory>) -> None
-qrlab.tax.WealthYear  class(year: 'int', stamp_duty: 'Decimal', ivafe: 'Decimal', ivafe_payable: 'Decimal') -> None
+qrlab.tax.WealthItem  class(year: 'int', account: 'str', tax: 'str', holding: 'Isin | None', period_end: 'date', value: 'Decimal', days: 'int', rate: 'Decimal | None', amount: 'Decimal') -> None
+qrlab.tax.WealthTaxes  class(items: 'tuple[WealthItem, ...]', years: 'tuple[WealthYear, ...]', not_computed: 'tuple[int, ...]' = <factory>, cash_accounts: 'tuple[str, ...]' = ()) -> None
+qrlab.tax.WealthTaxes.cash_accounts  attribute tuple = []
+qrlab.tax.WealthYear  class(year: 'int', stamp_duty: 'Decimal', ivafe: 'Decimal', ivafe_payable: 'Decimal', stamp_duty_cash: 'Decimal' = Decimal('0'), ivafe_cash: 'Decimal' = Decimal('0'), credit: 'Decimal' = Decimal('0')) -> None
+qrlab.tax.WealthYear.credit  attribute Decimal
+qrlab.tax.WealthYear.ivafe_cash  attribute Decimal
+qrlab.tax.WealthYear.ivafe_net  property
+qrlab.tax.WealthYear.stamp_duty_cash  attribute Decimal
 qrlab.tax.Where  enum
 qrlab.tax.Where.ITALY  member = 'italy'
 qrlab.tax.Where.ABROAD  member = 'abroad'

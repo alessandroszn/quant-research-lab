@@ -569,6 +569,24 @@ cost_basis = "specific"
 [parameters.tax.lots.S1]
 B1 = "40"
 B2 = "80"
+"""
+
+TAX = """
+[parameters.tax]
+country = "it"
+regime = "amministrato"
+public_share = {}
+
+[parameters.tax.custody."Conto A"]
+where = "italy"
+statements = "year"
+cash = { bank = "Banca A", statements = "quarter" }
+
+[parameters.tax.custody."Conto B"]
+where = "abroad"
+share = 0.5
+cash = { bank = "Broker B" }
+foreign_wealth_tax = { 2025 = 12.3 }
 
 """
 
@@ -589,6 +607,29 @@ def test_the_lots_of_a_sale_on_the_page(page: Page, language: str) -> None:
     assert _wrong(view) is None, view.message.text()
     titles = {r.path: r.title for r in view.rows}
     assert titles[lots] == {"it": "Lotti di ogni vendita", "en": "Lots of each sale"}[language]
+
+
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_the_italian_taxes_on_the_page(page: Page, language: str) -> None:
+    """Where each account is held, its cash and the foreign credit (design note 20.1)."""
+    name = "example_portfolio_report.toml"
+    text = (CONFIGS / name).read_text("utf-8").replace("[output]", TAX + "[output]")
+    view = page.view(name, language)
+    view.show_model(FormModel.from_text(text, KINDS), CONFIGS / name, None)
+    assert _wrong(view) is None, view.message.text()
+    before = FormModel.from_text(text, KINDS).to_config()
+    assert view.model is not None
+    assert view.model.to_config() == before
+    custody = ("parameters", "tax", "custody")
+    credit = (*custody, "Conto B", "foreign_wealth_tax", "2025")
+    _type(view, "15,5" if language == "it" else "15.5", *credit)
+    assert _value(view, *credit) == 15.5
+    _type(view, "Banca C", *custody, "Conto A", "cash", "bank")
+    assert _value(view, *custody, "Conto A", "cash") == {"bank": "Banca C", "statements": "quarter"}
+    assert _wrong(view) is None, view.message.text()
+    titles = {r.path: r.title for r in view.rows}
+    wanted = {"it": "Banca", "en": "Bank"}[language]
+    assert titles[(*custody, "Conto A", "cash", "bank")] == wanted
 
 
 # ------------------------------------------------------------------------- the explain lab (22.19)

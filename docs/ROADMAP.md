@@ -768,11 +768,16 @@ studies checked out of sample or against their own fragility.**
 ### 20.1 Stamp duty and IVAFE from 2027 (6–10 h)
 - The articles of D.Lgs. 123/2025 and D.L. 200/2025 are read first.
 - The rules then depend on the year.
+- **Done** with 20.2: for a natural person the testo unico says the same, so 2027 is computed with
+  the new articles as sources. Two errors of cents in the stamp duty are fixed (leap years,
+  rounding).
 
 ### 20.2 The IVAFE's details, and cash (6–10 h)
 - The foreign wealth-tax credit.
 - The Agenzia's monthly average rates, with their terms read first.
 - The fixed €34.20 on cash accounts.
+- **Done:** `cash` and `foreign_wealth_tax` in the report's `custody`. The monthly rates are the
+  mean of the ECB's daily rates, equal to the published ones, so no new source.
 
 ### 20.3 A composite benchmark (6–8 h) — done
 - Stated weights, rebalancing and dates, of the owner's files or of building blocks.

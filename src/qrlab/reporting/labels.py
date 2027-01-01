@@ -106,18 +106,39 @@ _EN = {
         "in, first out; 4 per mille from 2024 in states with a privileged tax regime)."
     ),
     "tax_wealth_notes": (
-        "An estimate: cash and current accounts (fixed amounts) are not covered, the credit "
-        "for wealth taxes paid abroad is not applied, and foreign values use the ECB rate of "
-        "the day, while the tax return uses the Agenzia's monthly average rates. Only "
-        "complete calendar years are shown."
+        "An estimate. Foreign values use the ECB rate of the day for the stamp duty and the "
+        "average of the ECB's daily rates in the month for the IVAFE on securities, like the "
+        "Agenzia's monthly rates. The tax return rounds each amount to the euro; the cents are "
+        "kept here. Only complete calendar years are shown."
     ),
-    "tax_wealth_not_computed": (
-        "Not computed: {years} (rules checked from 2014 to 2026; from 2027 the testo unico "
-        "D.Lgs. 123/2025 applies)."
+    "tax_wealth_cash": (
+        "Current accounts: {accounts}. The tax is a fixed 34.20 euro a year each, by statement "
+        "period in Italy and by days and ownership share abroad; nothing is due when the "
+        "average balances with one bank are 5,000 euro or less in all. The averages come from "
+        "the recorded movements, on trade dates: compare them with the bank's. The cash of any "
+        "other account is not computed."
     ),
+    "tax_wealth_no_cash": (
+        "Cash is not computed: no account is declared a current account, which would pay a "
+        "fixed 34.20 euro a year above an average balance of 5,000 euro."
+    ),
+    "tax_wealth_credit_note": (
+        "The wealth tax paid abroad is deducted from the IVAFE of the same account and year, "
+        "never below zero. It is not deductible when a tax treaty leaves that tax to Italy "
+        "alone: check the treaty of the country."
+    ),
+    "tax_wealth_not_computed": ("Not computed: {years} (rules checked from 2014 to 2027)."),
     "tax_wealth_years": "Stamp duty and IVAFE by year",
-    "tax_wealth_years_note": "The IVAFE is not paid when the year's total is 12 euro or less.",
+    "tax_wealth_years_note": (
+        "The IVAFE payable is the net one, after the foreign credit; it is not paid when the "
+        "year's total is 12 euro or less."
+    ),
     "tax_wealth_items": "Stamp duty by statement and IVAFE by holding",
+    "tax_wealth_fixed": "fixed",
+    "tax_wealth_stamp_duty_cash": "Stamp duty, cash",
+    "tax_wealth_ivafe_cash": "IVAFE, cash",
+    "tax_wealth_credit": "Foreign credit",
+    "tax_wealth_ivafe_net": "IVAFE, net",
     "tax_wealth_stamp_duty": "Stamp duty",
     "tax_wealth_ivafe": "IVAFE",
     "tax_ivafe_payable": "IVAFE payable",
@@ -771,18 +792,39 @@ _IT = {
         "mille dal 2024 negli Stati a fiscalità privilegiata)."
     ),
     "tax_wealth_notes": (
-        "Una stima: liquidità e conti correnti (importi fissi) non sono considerati, il "
-        "credito per le patrimoniali pagate all'estero non è applicato e i valori in valuta "
-        "usano il cambio BCE del giorno, mentre la dichiarazione usa i cambi medi mensili "
-        "dell'Agenzia. Sono mostrati solo gli anni solari completi."
+        "Una stima. I valori in valuta usano il cambio BCE del giorno per il bollo e la media "
+        "dei cambi BCE giornalieri del mese per l'IVAFE sui titoli, come i cambi medi mensili "
+        "dell'Agenzia. La dichiarazione arrotonda ogni importo all'euro; qui restano i "
+        "centesimi. Sono mostrati solo gli anni solari completi."
     ),
-    "tax_wealth_not_computed": (
-        "Non calcolati: {years} (regole verificate dal 2014 al 2026; dal 2027 si applica il "
-        "testo unico D.Lgs. 123/2025)."
+    "tax_wealth_cash": (
+        "Conti correnti: {accounts}. L'imposta è fissa, 34,20 euro l'anno per conto: in Italia "
+        "per periodo di rendicontazione, all'estero in base ai giorni e alla quota di possesso. "
+        "Non è dovuta se le giacenze medie presso la stessa banca non superano in tutto 5.000 "
+        "euro. Le medie vengono dai movimenti registrati, alla data di operazione: "
+        "confrontale con quelle della banca. La liquidità degli altri conti non è calcolata."
     ),
+    "tax_wealth_no_cash": (
+        "La liquidità non è calcolata: nessun conto è dichiarato conto corrente, che pagherebbe "
+        "34,20 euro fissi l'anno sopra una giacenza media di 5.000 euro."
+    ),
+    "tax_wealth_credit_note": (
+        "La patrimoniale pagata all'estero si detrae dall'IVAFE dello stesso conto e anno, mai "
+        "sotto zero. Non è detraibile se una convenzione riserva quell'imposta alla sola "
+        "Italia: controlla la convenzione con il Paese."
+    ),
+    "tax_wealth_not_computed": ("Non calcolati: {years} (regole verificate dal 2014 al 2027)."),
     "tax_wealth_years": "Imposta di bollo e IVAFE per anno",
-    "tax_wealth_years_note": "L'IVAFE non si versa se il totale dell'anno non supera 12 euro.",
+    "tax_wealth_years_note": (
+        "L'IVAFE da versare è quella netta, dopo il credito estero; non si versa se il totale "
+        "dell'anno non supera 12 euro."
+    ),
     "tax_wealth_items": "Bollo per rendiconto e IVAFE per titolo",
+    "tax_wealth_fixed": "fissa",
+    "tax_wealth_stamp_duty_cash": "Bollo sui conti",
+    "tax_wealth_ivafe_cash": "IVAFE sui conti",
+    "tax_wealth_credit": "Credito estero",
+    "tax_wealth_ivafe_net": "IVAFE netta",
     "tax_wealth_stamp_duty": "Imposta di bollo",
     "tax_wealth_ivafe": "IVAFE",
     "tax_ivafe_payable": "IVAFE da versare",

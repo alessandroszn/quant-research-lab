@@ -384,7 +384,8 @@ def italian_tax_report(position: TaxPosition, wealth: WealthTaxes | None = None)
     the events (``tax_events``), the totals, and the losses balance (``losses_balance``, shown
     in the report only when there are lots). With ``wealth`` (design note 11.3) it adds the
     stamp duty and IVAFE: ``wealth_tax_items`` and ``wealth_tax_years``, their sentences and
-    sources, and the scalars ``stamp_duty_last_year`` and ``ivafe_last_year``.
+    sources, and the scalars ``stamp_duty_last_year`` and ``ivafe_last_year`` (the securities'
+    part; the cash of design note 20.1 has its own columns).
     """
     paragraphs = [
         Paragraph(
@@ -487,7 +488,7 @@ _WEALTH_ITEM_COLUMNS = (
     TaxColumn("period_end", "tax_period_end", ColumnKind.DATE, _LEFT),
     TaxColumn("value", "value", ColumnKind.MONEY, _RIGHT),
     TaxColumn("days", "tax_days", ColumnKind.YEAR, _RIGHT),
-    TaxColumn("rate", "tax_rate", ColumnKind.SHARE, _RIGHT),
+    TaxColumn("rate", "tax_rate", ColumnKind.SHARE, _RIGHT, none_label="tax_wealth_fixed"),
     TaxColumn("amount", "tax_wealth_amount", ColumnKind.MONEY, _RIGHT),
 )
 _WEALTH_YEAR_COLUMNS = (
@@ -495,14 +496,23 @@ _WEALTH_YEAR_COLUMNS = (
     TaxColumn("stamp_duty", "tax_wealth_stamp_duty", ColumnKind.MONEY, _RIGHT),
     TaxColumn("ivafe", "tax_wealth_ivafe", ColumnKind.MONEY, _RIGHT),
     TaxColumn("ivafe_payable", "tax_ivafe_payable", ColumnKind.MONEY, _RIGHT),
+    TaxColumn("stamp_duty_cash", "tax_wealth_stamp_duty_cash", ColumnKind.MONEY, _RIGHT),
+    TaxColumn("ivafe_cash", "tax_wealth_ivafe_cash", ColumnKind.MONEY, _RIGHT),
+    TaxColumn("credit", "tax_wealth_credit", ColumnKind.MONEY, _RIGHT),
+    TaxColumn("ivafe_net", "tax_wealth_ivafe_net", ColumnKind.MONEY, _RIGHT),
 )
 
 
 def _wealth_paragraphs(wealth: WealthTaxes) -> list[Paragraph]:
     paragraphs = [
         Paragraph("tax_wealth_intro", (("checked", WEALTH_RULES_CHECKED_ON),)),
-        Paragraph("tax_wealth_notes"),
+        Paragraph("tax_wealth_cash", (("accounts", ", ".join(wealth.cash_accounts)),))
+        if wealth.cash_accounts
+        else Paragraph("tax_wealth_no_cash"),
     ]
+    if any(year.credit for year in wealth.years):
+        paragraphs.append(Paragraph("tax_wealth_credit_note"))
+    paragraphs.append(Paragraph("tax_wealth_notes"))
     if wealth.not_computed:
         years = ", ".join(str(year) for year in wealth.not_computed)
         paragraphs.append(Paragraph("tax_wealth_not_computed", (("years", years),)))
@@ -533,7 +543,19 @@ def _wealth_tables(wealth: WealthTaxes) -> list[TaxTable]:
     years = TaxTable(
         "tax_wealth_years",
         _WEALTH_YEAR_COLUMNS,
-        tuple((y.year, y.stamp_duty, y.ivafe, y.ivafe_payable) for y in wealth.years),
+        tuple(
+            (
+                y.year,
+                y.stamp_duty,
+                y.ivafe,
+                y.ivafe_payable,
+                y.stamp_duty_cash,
+                y.ivafe_cash,
+                y.credit,
+                y.ivafe_net,
+            )
+            for y in wealth.years
+        ),
         file="wealth_tax_years",
         index="year",
         note="tax_wealth_years_note",

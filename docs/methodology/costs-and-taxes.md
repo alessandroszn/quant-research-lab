@@ -87,16 +87,25 @@ and the gap between gross and net compounds.
   - The CSV tables and the report section are written from that description alone. A new
     country adds rules, not presentation code.
   - Italy is the first country (`country = "it"`).
-- **Italian stamp duty and IVAFE** ({py:func}`qrlab.tax.wealth_taxes`, phase 11.3): the
-  yearly tax on the value of the securities, with the optional `custody` key.
+- **Italian stamp duty and IVAFE** ({py:func}`qrlab.tax.wealth_taxes`, phases 11.3 and
+  20.1): the yearly tax on the value of the securities, with the optional `custody` key.
   - **An Italian intermediary:** the stamp duty, 2 per mille a year of the value at the end
-    of each statement period, by days over 365, rounded to €0.10 with a €1 minimum.
+    of each statement period, by the days over those of the year, rounded to the cent and then
+    to €0.10, with a €1 minimum: the steps of circolare 48/E, whose examples are tests.
   - **Abroad:** the IVAFE, 0.20 % (0.40 % from 2024 in privileged tax states) per holding, by
     days held and ownership share, with the units sold matched last in, first out.
-  - **Only complete years from 2014 to 2026** are computed. From 2027 the testo unico
-    D.Lgs. 123/2025 applies, and its articles are still to be checked.
-  - **An estimate:** cash, the foreign wealth-tax credit and the Agenzia's monthly average
-    rates are left out, and the report says so.
+  - **A current account** (`cash`, only where declared): a fixed €34.20 a year. It is not due
+    when the average balances with the same bank are €5,000 or less in all. The averages come
+    from the ledger's balance at the end of every day.
+  - **A wealth tax paid abroad** (`foreign_wealth_tax`) is deducted from the IVAFE of the same
+    account and year, never below zero, before the €12 threshold.
+  - **Exchange rates:** the stamp duty uses the ECB rate of the day. The IVAFE on securities uses
+    the mean of the ECB's daily rates in the month, which equals the Agenzia's published monthly
+    averages: 57 of the rates of January, June and July 2026 were compared, all equal.
+  - **Only complete years from 2014 to 2027** are computed. From 2027 the testo unico D.Lgs.
+    123/2025 applies, with the same rules for a natural person (checked on 1 January 2027, with the
+    2027 budget law).
+  - **An estimate:** a bank counts balances by its own booking dates, the ledger by trade dates.
 - **Switzerland, private investor** ({py:mod}`qrlab.tax.switzerland`, phase 9.2,
   `country = "ch"`).
   - **Gains are tax-free,** and the five ESTV Circular 36 criteria are checked every year.
@@ -200,7 +209,8 @@ and the gap between gross and net compounds.
     ETFs and funds of the instruments file are the fund assets.
 - **Limits of the Italian tax analytics.**
   - Dividends and interest are listed with their withheld tax, not recomputed.
-  - Stamp duty and IVAFE cover securities, not cash and current accounts (phase 11.3).
+  - Stamp duty and IVAFE cover securities and declared current accounts; not deposit accounts,
+    postal bonds, insurance policies or crypto-assets.
   - Foreign currency held as *redditi diversi* is not treated.
   - There is one account per report. In *dichiarativo* the units bought last are looked for in
     the account that sells, while the law looks at the owner; a security held in two accounts is

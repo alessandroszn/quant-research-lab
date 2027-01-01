@@ -1,31 +1,40 @@
-"""Italian stamp duty and IVAFE on financial products: analytics, not tax advice (11.3).
+"""Italian stamp duty and IVAFE: analytics, not tax advice (design notes 11.3 and 20.1).
 
-The rules, as checked on 16 November 2026:
+The rules for a natural person, as checked on 1 January 2027. Years up to 2026 follow the
+articles named first; from 2027 the testo unico D.Lgs. 123/2025 (art. 205, as moved by D.L.
+200/2025, art. 4, comma 5) says the same in the articles in brackets:
 
-- **Imposta di bollo** on the statements of financial products held through an Italian
-  intermediary (D.P.R. 642/1972, tariffa parte I, art. 13, comma 2-ter and nota 3-ter): 2 per
-  mille a year from 2014 (L. 147/2013, art. 1, comma 581, which also abolished the €34.20
-  minimum), on the market value at the end of each statement period (D.M. 24 May 2012, art.
-  3), proportional to the days of the period over 365 (circolare 48/E of 21 December 2012),
-  rounded to €0.10 (down for a fraction up to €0.05) with a minimum of €1 per statement
-  (D.P.R. 642/1972, art. 3). The €14,000 cap concerns clients other than natural persons.
-- **IVAFE** on financial products held abroad (D.L. 201/2011, art. 19, commi 18-22): 0.20 % a
-  year, 0.40 % in states with a privileged tax regime from 2024 (L. 213/2023, art. 1, comma
-  91), on the quoted value on 31 December or at the end of the holding period, proportional to
-  the days held and the ownership share, units matched last in, first out; not paid when the
-  year's balance is €12 or less (instructions *Redditi PF 2026*, quadro RW).
-- **Not computed:** years before 2014 (other rates) and from 2027, when the testo unico
-  D.Lgs. 123/2025 applies (art. 205, as moved by D.L. 200/2025, art. 4, comma 5), until its
-  articles are checked. Cash (the fixed amounts on current accounts) and the foreign
-  wealth-tax credit are not covered.
+- **Imposta di bollo on financial products** held through an Italian intermediary (D.P.R.
+  642/1972, tariffa parte I, art. 13, comma 2-ter and nota 3-ter [annex 3, tariffa, art. 9,
+  comma 4]): 2 per mille a year from 2014 (L. 147/2013, art. 1, comma 581, which also abolished
+  the €34.20 minimum), on the market value at the end of each statement period (D.M. 24 May
+  2012, art. 3), by the days of the period over those of the year. It is rounded to the cent
+  and then to €0.10, down for a fraction up to €0.05, with a minimum of €1 per statement
+  (D.P.R. 642/1972, art. 3 [art. 141]; the worked examples of circolare 48/E of 21 December
+  2012, which divide 2012 by 366). The €14,000 cap concerns clients other than natural persons.
+- **Imposta di bollo on current accounts** (art. 13, comma 2-bis, lett. a, and nota 3-bis [art.
+  9, comma 3, lett. a, and nota 1]): €34.20 a year, by statement period, not due when the
+  average balances of the period, summed over the client's accounts with the same bank, do not
+  exceed €5,000. An account with a negative average neither pays nor counts (circolare 48/E).
+- **IVAFE** on financial products held abroad (D.L. 201/2011, art. 19, commi 18-22 [art. 168]):
+  0.20 % a year, 0.40 % in states with a privileged tax regime from 2024 (L. 213/2023, art. 1,
+  comma 91), on the quoted value on 31 December or at the end of the holding period, by the days
+  held and the ownership share, units matched last in, first out. Foreign values use the
+  monthly average rate (instructions *Redditi PF 2026*, quadro RW) of the month of that date.
+- **IVAFE on current accounts:** the same fixed €34.20, by days and ownership share, with the
+  same €5,000 limit on the owner's share of the average balances per bank.
+- **Foreign wealth tax:** what was paid abroad is deducted from the IVAFE, never below zero. The
+  balance is not paid when it is €12 or less.
 
-Here a whole year on yearly statements counts as exactly one year, and the IVAFE divides the
-days held by the days of the year, so that a whole year gives the annual rate.
+A year is computed once it is complete. Years before 2014 (other rates) and after 2027 (not
+checked) are listed and not computed. A whole year on yearly statements counts as exactly one
+year.
 """
 
 from __future__ import annotations
 
 import calendar
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -33,20 +42,23 @@ from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 
 from qrlab.core.errors import ValidationError
-from qrlab.core.money import Money
+from qrlab.core.money import Currency, Money
 from qrlab.data.errors import DataNotFoundError
 from qrlab.instruments.identifiers import Isin
 from qrlab.portfolio.ledger import LedgerHistory, ToBase
 from qrlab.portfolio.transactions import Transaction, TransactionKind
-from qrlab.portfolio.valuation import PriceSeries
+from qrlab.portfolio.valuation import EcbConverter, PriceSeries
 
 __all__ = [
+    "CASH_DUTY",
+    "CASH_EXEMPTION",
     "FIRST_YEAR",
     "IVAFE_PAYMENT_THRESHOLD",
     "LAST_YEAR",
     "WEALTH_RULES_CHECKED_ON",
     "WEALTH_SOURCES",
     "WEALTH_SOURCES_IT",
+    "CashAccount",
     "Custody",
     "HeldLot",
     "Statements",
@@ -60,30 +72,43 @@ __all__ = [
     "wealth_taxes",
 ]
 
-WEALTH_RULES_CHECKED_ON = date(2026, 11, 16)
-FIRST_YEAR, LAST_YEAR = 2014, 2026
+WEALTH_RULES_CHECKED_ON = date(2027, 1, 1)
+FIRST_YEAR, LAST_YEAR = 2014, 2027
 STAMP_RATE = Decimal("0.002")
 IVAFE_RATE = Decimal("0.002")
 IVAFE_PRIVILEGED_RATE = Decimal("0.004")  # from 2024
 IVAFE_PAYMENT_THRESHOLD = Decimal(12)
+CASH_DUTY = Decimal("34.20")  # a year, on one current account of a natural person
+CASH_EXEMPTION = Decimal(5000)  # average balances of one bank, included
 _PRIVILEGED_FROM = 2024
 _CENT, _TEN_CENTS, _HALF_TEN = Decimal("0.01"), Decimal("0.10"), Decimal("0.05")
+_EUR = Currency("EUR")
 _K = TransactionKind
 WEALTH_SOURCES = (
-    "D.P.R. 642/1972, tariffa parte I, art. 13, comma 2-ter and nota 3-ter; art. 3 (stamp duty)",
+    "D.P.R. 642/1972, tariffa parte I, art. 13, commi 2-bis and 2-ter, note 3-bis and 3-ter; "
+    "art. 3 (stamp duty)",
     "L. 147/2013, art. 1, comma 581 (2 per mille from 2014)",
     "D.M. 24/05/2012, art. 3; Circolare AdE 48/E del 21/12/2012",
     "D.L. 201/2011, art. 19, commi 18-22 (IVAFE); L. 213/2023, art. 1, comma 91 (0.40 %)",
-    "Istruzioni Redditi PF 2026, quadro RW (LIFO, days held, €12 threshold)",
-    "D.Lgs. 123/2025, art. 205; D.L. 200/2025, art. 4, comma 5 (testo unico from 1/1/2027)",
+    "Circolare AdE 28/E del 02/07/2012 (accounts abroad, credit for foreign wealth taxes)",
+    "Istruzioni Redditi PF 2026, quadro RW (LIFO, days held, monthly average rates, credit, "
+    "€12 threshold)",
+    "D.Lgs. 123/2025, artt. 141, 168, 205 and annex 3, tariffa, art. 9; D.L. 200/2025, art. 4, "
+    "comma 5 (testo unico from 1/1/2027)",
+    "L. 242/2026, art. 1, commi 160-161 (from 2027 only the duty of companies changes)",
 )
 WEALTH_SOURCES_IT = (
-    "D.P.R. 642/1972, tariffa parte I, art. 13, comma 2-ter e nota 3-ter; art. 3 (bollo)",
+    "D.P.R. 642/1972, tariffa parte I, art. 13, commi 2-bis e 2-ter, note 3-bis e 3-ter; "
+    "art. 3 (bollo)",
     "L. 147/2013, art. 1, comma 581 (2 per mille dal 2014)",
     "D.M. 24/05/2012, art. 3; Circolare AdE 48/E del 21/12/2012",
     "D.L. 201/2011, art. 19, commi 18-22 (IVAFE); L. 213/2023, art. 1, comma 91 (0,40 %)",
-    "Istruzioni Redditi PF 2026, quadro RW (LIFO, giorni di detenzione, soglia di 12 €)",
-    "D.Lgs. 123/2025, art. 205; D.L. 200/2025, art. 4, comma 5 (testo unico dal 1/1/2027)",
+    "Circolare AdE 28/E del 02/07/2012 (conti all'estero, credito per patrimoniali estere)",
+    "Istruzioni Redditi PF 2026, quadro RW (LIFO, giorni di detenzione, cambi medi mensili, "
+    "credito, soglia di 12 €)",
+    "D.Lgs. 123/2025, artt. 141, 168, 205 e allegato 3, tariffa, art. 9; D.L. 200/2025, art. 4, "
+    "comma 5 (testo unico dal 1/1/2027)",
+    "L. 242/2026, art. 1, commi 160-161 (dal 2027 cambia solo il bollo delle società)",
 )
 
 
@@ -104,12 +129,29 @@ class Statements(Enum):
 
 
 @dataclass(frozen=True)
+class CashAccount:
+    """The current account of an account: its bank, and how often it reports (Italy only).
+
+    ``bank`` joins the accounts whose average balances are summed for the €5,000 limit.
+    """
+
+    bank: str
+    statements: Statements | None
+
+
+@dataclass(frozen=True)
 class Custody:
-    """One account: where it is held, its statements (Italy) or the owner's share (abroad)."""
+    """One account: where it is held, its statements (Italy) or the owner's share (abroad).
+
+    ``cash`` is given when the account is also a current account; ``foreign_wealth_tax`` holds
+    the (year, euro) wealth taxes paid abroad on it.
+    """
 
     where: Where
     statements: Statements | None
     share: Decimal | None
+    cash: CashAccount | None = None
+    foreign_wealth_tax: tuple[tuple[int, Decimal], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -133,40 +175,64 @@ class HeldLot:
 
 @dataclass(frozen=True)
 class WealthItem:
-    """One stamp-duty statement period or one holding's IVAFE in a year."""
+    """One stamp-duty statement period, one holding's IVAFE or one account's cash in a year.
+
+    For cash, ``value`` is the account's average balance over ``days`` and ``rate`` is ``None``:
+    the tax is a fixed amount. A period that pays nothing is listed with an ``amount`` of 0.
+    """
 
     year: int
     account: str
-    tax: str  # "stamp_duty" or "ivafe"
+    tax: str  # "stamp_duty", "ivafe", "stamp_duty_cash" or "ivafe_cash"
     holding: Isin | None
     period_end: date
     value: Decimal
     days: int
-    rate: Decimal
+    rate: Decimal | None
     amount: Decimal
 
 
 @dataclass(frozen=True)
 class WealthYear:
-    """A year's totals; ``ivafe_payable`` is 0 at or below the €12 threshold."""
+    """A year's totals.
+
+    ``stamp_duty`` and ``ivafe`` are those of the securities, the ``_cash`` ones those of the
+    current accounts. ``credit`` is the part used of the wealth taxes paid abroad, and
+    ``ivafe_payable`` is :attr:`ivafe_net`, or 0 at or below the €12 threshold.
+    """
 
     year: int
     stamp_duty: Decimal
     ivafe: Decimal
     ivafe_payable: Decimal
+    stamp_duty_cash: Decimal = Decimal(0)
+    ivafe_cash: Decimal = Decimal(0)
+    credit: Decimal = Decimal(0)
+
+    @property
+    def ivafe_net(self) -> Decimal:
+        """The IVAFE on securities and cash after the credit."""
+        return self.ivafe + self.ivafe_cash - self.credit
 
 
 @dataclass(frozen=True)
 class WealthTaxes:
-    """The stamp duty and IVAFE of every computed year, and the years left out."""
+    """The stamp duty and IVAFE of every computed year, and the years left out.
+
+    ``cash_accounts`` are the accounts declared current accounts: only their cash is computed.
+    """
 
     items: tuple[WealthItem, ...]
     years: tuple[WealthYear, ...]
     not_computed: tuple[int, ...] = field(default_factory=tuple)
+    cash_accounts: tuple[str, ...] = ()
 
 
 def parse_custody(value: object) -> dict[str, Custody]:
-    """Read ``[parameters.tax.custody]``: account = ``{ where, statements | share }``."""
+    """Read ``[parameters.tax.custody]``: account = ``{ where, statements | share }``.
+
+    Optional in each table: ``cash``, and abroad ``foreign_wealth_tax`` (year = euro).
+    """
     if not isinstance(value, dict) or not value:
         raise ValidationError(
             "[parameters.tax] custody must hold one table per account, with where"
@@ -181,30 +247,78 @@ def parse_custody(value: object) -> dict[str, Custody]:
             raise ValidationError(f"{where_} where must be one of {sorted(options)}")
         where = Where(spec["where"])
         allowed = {"where", "statements"} if where is Where.ITALY else {"where", "share"}
-        unknown = sorted(set(spec) - allowed)
+        optional = {"cash"} if where is Where.ITALY else {"cash", "foreign_wealth_tax"}
+        unknown = sorted(set(spec) - allowed - optional)
         missing = sorted(allowed - set(spec))
         if unknown or missing:
             raise ValidationError(
-                f"{where_} with where = {where.value!r} takes {sorted(allowed)}: "
+                f"{where_} with where = {where.value!r} takes {sorted(allowed)} and, if wanted, "
+                f"{sorted(optional)}: "
                 f"missing {missing}, refused {unknown}"
             )
         statements = share = None
         if where is Where.ITALY:
-            choices = {s.value for s in Statements}
-            if spec["statements"] not in choices:
-                raise ValidationError(f"{where_} statements must be one of {sorted(choices)}")
-            statements = Statements(spec["statements"])
+            statements = _parse_statements(where_, spec["statements"])
         else:
             raw = spec["share"]
             if type(raw) not in (int, float) or not 0 < raw <= 1:
                 raise ValidationError(f"{where_} share must be a number in (0, 1]")
             share = Decimal(repr(raw))
-        out[str(account)] = Custody(where, statements, share)
+        cash = None
+        if "cash" in spec:
+            cash = _parse_cash(f"{where_} cash", spec["cash"], italy=where is Where.ITALY)
+        credit = _parse_credit(f"{where_} foreign_wealth_tax", spec.get("foreign_wealth_tax", {}))
+        out[str(account)] = Custody(where, statements, share, cash, credit)
     return out
 
 
+def _parse_statements(where_: str, value: object) -> Statements:
+    choices = {s.value for s in Statements}
+    if value not in choices:
+        raise ValidationError(f"{where_} statements must be one of {sorted(choices)}")
+    return Statements(value)
+
+
+def _parse_cash(where_: str, spec: object, *, italy: bool) -> CashAccount:
+    if not isinstance(spec, dict):
+        raise ValidationError(f"{where_} must be a table")
+    allowed = {"bank", "statements"} if italy else {"bank"}
+    unknown, missing = sorted(set(spec) - allowed), sorted(allowed - set(spec))
+    if unknown or missing:
+        raise ValidationError(
+            f"{where_} takes {sorted(allowed)}: missing {missing}, refused {unknown}"
+        )
+    bank = spec["bank"]
+    if not isinstance(bank, str) or not bank.strip():
+        raise ValidationError(f"{where_} bank must be a name")
+    return CashAccount(
+        bank.strip(), _parse_statements(where_, spec["statements"]) if italy else None
+    )
+
+
+def _parse_credit(where_: str, value: object) -> tuple[tuple[int, Decimal], ...]:
+    if not isinstance(value, dict):
+        raise ValidationError(f"{where_} must be a table of year = euro paid abroad")
+    out = []
+    known = {str(y): y for y in range(FIRST_YEAR, LAST_YEAR + 1)}
+    for key, amount in value.items():
+        if str(key) not in known:
+            raise ValidationError(
+                f"{where_} needs a year from {FIRST_YEAR} to {LAST_YEAR}, got {key!r}"
+            )
+        if type(amount) not in (int, float) or not math.isfinite(amount) or amount < 0:
+            raise ValidationError(f"{where_} {key} must be an amount of 0 or more")
+        out.append((known[str(key)], Decimal(repr(amount))))
+    return tuple(sorted(out))
+
+
 def round_stamp_duty(amount: Decimal) -> Decimal:
-    """Round to €0.10: down for a fraction up to €0.05, up above it (D.P.R. 642/1972, art. 3)."""
+    """Round to the cent, then to €0.10: down for a fraction up to €0.05, up above it.
+
+    D.P.R. 642/1972, art. 3; the two steps are those of circolare 48/E of 2012, example 9:
+    10.0546 is 10.05, and then 10.00.
+    """
+    amount = amount.quantize(_CENT, rounding=ROUND_HALF_UP)
     tens = (amount / _TEN_CENTS).to_integral_value(rounding="ROUND_FLOOR") * _TEN_CENTS
     return tens + _TEN_CENTS if amount - tens > _HALF_TEN else tens
 
@@ -265,22 +379,45 @@ def wealth_taxes(
     max_price_age_days: int,
     as_of: date,
 ) -> WealthTaxes:
-    """Compute the stamp duty and IVAFE of every complete calendar year up to ``as_of``."""
-    securities = [t for t in transactions if t.isin is not None]
-    if not securities:
+    """Compute the stamp duty and IVAFE of every complete calendar year up to ``as_of``.
+
+    Cash is computed only for the accounts whose custody has ``cash``. With an
+    :class:`~qrlab.portfolio.valuation.EcbConverter` the IVAFE converts foreign values at the
+    monthly average rate, as the tax return asks; any other converter is used as it is.
+    """
+    securities = {t.account for t in transactions if t.isin is not None}
+    cash_accounts = tuple(sorted(a for a, spec in custody.items() if spec.cash is not None))
+    declared = {a for a, spec in custody.items() if spec.foreign_wealth_tax} | set(cash_accounts)
+    opened: dict[str, date] = {}
+    for t in transactions:
+        opened[t.account] = min(t.trade_date, opened.get(t.account, t.trade_date))
+    absent = sorted(declared - set(opened))
+    if absent:
+        raise ValidationError(
+            f"[parameters.tax] custody declares cash or a foreign tax for accounts with no "
+            f"transactions: {absent}"
+        )
+    if declared and history.base != _EUR:
+        raise ValidationError(
+            "[parameters.tax] custody with cash or foreign_wealth_tax holds euro amounts, so the "
+            f"report needs base currency EUR, not {history.base.code}"
+        )
+    accounts = sorted(securities | set(cash_accounts))
+    if not accounts:
         return WealthTaxes((), ())
-    accounts = sorted({t.account for t in securities})
     missing = [a for a in accounts if a not in custody]
     if missing:
         raise ValidationError(
             f"[parameters.tax] custody does not say where these accounts are held: {missing}"
         )
-    opened = {a: min(t.trade_date for t in transactions if t.account == a) for a in accounts}
     first = min(t.trade_date for t in transactions).year
     last = as_of.year if as_of >= date(as_of.year, 12, 31) else as_of.year - 1
     years = [y for y in range(first, last + 1) if FIRST_YEAR <= y <= LAST_YEAR]
     not_computed = tuple(y for y in range(first, last + 1) if y not in years)
     value = _Valuer(prices, to_base, max_price_age_days)
+    average = to_base.at_monthly_average if isinstance(to_base, EcbConverter) else to_base
+    average_value = _Valuer(prices, average, max_price_age_days)
+    cash = _Cash(history, custody, to_base, opened)
     lots = lifo_lots(transactions)
     items: list[WealthItem] = []
     for year in years:
@@ -299,16 +436,46 @@ def wealth_taxes(
                     else IVAFE_RATE
                 )
                 own = [lot for lot in lots if lot.account == account]
-                items += _ivafe(own, account, rate, spec.share, year, value)
-    totals = []
-    for year in years:
-        stamp = sum(
-            (i.amount for i in items if i.year == year and i.tax == "stamp_duty"), Decimal(0)
+                items += _ivafe(own, account, rate, spec.share, year, average_value)
+            if spec.cash is not None:
+                items += cash.items(account, year)
+    totals = tuple(_year_totals(year, items, custody) for year in years)
+    return WealthTaxes(tuple(items), totals, not_computed, cash_accounts)
+
+
+def _year_totals(
+    year: int, items: Sequence[WealthItem], custody: Mapping[str, Custody]
+) -> WealthYear:
+    def total(*taxes: str, account: str | None = None) -> Decimal:
+        return sum(
+            (
+                i.amount
+                for i in items
+                if i.year == year and i.tax in taxes and account in (None, i.account)
+            ),
+            Decimal(0),
         )
-        ivafe = sum((i.amount for i in items if i.year == year and i.tax == "ivafe"), Decimal(0))
-        payable = ivafe if ivafe > IVAFE_PAYMENT_THRESHOLD else Decimal(0)
-        totals.append(WealthYear(year, stamp, ivafe, payable))
-    return WealthTaxes(tuple(items), tuple(totals), not_computed)
+
+    credit = sum(
+        (
+            min(paid, total("ivafe", "ivafe_cash", account=account))
+            for account, spec in custody.items()
+            for paid_in, paid in spec.foreign_wealth_tax
+            if paid_in == year
+        ),
+        Decimal(0),
+    )
+    ivafe, ivafe_cash = total("ivafe"), total("ivafe_cash")
+    net = ivafe + ivafe_cash - credit
+    return WealthYear(
+        year=year,
+        stamp_duty=total("stamp_duty"),
+        ivafe=ivafe,
+        ivafe_payable=net if net > IVAFE_PAYMENT_THRESHOLD else Decimal(0),
+        stamp_duty_cash=total("stamp_duty_cash"),
+        ivafe_cash=ivafe_cash,
+        credit=credit,
+    )
 
 
 # --------------------------------------------------------------------------- helpers
@@ -334,6 +501,95 @@ class _Valuer:
                 "max_price_age_days must reach the last trading day"
             ) from error
         return self.to_base(Money(units * price, series.currency), day).amount
+
+
+def _year_days(year: int) -> Decimal:
+    return Decimal(366 if calendar.isleap(year) else 365)
+
+
+class _Cash:
+    """The fixed tax on current accounts, from the ledger's balance at the end of each day."""
+
+    def __init__(
+        self,
+        history: LedgerHistory,
+        custody: Mapping[str, Custody],
+        to_base: ToBase,
+        opened: Mapping[str, date],
+    ) -> None:
+        self.history, self.custody, self.opened = history, custody, opened
+        # Weekends always carry Friday's rate: they would fill the report's list of old rates.
+        self.to_base = to_base.unrecorded() if isinstance(to_base, EcbConverter) else to_base
+        self.balances: dict[tuple[str, date], Decimal] = {}
+
+    def items(self, account: str, year: int) -> list[WealthItem]:
+        """Return the account's stamp duty by statement, or its IVAFE for the year."""
+        spec = self.custody[account]
+        assert spec.cash is not None
+        italy = spec.where is Where.ITALY
+        periods = _period_ends(year, spec.cash.statements or Statements.YEAR)
+        out = []
+        for start, end in periods:
+            first = max(start, self.opened[account])
+            if first > end:
+                continue
+            days = (end - first).days + 1
+            average = self._average(account, first, end)
+            if average < 0 or self._bank_average(account, start, end) <= CASH_EXEMPTION:
+                amount = Decimal(0)
+            else:
+                part = (
+                    Decimal(1) / len(periods)
+                    if first == start
+                    else Decimal(days) / _year_days(year)
+                )
+                share = Decimal(1) if spec.share is None else spec.share
+                amount = (CASH_DUTY * part * share).quantize(_CENT, rounding=ROUND_HALF_UP)
+                if italy:  # the minimum of the stamp duty (D.P.R. 642/1972, art. 3)
+                    amount = max(Decimal(1), amount)
+            tax = "stamp_duty_cash" if italy else "ivafe_cash"
+            out.append(WealthItem(year, account, tax, None, end, average, days, None, amount))
+        return out
+
+    def _bank_average(self, account: str, start: date, end: date) -> Decimal:
+        """Sum the owner's part of the average balances with the account's bank."""
+        spec = self.custody[account]
+        assert spec.cash is not None
+        total = Decimal(0)
+        for other, its in self.custody.items():
+            same_tax = (its.where is Where.ITALY) == (spec.where is Where.ITALY)
+            if its.cash is None or its.cash.bank != spec.cash.bank or not same_tax:
+                continue
+            first = max(start, self.opened[other])
+            if first <= end:
+                average = self._average(other, first, end)
+                total += max(Decimal(0), average) * (its.share or Decimal(1))
+        return total
+
+    def _average(self, account: str, first: date, last: date) -> Decimal:
+        days = (last - first).days + 1
+        held = (self._balance(account, first + timedelta(days=n)) for n in range(days))
+        return sum(held, Decimal(0)) / days
+
+    def _balance(self, account: str, day: date) -> Decimal:
+        if (account, day) not in self.balances:
+            cash = self.history.state_on(day).cash
+            try:
+                self.balances[account, day] = sum(
+                    (
+                        self.to_base(Money(amount, currency), day).amount
+                        for (owner, currency), amount in cash.items()
+                        if owner == account and amount != 0
+                    ),
+                    Decimal(0),
+                )
+            except DataNotFoundError as error:
+                raise ValidationError(
+                    f"cash of {account!r} on {day}: {error}. The average balance needs a rate "
+                    "every day, so fx_max_age_days must reach over the longest holiday (4 days at "
+                    "Easter)"
+                ) from error
+        return self.balances[account, day]
 
 
 def _period_ends(year: int, statements: Statements) -> list[tuple[date, date]]:
@@ -376,7 +632,7 @@ def _stamp_duty(
             continue
         days = (end - max(start, opened)).days + 1
         whole = statements is Statements.YEAR and opened <= start
-        fraction = Decimal(1) if whole else Decimal(days) / Decimal(365)
+        fraction = Decimal(1) if whole else Decimal(days) / _year_days(year)
         amount = max(Decimal(1), round_stamp_duty(STAMP_RATE * worth * fraction))
         items.append(
             WealthItem(year, account, "stamp_duty", None, end, worth, days, STAMP_RATE, amount)
@@ -393,7 +649,7 @@ def _ivafe(
     value: _Valuer,
 ) -> list[WealthItem]:
     start, end = date(year, 1, 1), date(year, 12, 31)
-    year_days = Decimal(366 if calendar.isleap(year) else 365)
+    year_days = _year_days(year)
     per_holding: dict[Isin, list[tuple[Decimal, int]]] = {}
     for lot in lots:
         first = max(lot.acquired, start)

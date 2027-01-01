@@ -107,7 +107,9 @@ it writes ``tax_events.csv``, ``losses_balance.csv`` and the scalars ``tax_due``
 are sold first (design note 20.5), ``tax_lots.csv``. See :mod:`qrlab.tax.italy`. Its optional
 ``custody`` (phase 11.3) says where each account is held: ``{ where = "italy", statements =
 "year" | "quarter" | "month" }`` for the stamp duty, ``{ where = "abroad" |
-"abroad_privileged", share }`` for the IVAFE; it adds ``wealth_tax_items.csv``,
+"abroad_privileged", share }`` for the IVAFE. Phase 20.1 adds, in each, ``cash = { bank }``
+(with ``statements`` in Italy) for the fixed €34.20 on a current account and, abroad,
+``foreign_wealth_tax`` (year = euro) for the credit. It writes ``wealth_tax_items.csv``,
 ``wealth_tax_years.csv`` and the scalars ``stamp_duty_last_year`` and ``ivafe_last_year``
 (:mod:`qrlab.tax.italy_wealth`). Switzerland
 (``country = "ch"``, phase 9.2, base currency CHF): ``marginal_rate``, ``wealth_tax_rate``,
