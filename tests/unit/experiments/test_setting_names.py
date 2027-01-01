@@ -6,6 +6,7 @@ import pytest
 
 from qrlab.blocks import CATALOGUE
 from qrlab.experiments.kinds import KINDS
+from qrlab.experiments.kinds._economy_files import INDICATORS
 from qrlab.experiments.kinds._strategy_schema import RULES
 from qrlab.experiments.schema import Field, FieldKind, Help, KindSchema
 from qrlab.experiments.setting_names import (
@@ -106,6 +107,8 @@ def test_no_name_is_left_over() -> None:
                 for value in spec.choices or (spec.item.choices if spec.item else ()):
                     values |= {value, f"{end}={value}"}
         inputs |= {spec.name for spec in _schema(kind).inputs}
+    # Each indicator of the economy has its own lines; the walk above meets the first one's.
+    values |= {f"series.lines={line}" for spec in INDICATORS.values() for line in spec.lines}
     assert sorted(set(NAMES) - ends) == []
     assert sorted(set(CHOICES) - values) == []
     assert sorted(set(CHOICE_HELP) - values) == []

@@ -1,0 +1,28 @@
+# Example experiment: what share factors paid in three countries, before and after a date (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_factor_premia.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-factor-premia"
+kind = "factor_premia"
+hypothesis = "descriptive"
+
+[inputs]
+jkp_ita_market = "../../examples/data/blocks/jkp_ita_market.zip"
+jkp_ita_themes = "../../examples/data/blocks/jkp_ita_themes.zip"
+jkp_deu_market = "../../examples/data/blocks/jkp_deu_market.zip"
+jkp_deu_themes = "../../examples/data/blocks/jkp_deu_themes.zip"
+jkp_usa_market = "../../examples/data/blocks/jkp_usa_market.zip"
+jkp_usa_themes = "../../examples/data/blocks/jkp_usa_themes.zip"
+
+[parameters]
+areas = ["italy", "germany", "united_states"]
+factors = ["market", "size", "value", "momentum", "quality", "low_risk"]
+split = 2013-01-01
+hac_lags = 6
+correction = "holm"
+alpha = 0.05
+
+[output]
+directory = "../../results/example-factor-premia"

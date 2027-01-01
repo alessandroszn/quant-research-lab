@@ -34,5 +34,6 @@ def assert_labelled(record: Mapping[str, Any], folder: Path) -> None:
         assert headlines(folder), f"{kind}: no headline number"
     if kind in MAIN_CHARTS:
         chart = MAIN_CHARTS[kind]
-        frame = pd.read_csv(folder / f"{chart.table}.csv", index_col=0)
+        table = chart.table_of([p.stem for p in folder.glob("*.csv")])
+        frame = pd.read_csv(folder / f"{table}.csv", index_col=0)
         assert main_chart(kind, frame), f"{kind}: nothing to chart"

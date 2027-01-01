@@ -81,12 +81,13 @@ def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the 
     chosen = settings.preferences()  # the app's own settings (design note 22.10d)
     preferences.use(chosen)
     apply_preferences(app, chosen)
+    starter = ProcessStarter()
     shell = AppShell(
         kinds=KINDS,
         dialogs=default_dialogs(None),
         settings=settings,
         now=lambda: datetime.now(UTC),
-        starter=ProcessStarter(),
+        starter=starter,
         settings_file=store.file_name,
         notify=tray_notifier(QIcon(str(ICON)), app),
     )
@@ -94,4 +95,8 @@ def _open_window(project: Path | None) -> int:  # pragma: no cover - starts the 
     shell.window.show()
     opening.finish(shell.window)
     lock.deliver_to(shell.later_start)
-    return int(app.exec())
+    starter.set_ready(chosen.ready_runs == "on")  # after the window: the start stays as quick
+    try:
+        return int(app.exec())
+    finally:
+        starter.close()

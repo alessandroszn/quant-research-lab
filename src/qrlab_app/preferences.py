@@ -65,6 +65,7 @@ class Preferences:
     chart_colours: str = "safe"
     chart_height: str = "normal"
     parallel_runs: int = 1
+    ready_runs: str = "on"
     report_folder: str = ""
 
 
@@ -76,6 +77,7 @@ CHOICES: dict[str, tuple[object, ...]] = {
     "chart_colours": tuple(COLOUR_SETS),
     "chart_height": tuple(CHART_HEIGHTS),
     "parallel_runs": tuple(range(1, 5)),
+    "ready_runs": ("on", "off"),
 }
 """The values each setting may take; ``report_folder`` is any folder, or none."""
 

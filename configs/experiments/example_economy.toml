@@ -1,0 +1,32 @@
+# Example experiment: house prices, and where they stood at a portfolio's worst falls (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+bis_houses = "../../examples/data/blocks/WS_SPP.zip"
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y"]
+currency = "EUR"
+falls = 3
+
+[parameters.series]
+indicator = "house_prices"
+lines = ["IT", "ES", "DE", "US"]
+
+[parameters.weights]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[output]
+directory = "../../results/example-economy"

@@ -17,6 +17,7 @@ it names. Nothing here runs an analysis or overwrites a file.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -29,6 +30,7 @@ from typing import Any
 
 import pandas as pd
 
+from qrlab.blocks import block_returns, first_whole_period
 from qrlab.blocks.before_euro import NO_EURO_HISTORY
 from qrlab.core.calendar import Frequency
 from qrlab.core.errors import QrlabError
@@ -240,8 +242,10 @@ def _whole_window(
         last = min(_last_month(d, root) for d in stored.values())
         first = _FIRST_FACTOR_MONTH
         return {**parameters, "start": first, "end": last.date()}, (first, last.date())
+    if kind in ("economy", "factor_premia"):  # every month of their files, unless they say
+        return dict(parameters), None
     if "blocks" not in parameters or set(stored.values()) == {JST_DATASET}:
-        return dict(parameters), None  # the annual history is read whole
+        return _whole_years(kind, parameters, stored, root)
     factors = ff.needs(parameters) if kind == "explain_lab" else None
     window = shared_window(
         parameters["blocks"] if factors is None else factors.blocks,
@@ -258,6 +262,35 @@ def _whole_window(
     if kind == "future_lab":
         out["start"] = window.end
     return out, (window.start, window.end)
+
+
+_FIRST_YEAR = ("asset_history", "history_lab", "model_check")  # their ``start`` is optional
+
+
+def _whole_years(
+    kind: str, parameters: Mapping[str, Any], stored: Mapping[str, str], root: Path
+) -> tuple[dict[str, Any], tuple[date, date] | None]:
+    """Return ``parameters`` over the years the annual file has whole, and those years.
+
+    The real file has holes the made-up one has not (design note 22.22, F2): Italy's bills start
+    again in 1922. An example keeps reading every year when there is no hole.
+    """
+    if (kind != "future_lab" and kind not in _FIRST_YEAR) or "blocks" not in parameters:
+        return dict(parameters), None
+    (dataset,) = set(stored.values())
+    path = RawStore(root / "data").latest(_source(dataset), dataset).path
+    data = {dataset: b.load(path, dataset)}
+    blocks, currency = parameters["blocks"], parameters["currency"]
+    real = kind == "future_lab" or parameters.get("real") is True
+    first = first_whole_period(blocks, data, currency=currency, real=real)
+    history = block_returns(blocks, data, currency=currency, real=real, start=first)
+    last = pd.Timestamp(history.returns.index[-1]).date()
+    out = copy.deepcopy(dict(parameters))
+    if kind == "future_lab":
+        out["assumptions"] = {**out["assumptions"], "window_start": first, "window_end": last}
+    else:
+        out["start"] = first
+    return out, (first, last)
 
 
 def _last_month(dataset: str, root: Path) -> pd.Timestamp:

@@ -46,8 +46,9 @@ __all__ = [
     "sign_change_test",
 ]
 
-MAX_SIGNS = 20
-"""The most differences :func:`sign_change_test` enumerates (about a million sums)."""
+MAX_SIGNS = 40
+"""The most differences :func:`sign_change_test` takes: two halves of a million sums each."""
+_WHOLE = 20  # up to here every sum is written out
 
 
 @dataclass(frozen=True)
@@ -186,11 +187,24 @@ def sign_change_test(differences: Sequence[float]) -> float:
     d = np.asarray(differences, dtype=np.float64)
     if d.ndim != 1 or not 2 <= len(d) <= MAX_SIGNS or not np.isfinite(d).all():
         raise ValidationError(f"the sign test needs 2 to {MAX_SIGNS} finite differences")
+    sizes = np.abs(d)
+    limit = float(d.sum()) + 1e-12 * float(sizes.sum())  # equal sums must count as equal
+    if len(d) <= _WHOLE:
+        return float(np.mean(_signed_sums(sizes) <= limit))
+    # The same count without writing out 2^n sums: for each sum of the first half, how many of
+    # the second half's keep the total at or below the limit (design note 22.22).
+    half = len(d) // 2
+    first, second = _signed_sums(sizes[:half]), np.sort(_signed_sums(sizes[half:]))
+    count = int(np.searchsorted(second, limit - first, side="right").sum())
+    return count / float(2 ** len(d))
+
+
+def _signed_sums(sizes: np.ndarray) -> np.ndarray:
+    """Return the sums of ``sizes`` under every choice of their signs."""
     sums = np.zeros(1)
-    for size in np.abs(d):
+    for size in sizes:
         sums = np.concatenate([sums - size, sums + size])
-    slack = 1e-12 * float(np.abs(d).sum())  # equal sums must count as equal
-    return float(np.mean(sums <= d.sum() + slack))
+    return sums
 
 
 def coverage_test(hits: Sequence[bool], nominal: float) -> float:

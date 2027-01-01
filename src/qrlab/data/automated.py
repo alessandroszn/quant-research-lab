@@ -6,7 +6,7 @@ the Federal Reserve Board, the Bank of England and the Swiss National Bank, from
 Bureau of Labor Statistics and the Office for National Statistics, from 22.4 the National Bank of
 Belgium, Japan's Ministry of Finance and the Banco de España, and from 22.16 the Bank for
 International Settlements, Eurostat, the US Treasury, the Bank of Japan and the Bank of Canada
-(``docs/guides/data-sources.md``).
+(``docs/guides/data-sources.md``); from 22.22 the World Bank and Global Factor Data too.
 Every other file, issuers' files above all, is downloaded by hand and imported, as before; qrlab
 has no code that downloads it.
 """
@@ -27,8 +27,10 @@ from qrlab.data import (
     boj,
     bundesbank,
     ecb,
+    ecb_stress,
     eurostat,
     federal_reserve,
+    jkp,
     ken_french,
     ken_french_countries,
     mof_japan,
@@ -36,6 +38,7 @@ from qrlab.data import (
     ons,
     snb,
     us_treasury,
+    world_bank,
 )
 from qrlab.data.errors import FetchError
 from qrlab.data.fetch import Fetcher, Poster
@@ -67,6 +70,10 @@ AUTOMATED: Mapping[str, str] = MappingProxyType(
         **dict.fromkeys(us_treasury.HQM_DATASETS, us_treasury.SOURCE),
         boj.CALL_RATE_DATASET: boj.SOURCE,
         bank_of_canada.CORRA_DATASET: bank_of_canada.SOURCE,
+        ecb_stress.STRESS_DATASET: ecb.SOURCE,
+        federal_reserve.BOND_PREMIUM_DATASET: federal_reserve.SOURCE,
+        world_bank.COMMODITY_DATASET: world_bank.SOURCE,
+        **dict.fromkeys(jkp.JKP_DATASETS, jkp.SOURCE),
     }
 )
 """Dataset -> source, for every dataset ``qrlab fetch`` may download."""
@@ -93,9 +100,9 @@ def fetch_dataset(
     if source is None:
         raise ValidationError(
             f"qrlab does not download {dataset!r}: only datasets of the Ken French "
-            "library, the central banks, the BIS, the finance ministries of Japan and the US and "
-            "three statistics offices (qrlab fetch --list) are "
-            "downloaded automatically; "
+            "library, the central banks, the BIS, the World Bank, the finance ministries of "
+            "Japan and the US, Global Factor Data and three statistics offices "
+            "(qrlab fetch --list) are downloaded automatically; "
             "download other files by hand and import them"
         )
     if dataset == ken_french_countries.COUNTRIES_DATASET:
@@ -104,6 +111,8 @@ def fetch_dataset(
         return ken_french.download_ken_french(fetcher, store, dataset, now=now)
     if source == bundesbank.SOURCE:
         return bundesbank.download_bundesbank_series(fetcher, store, dataset, now=now)
+    if dataset == federal_reserve.BOND_PREMIUM_DATASET:
+        return federal_reserve.download_bond_premium(fetcher, store, now=now)
     if dataset == federal_reserve.US_REAL_CURVE_DATASET:
         return federal_reserve.download_us_real_curve(fetcher, store, now=now)
     if source == federal_reserve.SOURCE:
@@ -140,6 +149,12 @@ def fetch_dataset(
         return boj.download_call_rate(fetcher, store, now=now)
     if source == bank_of_canada.SOURCE:
         return bank_of_canada.download_corra(fetcher, store, now=now)
+    if source == world_bank.SOURCE:
+        return world_bank.download_commodities(fetcher, store, now=now)
+    if source == jkp.SOURCE:
+        return jkp.download_jkp(fetcher, store, dataset, now=now)
+    if dataset == ecb_stress.STRESS_DATASET:
+        return ecb_stress.download_stress(fetcher, store, now=now)
     if dataset == ecb.FX_DATASET:
         return ecb.download_ecb_fx(fetcher, store, now=now)
     return ecb.download_ecb_series(fetcher, store, dataset, now=now)

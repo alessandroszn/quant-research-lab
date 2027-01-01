@@ -218,7 +218,7 @@ def test_the_files_of_hedges_and_swaps(tmp_path: Path) -> None:
 
 def test_block_kinds_are_the_kinds_with_block_inputs() -> None:
     with_inputs = {k for k, kind in KINDS.items() if set(b.INPUTS) <= set(kind.optional_inputs)}
-    assert with_inputs == BLOCK_KINDS
+    assert with_inputs | {"factor_premia"} == BLOCK_KINDS  # it reads its own files (22.22)
 
 
 def test_the_explain_lab_reads_its_factors_too(tmp_path: Path) -> None:

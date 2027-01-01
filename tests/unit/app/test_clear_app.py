@@ -96,7 +96,7 @@ def test_each_version_lists_its_pages(qapp: QApplication) -> None:
     assert len(pages) == 7
     _advanced(window, True)
     assert len(SECTIONS) == 7
-    assert window.navigation.count() == 26  # twenty-one pages under five names of a section
+    assert window.navigation.count() == 27  # twenty-two pages under five names of a section
     everything = [key for _, keys in SECTIONS for key in keys]
     assert sorted([*everything, *FOOTER]) == sorted(ALL_PAGES)
     assert set(pages) < set(everything)  # the easy version has no page of its own
@@ -154,7 +154,7 @@ def test_a_page_the_easy_version_does_not_list(qapp: QApplication, made: Path) -
     window.go_to_key("nav.data")
     _advanced(window, True)
     assert _page(window) == "nav.data"  # a page both have stays in sight
-    assert window.navigation.currentRow() == 24
+    assert window.navigation.currentRow() == 25
     window.footer["nav.activity"].click()
     _advanced(window, False)
     assert _page(window) == "nav.activity"
@@ -529,10 +529,10 @@ ARIAL = [p for p in (Path("C:/Windows/Fonts/arial.ttf"), Path("C:/Windows/Fonts/
 
 
 @pytest.fixture
-def large_text(qapp: QApplication) -> Iterator[None]:
-    """Use the largest text the settings offer, and put the look back afterwards."""
+def large_text(qapp: QApplication, request: pytest.FixtureRequest) -> Iterator[None]:
+    """Use the largest text the settings offer, or the size asked; put the look back after."""
     before, sheet, font = preferences.current(), qapp.styleSheet(), qapp.font()
-    large = replace(before, text_points=14)
+    large = replace(before, text_points=getattr(request, "param", 14))
     preferences.use(large)
     # The offscreen platform has no typeface of its own: the widths would mean nothing.
     added = [QFontDatabase.addApplicationFont(str(f)) for f in ARIAL]
@@ -546,6 +546,7 @@ def large_text(qapp: QApplication) -> Iterator[None]:
 
 
 @pytest.mark.skipif(not ARIAL, reason="needs Arial, which Windows has")
+@pytest.mark.parametrize("large_text", [10, 14], indirect=True)
 @pytest.mark.usefixtures("large_text")
 def test_the_largest_text_fits_a_small_screen(qapp: QApplication, made: Path) -> None:
     """Regression: at 14 points the window could not be narrower than 1,672 pixels."""

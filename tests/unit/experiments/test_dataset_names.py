@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from qrlab.data.jkp import JKP_DATASETS
 from qrlab.experiments.dataset_names import DATASET_NAMES, dataset_name
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _economy_files as ef
 from qrlab.experiments.kinds import _factor_files as ff
 
 
@@ -28,7 +30,8 @@ def test_names_written_by_hand(dataset: str, language: str, expected: str) -> No
 
 
 def test_every_building_block_dataset_has_a_name() -> None:
-    read = {*b.INPUTS.values(), *ff.INPUTS.values()}  # the explain lab's factors too (22.19)
+    # The explain lab's factors too (22.19), the economy's files and the areas' factors (22.22).
+    read = {*b.INPUTS.values(), *ff.INPUTS.values(), *ef.INPUTS.values(), *JKP_DATASETS}
     for dataset in sorted(read):
         for language in ("en", "it"):
             assert dataset_name(dataset, language) != dataset, (dataset, language)

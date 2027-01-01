@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Faster runs, clearer pages, more data** (step 22.22, design note `docs/design/22.22-faster-clearer-richer.md`).
+  - **A process waits, ready,** in the app: short analyses answer in 0.1 to 1.1 s instead of 3 to 5. The results are the
+    same, byte for byte. A setting turns it off.
+  - **Results start with the chart,** with the main numbers beside it. Four analyses that had none now have bars: what
+    if, construction, the optimiser and the check of the methods. The side bar's sections fold, and a failed run says
+    why, with a button to what helps.
+  - **A new page, *Economy*:** houses, offices, commodities, currencies, debts, financial stress and what companies pay
+    to borrow, by country, with the worst falls of a portfolio marked. It describes and proposes no signal.
+  - **Factors by country:** the average return of the market and of 13 themes in 14 countries and areas, tested
+    together, before and after a date. *Explain the results* can use one country's factors.
+  - **New sources:** the World Bank's commodity indices, the Federal Reserve Board's excess bond premium, Global Factor
+    Data, more series of the BIS and the ECB's indicators of stress. Their terms are in the data guide, and the page
+    *Data* shows them in the app's language with the source's words underneath.
+  - **In the library:** the kinds `economy` and `factor_premia`, `lab.economy`, `lab.premia`, `data.bis_economy`,
+    `data.ecb_stress`, `data.world_bank`, `data.jkp`, `experiments.ledger` and optional `start` and `end` in
+    `model_check`. Seven more cards (95 in all).
 - **A few days without a price no longer refuse the report or the explanation** (step 22.21, design note
   `docs/design/22.21-holes-in-prices.md`).
   - **Days left out:** with the new optional setting `max_price_gap_days`, a day on which a fund held is in a hole of
@@ -640,6 +656,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Two runs at the same time could damage the list of the configurations tried** (`trials.jsonl`): one line was cut
+  and every later run of that folder stopped. One writer at a time now; a damaged line is named, and the app offers to
+  repair the list from the runs' records (step 22.22).
+- **Six cards on the annual data since 1870 always failed on the real file.** Five now start in 1922, after the last
+  hole in Italy's bill rate; the comparison of two methods accepts up to 40 separate dates instead of 20 (step 22.22).
+- **A failed run showed an empty box:** the reason is now where the chart would be (step 22.22).
 - **Money paid in or taken out on a day without prices stopped the report and the explanation** ("flow on
   2023-03-05 is not on a valuation date"). Those days are now valuation dates, at the latest price known
   within `max_price_age_days`. A run that was accepted gives the same numbers.

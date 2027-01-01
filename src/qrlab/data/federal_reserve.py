@@ -18,6 +18,11 @@ bond of its time is ``NA`` and stays missing: 9 and 10 years start in August 197
 The real curve (Gürkaynak, Sack and Wright, FEDS 2008-05) is fitted to TIPS in the same layout:
 ``TIPSY02`` to ``TIPSY20``, continuously compounded real zero-coupon yields, every maturity from 4
 January 1999. Its notes warn that the real yields carry the differential liquidity of TIPS.
+
+The **excess bond premium** (Gilchrist and Zakrajsek, 2012; Favara, Gilchrist, Lewis and Zakrajsek,
+FEDS Notes 2016; terms read again on 2026-12-31, the same) is monthly from January 1973: the spread
+of US companies' bonds over Treasuries, and the part of it that expected defaults do not explain.
+The Board computes the whole past again with each update (design note 22.22, D1).
 """
 
 from __future__ import annotations
@@ -36,6 +41,9 @@ from qrlab.data.provenance import Dataset, Provenance, Unit
 from qrlab.data.store import RawStore, StoredFile, download
 
 __all__ = [
+    "BOND_PREMIUM_COLUMNS",
+    "BOND_PREMIUM_DATASET",
+    "BOND_PREMIUM_URL",
     "SOURCE",
     "TERMS",
     "US_CURVE_DATASET",
@@ -44,8 +52,10 @@ __all__ = [
     "US_REAL_CURVE_DATASET",
     "US_REAL_CURVE_MATURITIES",
     "US_REAL_CURVE_URL",
+    "download_bond_premium",
     "download_us_curve",
     "download_us_real_curve",
+    "parse_bond_premium",
     "parse_us_curve",
     "parse_us_real_curve",
 ]
@@ -65,6 +75,11 @@ US_REAL_CURVE_DATASET = "feds200805"
 US_REAL_CURVE_URL = "https://www.federalreserve.gov/data/yield-curve-tables/feds200805.csv"
 US_REAL_CURVE_MATURITIES = tuple(range(2, 21))
 """Whole maturities (years) of the real curve."""
+BOND_PREMIUM_DATASET = "ebp"
+"""The excess bond premium and the spread it is part of."""
+BOND_PREMIUM_URL = "https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv"
+BOND_PREMIUM_COLUMNS = {"gz_spread": "credit_spread", "ebp": "excess_premium"}
+"""The file's column -> ours."""
 _COMPOUNDING = "Zero-coupon yield,Continuously Compounded,SVENYXX"
 _REAL_COMPOUNDING = "Zero-coupon,Continuously Compounded,TIPSYXX"
 _MISSING = "NA"
@@ -97,6 +112,83 @@ def download_us_real_curve(
         dataset=US_REAL_CURVE_DATASET,
         terms=TERMS,
         now=now,
+    )
+
+
+def download_bond_premium(
+    fetcher: Fetcher, store: RawStore, *, now: Callable[[], datetime]
+) -> StoredFile:
+    """Download the excess bond premium into the raw store."""
+    return download(
+        fetcher,
+        store,
+        url=BOND_PREMIUM_URL,
+        source=SOURCE,
+        dataset=BOND_PREMIUM_DATASET,
+        terms=TERMS,
+        now=now,
+    )
+
+
+def parse_bond_premium(content: bytes, provenance: Provenance) -> Dataset:
+    """Parse the monthly spread and excess premium of US companies' bonds, in decimals a year.
+
+    Columns ``credit_spread`` and ``excess_premium``, by month end. The model's probability of a
+    recession, also in the file, is not read: it is the staff's estimate of something else.
+    """
+    if (provenance.source, provenance.dataset) != (SOURCE, BOND_PREMIUM_DATASET):
+        raise ParseError(
+            f"expected provenance {SOURCE}/{BOND_PREMIUM_DATASET}, got "
+            f"{provenance.source}/{provenance.dataset}"
+        )
+    try:
+        lines = content.decode("utf-8-sig").splitlines()
+    except UnicodeDecodeError as exc:
+        raise ParseError("content is not UTF-8 text") from exc
+    header = lines[0].split(",") if lines else []
+    if missing := [name for name in ("date", *BOND_PREMIUM_COLUMNS) if name not in header]:
+        raise ParseError(f"the file lacks the columns {missing}")
+    at = [header.index(name) for name in BOND_PREMIUM_COLUMNS]
+    months: list[pd.Period] = []
+    values: list[list[float]] = []
+    for number, line in enumerate(lines[1:], start=2):
+        if not line:
+            continue
+        cells = line.split(",")
+        if len(cells) != len(header):
+            raise ParseError(f"line {number}: {len(cells)} fields, expected {len(header)}")
+        try:
+            when = datetime.strptime(cells[header.index("date")], "%Y-%m-%d")
+        except ValueError:
+            raise ParseError(f"line {number}: {cells[0]!r} is not a date") from None
+        month = pd.Period(when, freq="M")
+        if months and month != months[-1] + 1:
+            raise ParseError(f"line {number}: {month} comes after {months[-1]}")
+        row = [_rate(cells[position], number) for position in at]
+        if any(math.isnan(rate) for rate in row):
+            raise ParseError(f"line {number}: {month} has no value")
+        months.append(month)
+        values.append(row)
+    if not months:
+        raise ParseError("the file has no month")
+    return Dataset(
+        data=pd.DataFrame(
+            values,
+            index=pd.PeriodIndex(months).to_timestamp(how="end").normalize(),
+            columns=list(BOND_PREMIUM_COLUMNS.values()),
+        ),
+        provenance=provenance,
+        frequency=Frequency.MONTHLY,
+        unit=Unit.RATE_PER_YEAR,
+        return_kind=None,
+        currency=Currency("USD"),
+        availability="Published in the first half of the next month; the past is computed again.",
+        notes=(
+            "Converted from percent per year to decimal (divided by 100).",
+            "Spread of US companies' bonds over Treasuries, and the part of it that expected "
+            "defaults do not explain.",
+            "Source: Board of Governors of the Federal Reserve System, staff research product.",
+        ),
     )
 
 

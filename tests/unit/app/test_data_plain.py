@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QTreeWidgetItem
 
+from qrlab.data import ecb
 from qrlab.experiments.dataset_names import dataset_group, dataset_name, dataset_order, dataset_role
 from qrlab.experiments.guided import blocks_reading
 from qrlab_app.screens import DataScreen, age_text
@@ -84,8 +85,9 @@ def test_the_datasets_by_name_with_the_details_folded(qapp: QApplication, tmp_pa
         for item in children
         for leaf in (range(item.childCount()) if item.childCount() else [0])
     ]
-    # The explain lab's two factor files are listed, and no block is built on them (22.19)
-    assert screen.summary.text().startswith(f"{len(names) - 2} serie di dati per i mattoni")
+    # The files no block is built on are listed too: the explain lab's two (22.19), the economy's
+    # six and the areas' six (22.22).
+    assert screen.summary.text().startswith(f"{len(names) - 14} serie di dati per i mattoni")
     assert screen.needs.text() == "Ogni analisi qui ha i dati che le servono."
     assert screen.table.isHidden()  # bytes and SHA-256 under Details
     screen.details_button.click()
@@ -140,6 +142,22 @@ def test_terms_that_differ_are_on_their_own_line(qapp: QApplication, tmp_path: P
         return [x for i in inner if i is not None for x in (i, *lines(i))]
 
     assert "Another licence" in {line.text(3) for line in lines(top)}
+
+
+def test_the_terms_in_italian_with_the_sources_words_under_them(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    screen = _screen(_examples(tmp_path), "it")
+    files = [f for f in screen.model.files if f.latest and f.source == "ecb"]
+    screen._show_sources([replace(f, terms=ecb.TERMS) for f in files])
+    top = screen.plain.topLevelItem(0)
+    assert top is not None
+    assert top.text(3) == "Riuso gratuito se riprodotti fedelmente, citando la BCE."
+    assert top.toolTip(3) == f"{top.text(3)}\n{ecb.TERMS}"
+    first = top.child(0)
+    assert first is not None
+    assert first.text(0) == f"Condizioni, con le parole della fonte: {ecb.TERMS}"
+    assert first.isFirstColumnSpanned()
 
 
 def test_who_reads_a_dataset() -> None:

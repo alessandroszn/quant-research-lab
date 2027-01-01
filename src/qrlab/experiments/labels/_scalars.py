@@ -57,6 +57,17 @@ SCALARS: Mapping[str, Label] = {
         "Effetto della protezione sul rendimento annuo",
         P,
     ),
+    **{
+        f"fall_{i}": _l(f"Fall {i} begins", f"Inizia la caduta {i}", T) for i in range(1, 6)
+    },  # 22.22: the kind economy's
+    "averages": _l("Averages tested", "Medie provate", K),
+    "significant_averages": _l(
+        "Averages that are more than luck",
+        "Medie che sono più che fortuna",
+        K,
+        "After the correction for how many are tested together.",
+        "Dopo la correzione per quante se ne provano insieme.",
+    ),
     "contracts": _l("Contracts valued", "Contratti valutati", K),
     "options": _l("Options held", "Opzioni tenute", N),
     "cost": _l("Cost today", "Costo oggi", M),

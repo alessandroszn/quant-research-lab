@@ -22,18 +22,21 @@ projects use the same function, so a project and a single analysis read the same
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
 from qrlab.blocks import CATALOGUE, Hedge, needed_datasets
 from qrlab.core.errors import ValidationError
+from qrlab.data import jkp
 from qrlab.data.errors import DataNotFoundError
 from qrlab.data.store import RawStore
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _economy_files as ef
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _swaps as sw
+from qrlab.experiments.kinds import factor_premia as fp
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
 __all__ = [
@@ -277,6 +280,19 @@ GUIDED: Mapping[str, tuple[Question, ...]] = {
         ),
         _q("difference", F, "Is the difference luck?", "La differenza è fortuna?"),
     ),
+    "economy": (
+        _q("series", F, "What to look at", "Cosa guardare"),
+        _q("start", F, "From", "Dal"),
+        _BLOCKS,
+        _WEIGHTS,
+        _CURRENCY,
+        _q("falls", F, "Falls to mark", "Cadute da segnare"),
+    ),
+    "factor_premia": (
+        _q("areas", F, "Countries and regions", "Paesi e regioni"),
+        _q("factors", F, "Factors", "Fattori"),
+        _q("split", F, "Compare before and from this month", "Confronta prima e da questo mese"),
+    ),
     "shock_lab": (
         _BLOCKS,
         _CANDIDATES,
@@ -502,7 +518,9 @@ BLOCK_KINDS = frozenset(
         "asset_history",
         "backtest_lab",
         "construction_lab",
+        "economy",
         "explain_lab",
+        "factor_premia",
         "future_lab",
         "history_lab",
         "model_check",
@@ -510,8 +528,8 @@ BLOCK_KINDS = frozenset(
         "shock_lab",
     }
 )
-"""Kinds that read their building blocks' datasets from input files (the shock lab only with
-``[parameters.history]``, since 16.5)."""
+"""Kinds that read datasets of the raw store: their building blocks' (the shock lab only with
+``[parameters.history]``, since 16.5), or an indicator's and a factor's (22.22)."""
 
 
 @dataclass(frozen=True)
@@ -539,6 +557,10 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     """
     if kind not in BLOCK_KINDS:
         return StoredInputs()
+    if kind == "factor_premia":
+        return _factor_premia(parameters, store)
+    if kind == "economy":
+        return _economy(parameters, store)
     curves = sw.loose_datasets(parameters.get(sw.KEY)) if kind == "shock_lab" else []
     if kind == "shock_lab" and "history" not in parameters:
         return _found({}, curves, store)
@@ -590,6 +612,47 @@ def stored_inputs(kind: str, parameters: Mapping[str, object], store: RawStore) 
     if curves:
         more = _found(found, curves, store)
         return StoredInputs(more.found, tuple(sorted({*missing, *more.missing})))
+    return StoredInputs(found, tuple(missing))
+
+
+def _names(value: object, known: Iterable[str]) -> tuple[str, ...]:
+    """Return the names of a list as typed that are known; the kind says what is wrong."""
+    return tuple(x for x in value if x in set(known)) if isinstance(value, list) else ()
+
+
+def _factor_premia(parameters: Mapping[str, object], store: RawStore) -> StoredInputs:
+    areas = _names(parameters.get("areas"), jkp.JKP_AREAS)
+    wanted = fp.datasets_of(areas, _names(parameters.get("factors"), fp.FACTORS))
+    return _newest(((name, name) for name in wanted), store)
+
+
+def _economy(parameters: Mapping[str, object], store: RawStore) -> StoredInputs:
+    """Return the indicator's file and, with a portfolio, its blocks'."""
+    series = parameters.get("series")
+    name = series.get("indicator") if isinstance(series, Mapping) else None
+    spec = ef.INDICATORS.get(str(name))
+    wanted = [] if spec is None else [(ef.INPUT_OF[spec.dataset], spec.dataset)]
+    blocks, currency = parameters.get("blocks"), parameters.get("currency")
+    if isinstance(blocks, list) and blocks and isinstance(currency, str):
+        euro = str(parameters.get("euro_before_1999", "none"))
+        try:
+            needed = needed_datasets(
+                [str(x) for x in blocks], currency=currency, real=False, euro_before_1999=euro
+            )
+        except ValidationError as exc:
+            return StoredInputs(problem=str(exc))
+        wanted += [(b.INPUT_OF[dataset], dataset) for dataset in needed]
+    return _newest(wanted, store)
+
+
+def _newest(wanted: Iterable[tuple[str, str]], store: RawStore) -> StoredInputs:
+    """Return the newest stored file of each (input name, dataset), and what is missing."""
+    found, missing = {}, []
+    for name, dataset in wanted:
+        try:
+            found[name] = store.latest(b.source_of(dataset), dataset).path
+        except DataNotFoundError:
+            missing.append(dataset)
     return StoredInputs(found, tuple(missing))
 
 

@@ -67,6 +67,7 @@ qrlab.blocks.MAX_TER  constant float = 0.05
 qrlab.blocks.MIN_ANNUAL_MONTHS  constant int = 12
 qrlab.blocks.MIN_OWN_MONTHS  constant int = 36
 qrlab.blocks.MIN_SPREAD_MONTHS  constant int = 3
+qrlab.blocks.MissingPeriodError  exception(message: 'str', *, whole_from: 'date | None' = None) -> 'None'
 qrlab.blocks.NATIVE  constant str = 'native'
 qrlab.blocks.NO_EURO_HISTORY  constant str = 'none'
 qrlab.blocks.OWN  constant str = "owner's file"
@@ -103,6 +104,7 @@ qrlab.blocks.deflate  function(returns: 'pd.Series', inflation: 'pd.Series') -> 
 qrlab.blocks.exact_par_bond_returns  function(zeros: 'pd.DataFrame', observed: 'pd.DatetimeIndex', *, maturity: 'int') -> 'pd.Series'
 qrlab.blocks.extend_fx  function(ecb: 'pd.DataFrame', bis: 'pd.DataFrame', *, euro: 'str') -> 'pd.DataFrame'
 qrlab.blocks.extend_hicp  function(hicp: 'pd.Series', cpi: 'pd.DataFrame', *, euro: 'str') -> 'pd.Series'
+qrlab.blocks.first_whole_period  function(block_ids: 'Sequence[str]', datasets: 'Mapping[str, Dataset]', *, currency: 'str', real: 'bool') -> 'date'
 qrlab.blocks.fit_against_blocks  function(fund: 'pd.Series', mix: 'pd.Series') -> 'BlockFit'
 qrlab.blocks.fund_left_out  function(*, instrument_type: 'str | None', ter: 'float | None', hedged_to: 'str | None', distribution: 'str | None', benchmark: 'str | None', blocks: 'Sequence[str]') -> 'list[tuple[str, str]]'
 qrlab.blocks.fund_ter  function(values: 'Mapping[str, float]', ters: 'Mapping[str, float | None]', total: 'float') -> 'float | None'
@@ -294,6 +296,7 @@ qrlab.data.Unit.INDEX_LEVEL  member = 'index_level'
 qrlab.data.Unit.PRICE  member = 'price'
 qrlab.data.Unit.FX_RATE  member = 'fx_rate'
 qrlab.data.Unit.AMOUNT  member = 'amount'
+qrlab.data.Unit.RATIO  member = 'ratio'
 qrlab.data.UrlFetcher  class(*, timeout_seconds: 'float') -> 'None'
 qrlab.data.UrlFetcher.fetch  method(url: 'str') -> 'bytes'
 qrlab.data.UrlFetcher.post  method(url: 'str', body: 'bytes', *, content_type: 'str') -> 'bytes'

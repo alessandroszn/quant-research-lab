@@ -88,14 +88,18 @@ from qrlab.data.ecb import TERMS as ECB_TERMS
 from qrlab.data.eurostat import COUNTRY_HICP_DATASET, parse_country_hicp
 from qrlab.data.eurostat import SOURCE as EUROSTAT_SOURCE
 from qrlab.data.eurostat import TERMS as EUROSTAT_TERMS
-from qrlab.data.federal_reserve import SOURCE as FEDERAL_RESERVE_SOURCE
-from qrlab.data.federal_reserve import TERMS as FEDERAL_RESERVE_TERMS
 from qrlab.data.federal_reserve import (
+    BOND_PREMIUM_DATASET,
     US_CURVE_DATASET,
     US_REAL_CURVE_DATASET,
     parse_us_curve,
     parse_us_real_curve,
 )
+from qrlab.data.federal_reserve import SOURCE as FEDERAL_RESERVE_SOURCE
+from qrlab.data.federal_reserve import TERMS as FEDERAL_RESERVE_TERMS
+from qrlab.data.jkp import JKP_DATASETS, parse_jkp
+from qrlab.data.jkp import SOURCE as JKP_SOURCE
+from qrlab.data.jkp import TERMS as JKP_TERMS
 from qrlab.data.jst import DATASET as JST_DATASET
 from qrlab.data.jst import SOURCE as JST_SOURCE
 from qrlab.data.jst import TERMS as JST_TERMS
@@ -136,6 +140,9 @@ from qrlab.data.us_treasury import HQM_DATASETS, parse_hqm
 from qrlab.data.us_treasury import SOURCE as HQM_SOURCE
 from qrlab.data.us_treasury import TERMS as HQM_TERMS
 from qrlab.data.user_csv import PriceType, load_csv_mapping, parse_price_csv
+from qrlab.data.world_bank import COMMODITY_DATASET
+from qrlab.data.world_bank import SOURCE as WORLD_BANK_SOURCE
+from qrlab.data.world_bank import TERMS as WORLD_BANK_TERMS
 from qrlab.experiments.config import require_keys
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.kinds._params import choice, local_provenance, number, text
@@ -265,6 +272,9 @@ _CENTRAL_BANKS = {
     CALL_RATE_DATASET: (BOJ_SOURCE, BOJ_TERMS),
     CORRA_DATASET: (BANK_OF_CANADA_SOURCE, BANK_OF_CANADA_TERMS),
     COUNTRY_HICP_DATASET: (EUROSTAT_SOURCE, EUROSTAT_TERMS),
+    BOND_PREMIUM_DATASET: (FEDERAL_RESERVE_SOURCE, FEDERAL_RESERVE_TERMS),  # 22.22, with the next
+    COMMODITY_DATASET: (WORLD_BANK_SOURCE, WORLD_BANK_TERMS),
+    **dict.fromkeys(JKP_DATASETS, (JKP_SOURCE, JKP_TERMS)),
     **dict.fromkeys(BIS_DATASETS, (BIS_SOURCE, BIS_TERMS)),
     **dict.fromkeys(HQM_DATASETS, (HQM_SOURCE, HQM_TERMS)),
     **dict.fromkeys(CPI_DATASETS, (BLS_SOURCE, BLS_TERMS)),
@@ -275,7 +285,7 @@ _CENTRAL_BANKS = {
 }
 """Source and terms of each dataset of design note 22.2 (the price indices of 22.2b too) and of
 the Swiss National Bank's gold reserves (22.3), of the Belgian and Japanese curves (22.4) and
-of the sources of 22.16."""
+of the sources of 22.16 and 22.22."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
 GROUPS = ("own_series", "own_series_mapping")
 MAX_CANDIDATES = 6
@@ -668,6 +678,7 @@ def _parser(dataset: str) -> Callable[[bytes, Provenance], Dataset]:
         UK_REAL_CURVE_DATASET: parse_uk_real_curve,
         UK_RPI_DATASET: parse_uk_rpi,
         **dict.fromkeys(HQM_DATASETS, parse_hqm),
+        **dict.fromkeys(JKP_DATASETS, parse_jkp),
         COUNTRIES_DATASET: parse_ken_french_countries,
         FX_DATASET: parse_ecb_fx,
         "eonia": parse_eonia,
@@ -1077,10 +1088,15 @@ def _file(name: str, dataset: str) -> InputSpec:
     )
 
 
+def source_specs() -> tuple[InputSpec, ...]:
+    """Return the source files alone, for a kind that takes no series of the user's."""
+    return tuple(_file(name, dataset) for name, dataset in INPUTS.items())
+
+
 def input_specs() -> tuple[InputSpec, ...]:
     """Return the source files and the own-series groups, for a kind's schema."""
     return (
-        *(_file(name, dataset) for name, dataset in INPUTS.items()),
+        *source_specs(),
         s.group(
             "own_series",
             "Your own price files (CSV or xlsx) downloaded by hand, one per key: each becomes "

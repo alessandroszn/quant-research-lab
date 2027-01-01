@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -45,6 +46,7 @@ from qrlab.experiments.kinds._frames import ADVICE
 from qrlab.experiments.kinds._params import (
     boolean,
     choice,
+    day,
     estimation_uncertainty,
     number,
     text,
@@ -135,6 +137,8 @@ class _Parameters:
     paths: int
     own: tuple[b.Own, ...] = ()
     euro_before_1999: str = NO_EURO_HISTORY
+    start: date | None = None
+    end: date | None = None
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -153,7 +157,7 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         parameters,
         required={"blocks", "currency", "real", "weights", "methods", "window_years",
                   "horizons_years", "origin_every", "bands", "paths"},
-        optional={"expanding", "own_series", "euro_before_1999"},
+        optional={"expanding", "own_series", "euro_before_1999", "start", "end"},
         where="[parameters]",
     )  # fmt: skip
     currency = text(parameters, "currency")
@@ -201,6 +205,10 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         or len(set(horizons)) != len(horizons)
     ):
         raise ValidationError("horizons_years must be a list of distinct whole years >= 1")
+    start = day(parameters, "start") if "start" in parameters else None
+    end = day(parameters, "end") if "end" in parameters else None
+    if start is not None and end is not None and start > end:
+        raise ValidationError("start must not be after end")
     bands = parameters["bands"]
     if (
         not isinstance(bands, list)
@@ -223,6 +231,8 @@ def _parse(parameters: Mapping[str, object]) -> _Parameters:
         paths=whole(parameters, "paths", minimum=100),
         own=own,
         euro_before_1999=b.parse_euro_history(parameters),
+        start=start,
+        end=end,
     )
 
 
@@ -535,13 +545,15 @@ def _run(context: RunContext) -> ExperimentOutput:
         euro_before_1999=p.euro_before_1999,
     )
     datasets = data.datasets
-    start = end = None
+    start, end = p.start, p.end
     if p.real:
         real = block_returns(
             p.blocks,
             datasets,
             currency=p.currency,
             real=True,
+            start=start,
+            end=end,
             own=data.own,
             euro_before_1999=p.euro_before_1999,
         )
@@ -704,6 +716,8 @@ SCHEMA = KindSchema(
         b.BLOCKS_FIELD,
         b.CURRENCY_FIELD,
         b.EURO_BEFORE_1999_FIELD,
+        b.START_FIELD,
+        b.END_FIELD,
         b.OWN_SERIES_SPLICED_FIELD,
         s.boolean(
             "real",
@@ -785,7 +799,7 @@ KIND = ExperimentKind(
     parse=_parse,
     run=_run,
     optional_inputs=tuple(b.INPUTS),
-    optional_parameters=("expanding", "own_series", "euro_before_1999"),
+    optional_parameters=("expanding", "own_series", "euro_before_1999", "start", "end"),
     input_groups=b.GROUPS,
     check_inputs=_check_inputs,
     schema=SCHEMA,

@@ -17,8 +17,8 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,7 @@ from qrlab.experiments.labels import (
 )
 
 __all__ = [
+    "BAR_CHARTS",
     "DATED_LONG_CHARTS",
     "LOG_AXES",
     "LONG_CHARTS",
@@ -41,10 +42,13 @@ __all__ = [
     "MAX_HEADLINES",
     "WIDE_CHARTS",
     "Band",
+    "BarChart",
+    "BarPlan",
     "ChartPlan",
     "Headline",
     "MainChart",
     "Reference",
+    "bar_plan",
     "chart_plan",
     "headlines",
     "main_chart",
@@ -119,6 +123,11 @@ class MainChart:
     markers: str | None = None
     flip: tuple[str, ...] = ()
     by: str | None = None  # a long table's grouping column: one line per group (17.1c)
+    or_table: str = ""  # the table to draw when a run does not write ``table`` (22.22)
+
+    def table_of(self, tables: Collection[str]) -> str | None:
+        """Return the table to draw among those a run wrote, or ``None``."""
+        return next((t for t in (self.table, self.or_table) if t in tables), None)
 
 
 _FAN = (Band("{name}_p25", "{name}_p75"), Band("{name}_p5", "{name}_p95"))
@@ -152,6 +161,7 @@ DATED_LONG_CHARTS: Mapping[tuple[str, str], str] = {
     ("backtest_lab", "weights"): "strategy",  # 22.10b: what each strategy held, month by month
     ("explain_lab", "rolling"): "portfolio",  # 22.19: a line per factor, with its interval
     ("explain_portfolio", "rolling"): "view",
+    ("factor_premia", "cumulative"): "area",  # 22.22: a line per factor
 }
 """(kind, table) -> the grouping column of a long table over dates: one line per group and
 numeric column, the groups sharing their dates. The columns ``x_lower`` and ``x_upper`` are the
@@ -200,6 +210,17 @@ MAIN_CHARTS: Mapping[str, MainChart] = {
     "backtest_lab": MainChart("net_values", r".+"),  # a line per strategy (22.10b)
     "explain_lab": MainChart("growth", r".+"),  # a line per portfolio and the reference (22.19)
     "explain_portfolio": MainChart("growth", r".+"),
+    "economy": MainChart(  # 22.22: an index from 100, or a share as it is
+        "levels",
+        r".+",
+        references=tuple(
+            Reference(
+                "scalar", f"fall_{i}", "x", "The worst falls begin", "Iniziano le cadute peggiori"
+            )
+            for i in range(1, 6)
+        ),
+        or_table="shares",
+    ),
     "portfolio_report": MainChart("twr", r"cumulative_twr"),
     "risk_report": MainChart(
         "var_backtest", r"return|var|es", markers="exceedance", flip=("var", "es")
@@ -225,6 +246,85 @@ class ChartPlan:
     markers: str | None
     flip: tuple[str, ...]
     by: str | None = None
+
+
+@dataclass(frozen=True)
+class BarChart:
+    """How a kind without a line over time is drawn: bars, copied from one table (note 22.22).
+
+    A line of the chart is a value of ``category`` (a column, or the table's index). Its bars are
+    the columns ``cells``, or, with ``by``, one column's cells for each value of ``by``. With
+    ``pick`` the chart shows one value of that column at a time, the last one first when
+    ``last_first``. ``where`` keeps some rows only, ``reference`` is a column with one value a
+    page, drawn as a line, and ``worst_first`` puts the lowest bar's line on top.
+    """
+
+    table: str
+    category: str
+    cells: tuple[str, ...]
+    by: str = ""
+    pick: str = ""
+    last_first: bool = False
+    where: Mapping[str, str] = field(default_factory=dict)
+    reference: str = ""
+    worst_first: bool = False
+
+
+BAR_CHARTS: Mapping[str, BarChart] = {
+    "shock_lab": BarChart(
+        "shocks", "shock", ("nominal_return",), by="candidate", worst_first=True
+    ),
+    "scenario_analysis": BarChart(
+        "scenarios", "scenario", ("portfolio_return",), worst_first=True
+    ),
+    "construction_lab": BarChart(
+        "risk", "block", ("weight", "volatility_share"), pick="portfolio"
+    ),
+    "factor_premia": BarChart("premia", "factor", ("premium",), by="area"),
+    "optimisation": BarChart("weights", "asset", ("weight", "volatility_share")),
+    "model_check": BarChart(
+        "coverage", "method", ("observed",), by="horizon_years", pick="band", last_first=True,
+        reference="nominal",
+    ),
+    "model_check_panel": BarChart(
+        "coverage", "method", ("observed",), by="horizon_years", pick="band", last_first=True,
+        where={"country": "all"}, reference="nominal",
+    ),
+}  # fmt: skip
+"""Kind -> its bars; a kind is here or in :data:`MAIN_CHARTS`, never in both."""
+
+
+@dataclass(frozen=True)
+class BarPlan:
+    """A bar chart resolved on one run: the rows it keeps, and its pages with the one to open."""
+
+    chart: BarChart
+    rows: pd.DataFrame
+    pages: tuple[object, ...]  # the values of ``pick``, in the table's order; none without it
+    opening: int = 0
+
+
+def bar_plan(kind: str, frame: pd.DataFrame) -> BarPlan | None:
+    """Return a kind's bars resolved on its table, or ``None`` when they cannot be drawn.
+
+    They cannot when a column is missing, no row is left, or a page has two cells for one bar.
+    """
+    chart = BAR_CHARTS.get(kind)
+    if chart is None:
+        return None
+    rows = frame.reset_index() if frame.index.name is not None else frame
+    needed = {chart.category, *chart.cells, *chart.where}
+    needed |= {c for c in (chart.by, chart.pick, chart.reference) if c}
+    if not needed <= {str(c) for c in rows.columns}:
+        return None
+    for column, value in chart.where.items():
+        rows = rows[rows[column].astype(str) == value]
+    keys = [c for c in (chart.pick, chart.category, chart.by) if c]
+    if rows.empty or rows.duplicated(keys).any():
+        return None
+    pages = tuple(dict.fromkeys(rows[chart.pick])) if chart.pick else ()
+    opening = len(pages) - 1 if pages and chart.last_first else 0
+    return BarPlan(chart, rows.reset_index(drop=True), pages, opening)
 
 
 _Record = Mapping[str, Any]
@@ -463,6 +563,25 @@ HEADLINES: Mapping[str, tuple[_Rule, ...]] = {
         _scalar("twr_total"),
         _scalar("mwr"),
     ),
+    "economy": (
+        _rows(
+            "summary",
+            "change_1y",
+            ("line",),
+            None,
+            "{names}: change in a year",
+            "{names}: variazione in un anno",
+        ),
+        _rows(
+            "summary",
+            "latest_share",
+            ("line",),
+            None,
+            "{names}: last value",
+            "{names}: ultimo valore",
+        ),
+    ),
+    "factor_premia": (_scalar("averages"), _scalar("significant_averages")),
     "backtest_lab": (
         _rows("summary", "net_return", ("strategy",)),
         _scalar("deflated_probability"),
@@ -567,7 +686,9 @@ def chart_plan(kind: str, frame: pd.DataFrame, record: Mapping[str, Any]) -> Cha
             references.append((reference, value))
     markers = chart.markers if chart.markers in present else None
     flip = tuple(c for c in chart.flip if c in lines)
-    return ChartPlan(chart.table, tuple(lines), bands, tuple(references), markers, flip,
+    written = [str(name).removesuffix(".csv") for name in record.get("outputs", {})]
+    table = chart.table_of(written) or chart.table
+    return ChartPlan(table, tuple(lines), bands, tuple(references), markers, flip,
                      chart.by)  # fmt: skip
 
 

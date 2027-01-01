@@ -202,7 +202,7 @@ def parse_ecb_fx(content: bytes, provenance: Provenance) -> Dataset:
     for code in currencies:
         if not _CODE.match(code):
             raise ParseError(f"invalid currency code {code!r} in FX header")
-    dates: list[pd.Timestamp] = []
+    dates: list[datetime] = []
     rows: list[list[float]] = []
     for number, line in enumerate(lines[1:], start=2):
         if not line.strip():
@@ -444,7 +444,7 @@ def _parse_sdmx(content: bytes, spec: _Series) -> tuple[pd.DataFrame, pd.Series]
     missing = [f for f in (*_SDMX_REQUIRED, spec.unit_field) if f not in fields]
     if missing:
         raise ParseError(f"SDMX CSV lacks required columns {missing}")
-    dates: list[pd.Timestamp] = []
+    dates: list[datetime] = []
     values: list[float] = []
     statuses: list[str] = []
     date_format = "%Y-%m-%d" if spec.frequency is Frequency.DAILY else "%Y-%m"
@@ -459,15 +459,14 @@ def _parse_sdmx(content: bytes, spec: _Series) -> tuple[pd.DataFrame, pd.Series]
             raise ParseError(
                 f"line {number}: UNIT_MULT {row['UNIT_MULT']!r} is not {spec.unit_mult!r}"
             )
-        stamp = _parse_date(row["TIME_PERIOD"], date_format, number)
-        if spec.frequency is Frequency.MONTHLY:
-            stamp = stamp + pd.offsets.MonthEnd(0)
-        dates.append(stamp)
+        dates.append(_parse_date(row["TIME_PERIOD"], date_format, number))
         statuses.append(row["OBS_STATUS"])
         values.append(_sdmx_value(row["OBS_VALUE"], row["OBS_STATUS"], number) * spec.scale)
     if not dates:
         raise ParseError("SDMX CSV has no rows")
     index = pd.DatetimeIndex(dates)
+    if spec.frequency is Frequency.MONTHLY:
+        index = pd.DatetimeIndex(index + pd.offsets.MonthEnd(0))
     if not index.is_monotonic_increasing or index.has_duplicates:
         raise ParseError("SDMX dates must be strictly increasing")
     frame = pd.DataFrame({spec.column: values}, index=index)
@@ -505,9 +504,16 @@ def _fx_value(text: str, line: int) -> float:
     return value
 
 
-def _parse_date(text: str, fmt: str, line: int) -> pd.Timestamp:
+_DAY = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
+
+def _parse_date(text: str, fmt: str, line: int) -> datetime:
+    # The usual form is read directly: strptime took a fifth of a short run (design note 22.22).
+    day = _DAY.fullmatch(text) if fmt == "%Y-%m-%d" else None
     try:
-        return pd.Timestamp(datetime.strptime(text, fmt))
+        if day is not None:
+            return datetime(int(day[1]), int(day[2]), int(day[3]))
+        return datetime.strptime(text, fmt)
     except ValueError:
         raise ParseError(f"line {line}: invalid date {text!r}") from None
 

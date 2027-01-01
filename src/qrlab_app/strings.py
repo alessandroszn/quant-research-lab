@@ -33,6 +33,7 @@ _EN = {
     "nav.options": "Options",
     "nav.premia": "Factor premia",
     "nav.assets": "Asset classes",
+    "nav.economy": "Economy",
     "nav.lab": "The past",
     "nav.future": "The future",
     "nav.check": "Trust in the models",
@@ -60,7 +61,8 @@ _EN = {
     "nav.construction.question": "Where does the risk come from, and how could it be built?",
     "nav.optimiser.question": "Portfolio weights by a construction method, in sample.",
     "nav.options.question": "What is an option worth, and how does its value move?",
-    "nav.premia.question": "What does a unit of exposure to a factor earn across portfolios?",
+    "nav.premia.question": "What did value, size or momentum pay, and where?",
+    "nav.economy.question": "Houses, debts, commodities, stress: how did they stand in a crisis?",
     "nav.explain.question": "What does a portfolio depend on, why did it do better, is it luck?",
     "nav.backtests.question": "Strategies tested on history, and the reproduced studies.",
     "nav.data.question": "The data files of this working folder: source, date and terms.",
@@ -152,13 +154,14 @@ _EN = {
     "results.details": "Details: every table, the full notice and the files",
     "results.answer": "The result in a sentence",
     "data.download_section": "Download from the official sites",
-    "data.download_hint": "The central banks and Kenneth R. French let qrlab download their "
-    "data for research; each file is kept with where and when it came from.",
+    "data.download_hint": "These sources let qrlab download their data for personal research; "
+    "each file is kept with where and when it came from.",
     "data.download_missing": "Download what the analyses miss ({count})",
     "data.download_refresh": "Update the downloaded data ({count})",
-    "data.no_source": "No free source may be downloaded for real estate, commodities, high-yield "
-    "bonds and emerging-market bonds. The price file of a fund that holds them fills the gap: "
-    "save it from the fund's own site, then add it in The past, under My own series.",
+    "data.no_source": "The Economy page shows the prices of houses and commodities. For what a "
+    "fund of them would have paid, and for high-yield and emerging-market bonds, no free source "
+    "may be downloaded. The price file of a fund that holds them fills the gap: save it "
+    "from the fund's own site, then add it in The past, under My own series.",
     "data.by_hand": "Downloaded by hand and imported on the Data screen: {datasets}.",
     "download.started": "Downloading {count} datasets\N{HORIZONTAL ELLIPSIS}",
     "download.one_ok": "{name}: downloaded.",
@@ -309,7 +312,12 @@ _EN = {
     "probabilities.",
     "help.nav.construction": "How candidates spread their risk, and portfolios built under "
     "constraints.",
-    "help.nav.premia": "Fama-MacBeth regressions on Ken French portfolios: the premium each "
+    "help.nav.economy": "House prices, debts, currencies, commodities and financial stress, "
+    "country by country, and how they stood when a portfolio of yours began its worst falls. It "
+    "describes the past: nothing is tested, and none of these is something you can hold.",
+    "help.nav.premia": "What the market and 13 families of shares paid in 14 countries and "
+    "regions, with tests corrected for how many are tried; Fama-MacBeth "
+    "regressions on Ken French portfolios: the premium each "
     "factor earns, with Fama-MacBeth and Shanken errors side by side, and what the factors "
     "leave unexplained; and the premium of a lagged characteristic, such as size, across "
     "portfolios that enter and leave.",
@@ -352,10 +360,12 @@ _EN = {
     "source.eiopa": "EIOPA, insurers' risk-free rates",
     "source.eurostat": "Eurostat",
     "source.mof_japan": "Ministry of Finance, Japan",
+    "source.jkp": "Global Factor Data (Jensen, Kelly and Pedersen)",
     "source.nbb": "National Bank of Belgium",
     "source.new_york_fed": "Federal Reserve Bank of New York",
     "source.ons": "UK Office for National Statistics",
     "source.user": "imported by hand",
+    "source.world_bank": "World Bank",
     "chart.accessible": "Chart: {lines}",
     "screen.run_tip": "Run the selected analysis (Ctrl+R)",
     "nav.shortcut": "Ctrl+{number}",
@@ -710,6 +720,7 @@ _EN = {
     "chart.home": "Whole chart",
     "chart.save": "Save image…",
     "chart.copy": "Copy data",
+    "chart.page": "Shown:",
     "screen.start_from": "Start from:",
     "screen.empty_template": "an empty template (every value to fill in)",
     "guided.none": "This analysis is set in the Advanced tab.",
@@ -896,6 +907,7 @@ _IT = {
     "nav.options": "Opzioni",
     "nav.premia": "Premi dei fattori",
     "nav.assets": "Classi di attivo",
+    "nav.economy": "Economia",
     "nav.lab": "Il passato",
     "nav.future": "Il futuro",
     "nav.check": "Affidabilità dei modelli",
@@ -923,7 +935,8 @@ _IT = {
     "nav.construction.question": "Da dove viene il rischio, e come si potrebbe costruire?",
     "nav.optimiser.question": "Pesi di portafoglio da un metodo di costruzione, in campione.",
     "nav.options.question": "Quanto vale un'opzione, e come si muove il suo valore?",
-    "nav.premia.question": "Quanto rende un'unità di esposizione a un fattore tra i portafogli?",
+    "nav.premia.question": "Quanto hanno pagato valore, dimensione o momentum, e dove?",
+    "nav.economy.question": "Case, debiti, materie prime, tensione: com'erano nelle crisi?",
     "nav.explain.question": "Da cosa dipende un portafoglio, perché è andato meglio, è fortuna?",
     "nav.backtests.question": "Strategie provate sulla storia, e gli studi riprodotti.",
     "nav.data.question": "I file di dati di questa cartella: fonte, data e condizioni d'uso.",
@@ -1024,12 +1037,13 @@ _IT = {
     "results.details": "Dettagli: tutte le tabelle, l'avviso completo e i file",
     "results.answer": "Il risultato in una frase",
     "data.download_section": "Scarica dai siti ufficiali",
-    "data.download_hint": "Le banche centrali e Kenneth R. French permettono a qrlab di scaricare "
-    "i loro dati per la ricerca; ogni file è conservato con la sua provenienza e la data.",
+    "data.download_hint": "Queste fonti permettono a qrlab di scaricare i loro dati per la ricerca "
+    "personale; ogni file è conservato con la sua provenienza e la data.",
     "data.download_missing": "Scarica ciò che manca alle analisi ({count})",
     "data.download_refresh": "Aggiorna i dati scaricati ({count})",
-    "data.no_source": "Per immobili, materie prime, obbligazioni ad alto rendimento e dei Paesi "
-    "emergenti non c'è una fonte gratuita da scaricare. Il file dei prezzi di un fondo che li "
+    "data.no_source": "La pagina Economia mostra i prezzi di case e materie prime. Per quanto "
+    "avrebbe reso un fondo che li contiene, e per le obbligazioni ad alto rendimento e dei Paesi "
+    "emergenti, non c'è una fonte gratuita da scaricare. Il file dei prezzi di un fondo che li "
     "contiene colma il vuoto: salvalo dal sito del fondo e aggiungilo in Il passato, sotto Le "
     "mie serie.",
     "data.by_hand": "Da scaricare a mano e importare sulla schermata Dati: {datasets}.",
@@ -1186,7 +1200,12 @@ _IT = {
     "probabilità.",
     "help.nav.construction": "Come i candidati distribuiscono il rischio, e portafogli costruiti "
     "con vincoli.",
-    "help.nav.premia": "Regressioni di Fama-MacBeth sui portafogli Ken French: il premio che "
+    "help.nav.economy": "Prezzi delle case, debiti, valute, materie prime e tensione finanziaria, "
+    "Paese per Paese, e com'erano quando un tuo portafoglio ha iniziato le sue cadute peggiori. "
+    "Descrive il passato: non prova nulla, e nessuna di queste è una cosa che si può comprare.",
+    "help.nav.premia": "Quanto hanno pagato il mercato e 13 famiglie di azioni in 14 Paesi e "
+    "regioni, con test corretti per quanti se ne provano; regressioni di "
+    "Fama-MacBeth sui portafogli Ken French: il premio che "
     "ogni fattore rende, con gli errori di Fama-MacBeth e di Shanken affiancati, e quello che "
     "i fattori lasciano inspiegato; e il premio di una caratteristica ritardata, come la "
     "dimensione, tra portafogli che entrano ed escono.",
@@ -1230,10 +1249,12 @@ _IT = {
     "source.eiopa": "EIOPA, tassi privi di rischio degli assicuratori",
     "source.eurostat": "Eurostat",
     "source.mof_japan": "Ministero delle finanze del Giappone",
+    "source.jkp": "Global Factor Data (Jensen, Kelly e Pedersen)",
     "source.nbb": "Banca nazionale del Belgio",
     "source.new_york_fed": "Federal Reserve di New York",
     "source.ons": "Ufficio nazionale di statistica britannico",
     "source.user": "importato a mano",
+    "source.world_bank": "Banca Mondiale",
     "chart.accessible": "Grafico: {lines}",
     "screen.run_tip": "Esegui l'analisi selezionata (Ctrl+R)",
     "nav.shortcut": "Ctrl+{number}",
@@ -1602,6 +1623,7 @@ _IT = {
     "chart.home": "Grafico intero",
     "chart.save": "Salva immagine…",
     "chart.copy": "Copia dati",
+    "chart.page": "Mostra:",
     "screen.start_from": "Partire da:",
     "screen.empty_template": "un modello vuoto (ogni valore da scrivere)",
     "guided.none": "Questa analisi si imposta nella scheda Avanzate.",

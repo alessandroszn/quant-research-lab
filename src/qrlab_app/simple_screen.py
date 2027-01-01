@@ -450,8 +450,11 @@ class TryScreen(QWidget):
         self.period.setText("\n".join(lines))
         self.period.setVisible(bool(lines))
         tried = model.tried()
-        self.tried.setText(tr("simple.tried", lang, count=tried))
-        self.tried.setVisible(tried > 1)
+        if tried is None:
+            self.tried.setText(tr("simple.tried_unknown", lang))
+        else:
+            self.tried.setText(tr("simple.tried", lang, count=tried))
+        self.tried.setVisible(tried is None or tried > 1)
         self.assumptions.setText("\n".join(model.assumptions(lang)))
 
     def ask(self, question: str) -> None:

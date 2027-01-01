@@ -63,10 +63,11 @@ def test_each_setting_is_stored_and_read_back() -> None:
     settings = _settings()
     for name, value in (("theme", "dark"), ("text_points", 12), ("density", "roomy"),
                         ("digits", 4), ("chart_colours", "bright"), ("chart_height", "tall"),
-                        ("parallel_runs", 3), ("report_folder", "C:/reports")):  # fmt: skip
+                        ("parallel_runs", 3), ("ready_runs", "off"),
+                        ("report_folder", "C:/reports")):  # fmt: skip
         settings.set_preference(name, value)
     again = SettingsViewModel(settings.store, system_language="it_IT").preferences()
-    assert again == Preferences("dark", 12, "roomy", 4, "bright", "tall", 3, "C:/reports")
+    assert again == Preferences("dark", 12, "roomy", 4, "bright", "tall", 3, "off", "C:/reports")
 
 
 @pytest.mark.parametrize(

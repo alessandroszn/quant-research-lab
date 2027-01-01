@@ -25,6 +25,7 @@ from qrlab.experiments import (
     staging_dir,
     validate_experiment,
 )
+from qrlab.experiments.runner import _commit_and_changes
 
 
 def _parse(parameters: Mapping[str, object]) -> float:
@@ -283,6 +284,21 @@ def test_record_without_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     result = run_experiment(_write(tmp_path), kinds=KINDS, overwrite=False)
     assert result.record["code"]["git_commit"] is None
     assert result.record["code"]["git_dirty"] is None
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("# branch.oid " + "a" * 40 + "\n# branch.head main", ("a" * 40, False)),
+        ("# branch.oid " + "a" * 40 + "\n# branch.head main\n? new.txt", ("a" * 40, True)),
+        ("# branch.oid (initial)\n# branch.head main\n1 A. N... x", (None, True)),
+        (None, (None, None)),  # git is missing, or the code is not in a repository
+    ],
+)
+def test_one_answer_of_git_gives_the_commit_and_the_changes(
+    status: str | None, expected: tuple[str | None, bool | None]
+) -> None:
+    assert _commit_and_changes(status) == expected
 
 
 # -------------------------------------------------------------- frozen builds (design 6.2)

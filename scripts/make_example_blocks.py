@@ -36,12 +36,14 @@ import pandas as pd
 
 from qrlab.blocks import block_returns
 from qrlab.core.calendar import target2_calendar
+from qrlab.data.jkp import JKP_THEMES
 from qrlab.data.jst import JST_HEADER
 from qrlab.data.ken_french import (
     EQUAL_WEIGHTED_MONTHLY,
     KEN_FRENCH_DATASETS,
     VALUE_WEIGHTED_MONTHLY,
 )
+from qrlab.data.world_bank import COMMODITY_INDICES
 from qrlab.experiments.kinds._blocks import load
 
 __all__ = ["FILES", "OUTPUT", "files", "main"]
@@ -69,6 +71,18 @@ FILES = (
     "25_Portfolios_5x5_CSV.zip",
     "Developed_5_Factors_CSV.zip",
     "Developed_Mom_Factor_CSV.zip",
+    "WS_SPP.zip",  # from here on, the economy's and the areas' factors (22.22)
+    "WS_TC.zip",
+    "WS_EER.zip",
+    "ciss.csv",
+    "pink_sheet.xlsx",
+    "ebp.csv",
+    "jkp_ita_market.zip",
+    "jkp_ita_themes.zip",
+    "jkp_deu_market.zip",
+    "jkp_deu_themes.zip",
+    "jkp_usa_market.zip",
+    "jkp_usa_themes.zip",
 )
 _SEED = 20261117
 _FIRST, _LAST = "2014-12-01", "2021-12-31"
@@ -80,6 +94,20 @@ _JST_COUNTRIES = ("ITA", "DEU", "USA")
 _JST_DEU_BOND_GAP = range(1944, 1949)  # as in the real file: no German bond return then
 _JST_ITA_INTERPOLATED = (1945,)  # a made-up flag, so the example shows how flags are reported
 _FIXED = (2026, 11, 17, 0, 0, 0)
+_BIS_HOUSES = (
+    "FREQ:Frequency,REF_AREA:Reference area,VALUE:Value,UNIT_MEASURE:Unit of measure,"
+    "TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value"
+)
+_BIS_CREDIT = (
+    "FREQ:Frequency,BORROWERS_CTY:Borrowers' country,TC_BORROWERS:Borrowing sector,"
+    "TC_LENDERS:Lending sector,VALUATION:Valuation method,UNIT_TYPE:Unit type,"
+    "TC_ADJUST:Adjustment,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value"
+)
+_BIS_CURRENCIES = (
+    "FREQ:Frequency,EER_TYPE:Type,EER_BASKET:Basket,REF_AREA:Reference area,"
+    "TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,"
+    "COLLECTION:Collection Indicator"
+)
 _GOLD_LAST = "2021-12-15"  # mid-month: the example shows an incomplete last month left out
 _GOLD_MAPPING = """# Synthetic own series (design note 14.1b): made-up daily prices, a gold ETC.
 file_format = "csv"
@@ -181,12 +209,12 @@ def _sdmx(key: str, unit: tuple[str, str], rows: list[tuple[str, float]], base: 
     return "\n".join([_SDMX, *body, ""])
 
 
-def _xlsx(rows: list[list[object]]) -> bytes:
-    """Write one sheet ``Sheet1``; fixed document times and member times keep the bytes."""
+def _xlsx(rows: list[list[object]], title: str = "Sheet1") -> bytes:
+    """Write one sheet; fixed document times and member times keep the bytes."""
     book = openpyxl.Workbook()
     sheet = book.active
     assert sheet is not None
-    sheet.title = "Sheet1"
+    sheet.title = title
     for row in rows:
         sheet.append(row)
     saved = io.BytesIO()
@@ -313,6 +341,96 @@ def _funds(base: dict[str, bytes]) -> dict[str, bytes]:
     }
 
 
+def _economy(rng: np.random.Generator) -> dict[str, bytes]:
+    """Return the economy's files, 2005 to 2021: random walks in the sources' formats."""
+    quarters = pd.period_range("2005Q1", "2021Q4", freq="Q")
+    months = pd.period_range("2005-01", "2021-12", freq="M")
+    houses, debts, currencies = [_BIS_HOUSES], [_BIS_CREDIT], [_BIS_CURRENCIES]
+    for area, growth, debt in (
+        ("IT: Italy", 0.001, 130.0), ("ES: Spain", 0.006, 80.0), ("DE: Germany", 0.008, 70.0),
+        ("XM: Euro area", 0.004, 90.0), ("US: United States", 0.009, 100.0),
+    ):  # fmt: skip
+        level = 100.0 * np.exp(np.cumsum(rng.normal(growth, 0.012, len(quarters))))
+        houses += [
+            f'Q: Quarterly,{area},{kind},"628: Index, 2010 = 100",{q.year}-Q{q.quarter},{v:.4f}'
+            for kind, shrink in (("N: Nominal", 1.0), ("R: Real", 0.997))
+            for q, v in zip(quarters, level * shrink ** np.arange(len(quarters)), strict=True)
+        ]
+        for borrower, share in (("G: General government", 1.0), ("H: Households & NPISHs", 0.5)):
+            path = debt * share + np.cumsum(rng.normal(0.1, 1.2, len(quarters)))
+            debts += [
+                f"Q: Quarterly,{area},{borrower},A: All sectors,M: Market value,"
+                f"770: Percentage of GDP,A: Adjusted for breaks,{q.year}-Q{q.quarter},{v:.1f}"
+                for q, v in zip(quarters, path, strict=True)
+            ]
+    for area in ("XM: Euro area", "US: United States", "JP: Japan", "CH: Switzerland"):
+        level = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.012, len(months))))
+        currencies += [
+            f"M: Monthly,N: Nominal,B: Broad (64 economies),{area},{m},{v:.2f},"
+            "A: Average of observations through period"
+            for m, v in zip(months, level, strict=True)
+        ]
+    stress = ["KEY,FREQ,TIME_PERIOD,OBS_VALUE"]
+    days = pd.bdate_range("2014-12-01", "2022-01-03")
+    for area in ("IT", "U2", "US"):
+        walk = np.empty(len(days))
+        walk[0] = -2.0
+        for i in range(1, len(days)):  # around 12 %, always between 0 and 1
+            walk[i] = walk[i - 1] - 0.02 * (walk[i - 1] + 2.0) + rng.normal(0.0, 0.12)
+        stress += [
+            f"CISS.D.{area}.Z0Z.4F.EC.SS_CIN.IDX,D,{d:%Y-%m-%d},{1.0 / (1.0 + np.exp(-v)):.4f}"
+            for d, v in zip(days, walk, strict=True)
+        ]
+    prices = 100.0 * np.exp(
+        np.cumsum(rng.normal(0.001, 0.04, (len(months), len(COMMODITY_INDICES))), axis=0)
+    )
+    sheet: list[list[object]] = [
+        ["Made-up numbers (qrlab example)"],
+        ["monthly indices based on nominal US dollars, 2010=100, 1960 to present"],
+        [None, *COMMODITY_INDICES.values()],
+    ]
+    sheet += [
+        [f"{m.year}M{m.month:02d}", *(round(float(v), 2) for v in row)]
+        for m, row in zip(months, prices, strict=True)
+    ]
+    premium = rng.normal(0.0, 0.15, len(months))
+    spread = 1.8 + np.convolve(rng.normal(0.0, 0.25, len(months) + 11), np.ones(12) / 3, "valid")
+    bonds = ["date,gz_spread,ebp,est_prob"] + [
+        f"{m}-01,{max(a, 0.4):.4f},{b:.4f},0.0200"
+        for m, a, b in zip(months, spread, premium, strict=True)
+    ]
+    return {
+        "WS_SPP.zip": _zip("WS_SPP_csv_flat.csv", "\n".join(houses) + "\n"),
+        "WS_TC.zip": _zip("WS_TC_csv_flat.csv", "\n".join(debts) + "\n"),
+        "WS_EER.zip": _zip("WS_EER_csv_flat.csv", "\n".join(currencies) + "\n"),
+        "ciss.csv": ("\n".join(stress) + "\n").encode(),
+        "pink_sheet.xlsx": _xlsx(sheet, "Monthly Indices"),
+        "ebp.csv": ("\n".join(bonds) + "\n").encode(),
+    }
+
+
+def _area_factors(rng: np.random.Generator) -> dict[str, bytes]:
+    """Return three areas' market and themes, 2005 to 2021, with a common part each month."""
+    months = pd.date_range("2005-01-31", "2021-12-31", freq="ME")
+    common = rng.normal(0.0, 1.0, (len(months), 1 + len(JKP_THEMES)))
+    out = {}
+    for area in ("ita", "deu", "usa"):
+        drawn = 0.7 * common + rng.normal(0.0, 0.7, common.shape)
+        market = 0.005 + 0.045 * drawn[:, 0]
+        themes = 0.002 + 0.02 * drawn[:, 1:]
+        for what, names, values in (
+            ("mkt", ("mkt",), market[:, None]), ("all_themes", tuple(JKP_THEMES), themes)
+        ):  # fmt: skip
+            lines = ["location,name,freq,weighting,n_factors,date,ret"] + [
+                f"{area},{name},monthly,vw_cap,1,{month:%Y-%m-%d},{values[i, j]:.6f}"
+                for j, name in enumerate(names)
+                for i, month in enumerate(months)
+            ]
+            file = f"jkp_{area}_{'market' if what == 'mkt' else 'themes'}.zip"
+            out[file] = _zip(f"[{area}]_[{what}]_[monthly]_[vw_cap].csv", "\n".join(lines) + "\n")
+    return out
+
+
 def _navs(returns: pd.Series, column: str) -> bytes:
     """NAVs from 100 on the last TARGET2 day of each month, the month before the first return."""
     calendar = target2_calendar(range(2014, 2023))
@@ -393,7 +511,9 @@ def files() -> dict[str, bytes]:
     five, momentum = _more_factors(developed, np.random.default_rng(_SEED + 4))  # its own stream
     base["Developed_5_Factors_CSV.zip"] = _zip("Developed_5_Factors.csv", five)
     base["Developed_Mom_Factor_CSV.zip"] = _zip("Developed_Mom_Factor.csv", momentum)
-    return base | _funds(base)
+    more = _economy(np.random.default_rng(_SEED + 5))  # its own stream, as the next
+    more |= _area_factors(np.random.default_rng(_SEED + 6))
+    return base | _funds(base) | more
 
 
 def main(argv: Sequence[str] | None = None) -> int:

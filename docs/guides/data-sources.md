@@ -34,6 +34,11 @@ Quant Research Lab reads public data and your own files. Its rules for data:
 | Swiss National Bank, SARON | The overnight rate of the franc (`saron`, cube `zirepo`), daily from June 1999 (22.16) | The SNB's terms above. SIX, which owns SARON, asks no licence for values at least one business day old. |
 | Bank of Japan (Time-Series Data Search) | The uncollateralised overnight call rate (`boj_call_rate`), daily from January 1998 (22.16) | May be copied for non-commercial purposes, with the source credited; no excessive requests. |
 | Bank of Canada (Valet API) | CORRA, the overnight rate of the Canadian dollar (`corra`), from 12 June 2020, when the Bank took it over (22.16) | May be used, copied and distributed free of charge, naming the source. |
+| Bank for International Settlements (BIS), the economy page | House prices (`WS_SPP`), commercial property prices (`WS_CPP`, one declared series for each of 19 areas), effective exchange rates (`WS_EER`), credit (`WS_TC`) and debt service (`WS_DSR`) by country (22.22) | The BIS's terms above. |
+| European Central Bank, indicators of stress | The composite indicators of systemic stress of markets and of government bonds (`ciss`), daily (22.22) | The ECB's terms above. |
+| World Bank, Commodity Price Data (*The Pink Sheet*) | Monthly indices of commodity prices in dollars (`pink_sheet`), from January 1960 (22.22) | CC BY 4.0, except data marked as belonging to others. The app reads only the World Bank's own indices. |
+| Federal Reserve Board, excess bond premium | The spread of US companies' bonds and the part expected defaults do not explain (`ebp`; Gilchrist and Zakrajšek), monthly from January 1973 (22.22) | The Board's terms above. |
+| Global Factor Data (Jensen, Kelly and Pedersen) | Monthly returns of the market and of 13 themes of factors, capped value weights, in 14 countries and areas (`jkp_…_market`, `jkp_…_themes`) (22.22) | CC BY-NC 4.0: not for commercial use; cite Jensen, Kelly and Pedersen (2023), *Journal of Finance*. Raw files are not redistributed. |
 | Jordà-Schularick-Taylor Macrohistory Database, release 6 (July 2022) | Annual equity, government bond and bill returns and CPI of 18 countries, 1870 to 2020 (phase 14.1c); downloaded by hand from macrohistory.net and imported on the Data screen as `JSTdatasetR6` | CC BY-NC-SA 4.0: non-commercial use; cite Jordà, Schularick and Taylor (2017) and, for rates of return, Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019); share only under the same licence; commercial data providers may not integrate or resell it. |
 | Open Source Asset Pricing (Chen and Zimmermann) | Long-short returns of published predictors and their documentation, release 2026.10 at a pinned revision | CC BY 4.0. Cite Chen and Zimmermann (2022), *Critical Finance Review*. Raw files are not redistributed. |
 | Unicode CLDR 49.0.0 (npm `cldr-localenames-full`, `main/it/territories.json`) | Italian country names, for `country_format = "name_it"` (phase 11.5) | Unicode License v3: use, copy and distribution allowed with the copyright and permission notice, which ships as `src/qrlab/instruments/CLDR-LICENSE.txt`. The file was read once to generate the table; it is not downloaded at run time. |
@@ -44,7 +49,8 @@ Asset Pricing) and 2026-11-17 (Unicode CLDR, Deutsche Bundesbank, JST), 2026-12-
 Statistics, Office for National Statistics), 2026-12-18 (the Swiss National Bank and the ECB
 again, for gold), 2026-12-19 (National Bank of Belgium, Ministry of Finance Japan, Banco de España;
 the Bank of Italy, the Italian Treasury and the Belgian Debt Agency, below), 2026-12-22 (US
-Treasury, SARON, Bank of Japan, Bank of Canada), and the sources of files downloaded
+Treasury, SARON, Bank of Japan, Bank of Canada), 2026-12-31 (World Bank, Global Factor Data and
+the Federal Reserve Board's excess bond premium), and the sources of files downloaded
 by hand on 2026-11-15 and 2026-11-22, and the issuers' again on 2026-12-23 (below). Terms change: check them again before
 relying on a source for something new.
 
@@ -54,7 +60,8 @@ the Kenneth R. French Data Library, the central banks (the ECB, the Deutsche Bun
 Federal Reserve Board, the Bank of England and the Swiss National Bank), from 22.2b the US
 Bureau of Labor Statistics and the UK Office for National Statistics, from 22.4 the National
 Bank of Belgium, Japan's Ministry of Finance and the Banco de España, and from 22.16 the BIS,
-Eurostat, the US Treasury, the Bank of Japan and the Bank of Canada. `qrlab fetch --list`
+Eurostat, the US Treasury, the Bank of Japan and the Bank of Canada, and from 22.22 the World
+Bank and Global Factor Data. `qrlab fetch --list`
 names them. Everything
 else, your issuers' files above all, is downloaded by hand and imported on the Data screen.
 

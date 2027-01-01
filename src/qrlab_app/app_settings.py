@@ -42,7 +42,7 @@ LOOK = ("theme", "text_points", "density", "digits", "chart_colours", "chart_hei
 _CHOICES = {  # group of the settings page -> the settings with a fixed list of values
     "look": ("theme", "text_points", "density"),
     "numbers": ("digits", "chart_colours", "chart_height"),
-    "analyses": ("parallel_runs",),
+    "analyses": ("parallel_runs", "ready_runs"),
 }
 _BOX_WIDTH = 260  # pixels: every box of the panel, so that they line up
 _FIRST = {  # what an unticked starting value's box shows: nothing is applied until it is ticked
@@ -118,6 +118,7 @@ class PreferencesPanel:
         *,
         on_look: Callable[[], None],
         on_runs: Callable[[int], None],
+        on_ready: Callable[[bool], None],
         pick_folder: Callable[[str], Path | None],
     ) -> None:
         """Build the cards from the stored settings."""
@@ -125,6 +126,7 @@ class PreferencesPanel:
         self.language = language
         self.on_look = on_look
         self.on_runs = on_runs
+        self.on_ready = on_ready
         self.pick_folder = pick_folder
         chosen = settings.preferences()
         self.cards = {group: SettingsCard() for group in (*_CHOICES, "starting", "folders")}
@@ -231,6 +233,8 @@ class PreferencesPanel:
         self.settings.set_preference(name, value)
         if name == "parallel_runs":
             self.on_runs(int(value))
+        elif name == "ready_runs":
+            self.on_ready(value == "on")
         else:
             self.on_look()
 

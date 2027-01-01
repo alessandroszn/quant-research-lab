@@ -192,6 +192,18 @@ def real_currency(blocks: Sequence[BuildingBlock], currency: str) -> str:
     return currency
 
 
+class MissingPeriodError(ValidationError):
+    """A block has no value for a period inside the window.
+
+    ``whole_from`` is the first period after its last hole, ``None`` when the window has none.
+    """
+
+    def __init__(self, message: str, *, whole_from: date | None = None) -> None:
+        """Keep the period the block is whole from."""
+        super().__init__(message)
+        self.whole_from = whole_from
+
+
 def block_returns(
     block_ids: Sequence[str],
     datasets: Mapping[str, Dataset],
@@ -303,13 +315,48 @@ def block_returns(
         expected = pd.date_range(window_start, window_end, freq=_ALIAS[frequency])
         gaps = expected.difference(pd.DatetimeIndex(part.dropna().index))
         if len(gaps):
-            raise ValidationError(f"{name}: no value for {gaps[0]:{_LABEL[frequency]}}")
+            label = _LABEL[frequency]
+            whole = gaps[-1] + pd.offsets.Day(1) + _OFFSET[frequency]
+            since = f"; whole from {whole:{label}} on" if whole <= window_end else ""
+            raise MissingPeriodError(
+                f"{name}: no value for {gaps[0]:{label}}{since}",
+                whole_from=whole.date() if whole <= window_end else None,
+            )
         columns[name] = part
     frame = pd.DataFrame(columns)
     frame.index = pd.DatetimeIndex(frame.index, name="date")
     hedges = {k: v.loc[window_start:window_end] for k, v in parts.items()}
     return BlockHistory(frame, chosen, currency, real, first, last, frequency, hedges,
                         euro_before_1999)  # fmt: skip
+
+
+def first_whole_period(
+    block_ids: Sequence[str],
+    datasets: Mapping[str, Dataset],
+    *,
+    currency: str,
+    real: bool,
+) -> date:
+    """Return the first period from which every block has a value up to the last they share.
+
+    Italy's bill rate since 1870 has no value from 1872 to 1884 and from 1915 to 1921: a history
+    with it is whole from 1922 (design note 22.22). Nothing is filled.
+
+    Raises
+    ------
+    ValidationError
+        When no such period exists, or for the reasons of :func:`block_returns`.
+    """
+    start: date | None = None
+    while True:
+        try:
+            history = block_returns(block_ids, datasets, currency=currency, real=real, start=start)
+        except MissingPeriodError as gap:
+            if gap.whole_from is None:
+                raise
+            start = gap.whole_from
+        else:
+            return pd.Timestamp(history.returns.index[0]).date()
 
 
 def _published_in(item: BuildingBlock, datasets: Mapping[str, Dataset]) -> str:

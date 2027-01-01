@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from qrlab.experiments.labels._economy import ALL_FACTORS, LINES, REGIONS
 from qrlab.experiments.labels._explain import FACTORS
 from qrlab.reporting.check_labels import CHECK_LABELS
 from qrlab.reporting.formatting import Language
@@ -351,6 +352,11 @@ CODES: Mapping[str, Mapping[str, _Words]] = {
         "swe": ("Sweden", "Svezia"),
         "usa": ("United States", "Stati Uniti"),
     },
+    # ---------------------------------------------------- the economy, the factors by area
+    "economy.line": LINES,
+    "economy.recovered": {"not yet": ("not yet", "non ancora")},
+    "factor_premia.area": REGIONS,
+    "factor_premia.factor": ALL_FACTORS,
     # ----------------------------------------------------------------------- the explain lab
     "explain_lab.portfolio": {"reference": ("Reference", "Riferimento")},
     "explain_lab.factor": FACTORS,

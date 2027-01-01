@@ -67,6 +67,42 @@ Black-Litterman: from the market's weights to yours, with two opinions and risk 
 Cosa cambia se aggiungo le mie opinioni?
 Black-Litterman: dai pesi del mercato ai tuoi, con due opinioni e limiti al rischio.
 
+economy
+Are houses dear, and how did they stand in the crises?
+House prices in four countries since the seventies, with a portfolio's worst falls marked.
+Le case sono care, e com'erano nelle crisi?
+Prezzi delle case in quattro Paesi dagli anni settanta, con le cadute di un portafoglio.
+
+economy_commodities
+What did energy, food and metals do?
+Commodity prices by group since 1960, in dollars.
+Cos'hanno fatto energia, alimentari e metalli?
+Prezzi delle materie prime per gruppo dal 1960, in dollari.
+
+economy_company_bonds
+Do companies pay more to borrow before a crash?
+The extra yield of US companies' bonds, when American shares began their worst falls.
+Le imprese pagano di più i prestiti prima di un crollo?
+Il rendimento in più delle obbligazioni aziendali USA, all'inizio delle cadute in Borsa.
+
+economy_currencies
+Is the euro strong or weak?
+Four currencies, each against those of 64 economies.
+L'euro è forte o debole?
+Quattro valute, ognuna contro quelle di 64 economie.
+
+economy_debts
+How much public debt is there?
+Public debt over GDP in Italy, Spain, Germany and the United States.
+Quanto debito pubblico c'è?
+Debito pubblico sul PIL in Italia, Spagna, Germania e Stati Uniti.
+
+economy_stress
+How tense are the markets now?
+The ECB's stress index for Italy, the euro area and the US, with a portfolio's worst falls.
+Quanto sono tesi i mercati adesso?
+L'indice di tensione della BCE per Italia, area euro e USA, con le cadute di un portafoglio.
+
 explain_lab
 What does my portfolio depend on?
 How much it moves with shares, small companies, value and bonds, and what stays unexplained.
@@ -90,6 +126,12 @@ What does my real portfolio depend on, and is it any good?
 From your purchases and sales: what moves it, where the difference comes from, and luck.
 Da cosa dipende il mio portafoglio vero, e sta andando bene?
 Dai tuoi acquisti e vendite: cosa lo muove, da dove viene la differenza, e quanto conta la fortuna.
+
+factor_premia
+Do value and momentum pay in Italy too?
+Six factors in Italy, Germany and the US, before and after 2013, with luck taken into account.
+Valore e momentum pagano anche in Italia?
+Sei fattori in Italia, Germania e Stati Uniti, prima e dopo il 2013, tenendo conto della fortuna.
 
 fama_macbeth
 Do markets pay for risk factors?

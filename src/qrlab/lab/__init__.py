@@ -15,6 +15,9 @@
   at every start date (14.2b).
 - :mod:`qrlab.lab.explain`: what a mix depends on, why it did better than another and whether
   that may be luck (22.19); import it by its own name.
+- :mod:`qrlab.lab.economy`: indicators of the economy from a common 100, their changes, and where
+  they stood when a portfolio's worst falls began; :mod:`qrlab.lab.premia`: average factor
+  returns, tested together, before and after a date (22.22); import these two by their own name.
 - :mod:`qrlab.lab.strategies` and :mod:`qrlab.lab.strategy_runs`: what a strategy decides each
   month, and several strategies side by side with their checks (22.10b); import these two by
   their own name.

@@ -27,6 +27,7 @@ from qrlab.blocks import CATALOGUE
 from qrlab.experiments.labels import (
     _account,
     _derivatives,
+    _economy,
     _explain,
     _lab,
     _portfolio,
@@ -90,6 +91,7 @@ TABLES: Mapping[tuple[str, str], TableLabels] = {
     **_portfolio.TABLES,
     **_account.TABLES,
     **_explain.TABLES,
+    **_economy.TABLES,
     ("study_protection", "rolls"): _lab.TABLES[("history_lab", "rolls")],
 }
 """(kind, table) -> its title and the columns that differ from :data:`COMMON`."""

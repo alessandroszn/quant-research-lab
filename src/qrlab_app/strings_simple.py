@@ -183,6 +183,38 @@ SIMPLE_EN = {
     "settings.chart_colours_note": "The safe and the soft ones can be told apart by everyone.",
     "settings.chart_height_note": "How tall a chart is on the pages.",
     "settings.parallel_runs_note": "More than one at a time ends sooner and uses more memory.",
+    # a run that failed, and the ledger of tries (design note 22.22)
+    "failure.title": "This analysis did not work",
+    "failure.reason": "The reason, as recorded: {reason}",
+    "failure.data": "A data file is missing. Download it in the page Data, then run again.",
+    "failure.data.button": "Open Data",
+    "failure.files": "A file the analysis reads is not there any more. Choose it again.",
+    "failure.files.button": "Choose the files",
+    "failure.settings": "Check the settings, then run again.",
+    "failure.settings.button": "Open the settings",
+    "failure.ledger": (
+        "The list of the tries made so far has a line that cannot be read. It counts how many "
+        "you made, so no run starts until it is whole. The repair keeps the old file beside the "
+        "new one."
+    ),
+    "failure.ledger.button": "Repair the list",
+    "ledger.repaired": (
+        "Repaired. Lines kept: {kept}; unreadable: {unreadable}; put back from the runs' own "
+        "records: {restored}. The old file is {file}. You can run again."
+    ),
+    "ledger.failed": "The list was not repaired: {error}",
+    "nav.fold": "Click to fold or open this section",
+    "simple.tried_unknown": (
+        "How many portfolios were tried is not known: the list of the tries has a line that "
+        "cannot be read. The next calculation says how to repair it."
+    ),
+    "settings.ready_runs": "Quick start of the analyses",
+    "settings.ready_runs.on": "On",
+    "settings.ready_runs.off": "Off",
+    "settings.ready_runs_note": (
+        "A process waits with everything loaded, so a short analysis answers at once. "
+        "It takes about 230 MB of memory while the app is open."
+    ),
     "settings.report_note": "Where the window to save a report or a chart opens.",
     "settings.recent_note": "Removing one from the list does not delete the folder.",
     "settings.sample": "How numbers and lines look now, on invented values:",
@@ -351,6 +383,7 @@ SIMPLE_EN = {
         "ranges, not promises. The more portfolios you try, the more the best one owes to luck. "
         "This is analysis, not investment advice."
     ),
+    "data.terms_line": "Terms, in the source's words: {terms}",
     "data.source_line": "{source} ({count})",
     "data.by_source": "Source and dataset|Updated|Read by|Terms of use",
     "data.pieces": "{name}: {count} files",
@@ -529,6 +562,38 @@ SIMPLE_IT = {
     "settings.chart_colours_note": "Adatti al daltonismo e tenui si distinguono da tutti.",
     "settings.chart_height_note": "Quanto è alto un grafico nelle pagine.",
     "settings.parallel_runs_note": "Più di una alla volta finisce prima e usa più memoria.",
+    # un'esecuzione non riuscita, e il registro dei tentativi (nota di design 22.22)
+    "failure.title": "Questa analisi non è riuscita",
+    "failure.reason": "Il motivo, come registrato: {reason}",
+    "failure.data": "Manca un file di dati. Scaricalo nella pagina Dati, poi esegui di nuovo.",
+    "failure.data.button": "Apri Dati",
+    "failure.files": "Un file che l'analisi legge non c'è più. Sceglilo di nuovo.",
+    "failure.files.button": "Scegli i file",
+    "failure.settings": "Controlla le impostazioni, poi esegui di nuovo.",
+    "failure.settings.button": "Apri le impostazioni",
+    "failure.ledger": (
+        "L'elenco dei tentativi fatti finora ha una riga che non si legge. Conta quanti ne hai "
+        "fatti, quindi nessuna analisi parte finché non è intero. La riparazione tiene il file "
+        "vecchio accanto a quello nuovo."
+    ),
+    "failure.ledger.button": "Ripara l'elenco",
+    "ledger.repaired": (
+        "Riparato. Righe tenute: {kept}; illeggibili: {unreadable}; rimesse dai file delle "
+        "esecuzioni: {restored}. Il file vecchio è {file}. Puoi eseguire di nuovo."
+    ),
+    "ledger.failed": "L'elenco non è stato riparato: {error}",
+    "nav.fold": "Clicca per chiudere o aprire questa sezione",
+    "simple.tried_unknown": (
+        "Non si sa quanti portafogli sono stati provati: l'elenco dei tentativi ha una riga che "
+        "non si legge. Il prossimo calcolo dice come ripararlo."
+    ),
+    "settings.ready_runs": "Avvio rapido delle analisi",
+    "settings.ready_runs.on": "Acceso",
+    "settings.ready_runs.off": "Spento",
+    "settings.ready_runs_note": (
+        "Un processo aspetta con tutto già caricato, così un'analisi breve risponde subito. "
+        "Occupa circa 230 MB di memoria finché l'app è aperta."
+    ),
     "settings.report_note": "Dove si apre la finestra per salvare un report o un grafico.",
     "settings.recent_note": "Togliere una cartella dall'elenco non la cancella.",
     "settings.sample": "Come si vedono adesso numeri e linee, su valori inventati:",
@@ -699,6 +764,7 @@ SIMPLE_IT = {
         "risposte sono intervalli, non promesse. Più portafogli provi, più il migliore deve "
         "alla fortuna. Questa è analisi, non consulenza finanziaria."
     ),
+    "data.terms_line": "Condizioni, con le parole della fonte: {terms}",
     "data.source_line": "{source} ({count})",
     "data.by_source": "Fonte e dataset|Aggiornato|Letto da|Termini d'uso",
     "data.pieces": "{name}: {count} file",

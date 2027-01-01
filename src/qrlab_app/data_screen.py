@@ -26,6 +26,7 @@ from qrlab.experiments.dataset_names import (
 )
 from qrlab.experiments.downloads import downloadable
 from qrlab.experiments.guided import BlockFact, blocks_reading
+from qrlab.experiments.source_terms import terms_text
 from qrlab.experiments.workspace import RawFileEntry
 from qrlab_app.controls import show_when
 from qrlab_app.display import (
@@ -208,6 +209,10 @@ class DataScreen(QWidget):
             font = top.font(0)
             font.setBold(True)
             top.setFont(0, font)
+            if terms_text(terms, lang) != terms:  # the source's own words, under the summary
+                quoted = QTreeWidgetItem([tr("data.terms_line", lang, terms=terms)])
+                quoted.setToolTip(0, terms)
+                top.addChild(quoted)
             groups: dict[str, list[RawFileEntry]] = {}
             unused = 0
             for f in files:
@@ -233,6 +238,8 @@ class DataScreen(QWidget):
                 rest.setToolTip(0, tr("data.unused_tip", lang))
                 top.addChild(rest)
             self.plain.addTopLevelItem(top)
+            if terms_text(terms, lang) != terms:
+                self.plain.setFirstColumnSpanned(0, self.plain.indexFromItem(top), True)
         self.plain.setColumnWidth(0, 460)
         self.plain.resizeColumnToContents(1)
         self.plain.setColumnWidth(2, 220)
@@ -246,9 +253,10 @@ class DataScreen(QWidget):
         age = age_text(min(f.age_days for f in files), lang)
         roles = {dataset_role(f.dataset, lang) for f in files}
         role = roles.pop() if len(roles) == 1 else ""  # one role for all of them, or none said
-        item = QTreeWidgetItem([name, age, "; ".join(x for x in (role, used) if x), terms])
+        said = terms_text(terms, lang)
+        item = QTreeWidgetItem([name, age, "; ".join(x for x in (role, used) if x), said])
         item.setToolTip(2, "\n".join(x for x in (role, *blocks.values()) if x))
-        item.setToolTip(3, terms)
+        item.setToolTip(3, terms if said == terms else f"{said}\n{terms}")
         return item
 
     def _readers(self, dataset: str) -> tuple[BlockFact, ...]:

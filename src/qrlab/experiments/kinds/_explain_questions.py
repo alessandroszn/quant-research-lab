@@ -32,7 +32,6 @@ from qrlab.stats import factors_in_currency
 __all__ = [
     "CONFIDENCE_FIELD",
     "DIFFERENCE_FIELD",
-    "FACTORS",
     "FACTORS_FIELD",
     "QUESTIONS",
     "RISK_FREE_FIELD",
@@ -41,6 +40,7 @@ __all__ = [
     "asked",
     "explain",
     "factor_returns",
+    "factors_notice",
     "missing_factors",
     "parse_classes",
     "parse_confidence",
@@ -57,12 +57,17 @@ _TOGETHER = 0.9  # correlation beyond which two factors are hard to tell apart
 _THE_SAME = 1.0 - 1e-9  # one factor twice: the regression has no answer
 MIN_RESAMPLES = 199
 QUESTIONS = ("factors", "attribution", "difference")
-FACTORS = (
-    "The share factors are Kenneth French's, published in dollars and before costs, turned into "
+_FACTORS = (
+    "The share factors are {whose}, published in dollars and before costs, turned into "
     "the run's currency: the market as an investment above the run's cash, the others as the "
     "profit of a position that invests nothing. A factor built from a block is the block's "
     "return minus cash. Errors are robust to autocorrelation (Newey-West, {lags} lags)."
 )
+_WHOSE = {
+    False: "Kenneth French's",
+    True: "Global Factor Data's (Jensen, Kelly and Pedersen, 2023, CC BY-NC 4.0: not for "
+    "commercial use)",
+}
 _DIFFERENCE = (
     "The test is Ledoit and Wolf's (2008), with {resamples} bootstrap samples of blocks of "
     "{length} months. A high p-value does not say that the two are equal: it says that these data "
@@ -157,9 +162,10 @@ def parse_factors(
         optional={"region", "blocks", "window"},
     )  # fmt: skip
     shares = parse_names(spec["shares"], "factors.shares", list(ff.SHARES))
-    region = choice(spec, "region", set(ff.REGIONS)) if "region" in spec else None
+    regions = [*ff.REGIONS, *ff.SINGLE]
+    region = choice(spec, "region", set(regions)) if "region" in spec else None
     if shares and region is None:
-        raise ValidationError(f"factors.region is needed: one of {sorted(ff.REGIONS)}")
+        raise ValidationError(f"factors.region is needed: one of {sorted(regions)}")
     if region is not None and not shares:
         raise ValidationError("factors.region goes with share factors: choose some in shares")
     if "blocks" in spec:
@@ -207,6 +213,11 @@ def parse_names(value: object, where: str, known: list[str]) -> list[str]:
 
 
 # ------------------------------------------------------------------------------- answers
+def factors_notice(spec: Factors) -> str:
+    """Say whose the share factors are, and how the regression is made."""
+    return _FACTORS.format(whose=_WHOSE[spec.region in ff.SINGLE], lags=spec.hac_lags)
+
+
 def factor_returns(
     spec: Factors,
     returns: pd.DataFrame,
@@ -320,7 +331,7 @@ FACTORS_FIELD = s.table(
             "region",
             "The markets the share factors are built on; needed with share factors.",
             "I mercati su cui sono costruiti i fattori azionari; serve se ce ne sono.",
-            tuple(ff.REGIONS),
+            (*ff.REGIONS, *ff.SINGLE),
             required=False,
         ),
         s.listing(

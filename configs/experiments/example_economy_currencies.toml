@@ -1,0 +1,20 @@
+# Example experiment: how strong four currencies are against their partners' (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy_currencies.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy-currencies"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+bis_currencies = "../../examples/data/blocks/WS_EER.zip"
+
+[parameters]
+[parameters.series]
+indicator = "currency_strength"
+lines = ["XM", "US", "JP", "CH"]
+
+[output]
+directory = "../../results/example-economy-currencies"

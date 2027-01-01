@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab_app import preferences
 from qrlab_app.compare_widgets import CompareView
 from qrlab_app.controls import ListPicker, ViewSwitch, show_when
 from qrlab_app.display import (
@@ -32,6 +33,7 @@ from qrlab_app.display import (
 from qrlab_app.explorer import ExplorerInputs, keep
 from qrlab_app.explorer_widgets import ExplorerView, Submit
 from qrlab_app.form import FormModel
+from qrlab_app.preferences import Preferences
 from qrlab_app.runs import ACTIVE, CANCELLED, RUNNING, WAITING, QueueEntry, RunQueue
 from qrlab_app.screen_parts import PATH_ROLE, empty_note
 from qrlab_app.settings_view import SettingsView
@@ -96,6 +98,7 @@ class ExperimentScreen(QWidget):
         self.open_project: Callable[[str], None] = lambda name: None
         # Leads to the catalogue; False without one: the page then asks (design note 22.18, C).
         self.show_catalogue: Callable[[], bool] = lambda: False
+        self.open_data: Callable[[], None] = lambda: None  # the page *Data*, after a failure
         self._form_due = False  # the settings page still shows an earlier text
         self.everything = True  # the full version: see show_all
         self.configs = QListWidget()
@@ -144,11 +147,19 @@ class ExperimentScreen(QWidget):
         self.message = QLabel("")
         self.message.setWordWrap(True)
         self.results = ResultsPanel(language, dialogs.open_path, dialogs.pick_save_file)
+        self.results.failure.act = self._help_after_failure
         # The analysis's runs, the latest first, and two of them compared (design 14.6b, R10).
         self.choices: list[RunChoice] = []
         self._listed: list[ConfigSummary] = []
         self.compare_view: CompareView | None = None
         self.run_picker = QComboBox()
+        self.run_picker.setAccessibleName(tr("runs.label", language))
+        self.run_picker.setToolTip(tr("runs.label", language))
+        # Gives way to the analysis's name: the open list shows a run's time whole.
+        self.run_picker.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.run_picker.setMinimumContentsLength(12)
         self.run_picker.currentIndexChanged.connect(self._run_picked)
         self.compare_button = QPushButton(tr("runs.compare", language))
         self.compare_button.clicked.connect(self._compare)
@@ -163,13 +174,11 @@ class ExperimentScreen(QWidget):
         self.runs_row = QWidget()
         runs_layout = QHBoxLayout(self.runs_row)
         runs_layout.setContentsMargins(0, 0, 0, 0)
-        runs_layout.addWidget(QLabel(tr("runs.label", language)))
         runs_layout.addWidget(self.run_picker, 1)
         runs_layout.addWidget(self.compare_button)
         results_page = QWidget()
         results_layout = QVBoxLayout(results_page)
         results_layout.setContentsMargins(0, 0, 0, 0)
-        results_layout.addWidget(self.runs_row)
         results_layout.addWidget(self.invented_note)
         results_layout.addWidget(self.earlier_note)
         results_layout.addWidget(self.results, 1)
@@ -204,6 +213,7 @@ class ExperimentScreen(QWidget):
             self.explorer = ExplorerView(language, self.keep_explored, submit=submit)
             self.views.addTab(self.explorer, tr("screen.explore_tab", language))
         self.views.currentChanged.connect(lambda _: self._settle_form())
+        self.views.currentChanged.connect(lambda _: self._show_runs())
         self.switch = ViewSwitch(
             self.views, [self.views.tabText(i) for i in range(self.views.count())]
         )
@@ -211,8 +221,11 @@ class ExperimentScreen(QWidget):
         top.setSpacing(8)
         top.addWidget(self.groups)
         top.addWidget(self.picker, 1)
+        # On the same line, unless a larger text needs the width (a window of 1,280 pixels).
+        one_line = preferences.current().text_points <= Preferences().text_points
+        if one_line:
+            top.addWidget(self.runs_row, 1)
         top.addWidget(self.new_button)
-        top.addStretch(1)
         for part in (self.switch, self.cancel_button, self.run_button):
             top.addWidget(part)
         page = QWidget()
@@ -220,6 +233,8 @@ class ExperimentScreen(QWidget):
         page_layout.setContentsMargins(0, 0, 0, 0)
         page_layout.setSpacing(10)
         page_layout.addLayout(top)
+        if not one_line:
+            page_layout.addWidget(self.runs_row)
         page_layout.addWidget(self.empty)
         page_layout.addWidget(self.project_row)
         page_layout.addWidget(self.views, 1)
@@ -242,7 +257,12 @@ class ExperimentScreen(QWidget):
         """Show the file's text and the earlier runs, or not (design note 22.15, B)."""
         self.everything = everything
         self._show_file_tab()
-        show_when(self.runs_row, everything and bool(self.choices))
+        self._show_runs()
+
+    def _show_runs(self) -> None:
+        """Offer the runs beside the analysis's name, where their results are in sight."""
+        there = self.views.currentIndex() == self.RESULTS_VIEW
+        show_when(self.runs_row, self.everything and there and bool(self.choices))
 
     def _show_file_tab(self) -> None:
         """Hide the file's text in the easy version, unless the settings page cannot show it."""
@@ -269,7 +289,7 @@ class ExperimentScreen(QWidget):
             status = tr_value("status", choice.status, language)
             self.run_picker.addItem(tr(key, language, time=time, status=status))
         self.run_picker.blockSignals(False)
-        show_when(self.runs_row, self.everything and bool(self.choices))
+        self._show_runs()
         successful = sum(choice.status == "success" for choice in self.choices)
         self.compare_button.setEnabled(successful >= 2)
         self.compare_button.setToolTip("" if successful >= 2 else tr("runs.need_two", language))
@@ -672,6 +692,26 @@ class ExperimentScreen(QWidget):
         else:
             self.model.fail(entry.note_text(self.language))
             self.message.setText(tr("screen.failed", self.language, error=self.model.error))
+            self.results.show_failure(str(self.model.error))
+            self.views.setCurrentIndex(self.RESULTS_VIEW)
+
+    def _help_after_failure(self, what: str) -> None:
+        """Lead where a failed run can be put right (design note 22.22)."""
+        if what == "data":
+            self.open_data()
+        elif what == "ledger":
+            try:
+                done = self.model.repair_ledger()
+            except AppError as exc:
+                self.message.setText(exc.text(self.language))
+                return
+            self.results.failure.setVisible(False)
+            self.message.setText(
+                tr("ledger.repaired", self.language, kept=done.kept, unreadable=done.unreadable,
+                   restored=done.restored, file=done.set_aside.name)
+            )  # fmt: skip
+        else:
+            self.views.setCurrentIndex(self.SETTINGS_VIEW)
 
     def _entry(self) -> QueueEntry | None:
         selected = self.model.selected

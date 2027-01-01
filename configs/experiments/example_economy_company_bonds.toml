@@ -1,0 +1,29 @@
+# Example experiment: what US companies pay above the state, at US shares' worst falls (design
+# note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy_company_bonds.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy-company-bonds"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+us_bond_premium = "../../examples/data/blocks/ebp.csv"
+kf_us = "../../examples/data/blocks/F-F_Research_Data_Factors_CSV.zip"
+
+[parameters]
+blocks = ["us_equity"]
+currency = "USD"
+falls = 3
+
+[parameters.series]
+indicator = "bond_spreads"
+lines = ["credit_spread", "excess_premium"]
+
+[parameters.weights]
+us_equity = 1.0
+
+[output]
+directory = "../../results/example-economy-company-bonds"

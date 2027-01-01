@@ -20,10 +20,13 @@ import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from qrlab.data import jkp
 from qrlab.experiments.dataset_names import dataset_name
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _economy_files as ef
 from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.kinds import _swaps as sw
+from qrlab.experiments.labels._economy import ALL_FACTORS, INDICATORS, LINES, REGIONS
 from qrlab.experiments.schema import Field, FieldKind, KindSchema
 
 __all__ = [
@@ -173,6 +176,15 @@ NAMES: Names = {
     "policies": ("Rebalancing rules to compare", "Regole di ribilanciamento da confrontare"),
     "reference": ("Rule the others are compared with", "Regola di confronto"),
     # --- the explain lab (22.19)
+    "economy:series": ("What to look at", "Cosa guardare"),
+    "economy:series.indicator": ("Series", "Serie"),
+    "economy:series.lines": ("Countries or parts", "Paesi o parti"),
+    "economy:weights": ("Portfolio whose falls to mark", "Portafoglio di cui segnare le cadute"),
+    "economy:falls": ("Worst falls to mark", "Cadute peggiori da segnare"),
+    "factor_premia:areas": ("Countries and regions", "Paesi e regioni"),
+    "factor_premia:factors": ("Factors", "Fattori"),
+    "correction": ("Correction for how many are tried", "Correzione per quanti se ne provano"),
+    "factor_premia:split": ("Compare before and from", "Confronta prima e da"),
     "explain_lab:reference": ("Compared with", "Confrontati con"),
     "explain_lab:risk_free": ("Cash the returns are above", "Liquidità di riferimento"),
     "explain_lab:factors": ("What do they depend on?", "Da cosa dipendono?"),
@@ -750,6 +762,21 @@ CHOICES: Names = {
     "band": ("the edge of the band", "al bordo della banda"),
     "start": ("the start", "all'inizio"),
     "end": ("the end", "alla fine"),
+    # --- the economy, the factors by area (22.22)
+    **{f"indicator={k}": w for k, w in INDICATORS.items()},
+    **{f"series.lines={k}": w for k, w in LINES.items()},
+    **{f"areas={k}": w for k, w in REGIONS.items()},
+    **{f"factors={k}": w for k, w in ALL_FACTORS.items()},
+    **{f"region={k}": w for k, w in REGIONS.items() if k in ff.SINGLE},
+    "correction=holm": ("Holm: almost no false find", "Holm: quasi nessun falso ritrovamento"),
+    "correction=benjamini_hochberg": (
+        "Benjamini-Hochberg: few false finds",
+        "Benjamini-Hochberg: pochi falsi ritrovamenti",
+    ),
+    "correction=benjamini_yekutieli": (
+        "Benjamini-Yekutieli: few, whatever the links",
+        "Benjamini-Yekutieli: pochi, con ogni legame",
+    ),
     "countries=aus": ("Australia", "Australia"),
     "countries=bel": ("Belgium", "Belgio"),
     "countries=che": ("Switzerland", "Svizzera"),
@@ -1280,6 +1307,7 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
     """),
     "model_check": _layout("""
         portfolio: blocks weights currency euro_before_1999 real
+        period: start end
         method: methods window_years expanding
         checks: horizons_years origin_every bands paths
         data: inputs own_series
@@ -1315,6 +1343,18 @@ SECTIONS: Mapping[str, tuple[Section, ...]] = {
         checks: max_price_age_days max_price_gap_days fx_max_age_days
         costs: distributions
         data: inputs transactions_format
+    """),
+    "economy": _layout("""
+        questions: series
+        period: start end
+        portfolio: blocks weights currency falls euro_before_1999
+        data: inputs
+    """),
+    "factor_premia": _layout("""
+        questions: areas factors
+        period: start end split
+        method: hac_lags correction alpha
+        data: inputs
     """),
     "shock_lab": _layout("""
         portfolio: blocks candidates value currency euro_before_1999
@@ -1430,6 +1470,8 @@ def input_name(name: str, language: str) -> str:
         return dataset_name(b.INPUTS[name], language)
     if name in ff.INPUTS:  # Kenneth French's factors (22.19)
         return dataset_name(ff.INPUTS[name], language)
+    if name in ef.INPUTS or name in jkp.JKP_DATASETS:  # an indicator's, an area's (22.22)
+        return dataset_name(ef.INPUTS.get(name, name), language)
     if name in sw.CURVE_INPUTS:  # the swaps' curves (22.8)
         return dataset_name(sw.CURVE_INPUTS[name], language)
     curve = _CURVE.fullmatch(name)  # a study's own curves

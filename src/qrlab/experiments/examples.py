@@ -50,6 +50,7 @@ __all__ = [
 SUPPORT_FOLDERS = ("checks", "csv_mappings", "scenarios")
 """Folders of ``configs/`` that the example configs refer to as ``../<folder>/…``."""
 
+_AREAS = ("ita", "deu", "usa")  # Global Factor Data's codes
 BLOCK_FILES = {
     "F-F_Research_Data_Factors": "F-F_Research_Data_Factors_CSV.zip",
     "Developed_3_Factors": "Developed_3_Factors_CSV.zip",
@@ -64,6 +65,13 @@ BLOCK_FILES = {
     "bund_spot_9y": "bund_spot_9y.csv",
     "bund_spot_10y": "bund_spot_10y.csv",
     "JSTdatasetR6": "JSTdatasetR6.xlsx",
+    "WS_SPP": "WS_SPP.zip",
+    "WS_TC": "WS_TC.zip",
+    "WS_EER": "WS_EER.zip",
+    "ciss": "ciss.csv",
+    "pink_sheet": "pink_sheet.xlsx",
+    "ebp": "ebp.csv",
+    **{f"jkp_{a}_{w}": f"jkp_{a}_{w}.zip" for a in _AREAS for w in ("market", "themes")},
 }
 """Dataset -> its synthetic file in ``examples/data/blocks`` (made by make_example_blocks)."""
 

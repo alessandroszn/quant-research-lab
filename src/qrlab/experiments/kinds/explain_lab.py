@@ -296,7 +296,7 @@ def _run(context: RunContext) -> ExperimentOutput:
         )
         tables |= more
         warnings += [("", said) for said in found]
-        notice.append(q.FACTORS.format(lags=p.factors.hac_lags))
+        notice.append(q.factors_notice(p.factors))
     if p.classes is not None:
         tables["attribution"] = _attribution(p, p.classes, held, history, datasets, data.own)
         notice.append(_ATTRIBUTION)
@@ -382,7 +382,8 @@ def _missing_factors(p: _Parameters, spec: q.Factors) -> list[tuple[str, str]]:
     classes |= {o.key: o.asset_class for o in p.own}
     same = {*(spec.blocks or ()), p.risk_free}
     if spec.region is not None and "market" in spec.shares:
-        same.add(ff.MARKET_BLOCKS[spec.region])
+        block = ff.MARKET_BLOCKS.get(spec.region)  # a single country's shares may have none
+        same |= {block} if block is not None else set()
     out = []
     for name, weights in p.candidates.items():
         held = {k for k, w in weights.items() if w > 0.0}

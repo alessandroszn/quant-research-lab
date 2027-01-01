@@ -52,6 +52,7 @@ KEYS: Mapping[str, Mapping[str, _Paths]] = {
             "backtest",
             "backtest_lab",
             "construction_lab",
+            "economy",
             "future_lab",
             "history_lab",
             "model_check",
