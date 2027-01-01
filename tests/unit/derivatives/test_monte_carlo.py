@@ -17,7 +17,7 @@ import pytest
 from scipy import integrate
 from scipy.stats import norm
 
-from qrlab.core.errors import ValidationError
+from qrlab.core.errors import QrlabError, ValidationError
 from qrlab.derivatives import (
     Barrier,
     BarrierKind,
@@ -291,6 +291,33 @@ def test_sobol_normals() -> None:
     again = sobol_normals(np.random.default_rng(3), 1_024, 3)
     assert np.array_equal(normals, again)
     assert pseudo_normals(np.random.default_rng(3), 5, 2).shape == (5, 2)
+
+
+def test_the_first_sobol_points_by_hand() -> None:
+    # Direction numbers of Joe and Kuo in eighths: (4, 2, 1), (4, 6, 5), and for the third axis
+    # m = (1, 3, 2*3 ^ 4*1 ^ 1 = 3), so (4, 6, 3). Point n flips the number of n's Gray bit.
+    for axis, numbers in enumerate(((4, 2, 1), (4, 6, 5), (4, 6, 3))):
+        points, value = [0], 0
+        for bit in (0, 1, 0, 2, 0, 1, 0):
+            value ^= numbers[bit]
+            points.append(value)
+        assert monte_carlo._SOBOL_START[axis] == tuple(p / 8 for p in points)
+
+
+def test_sobol_points_without_scipys_table_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    class AllZero:  # what SciPy returns when its file of direction numbers is missing
+        def __init__(self, d: int, **_: Any) -> None:
+            self.d = d
+
+        def random_base2(self, m: int) -> np.ndarray:
+            return np.zeros((2**m, self.d))
+
+    monte_carlo._check_sobol_table.cache_clear()
+    with monkeypatch.context() as patched:
+        patched.setattr("scipy.stats.qmc.Sobol", AllZero)
+        with pytest.raises(QrlabError, match="missing or damaged"):
+            sobol_normals(np.random.default_rng(3), 1_024, 3)
+    assert sobol_normals(np.random.default_rng(3), 1_024, 3).shape == (1_024, 3)
 
 
 # 7. Paths and the Brownian bridge -----------------------------------------------------------

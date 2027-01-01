@@ -339,6 +339,12 @@ Released on GitHub only, like 1.0.0 to 1.2.0. `tomli-w` became a dependency of t
 
 ### Fixed
 
+- **The Windows program lacked SciPy's table of Sobol points**, found by comparing the built
+  program with the source before the release; no released version is affected.
+  - Without the file SciPy returns points that are all zero and only prints a warning, so
+    option values computed with Sobol points were wrong in the program, never in the library.
+  - The program now carries the file, and `sobol_normals` checks SciPy's first points
+    against values worked out by hand: if they are wrong the run stops with an error.
 - **The app could crash after a weight or a block was typed** (design note
   `docs/design/app-2026-12-redraw-in-signal.md`).
   - The Lab's weights table and the Portfolio screen's blocks table were redrawn inside the

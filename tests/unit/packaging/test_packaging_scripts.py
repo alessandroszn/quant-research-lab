@@ -7,6 +7,7 @@ import json
 import shutil
 import sys
 from datetime import UTC, datetime, timedelta, timezone
+from importlib.resources import files
 from pathlib import Path
 
 import build_info
@@ -18,6 +19,14 @@ from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).parents[3]
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+# ---------------------------------------------------------------------------- qrlab.spec
+def test_the_program_carries_scipys_sobol_table() -> None:
+    name = "_sobol_direction_numbers.npz"
+    spec = (ROOT / "packaging" / "qrlab.spec").read_text(encoding="utf-8")
+    assert f'collect_data_files("scipy.stats", includes=["{name}"])' in spec
+    assert (files("scipy.stats") / name).is_file()  # SciPy has not renamed it
 
 
 # ---------------------------------------------------------------------------- build_info
