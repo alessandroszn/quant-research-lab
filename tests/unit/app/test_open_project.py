@@ -6,6 +6,7 @@ dialogs answer from preset values.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -340,6 +341,22 @@ def test_the_same_name_and_other_bytes_asks_a_new_name(qapp: QApplication, tmp_p
     window.open_project(loose)
     assert window.lab.message.text() == AppError("error.bad_name", name="'a/b'").text("en")
     assert not (ws / "lab" / "a").exists()
+
+
+def test_projects_written_in_the_same_instant_open_by_name(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    # Linux gives a whole folder of examples one time; the page opened on any of them.
+    ws = _examples(tmp_path)
+    window = _window(User())
+    window.home.open_folder(ws)
+    projects = sorted((ws / "lab").glob("*.qrlab"))
+    assert len(projects) > 1
+    for path in projects:
+        os.utime(path, (1_800_000_000, 1_800_000_000))
+    assert window.lab.model.latest() == projects[-1].stem
+    os.utime(projects[0], (1_800_000_001, 1_800_000_001))  # saved later: it wins over the name
+    assert window.lab.model.latest() == projects[0].stem
 
 
 def test_a_copy_that_is_not_text_is_refused(qapp: QApplication, tmp_path: Path) -> None:

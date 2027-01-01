@@ -656,6 +656,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Two differences between Windows and Linux.** A price or holdings file named by hand with a backslash was refused on
+  Windows only. Lab projects written in the same instant, like the examples, now open by name on every system.
 - **Two runs at the same time could damage the list of the configurations tried** (`trials.jsonl`): one line was cut
   and every later run of that folder stopped. One writer at a time now; a damaged line is named, and the app offers to
   repair the list from the runs' records (step 22.22).

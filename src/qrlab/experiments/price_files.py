@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pandas as pd
 import tomli_w
@@ -379,7 +379,9 @@ def _file(code: str, raw: object) -> PriceFile:
         raise ValidationError(f"{PRICES_FILE}: a file of {code} needs {sorted(_FILE_KEYS)}")
     file = str(raw["file"])
     parts = file.split("/")
-    if len(parts) != 2 or parts[0] != PRICES_FOLDER or parts[1] != Path(parts[1]).name:
+    # A backslash is a folder on Windows and part of a name elsewhere: refused everywhere.
+    name = PureWindowsPath(parts[-1]).name
+    if len(parts) != 2 or parts[0] != PRICES_FOLDER or parts[1] != name:
         raise ValidationError(f"{PRICES_FILE}: [{code}] file must be in {PRICES_FOLDER}/")
     if type(raw["first"]) is not date or type(raw["last"]) is not date:
         raise ValidationError(f"{PRICES_FILE}: [{code}] first and last must be dates")

@@ -128,10 +128,15 @@ class LabViewModel:
 
     # ------------------------------------------------------------------------ projects
     def latest(self) -> str | None:
-        """Return the project saved last, or ``None`` when there is none."""
+        """Return the project saved last, or ``None`` when there is none.
+
+        Files written in the same instant, as Linux dates a whole folder of examples, go by name.
+        """
         names = self.refresh()
         folder = self.folder()
-        return max(names, key=lambda n: (folder / f"{n}.qrlab").stat().st_mtime, default=None)
+        return max(
+            names, key=lambda n: ((folder / f"{n}.qrlab").stat().st_mtime_ns, n), default=None
+        )
 
     def folder(self) -> Path:
         """Return the workspace's ``lab/`` folder (created when missing)."""
