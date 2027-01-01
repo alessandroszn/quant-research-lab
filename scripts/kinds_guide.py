@@ -27,7 +27,7 @@ GENERAL = (
     "model_check_panel", "shock_lab",
     "construction_lab", "backtest_lab", "explain_lab", "explain_portfolio",
     "options_lab", "option_pricing", "vol_surface",
-    "hedging_lab", "fama_macbeth", "fama_macbeth_characteristics",
+    "hedging_lab", "economy", "factor_premia", "fama_macbeth", "fama_macbeth_characteristics",
 )  # fmt: skip
 STUDIES = (
     "study_volatility_managed", "study_one_over_n", "study_factor_zoo", "study_rebalancing",

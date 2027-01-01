@@ -275,6 +275,41 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "La tabella di stabilità mostra quanto di ogni peso è rumore della finestra.",
         ),
     ),
+    "economy": (
+        Note(
+            "It describes: nothing is tested, and a handful of falls proves nothing. The series "
+            "were chosen knowing how history went.",
+            "Descrive: non prova nulla, e poche cadute non dimostrano niente. Le serie sono state "
+            "scelte sapendo com'è andata.",
+        ),
+        Note(
+            "The values are today's: they came out months after their date and were revised since, "
+            "so nobody could have read them that day.",
+            "I valori sono quelli di oggi: sono usciti mesi dopo la loro data e poi corretti, "
+            "quindi quel giorno nessuno poteva leggerli.",
+        ),
+        Note(
+            "None of these is something you could have held: they are not building blocks.",
+            "Nessuna di queste è una cosa che si poteva comprare: non sono mattoni.",
+        ),
+    ),
+    "factor_premia": (
+        Note(
+            "On paper: no trading costs, no fee to borrow shares, no taxes. A fund earns less.",
+            "Sulla carta: senza costi di negoziazione, senza prestito delle azioni, senza tasse. "
+            "Un fondo rende meno.",
+        ),
+        Note(
+            "The factors were found by looking at the past, mostly the American one: their past "
+            "average flatters them.",
+            "I fattori sono stati trovati guardando il passato, soprattutto americano: la media "
+            "passata li abbellisce.",
+        ),
+        Note(
+            "A small country has few companies: in Italy, a few dozen in 1986.",
+            "Un Paese piccolo ha poche imprese: in Italia, qualche decina nel 1986.",
+        ),
+    ),
     "explain_lab": (
         Note(
             "It describes past months: a sensitivity is not a forecast, and an unexplained return "
@@ -287,9 +322,11 @@ KIND_NOTES: Mapping[str, tuple[Note, ...]] = {
             "Una differenza che può essere fortuna non prova che i due siano uguali.",
         ),
         Note(
-            "The factors are Kenneth French's, turned from dollars into your currency and before "
+            "The factors are Kenneth French's, or Global Factor Data's for a single country, "
+            "turned from dollars into your currency and before "
             "costs; bonds and gold are blocks above cash.",
-            "I fattori sono di Kenneth French, convertiti dai dollari nella tua valuta e prima dei "
+            "I fattori sono di Kenneth French, o di Global Factor Data per un solo Paese, "
+            "convertiti dai dollari nella tua valuta e prima dei "
             "costi; obbligazioni e oro sono mattoni oltre la liquidità.",
         ),
         Note(

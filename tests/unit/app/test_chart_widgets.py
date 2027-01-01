@@ -64,6 +64,13 @@ CHARTABLE = {
     "example_explain_lab_attribution.toml": ["growth"],
     "example_explain_lab_luck.toml": ["growth"],
     "example_explain_portfolio.toml": ["growth", "rolling"],  # 22.19b
+    "example_economy.toml": ["levels"],  # 22.22, with the next
+    "example_economy_commodities.toml": ["levels"],
+    "example_economy_company_bonds.toml": ["shares"],
+    "example_economy_currencies.toml": ["levels"],
+    "example_economy_debts.toml": ["shares"],
+    "example_economy_stress.toml": ["shares"],
+    "example_factor_premia.toml": ["cumulative"],
     "example_fama_macbeth.toml": ["cumulative", "per_period"],  # 13.2b
     "example_backtest.toml": ["values", "weights"],
     "example_backtest_lab.toml": [
@@ -588,7 +595,7 @@ def test_the_option_pricing_main_chart(qapp: QApplication, tmp_path: Path) -> No
     panel = ResultsPanel("en", lambda path: None)
     panel.show_result(view)
     chart = panel.main_chart
-    assert chart is not None
+    assert isinstance(chart, ChartView)
     assert chart.chart.numeric
     assert chart.chart.x_name == "Spot"
     assert chart.chart.columns[:2] == (
@@ -614,3 +621,24 @@ def test_a_long_chart_without_names_or_units(qapp: QApplication) -> None:
     view.canvas.draw()  # type: ignore[no-untyped-call]
     assert view.axes.get_xlabel() == ""
     view.close()
+
+
+def test_lines_of_one_name_are_one_entry_of_the_legend(qapp: QApplication, tmp_path: Path) -> None:
+    # The economy marks up to five falls of a portfolio (22.22): the legend names them once.
+    frame = pd.DataFrame(
+        {"IT": [100.0, 101.0, 102.0]},
+        index=pd.Index(["2020-03-31", "2020-06-30", "2020-09-30"], name="date"),
+    )
+    record = {
+        "scalars": {"fall_1": {"value": "2020-03-31"}, "fall_2": {"value": "2020-06-30"}},
+        "outputs": {"levels.csv": {}},
+    }
+    plan = chart_plan("economy", frame, record)
+    assert plan is not None
+    chart = ChartModel.for_main("economy", plan, frame, "it")
+    assert chart is not None
+    view = ChartView(chart, "it")
+    view.draw()
+    dotted = [line for line in view.axes.lines if line.get_linestyle() == ":"]
+    assert len(dotted) >= 2
+    assert [x.get_label() for x in view.extras] == ["Iniziano le cadute peggiori"]

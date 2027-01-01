@@ -30,14 +30,19 @@ Modules:
 - ``bls``, ``ons``: the US CPI-U (by POST, one file per decade), the UK CPI and the UK RPI.
 - ``bis``: exchange rates before the euro, policy rates and long consumer price series of the
   Bank for International Settlements (design note 22.16).
+- ``bis_economy``, ``ecb_stress``, ``world_bank``: houses, debts and effective exchange rates by
+  country, the ECB's indicators of financial stress and commodity prices, for the economy page;
+  ``federal_reserve`` also has the excess bond premium of US companies (design note 22.22).
+- ``jkp``: monthly factor returns by country from Global Factor Data (Jensen, Kelly and Pedersen,
+  CC BY-NC 4.0; design note 22.22).
 - ``us_treasury``: the US Treasury's month-end curve of corporate bonds (HQM), from old ``.xls``
   files; ``boj``, ``bank_of_canada``: the overnight rates of the yen and the Canadian dollar
   (``snb`` has the franc's); ``eurostat``: consumer prices by country (22.16).
 - ``jst``: the Jorda-Schularick-Taylor Macrohistory Database, release 6 (annual, 1870-2020),
   downloaded by hand.
 - ``automated``: the datasets ``qrlab fetch`` downloads by itself, all from the Ken French
-  library, the central banks, the BIS, the US Treasury, Japan's Ministry of Finance and the
-  statistics offices above.
+  library, the central banks, the BIS, the World Bank, Global Factor Data, the US Treasury,
+  Japan's Ministry of Finance and the statistics offices above.
 
 Downloading (network) and parsing (pure functions of bytes) are always separate.
 """

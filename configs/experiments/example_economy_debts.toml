@@ -1,0 +1,20 @@
+# Example experiment: public debt over GDP, country by country (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy_debts.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy-debts"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+bis_credit = "../../examples/data/blocks/WS_TC.zip"
+
+[parameters]
+[parameters.series]
+indicator = "credit_government"
+lines = ["IT", "ES", "DE", "US"]
+
+[output]
+directory = "../../results/example-economy-debts"

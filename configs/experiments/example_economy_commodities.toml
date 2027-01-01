@@ -1,0 +1,20 @@
+# Example experiment: commodity prices, by group (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy_commodities.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy-commodities"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+commodities = "../../examples/data/blocks/pink_sheet.xlsx"
+
+[parameters]
+[parameters.series]
+indicator = "commodity_prices"
+lines = ["energy", "food", "metals", "precious_metals"]
+
+[output]
+directory = "../../results/example-economy-commodities"

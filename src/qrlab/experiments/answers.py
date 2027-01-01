@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from qrlab.experiments.labels import Unit, cell_words, format_value, is_known_cell
+from qrlab.experiments.labels._economy import AREAS, INDICATORS
 
 __all__ = ["ANSWERS", "Answer", "SentenceWriter", "answer", "italian_article"]
 
@@ -947,7 +948,88 @@ def _fama_macbeth_characteristics(record: _Record, folder: Path, w: SentenceWrit
             f"rendimento al mese, in campione, con un t di {w(tvalue, R)}.")  # fmt: skip
 
 
+def _economy(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    """Say each line's last year, or its last value, and how the first stood at the worst fall."""
+    frame = _table(record, folder, "summary", "line")
+    series = _parameter(record, "series")
+    indicator = INDICATORS.get(str(series.get("indicator") if isinstance(series, dict) else ""))
+    if frame is None or indicator is None:
+        return None
+    column = "change_1y" if "change_1y" in frame else "latest_share"
+    rows = [r for _, r in frame.iterrows() if column in frame and not pd.isna(r[column])]
+    if not rows:
+        return None
+    parts = [f"{_line(w, str(r['line']))} {w(_plain(r[column]), P)}" for r in rows]
+    if column == "change_1y":
+        when = "change in the last year" if w.en else "variazione nell'ultimo anno"
+    else:
+        when = "last value" if w.en else "ultimo valore"
+    text = f"{indicator[not w.en]}, {when}: {_series(parts, w.language)}."
+    falls = _table(record, folder, "falls", "depth", "began")
+    around = _table(record, folder, "around_falls", "line", "higher_than")
+    if falls is None or around is None or pd.isna(around["higher_than"].iloc[0]):
+        return text
+    fall, first = falls.iloc[0], around.iloc[0]
+    depth, month = w(_plain(fall["depth"]), P), w(_plain(fall["began"]), T)
+    line = _line(w, str(first["line"]))
+    share = first["higher_than"]
+    if w.en:
+        return (f"{text} When the portfolio's worst fall began ({depth}, after {month}), the line "
+                f"of {line} stood higher than in {w(_plain(share), P)} of its past.")  # fmt: skip
+    return (f"{text} Quando è iniziata la caduta peggiore del portafoglio ({depth}, dopo {month}), "
+            f"la linea {line} era più in alto che {w.article('in', _plain(share), P)} "
+            "del suo passato.")  # fmt: skip
+
+
+def _line(w: SentenceWriter, line: str) -> str:
+    """Write a country or a part of an indicator inside the sentence."""
+    w.quotes.append((line, T))
+    said = cell_words("economy", "summary", "line", line, w.language)
+    return said if line in AREAS else said[0].lower() + said[1:]
+
+
+_PREMIA_SAID = 3  # the most averages named in the sentence
+
+
+def _factor_premia(record: _Record, folder: Path, w: SentenceWriter) -> str | None:
+    frame = _table(record, folder, "premia", "area", "factor", "premium", "significant",
+                   "adjusted_pvalue")  # fmt: skip
+    tested, clear = _scalar(record, "averages"), _scalar(record, "significant_averages")
+    if frame is None or tested is None or clear is None:
+        return None
+    rows = frame[frame["significant"].astype(str) == "True"].sort_values(
+        "adjusted_pvalue", kind="stable"
+    )
+    if rows.empty:
+        if w.en:
+            return (f"None of the {w(tested, K)} averages can be told from luck, once corrected "
+                    "for how many are tried.")  # fmt: skip
+        return (f"Nessuna delle {w(tested, K)} medie si distingue dalla fortuna, una volta "
+                "corretto per quante se ne provano.")  # fmt: skip
+    names = []
+    for _, row in rows.head(_PREMIA_SAID).iterrows():
+        words = []
+        for column in ("factor", "area"):
+            w.quotes.append((row[column], T))
+            words.append(
+                cell_words("factor_premia", "premia", column, str(row[column]), w.language)
+            )
+        factor = words[0][0].lower() + words[0][1:]
+        names.append(f"{factor}, {words[1]} ({w(_plain(row['premium']), P)})")
+    listed = "; ".join(names)
+    several = len(rows) > len(names)
+    if w.en:
+        lead = "the clearest are" if several else "they are" if len(rows) > 1 else "it is"
+        return (f"Of {w(tested, K)} averages a year, {w(clear, K)} "
+                f"{'are' if len(rows) > 1 else 'is'} more than luck: {lead} {listed}.")  # fmt: skip
+    lead = "le più chiare sono" if several else "sono" if len(rows) > 1 else "è"
+    return (f"Su {w(tested, K)} medie annue, {w(clear, K)} "
+            f"{'sono' if len(rows) > 1 else 'è'} più che fortuna: {lead} {listed}.")  # fmt: skip
+
+
 ANSWERS: Mapping[str, _Template] = {
+    "economy": _economy,
+    "factor_premia": _factor_premia,
     "future_lab": _future_lab,
     "projection": _projection,
     "history_lab": _history_lab,

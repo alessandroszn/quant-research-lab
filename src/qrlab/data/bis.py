@@ -64,7 +64,12 @@ BIS_CPI_DATASET = "WS_LONG_CPI"
 BIS_DATASETS: Mapping[str, str] = MappingProxyType(
     {
         name: f"https://data.bis.org/static/bulk/{name}_csv_flat.zip"
-        for name in (BIS_FX_DATASET, POLICY_RATES_DATASET, BIS_CPI_DATASET)
+        for name in (
+            BIS_FX_DATASET,
+            POLICY_RATES_DATASET,
+            BIS_CPI_DATASET,
+            *("WS_SPP", "WS_CPP", "WS_EER", "WS_TC", "WS_DSR"),  # for bis_economy (22.22)
+        )
     }
 )
 """Dataset -> the address of its bulk file."""

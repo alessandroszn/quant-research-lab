@@ -19,6 +19,7 @@ run's reference lines, marked rows and lines drawn with their sign changed, all 
 from __future__ import annotations
 
 import itertools
+import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -33,6 +34,7 @@ from qrlab.experiments.headlines import (
     LOG_AXES,
     LONG_CHARTS,
     WIDE_CHARTS,
+    BarPlan,
     ChartPlan,
 )
 from qrlab.experiments.labels import (
@@ -45,7 +47,7 @@ from qrlab.experiments.labels import (
 )
 from qrlab_app.display import cell_text, date_text, readable_name, readable_names
 
-__all__ = ["MAX_LINES", "ChartModel", "column_names"]
+__all__ = ["MAX_LINES", "BarModel", "ChartModel", "column_names"]
 
 MAX_LINES = 8
 """Lines shown when a chart first opens; the others are one tick box away."""
@@ -587,4 +589,88 @@ class ChartModel:
         for position, x in enumerate(xs):
             values = [repr(self.series[name][position]) for name in columns]
             lines.append("\t".join([x, *values]))
+        return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class BarModel:
+    """One page of a bar chart (design note 22.22): named lines, one bar per series on each.
+
+    The values are the table's cells as they are; only their order may change.
+    """
+
+    rows: tuple[str, ...]
+    series: dict[str, tuple[float, ...]]
+    unit: Unit | None
+    reference: tuple[str, float] | None = None
+
+    @classmethod
+    def for_plan(cls, kind: str, plan: BarPlan, page: int, language: str) -> BarModel:
+        """Return the bars of a plan's ``page``, named by the labels in ``language``."""
+        chart, frame = plan.chart, plan.rows
+        names, units = column_names(kind, chart.table, frame, language)
+
+        def words(column: str) -> dict[str, str]:
+            values = frame[column]
+            return _group_names(
+                kind, chart.table, values, names[column], units.get(column), language
+            )
+
+        if chart.pick:
+            frame = frame[frame[chart.pick] == plan.pages[page]]
+        lines = list(dict.fromkeys(str(v) for v in frame[chart.category]))
+        said = words(chart.category)
+        cells: dict[str, dict[str, float]] = {}
+        if chart.by:
+            groups = words(chart.by)
+            (column,) = chart.cells
+            for group, line, value in zip(
+                frame[chart.by], frame[chart.category], frame[column], strict=True
+            ):
+                cells.setdefault(groups[str(group)], {})[str(line)] = float(value)
+        else:
+            for column in chart.cells:
+                pairs = zip(frame[chart.category], frame[column], strict=True)
+                cells[names[column]] = {str(line): float(value) for line, value in pairs}
+        missing = float("nan")
+        if chart.worst_first:
+
+            def lowest(line: str) -> float:
+                found = [v for c in cells.values() if not math.isnan(v := c.get(line, missing))]
+                return min(found, default=math.inf)
+
+            lines.sort(key=lowest)
+        reference = None
+        if chart.reference:
+            reference = (names[chart.reference], float(frame[chart.reference].iloc[0]))
+        return cls(
+            tuple(said[line] for line in lines),
+            {name: tuple(c.get(line, missing) for line in lines) for name, c in cells.items()},
+            _shared_unit(chart.cells, units),
+            reference,
+        )
+
+    @staticmethod
+    def pages(kind: str, plan: BarPlan, language: str) -> tuple[str, ...]:
+        """Return the names of a plan's pages, for the list to choose from."""
+        pick = plan.chart.pick
+        if not pick:
+            return ()
+        names, units = column_names(kind, plan.chart.table, plan.rows, language)
+        said = _group_names(
+            kind, plan.chart.table, plan.rows[pick], names[pick], units.get(pick), language
+        )
+        return tuple(said[str(p)] for p in plan.pages)
+
+    def value_text(self, value: float, language: str) -> str:
+        """Return a value as the chart writes it: in its unit when the chart has one."""
+        if self.unit is None:
+            return cell_text(value, language)
+        return format_value(value, self.unit, language)
+
+    def table_text(self) -> str:
+        """Return the bars as drawn, tab-separated, for the clipboard."""
+        lines = ["\t".join(["", *self.series])]
+        for position, row in enumerate(self.rows):
+            lines.append("\t".join([row, *(repr(v[position]) for v in self.series.values())]))
         return "\n".join(lines) + "\n"

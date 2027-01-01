@@ -232,8 +232,7 @@ def _share_files(factors: q.Factors | None) -> tuple[str, ...]:
     """Return the factor files' datasets."""
     if factors is None or factors.region is None:
         return ()
-    files = ff.REGIONS[factors.region]
-    return files if "momentum" in factors.shares else files[:1]
+    return ff.share_files(factors.region, factors.shares)
 
 
 def _needed(p: _Parameters, blocks: Sequence[str]) -> list[str]:
@@ -420,7 +419,7 @@ def _run(context: RunContext) -> ExperimentOutput:
             notice.append(_TODAY.format(day=valued.dates[-1]))
             notice += _early_closes(p, valued)
         if any(not row["left_out"] for row in out.questions):
-            notice.append(q.FACTORS.format(lags=factors.hac_lags))
+            notice.append(q.factors_notice(factors))
     if p.classes is not None:
         assert mapping is not None  # _check_inputs asks for the file
         if _attribution(p, p.classes, valued, held, mapping, market, reference, starts, out):

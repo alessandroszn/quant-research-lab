@@ -25,7 +25,9 @@ from qrlab.experiments.guided import (
     questions,
 )
 from qrlab.experiments.kinds import _blocks as b
+from qrlab.experiments.kinds import _economy_files as ef
 from qrlab.experiments.kinds import _factor_files as ff
+from qrlab.experiments.kinds import factor_premia as fp
 from qrlab.experiments.schema import Field, FieldKind
 from qrlab_app.form import FieldPath, FormModel, relative_path
 
@@ -46,8 +48,8 @@ __all__ = [
     "weight_sum",
 ]
 
-BLOCK_INPUTS = frozenset((*b.INPUTS, *ff.INPUTS))
-"""The input names of the building blocks' datasets (``kf_us``, ``ecb_fx``, …)."""
+BLOCK_INPUTS = frozenset((*b.INPUTS, *ff.INPUTS, *ef.INPUTS, *fp.INPUTS))
+"""The input names of the raw store's datasets (``kf_us``, ``ecb_fx``, ``bis_houses``, …)."""
 
 
 def question_fields(model: FormModel) -> list[tuple[Question, Field, FieldPath]]:

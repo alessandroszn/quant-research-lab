@@ -23,7 +23,6 @@ from qrlab.experiments.examples import (
     workspace_data,
 )
 from qrlab.experiments.kinds import _blocks as b
-from qrlab.experiments.kinds import _factor_files as ff
 from qrlab.experiments.workspace import list_raw_files
 
 ROOT = Path(__file__).parents[3]
@@ -99,11 +98,13 @@ def test_what_is_refused(made: Path, tmp_path: Path) -> None:
 def test_the_state_of_the_data(made: Path, tmp_path: Path) -> None:
     later = datetime(2026, 11, 21, 12, tzinfo=UTC)
     state = workspace_data(made, now=later)
-    blocks = set(BLOCK_FILES) - set(ff.INPUT_OF)
+    blocks = set(BLOCK_FILES) & set(b.INPUTS.values())
     assert dict(state.stored) == dict.fromkeys(blocks, 3)  # three days old
     assert set(state.missing) == set(b.INPUTS.values()) - set(BLOCK_FILES)
     assert "Europe_3_Factors" in state.missing
-    assert state.other == 2  # the explain lab's factors: no block is built on them (22.19)
+    assert (
+        state.other == 2 + 6 + 6  # share factors (22.19), the economy's, the areas'
+    )  # the explain lab's factors (22.19), the economy's and the areas'
     empty = tmp_path / "empty"
     assert workspace_data(empty, now=later) == WorkspaceData(
         (), tuple(sorted(set(b.INPUTS.values()))), 0

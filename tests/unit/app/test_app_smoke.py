@@ -36,6 +36,7 @@ from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.labels import Unit
 from qrlab_app import main_window
 from qrlab_app.app import main as app_main
+from qrlab_app.chart_widgets import ChartView
 from qrlab_app.controls import TextBox
 from qrlab_app.form import FormModel
 from qrlab_app.main_window import (
@@ -99,16 +100,16 @@ def test_window_screens_and_a_full_run(qapp: QApplication, tmp_path: Path) -> No
         "Home", "What can I do",
         "My funds", "My funds", "Report", "Risk and scenarios", "Projections",
         "Try and compare", "Try a portfolio", "Compare",
-        "Past, future, crises", "Asset classes", "The past", "The future",
+        "Past, future, crises", "Asset classes", "Economy", "The past", "The future",
         "Trust in the models", "What if",
         "Build and research", "Construction", "Optimiser", "Options", "Factor premia",
         "Explain the results", "Backtests and studies",
         "The app", "Data", "How it works",
     ]  # fmt: skip
     headings = [row for row, line in enumerate(window.rows) if not line.pages]
-    assert headings == [2, 7, 10, 16, 23]
+    assert headings == [2, 7, 10, 17, 24]
     assert [b.accessibleName() for b in window.footer.values()] == ["Activity", "Settings"]
-    assert len(ALL_PAGES) == 9 + len(ANALYSIS_SCREENS) == 23
+    assert len(ALL_PAGES) == 9 + len(ANALYSIS_SCREENS) == 24
     assert window.page_title.text() == "Home"
     assert window.status_text.text() == "No analysis running."
     window.go_to(window.activity)  # before a workspace: the queue only
@@ -462,7 +463,9 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
                 chart=chart_plan("future_lab", fan, {}), answer=said)
     )  # fmt: skip
     # The sentence first (design note 14.6b, R9), in the panel's language.
-    assert panel.answer.text() == "growth raggiunge l'obiettivo nel 54,4 % dei futuri simulati."
+    assert panel.answer.text() == (
+        "growth raggiunge l'obiettivo nel 54,4\N{NO-BREAK SPACE}% dei futuri simulati."
+    )
     assert not panel.answer.isHidden()
     assert panel.answer.accessibleName() == "Il risultato in una frase"
     assert panel.cards.count() == 2
@@ -471,7 +474,7 @@ def test_results_in_italian(qapp: QApplication, tmp_path: Path) -> None:
     assert card is not None
     texts = [label.text() for label in card.findChildren(QLabel)]
     assert texts == ["Balanced: probabilità dell'obiettivo", "50,0 %", "in campione"]
-    assert panel.main_chart is not None
+    assert isinstance(panel.main_chart, ChartView)
     assert panel.main_chart.chart.columns == ("Balanced, 50° percentile",)  # p50 only, labelled
     assert panel.details.isHidden()
     assert not panel.details_button.isHidden()

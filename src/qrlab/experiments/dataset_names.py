@@ -11,6 +11,9 @@ import re
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from qrlab.data.jkp import JKP_AREAS, JKP_DATASETS
+from qrlab.experiments.labels._economy import REGIONS
+
 __all__ = ["DATASET_NAMES", "dataset_group", "dataset_name", "dataset_order", "dataset_role"]
 
 DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
@@ -234,6 +237,40 @@ DATASET_NAMES: Mapping[str, tuple[str, str]] = MappingProxyType(
             "CORRA overnight rate (Bank of Canada)",
             "Tasso overnight CORRA (Banca del Canada)",
         ),
+        "WS_SPP": ("House prices by country (BIS)", "Prezzi delle case per Paese (BRI)"),
+        "WS_CPP": (
+            "Prices of offices and shops by country (BIS)",
+            "Prezzi di uffici e negozi per Paese (BRI)",
+        ),
+        "WS_EER": (
+            "Strength of the currencies, by country (BIS)",
+            "Forza delle valute, per Paese (BRI)",
+        ),
+        "WS_TC": ("Debt over GDP by country (BIS)", "Debiti sul PIL per Paese (BRI)"),
+        "WS_DSR": (
+            "What debts take of income, by country (BIS)",
+            "Quanto reddito va in rate, per Paese (BRI)",
+        ),
+        "ciss": ("Financial stress by country (ECB)", "Tensione finanziaria per Paese (BCE)"),
+        "pink_sheet": (
+            "Commodity price indices (World Bank)",
+            "Indici dei prezzi delle materie prime (Banca Mondiale)",
+        ),
+        "ebp": (
+            "What US companies pay above the state (Federal Reserve)",
+            "Quanto pagano le imprese USA in più dello Stato (Federal Reserve)",
+        ),
+        **{
+            f"jkp_{area}_{what}": (
+                f"{en}, {REGIONS[name][0]} (Global Factor Data)",
+                f"{it}, {REGIONS[name][1]} (Global Factor Data)",
+            )
+            for name, area in JKP_AREAS.items()
+            for what, en, it in (
+                ("market", "Share market", "Mercato azionario"),
+                ("themes", "Share factors by theme", "Fattori azionari per tema"),
+            )
+        },
         "JSTdatasetR6": (
             "Jordà-Schularick-Taylor macro-history database",
             "Banca dati macrostorica Jordà-Schularick-Taylor",
@@ -297,6 +334,11 @@ _ROLES = {
     "eurofxref-hist": ("every conversion between currencies", "ogni conversione tra valute"),
     "hicp_euro_area": ("every value after euro inflation",
                        "ogni valore al netto dell'inflazione in euro"),
+    **dict.fromkeys(
+        ("WS_SPP", "WS_CPP", "WS_EER", "WS_TC", "WS_DSR", "ciss", "pink_sheet", "ebp"),
+        ("the Economy page", "la pagina Economia"),
+    ),
+    **dict.fromkeys(JKP_DATASETS, ("share factors by country", "i fattori azionari per Paese")),
     "WS_XRU": ("results in euros before 1999, when you ask for them",
                "i risultati in euro prima del 1999, quando li chiedi"),
     "WS_LONG_CPI": ("inflation in euros before 1996, when you ask for it",

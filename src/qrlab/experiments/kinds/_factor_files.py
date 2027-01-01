@@ -1,14 +1,18 @@
 """The factor files of ``explain_lab`` and what a config's factors need (design note 22.19).
 
 Kenneth French publishes the share factors of three regions, in dollars: five factors and
-momentum, each in a file of its own. Bonds and gold are factors built from the lab's blocks, as
+momentum, each in a file of its own. Single countries and the emerging markets come from Global
+Factor Data (:mod:`qrlab.data.jkp`, design note 22.22): the market in one file, its themes, of
+which the same five are used, in another, and the US Treasury bill from Kenneth French's US file.
+
+Bonds and gold are factors built from the lab's blocks, as
 the block's return minus cash. The needs are worked out from the settings as typed, so that a
 form can ask for the same files a run will read.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -21,6 +25,7 @@ from qrlab.blocks import (
     needed_datasets,
 )
 from qrlab.core.errors import ValidationError
+from qrlab.data import jkp
 from qrlab.data.provenance import Dataset
 from qrlab.experiments.kinds import _fields as s
 from qrlab.experiments.schema import InputSpec
@@ -34,12 +39,14 @@ __all__ = [
     "MARKET_BLOCKS",
     "REGIONS",
     "SHARES",
+    "SINGLE",
     "Needs",
     "default_blocks",
     "dollars",
     "input_specs",
     "needs",
     "share_factors",
+    "share_files",
 ]
 
 REGIONS: Mapping[str, tuple[str, str]] = {
@@ -48,6 +55,13 @@ REGIONS: Mapping[str, tuple[str, str]] = {
     "us": ("F-F_Research_Data_5_Factors_2x3", "F-F_Momentum_Factor"),
 }
 """Region -> its five-factor file and its momentum file."""
+SINGLE: Mapping[str, str] = {
+    area: area
+    for area in jkp.JKP_AREAS
+    if area not in ("united_states", "developed")  # Kenneth French has them, with more history
+}
+"""Region -> its area in Global Factor Data."""
+_BILLS = "F-F_Research_Data_5_Factors_2x3"  # the US Treasury bill the areas' market is above
 MARKET_BLOCKS: Mapping[str, str] = {
     "developed": "developed_equity",
     "europe": "europe_equity",
@@ -67,6 +81,10 @@ INPUTS: Mapping[str, str] = {
     f"{what}_{region}": dataset
     for region, files in REGIONS.items()
     for what, dataset in zip(("factors", "momentum"), files, strict=True)
+} | {
+    f"{what}_{region}": jkp.jkp_dataset(area, what)
+    for region, area in SINGLE.items()
+    for what in ("market", "themes")
 }
 """Input name -> source dataset."""
 INPUT_OF = {dataset: name for name, dataset in INPUTS.items()}
@@ -161,9 +179,9 @@ def needs(parameters: Mapping[str, object]) -> Needs:
     if isinstance(spec, Mapping):
         shares = spec.get("shares")
         shares = shares if isinstance(shares, list) else []
-        regional = REGIONS.get(str(spec.get("region")))
-        if shares and regional is not None:
-            files = regional if "momentum" in shares else regional[:1]
+        region = str(spec.get("region"))
+        if shares and (region in REGIONS or region in SINGLE):
+            files = share_files(region, [str(x) for x in shares])
         typed = spec.get("blocks")
         if isinstance(typed, list):
             factor_blocks = tuple(dict.fromkeys(str(x) for x in typed))
@@ -179,6 +197,29 @@ def needs(parameters: Mapping[str, object]) -> Needs:
     return Needs(blocks, factor_blocks, files, tuple(datasets))
 
 
+def share_files(region: str, shares: Sequence[str]) -> tuple[str, ...]:
+    """Return the files the chosen share factors of a region come from."""
+    if region in SINGLE:
+        area = SINGLE[region]
+        themes = (jkp.jkp_dataset(area, "themes"),) if set(shares) - {"market"} else ()
+        return (jkp.jkp_dataset(area, "market"), *themes, _BILLS)
+    return REGIONS[region] if "momentum" in shares else REGIONS[region][:1]
+
+
+def _single_market(
+    datasets: Mapping[str, Dataset], region: str, shares: Sequence[str]
+) -> pd.DataFrame:
+    """Return an area's factors under the names of Kenneth French's columns."""
+    files = share_files(region, shares)
+    parts = [datasets[files[0]].data[jkp.JKP_MARKET].rename("Mkt-RF")]
+    if len(files) == 3:
+        themes = datasets[files[1]].data
+        parts += [themes[name].rename(SHARES[name]) for name in shares if name != "market"]
+    bills = datasets[_BILLS].data["RF"]
+    parts.append(bills.set_axis(pd.DatetimeIndex(bills.index) + pd.offsets.MonthEnd(0)))
+    return pd.concat(parts, axis=1, join="inner")
+
+
 def share_factors(
     datasets: Mapping[str, Dataset], region: str, shares: tuple[str, ...]
 ) -> pd.DataFrame:
@@ -187,11 +228,14 @@ def share_factors(
     The months are those both files have. The columns are the files' (``Mkt-RF``, ``RF``, …) and
     ``momentum``.
     """
-    five, momentum = REGIONS[region]
-    frame = datasets[five].data
-    if "momentum" in shares:
-        other = datasets[momentum].data.iloc[:, 0].rename("momentum")
-        frame = pd.concat([frame, other], axis=1, join="inner")
+    if region in SINGLE:
+        frame = _single_market(datasets, region, shares)
+    else:
+        five, momentum = REGIONS[region]
+        frame = datasets[five].data
+        if "momentum" in shares:
+            other = datasets[momentum].data.iloc[:, 0].rename("momentum")
+            frame = pd.concat([frame, other], axis=1, join="inner")
     wanted = [SHARES[name] for name in shares if name != "market"]
     out = frame[["Mkt-RF", *wanted, "RF"]].dropna()
     if out.empty:

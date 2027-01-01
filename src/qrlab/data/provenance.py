@@ -92,6 +92,7 @@ class Unit(Enum):
     PRICE = "price"  # price in a currency
     FX_RATE = "fx_rate"  # units of quote currency per one unit of base currency
     AMOUNT = "amount"  # a stock of money or of a good, e.g. gold reserves; scale in the notes
+    RATIO = "ratio"  # a share of something else in decimals, e.g. debt over income (22.22)
 
 
 @dataclass(frozen=True)

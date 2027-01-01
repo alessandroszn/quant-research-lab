@@ -60,6 +60,7 @@ __all__ = [
     "chart_height",
     "series_colours",
     "spread",
+    "text_points",
 ]
 
 _LIST_HEIGHT = 90  # pixels: the tick boxes stay a short strip under the chart
@@ -77,12 +78,17 @@ def chart_height() -> int:
     return CHART_HEIGHTS[preferences.current().chart_height]
 
 
+def text_points() -> int:
+    """Return the size of a chart's words, in points: the window's own (design note 22.22)."""
+    return max(_PLAIN_TICKS, preferences.current().text_points)
+
+
 """The Okabe-Ito colours (without black, which a dark theme hides), in drawing order."""
 _NAME_LENGTH = 22  # letters of a line's name next to the line; the readout has it whole
 _PLAIN_TICKS = 10  # points: the numbers on a plain chart's axes and legend
 _BAND_ALPHA = (0.24, 0.12)  # the inner band darker than the outer one
 _MARK = "#D55E00"
-_LEGEND_WIDTH = 120  # characters: how much a row of the legend holds
+_LEGEND_WIDTH = 100  # characters: how much a row of the legend holds
 
 
 def _date_axis(locator: AutoDateLocator, language: str) -> Formatter:
@@ -253,6 +259,7 @@ class ChartView(QWidget):
             axes.margins(x=0.01)
         else:
             axes.grid(alpha=0.13, color=self.colours.text)
+            axes.tick_params(labelsize=text_points())
             for side in ("top", "right"):
                 axes.spines[side].set_visible(False)
         first = chart.numbers[0] if chart.numeric else float(mdates.date2num(chart.dates[0]))
@@ -274,6 +281,7 @@ class ChartView(QWidget):
         from matplotlib import dates as mdates
 
         chart, axes, muted = self.chart, self.axes, self.colours.text_secondary
+        named: set[str] = set()  # several lines of one name are one entry of the legend (22.22)
         for axis, label, value in () if chart.numeric else chart.references:
             if axis == "y" and isinstance(value, int | float) and not isinstance(value, bool):
                 ref = axes.axhline(float(value), color=muted, linestyle="--", linewidth=1.0)
@@ -284,7 +292,9 @@ class ChartView(QWidget):
                 ref = axes.axvline(float(mdates.date2num(when)), color=muted, linestyle=":",
                                    linewidth=1.2)  # fmt: skip
             ref.set_label(label)
-            self.extras.append(ref)
+            if label not in named:
+                self.extras.append(ref)
+            named.add(label)
         if chart.markers and chart.columns:
             first = chart.series[chart.columns[0]]
             marked = [i for i, on in enumerate(chart.markers) if on]
@@ -416,7 +426,7 @@ class ChartView(QWidget):
             self._name_lines()
             return
         if visible:
-            prop = {"size": _PLAIN_TICKS if self.plain else 8} | (
+            prop = {"size": _PLAIN_TICKS if self.plain else text_points()} | (
                 {} if self.family is None else {"family": self.family}
             )
             # Over the drawing, never on the lines (design note 22.13, C5): as many names in a

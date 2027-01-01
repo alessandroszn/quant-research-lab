@@ -870,6 +870,8 @@ terms are read in full when its step starts.
   the older ones, and every analysis of the portfolio finds them.
 - **22.21 Holes in the funds' prices:** done. A few days without a price no longer refuse the report or the
   explanation: those days are left out, or the month is closed at the latest price, and the run says which.
+- **22.22 Faster, clearer, richer:** done. A process waits ready, so short analyses answer in about a second or
+  less; the chart comes first on every result; a page on the economy, and the factors' average returns by country.
 
 **M22 — the lab's blocks cover the main currencies, gold and the owner's own funds, with short
 positions, swaps and hedging whose costs are stated.**

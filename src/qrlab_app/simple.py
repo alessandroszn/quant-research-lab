@@ -17,6 +17,7 @@ from typing import Any
 from qrlab.experiments.downloads import downloadable
 from qrlab.experiments.guided import block_facts
 from qrlab.experiments.lab_projects import LabProject, read_project, write_project_configs
+from qrlab.experiments.ledger import LedgerError
 from qrlab.experiments.simple import (
     DEFAULT_GOAL,
     MAX_SIDE_BY_SIDE,
@@ -352,10 +353,17 @@ class SimpleViewModel:
         found = limiting_blocks(content["portfolio"]["blocks"], history["start"])
         return [self.row_name(x, language) for x in found]
 
-    def tried(self) -> int:
-        """Return how many different portfolios were calculated in this project."""
+    def tried(self) -> int | None:
+        """Return how many different portfolios were calculated in this project.
+
+        ``None`` when the ledger that counts them has a line that cannot be read: a number short
+        of some tries would make the past look better than it is.
+        """
         project = self._project()
-        return 0 if project is None else portfolios_tried(project, self.lab.workspace.require())
+        try:
+            return 0 if project is None else portfolios_tried(project, self.lab.workspace.require())
+        except LedgerError:
+            return None
 
     def assumptions(self, language: str) -> tuple[str, ...]:
         """Return what the analyses assume, in sentences with the project's own values."""

@@ -41,7 +41,7 @@ first tick in *Settings*, turns that off: what is left is the easy version. The 
 
 ## What can I do
 
-Every analysis the program ships, 88 of them, each on a card with its question. *Try* copies it to the
+Every analysis the program ships, 95 of them, each on a card with its question. *Try* copies it to the
 working folder, already filled in, and runs it at once. The mark says what it needs:
 
 | Mark | Meaning | The button |
@@ -115,7 +115,8 @@ the official data you ask for on the *Data* screen, and writes no logs outside `
 
 ## Screens
 
-The side bar groups the screens by what they are for. An analysis
+The side bar groups the screens by what they are for. A click on a section's name folds it; in a low
+window the sections you are not in fold by themselves. An analysis
 screen opens on its newest result; one never used says what to do first. Each screen opens with its name and the
 question it answers. The status bar at the bottom says what is running and what waits. The
 app follows Windows' light or dark mode.
@@ -128,6 +129,7 @@ app follows Windows' light or dark mode.
 | My funds | Risk and scenarios | `risk_report` (from a returns file, or straight from your price files: daily, weekly or monthly, on the days they all hold, in one currency at the ECB rate, with a coverage table; step 22.5b) and `scenario_analysis` |
 | My funds | Projections | `projection` |
 | Portfolio Lab | Asset classes | `asset_history`: the history of the building blocks (phase 14.1), with your own series as blocks (14.1b) and annual JST blocks since 1870 (14.1c) |
+| Portfolio Lab | Economy | `economy`: up to eight countries or lines of one indicator (houses, offices, commodities, the strength of a currency, debts, financial stress, what companies pay to borrow), with the worst falls of a portfolio marked and where each line stood when they began. It describes: none of these is something one could hold (step 22.22) |
 | Portfolio Lab | The past | `history_lab`: an allocation of building blocks through history, its worst periods and the named episodes (phase 14.2a), with a plan of contributions or withdrawals and its cohorts at every start date (14.2b) |
 | Portfolio Lab | The future | `future_lab`: up to six candidate allocations projected on the same simulated paths, with assumptions estimated from a window, bootstrapped from it or typed (phase 14.3) |
 | Portfolio Lab | Trust in the models | `model_check`: the future lab's methods calibrated before every origin date and checked against what came next: PIT, band coverage, CRPS, tests on non-overlapping origins (phase 14.4). `model_check_panel`: two methods compared over several countries, with one test (22.14). What a project's check found is also written next to its projection |
@@ -135,8 +137,8 @@ app follows Windows' light or dark mode.
 | Portfolio Lab | Construction | `construction_lab`: on a stated window, each candidate's risk contributions (volatility and expected shortfall), the construction methods under bounds and group bounds, the constrained frontier, and how stable each method's weights are over resamples of the window (phase 14.5b) |
 | Advanced research | Optimiser | `optimisation` |
 | Advanced research | Options | `options_lab`: a strategy of up to twelve options and the underlying, from a ready shape or leg by leg, with its result at every price drawn as you type (step 22.10c); `option_pricing`: options valued with Black-Scholes, Black-76, trees, Crank-Nicolson (American and barrier options too), Monte Carlo (with standard errors and variance reduction) or Heston's stochastic volatility (by COS, on a grid or on paths, American options and jumps in the price too), their Greeks, every value checked a second way, and the value's convergence (phases 17.1b, 17.2c, 17.3b, 17.6c); `vol_surface`: an implied-volatility surface fitted to synthetic or imported quotes, its static-arbitrage checks, Dupire's local volatility and values under it, and Heston calibrated to the same quotes with its stability, and the models between the two that keep the surface (phases 17.5c, 17.6c, step 21.6); `hedging_lab`: delta hedging simulated on discrete dates with costs, in a GBM or a Heston world, the P&L's distribution against the cost, every mean checked against an identity (phase 17.7a), and compared with a band around the delta, Leland's volatility, Heston's deltas and a second option (step 21.5) |
-| Advanced research | Factor premia | `fama_macbeth`: Fama-MacBeth regressions of Ken French portfolios on CAPM, FF3 or FF5 (with or without momentum), with Fama-MacBeth and Shanken errors side by side, the pricing errors and the cross-sectional R², and the joint tests of the pricing errors (GRS and the Fama-MacBeth χ²), in sample (phases 13.2b and 19.2); `fama_macbeth_characteristics`: the premium of log size, known a stated number of months before each return, across the 49 or 10 industries or the 25 size and book-to-market portfolios as they enter and leave, with the months left out listed, in sample (phase 19.3) |
-| Advanced research | Explain the results | `explain_lab`: one to four portfolios of building blocks (your own series too) against a reference, with three questions to turn on: the factors they depend on and what stays unexplained, where the difference in return comes from (weights, choices, exchange rates, costs), and whether the difference of the Sharpe ratios may be luck, with the years of data an answer would take; in sample (step 22.19). `explain_portfolio`: the same three questions on your real portfolio, from its transactions (step 22.19b) |
+| Advanced research | Factor premia | `factor_premia`: the average return of the market, value, size, momentum and other factors, country by country, tested together so that a lucky one is not taken for a real one, and before and after a date you choose; in sample, before costs (step 22.22); `fama_macbeth`: Fama-MacBeth regressions of Ken French portfolios on CAPM, FF3 or FF5 (with or without momentum), with Fama-MacBeth and Shanken errors side by side, the pricing errors and the cross-sectional R², and the joint tests of the pricing errors (GRS and the Fama-MacBeth χ²), in sample (phases 13.2b and 19.2); `fama_macbeth_characteristics`: the premium of log size, known a stated number of months before each return, across the 49 or 10 industries or the 25 size and book-to-market portfolios as they enter and leave, with the months left out listed, in sample (phase 19.3) |
+| Advanced research | Explain the results | `explain_lab`: one to four portfolios of building blocks (your own series too) against a reference, with three questions to turn on: the factors they depend on and what stays unexplained, where the difference in return comes from (weights, choices, exchange rates, costs) (the factors can be those of one country, step 22.22), and whether the difference of the Sharpe ratios may be luck, with the years of data an answer would take; in sample (step 22.19). `explain_portfolio`: the same three questions on your real portfolio, from its transactions (step 22.19b) |
 | Advanced research | Backtests and studies | `backtest_lab` (up to six strategies and a benchmark on building blocks), `backtest` (one strategy on a returns file) and the studies |
 | Other | Data | the building blocks' data in words, by source, with their age and terms; under *Technical details*, every file of the raw store with its size and hash; the downloads; *Import a downloaded file* |
 | Other | What can I do | every analysis on a card, to try with one click |
@@ -155,7 +157,11 @@ Each analysis screen shows one thing at a time:
     cannot show exactly, such as one with an unknown key, stays there with the reason.
   - **Comments:** the page writes TOML without comments. When the file has comments and the
     page changed it, *Save* (and *Validate* or *Run*, which save first) asks before writing.
-- **Results:** what the page opens on.
+- **Results:** what the page opens on. First the answer in a sentence, then the chart as tall as the
+  window allows, with the main numbers beside it (above it in a narrow window). Where there is no line
+  to draw, bars show the saved table (step 22.22).
+  - **A run that failed** says why, in the place of the chart, with a button to what helps: the data,
+    the files or the settings.
   - Each table carries its sample tag (in-sample, out-of-sample or descriptive).
   - **A dated table also has a Chart view** next to its Table view: a backtest's values and
     weights, a projection's fan, the risk report's VaR backtest, the portfolio report's value
@@ -396,7 +402,9 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   to the queue; the screen shows its place in line, then the seconds it has run. Runs of
   several screens line up in the order they were added.
   - Each run starts its own process, so it can be cancelled at once, whatever it is
-    computing. Starting the process takes a few seconds, before the run itself.
+    computing. One process waits with the libraries loaded, so a run starts at once (step 22.22); the
+    next one is prepared while it works. It takes about 230 MB of memory: *Quick start of the
+    analyses*, in *Settings*, turns it off, and each run then takes a few seconds to start.
   - *Cancel* (on the screen, or *Stop* in *Activity*) removes a waiting run, or ends a running
     one. The earlier results stay as they were; a cancelled run is not recorded and not
     counted as a configuration tried.
@@ -409,6 +417,9 @@ name the dataset `JSTdatasetR6` and it is recorded with JST's source and licence
   workspace, changing language or closing the window first asks *Save / Discard / Cancel*. A
   portfolio that does not validate is not saved: the app stays on it and shows the problem.
 - **Re-running a config** replaces its outputs after asking. The trial ledger keeps every run.
+  Runs at the same time wait for each other to write it. If a line cannot be read, the app says which
+  and offers to repair the list: the runs whose records are in `results/` are put back, and the old
+  file is kept.
 - **Language:** English or Italian. Numbers and dates on screen follow it; files on disk never
   change. The runner's own messages and identifiers (kinds, files, tables, columns) stay as
   recorded.

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import tomllib
 from collections import Counter
 from collections.abc import Collection
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import openpyxl
 import pytest
 import tomli_w
 
@@ -28,7 +30,7 @@ from qrlab.experiments.catalogue import (
 from qrlab.experiments.examples import BLOCK_FILES, SYNTHETIC_TERMS
 from qrlab.experiments.kinds import KINDS
 from qrlab.experiments.kinds import _blocks as b
-from qrlab.experiments.runner import validate_experiment
+from qrlab.experiments.runner import run_experiment, validate_experiment
 from qrlab.experiments.workspace import RawFileEntry, create_workspace, list_raw_files
 
 ROOT = Path(__file__).parents[3]
@@ -72,8 +74,8 @@ def _write(config: dict[str, object], root: Path, name: str) -> Path:
 def test_every_shipped_analysis_is_listed() -> None:
     examples = list((ROOT / "configs" / "experiments").glob("example_*.toml"))
     studies = list((ROOT / "configs" / "studies").glob("*.toml"))
-    assert (len(examples), len(studies)) == (67, 21)
-    assert len(ITEMS) == 88  # no two have the same name
+    assert (len(examples), len(studies)) == (74, 21)
+    assert len(ITEMS) == 95  # no two have the same name
     assert {i.path for i in ITEMS.values()} == {*examples, *studies}
     assert sum(i.study for i in ITEMS.values()) == 21
     assert {i.kind for i in ITEMS.values()} <= set(KINDS)
@@ -82,14 +84,14 @@ def test_every_shipped_analysis_is_listed() -> None:
 
 # ------------------------------------------------------------------------------ the marks
 def test_marks_with_none_some_and_all_of_the_data(tmp_path: Path) -> None:
-    # Counted by hand on the 67 examples: 27 read no file, 8 are about the user's own files, 9 have
-    # only made-up files, and the other 23 read public data.
+    # Counted by hand on the 74 examples: 27 read no file, 8 are about the user's own files, 9 have
+    # only made-up files, and the other 30 read public data.
     nothing = Counter(item_state(i, {}, tmp_path).status for i in ITEMS.values())
-    assert nothing == {"ready": 27, "own": 8, "invented": 9, "download": 23 + 21}
+    assert nothing == {"ready": 27, "own": 8, "invented": 9, "download": 30 + 21}
 
     root, newest = _workspace(tmp_path / "all")
     every = Counter(item_state(i, newest, root).status for i in ITEMS.values() if not i.study)
-    assert every == {"ready": 27 + 23, "own": 8, "invented": 9}
+    assert every == {"ready": 27 + 30, "own": 8, "invented": 9}
 
     root, newest = _workspace(tmp_path / "some", without={"hicp_euro_area"})
     assert item_state(ITEMS["history_lab"], newest, root) == ItemState(
@@ -220,3 +222,42 @@ def test_the_explain_lab_says_the_months_it_will_use(tmp_path: Path) -> None:
     assert found.window == SHARED
     assert "start" not in found.config["parameters"]
     assert "factors_developed" in found.config["inputs"]
+
+
+# ------------------------------------------------------------------------------ years without data
+def _with_holes(content: bytes) -> bytes:
+    """Return the made-up annual file without Italy's bill rate in 1902-1905 and 1910-1915."""
+    book = openpyxl.load_workbook(io.BytesIO(content))
+    sheet = book.worksheets[-1]
+    head = [cell.value for cell in sheet[1]]
+    year, iso, bills = (head.index(n) for n in ("year", "iso", "bill_rate"))
+    empty = {*range(1902, 1906), *range(1910, 1916)}
+    for row in sheet.iter_rows(min_row=2):
+        if row[iso].value == "ITA" and row[year].value in empty:
+            row[bills].value = None
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["asset_history_jst", "history_lab_jst", "history_lab_plan", "model_check_jst",
+     "model_check_panel", "future_lab_bootstrap"],
+)  # fmt: skip
+def test_the_annual_examples_run_on_a_file_with_holes(tmp_path: Path, name: str) -> None:
+    # Six cards failed on the real file, whose Italian bill rate has holes (design note 22.22).
+    root, _ = _workspace(tmp_path / "ws", without=("JSTdatasetR6",))
+    content = _with_holes((BLOCKS / "JSTdatasetR6.xlsx").read_bytes())
+    RawStore(root / "data").put(content, Provenance(
+        source=b.source_of("JSTdatasetR6"), dataset="JSTdatasetR6", url="https://example.org",
+        retrieved_at=NOW, sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content),
+        terms="public",
+    ))  # fmt: skip
+    found = filled_in(ITEMS[name], root, newest_files(list_raw_files(root, now=NOW)))
+    if name == "model_check_panel":  # it reads shares and bonds only
+        assert found.window is None
+    else:
+        assert found.window == (date(1916, 12, 31), date(1950, 12, 31))  # by hand: after 1915
+    result = run_experiment(_write(found.config, root, name), kinds=KINDS, overwrite=False)
+    assert result.record["error"] is None

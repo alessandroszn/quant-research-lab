@@ -17,9 +17,11 @@ from qrlab.blocks import (
     NATIVE,
     OWN,
     BuildingBlock,
+    MissingPeriodError,
     block,
     block_returns,
     check_own_key,
+    first_whole_period,
     needed_datasets,
     own_block,
     request_inflation,
@@ -308,7 +310,7 @@ def test_a_month_missing_inside_the_window(monkeypatch: pytest.MonkeyPatch) -> N
         "gappy", "G", "G", "equity", "EUR", (), "published", "test", "2024-01", gappy
     )
     monkeypatch.setattr(catalogue_module, "CATALOGUE", MappingProxyType({"gappy": fake}))
-    with pytest.raises(ValidationError, match="gappy: no value for 2024-02"):
+    with pytest.raises(ValidationError, match="gappy: no value for 2024-02; whole from 2024-03 on"):
         block_returns(["gappy"], {}, currency=NATIVE, real=False)
 
 
@@ -423,6 +425,21 @@ def test_annual_blocks_in_real_terms_with_their_own_cpi_by_hand() -> None:
         [0.95 / 1.02 - 1, 1.07 / (101 / 102) - 1]
     )
     assert needed_datasets(["jst_equity_ita"], currency=NATIVE, real=True) == ["JSTdatasetR6"]
+
+
+def test_the_first_year_without_holes_after_it() -> None:
+    data = _jst()  # the bonds have no value for 1902
+    with pytest.raises(MissingPeriodError) as gap:
+        block_returns(["jst_bonds_ita"], data, currency=NATIVE, real=False)
+    assert gap.value.whole_from == date(1903, 12, 31)
+    chosen = ["jst_equity_ita", "jst_bonds_ita"]
+    assert first_whole_period(chosen, data, currency=NATIVE, real=False) == date(1903, 12, 31)
+    whole = first_whole_period(["jst_equity_ita"], data, currency=NATIVE, real=False)
+    assert whole == date(1900, 12, 31)  # no hole: from its first year
+    # Up to 1902 there is no year after the hole.
+    with pytest.raises(MissingPeriodError, match=r"no value for 1902$") as end:
+        block_returns(chosen, data, currency=NATIVE, real=False, end=date(1902, 6, 1))
+    assert end.value.whole_from is None
 
 
 def test_annual_windows_gaps_and_refusals() -> None:

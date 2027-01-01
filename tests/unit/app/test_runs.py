@@ -248,20 +248,40 @@ class Sent:
         self.closed = True
 
 
+class Given:
+    """The end of a pipe that gives one config, at once or after a wait; None: a closed pipe."""
+
+    def __init__(self, config: str | None, *, waited: bool = False) -> None:
+        self.config = config
+        self.waited = waited
+
+    def poll(self) -> bool:
+        return not self.waited
+
+    def recv(self) -> str:
+        if self.config is None:
+            raise EOFError
+        return self.config
+
+
 def test_the_child_sends_the_record_or_the_refusal(tmp_path: Path) -> None:
     sent = Sent()
-    _child(str(slow_config(tmp_path, 0)), "run_helpers", sent)
+    _child("run_helpers", Given(str(slow_config(tmp_path, 0))), sent)
     assert sent.closed
     ((kind, folder, record),) = sent.messages
     assert (kind, Path(str(folder))) == ("recorded", tmp_path / "out" / "slow")
     assert record["status"] == "success"  # type: ignore[index]
     refused = Sent()
-    _child(str(tmp_path / "missing.toml"), "run_helpers", refused)
+    _child("run_helpers", Given(str(tmp_path / "missing.toml"), waited=True), refused)
     assert refused.messages == [
         ("refused", f"ValidationError: config file {tmp_path / 'missing.toml'} does not exist")
     ]
     assert refused.closed
     assert KINDS["slow"].name == "slow"
+    unused = Sent()
+    _child("run_helpers", Given(None), unused)  # the app ended while the process waited
+    assert unused.messages == []
+    assert unused.closed
 
 
 class Pipe:

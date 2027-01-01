@@ -17,7 +17,7 @@ from PySide6.QtCore import (
     Qt,
     QUrl,
 )
-from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtGui import QDesktopServices, QPixmap, QResizeEvent
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qrlab.experiments.failures import failure_help
 from qrlab.experiments.headlines import Headline
 from qrlab.experiments.history import HISTORY
 from qrlab.experiments.labels import (
@@ -46,6 +47,7 @@ from qrlab.experiments.labels import (
     shown_value,
     table_title,
 )
+from qrlab_app.bar_widgets import BarView
 from qrlab_app.chart_widgets import ChartView
 from qrlab_app.charts import ChartModel
 from qrlab_app.controls import PageArea
@@ -205,8 +207,50 @@ def _card(kind: str, headline: Headline, language: str) -> QFrame:
     return card
 
 
+class FailureNote(QFrame):
+    """Why a run failed, where its results would be, with the button that helps (22.22)."""
+
+    def __init__(self, language: str) -> None:
+        """Build the note; ``act`` is called with what may help when the button is clicked."""
+        super().__init__()
+        self._language = language
+        self.help = "settings"
+        self.act: Callable[[str], None] = lambda _help: None
+        self.setProperty("role", "card")
+        title = QLabel(tr("failure.title", language))
+        title.setProperty("role", "card_title")
+        self.advice = QLabel("")
+        self.reason = QLabel("")
+        self.reason.setProperty("role", "caption")
+        self.reason.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.button = QPushButton("")
+        self.button.clicked.connect(lambda: self.act(self.help))
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+        for label in (title, self.advice, self.reason):
+            label.setWordWrap(True)
+            layout.addWidget(label)
+        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+    def say(self, reason: str) -> None:
+        """Show a run's ``reason`` as recorded, and what may help."""
+        self.help = failure_help(reason)
+        self.advice.setText(tr(f"failure.{self.help}", self._language))
+        self.reason.setText(tr("failure.reason", self._language, reason=reason))
+        self.button.setText(tr(f"failure.{self.help}.button", self._language))
+
+
+_CARDS_BESIDE = 860  # pixels: from this width on the cards stand on the chart's right
+_CARDS_WIDTH = 232
+_CHART_LEAST, _CHART_MOST = 300, 820
+_UNDER_CHART = 64  # pixels left in sight under the chart: the page goes on
+
+
 class ResultsPanel(QWidget):
-    """The answer first: headline cards, the main chart and the notice; then the details.
+    """The answer first: its sentence, the main chart with the headline cards, the notice.
+
+    The chart is as tall as the window allows, and the cards stand on its right, or above it in
+    a narrow window (design note 22.22). A run that failed says why in their place.
 
     The details are every table (with its sample tag), the scalars, the figures, the full
     notice and the links to the report and folder. A dated table also gets a Chart view next
@@ -245,10 +289,24 @@ class ResultsPanel(QWidget):
         self.full_notice_button.toggled.connect(self.full_notice.setVisible)
         self.tabs = QTabWidget()
         self.tabs.setMinimumHeight(320)
+        self.failure = FailureNote(language)
         self.cards = QGridLayout()
         self.cards.setSpacing(10)
-        self.main_chart: ChartView | None = None
-        self.main_chart_box = QVBoxLayout()
+        self.cards_box = QWidget()
+        beside = QVBoxLayout(self.cards_box)
+        beside.setContentsMargins(0, 0, 0, 0)
+        beside.addLayout(self.cards)
+        beside.addStretch(1)
+        self.main_chart: ChartView | BarView | None = None
+        self.chart_box = QWidget()
+        self.main_chart_box = QVBoxLayout(self.chart_box)
+        self.main_chart_box.setContentsMargins(0, 0, 0, 0)
+        self.front = QGridLayout()  # the chart and the cards, side by side or one over the other
+        self.front.setSpacing(12)
+        self.beside = False
+        self.front.addWidget(self.cards_box, 0, 0)
+        self.front.addWidget(self.chart_box, 1, 0)
+        self.front.setColumnStretch(0, 1)
         self.details_button = QPushButton(tr("results.details", language))
         self.details_button.setCheckable(True)
         self.details = QWidget()
@@ -275,14 +333,14 @@ class ResultsPanel(QWidget):
         content = QWidget()
         column = QVBoxLayout(content)
         column.addWidget(self.title)
+        column.addWidget(self.failure)
         column.addWidget(self.answer)
-        column.addLayout(self.cards)
-        column.addLayout(self.main_chart_box)
+        column.addLayout(self.front)
         column.addWidget(self.notice)
         column.addWidget(self.details_button)
         column.addWidget(self.details)
         column.addStretch(1)
-        scroll = PageArea(content)
+        self.area = scroll = PageArea(content)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(scroll)
@@ -305,6 +363,10 @@ class ResultsPanel(QWidget):
         self.full_notice_button.setChecked(False)
         self.full_notice_button.setVisible(bool(points and recorded))
         self._show_answer(view)
+        failed = view is not None and bool(view.error)
+        self.failure.setVisible(False)
+        if view is not None and failed:
+            self.show_failure(str(view.error))
         if view is None:
             self.title.setText("")
             return
@@ -353,7 +415,8 @@ class ResultsPanel(QWidget):
     def _show_answer(self, view: ResultView | None) -> None:
         """Show the sentence, the headline cards and the main chart; fold the details then."""
         said = None if view is None else view.answer
-        self.answer.setText("" if said is None else said.text(self._language))
+        text = "" if said is None else said.text(self._language)
+        self.answer.setText(text.replace(" %", "\N{NO-BREAK SPACE}%"))  # never a % on its own line
         self.answer.setAccessibleName(tr("results.answer", self._language))
         self.answer.setVisible(said is not None)
         while self.cards.count():  # the grid holds only cards
@@ -368,17 +431,81 @@ class ResultsPanel(QWidget):
             self.main_chart.deleteLater()
             self.main_chart = None
         kind, headlines = ("", ()) if view is None else (view.kind, view.headlines)
-        for position, headline in enumerate(headlines):
-            self.cards.addWidget(_card(kind, headline, self._language), position // 3, position % 3)
+        cards = [_card(kind, headline, self._language) for headline in headlines]
         chart = self._main_chart_model(view)
         if chart is not None:
             self.main_chart = ChartView(chart, self._language)
-            self.main_chart.setMinimumHeight(280)
+        elif view is not None and view.bars is not None:
+            self.main_chart = BarView(view.kind, view.bars, self._language)
+        if self.main_chart is not None:
+            around = self.main_chart.layout()
+            assert around is not None
+            around.setContentsMargins(0, 0, 0, 0)  # in line with the sentence over it
             self.main_chart_box.addWidget(self.main_chart)
-        shown = said is not None or bool(headlines) or chart is not None
+        for place, box in ((bool(cards), self.cards_box), (chart is not None, self.chart_box)):
+            box.setVisible(place or (box is self.chart_box and self.main_chart is not None))
+        self._place(cards)
+        shown = said is not None or bool(headlines) or self.main_chart is not None
         self.details_button.setVisible(view is not None and shown)
         self.details_button.setChecked(not shown)
         self.details.setVisible(not shown)
+
+    def show_failure(self, reason: str) -> None:
+        """Say why the last run failed, over what is shown: a refused run changes nothing."""
+        self.failure.say(reason)
+        self.failure.setVisible(True)
+        self.area.verticalScrollBar().setValue(0)
+
+    # ------------------------------------------------------------------------ the room
+    def _place(self, cards: Sequence[QWidget]) -> None:
+        """Put the cards beside the chart, in a column, or over it, three in a row."""
+        width = self.area.viewport().width()
+        self.beside = self.main_chart is not None and width >= _CARDS_BESIDE
+        self.front.removeWidget(self.cards_box)
+        self.front.removeWidget(self.chart_box)
+        columns = 1 if self.beside else 3
+        for position, card in enumerate(cards):
+            self.cards.addWidget(card, position // columns, position % columns)
+        for column in range(3):
+            self.cards.setColumnStretch(column, 0 if self.beside else 1)
+        if self.beside:
+            self.cards_box.setFixedWidth(_CARDS_WIDTH)
+            self.front.addWidget(self.chart_box, 0, 0)
+            self.front.addWidget(self.cards_box, 0, 1)
+        else:
+            self.cards_box.setMinimumWidth(0)
+            self.cards_box.setMaximumWidth(16777215)
+            self.front.addWidget(self.cards_box, 0, 0)
+            self.front.addWidget(self.chart_box, 1, 0)
+        self._stretch_chart()
+
+    def _stretch_chart(self) -> None:
+        """Give the chart the height the window has left under the sentence."""
+        if self.main_chart is None:
+            return
+        width = max(self.area.viewport().width() - 40, 200)
+        over = self.title.sizeHint().height() + 40
+        if not self.answer.isHidden():
+            over += self.answer.heightForWidth(width)
+        room = self.area.viewport().height() - over - _UNDER_CHART
+        most = _CHART_MOST
+        if isinstance(self.main_chart, BarView):  # a few bars do not need the whole window
+            most = min(most, self.main_chart.canvas.maximumHeight() + 40)
+        self.main_chart.setMinimumHeight(max(_CHART_LEAST, min(room, most)))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        """Place the cards and size the chart again for the new window."""
+        super().resizeEvent(event)
+        width = self.area.viewport().width()
+        if self.beside != (self.main_chart is not None and width >= _CARDS_BESIDE):
+            held = []
+            while self.cards.count():
+                item = self.cards.takeAt(0)
+                card = None if item is None else item.widget()
+                assert card is not None  # the grid holds only cards
+                held.append(card)
+            self._place(held)
+        self._stretch_chart()
 
     def _main_chart_model(self, view: ResultView | None) -> ChartModel | None:
         """Return the kind's main chart as the library plans it, its lines named by labels."""

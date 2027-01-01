@@ -32,6 +32,7 @@ __all__ = [
     "FAILED",
     "KILL_AFTER_SECONDS",
     "RUNNING",
+    "RUN_LIBRARIES",
     "WAITING",
     "Outcome",
     "ProcessHandle",
@@ -294,10 +295,25 @@ def end_process(process: _Process, wait: float = KILL_AFTER_SECONDS) -> bool:
     return True
 
 
-def _child(config: str, kinds_module: str, send: Any) -> None:
-    """Run one config in the child process and send back how it ended."""
+RUN_LIBRARIES = ("statsmodels.api", "scipy.stats", "scipy.optimize", "matplotlib.pyplot")
+"""What a process that waits for its run loads besides the kinds, so that the run need not."""
+
+
+def _child(kinds_module: str, receive: Any, send: Any) -> None:
+    """Load the kinds, wait for one config, run it and send back how it ended.
+
+    With no config sent yet, the slow libraries are loaded while waiting. When the app ends, even
+    if it is killed, its end of the pipe closes and so does this process.
+    """
     try:
         kinds = importlib.import_module(kinds_module).KINDS
+        if not receive.poll():
+            for name in RUN_LIBRARIES:
+                importlib.import_module(name)
+        try:
+            config = receive.recv()
+        except (EOFError, OSError):
+            return  # the app ended, or no longer wants this process
         result = run_experiment(Path(config), kinds=kinds, overwrite=True)
     except Exception as exc:  # refused before a record: the message goes to the queue
         send.send(("refused", f"{type(exc).__name__}: {exc}"))
@@ -308,18 +324,28 @@ def _child(config: str, kinds_module: str, send: Any) -> None:
 
 
 class ProcessHandle:
-    """A run in a child process (``multiprocessing``, *spawn*), with a pipe for its outcome."""
+    """One run in a child process (``multiprocessing``, *spawn*), with a pipe each way."""
 
-    def __init__(self, config: Path, kinds_module: str) -> None:
-        """Start the child process."""
+    def __init__(self, kinds_module: str) -> None:
+        """Start the child process, which waits for its config (:meth:`begin`)."""
         context = multiprocessing.get_context("spawn")
         self._receive, send = context.Pipe(duplex=False)
+        config, self._send = context.Pipe(duplex=False)
         self.process = context.Process(
-            target=_child, args=(str(config), kinds_module, send), daemon=True
+            target=_child, args=(kinds_module, config, send), daemon=True
         )
         self.process.start()
         send.close()  # the child holds the sending end
+        config.close()
         self.killed = False
+
+    def begin(self, config: Path) -> bool:
+        """Give the process its config; ``False`` when it has ended and cannot take it."""
+        try:
+            self._send.send(str(config))
+        except OSError:
+            return False
+        return self.process.is_alive()
 
     def poll(self) -> Outcome | None:
         """Return the outcome once the process sent it or ended; ``None`` while it runs."""
@@ -352,12 +378,45 @@ def _receive(connection: _Receiver) -> tuple[Any, ...] | None:
 
 
 class ProcessStarter:
-    """Start each run in its own process; the child takes its kinds from ``kinds_module``."""
+    """Start each run in its own process; the child takes its kinds from ``kinds_module``.
+
+    With :meth:`set_ready`, a process waits with the libraries loaded: the next run takes it and
+    another is prepared (design note 22.22). A process still does one run and ends with it.
+    """
 
     def __init__(self, kinds_module: str = "qrlab.experiments.kinds") -> None:
         """Use the kinds of ``kinds_module`` (a module with a ``KINDS`` mapping)."""
         self.kinds_module = kinds_module
+        self.ready = False
+        self.waiting: ProcessHandle | None = None
 
     def __call__(self, config: Path) -> ProcessHandle:
-        """Start the run of ``config``."""
-        return ProcessHandle(config, self.kinds_module)
+        """Start the run of ``config``, in the waiting process when there is one."""
+        handle, self.waiting = self.waiting, None
+        if handle is None or not handle.begin(config):  # none, or it ended while waiting
+            handle = ProcessHandle(self.kinds_module)
+            handle.begin(config)
+        self._prepare()
+        return handle
+
+    def set_ready(self, ready: bool) -> None:
+        """Keep a process waiting for the next run from now on, or end the one that waits."""
+        self.ready = ready
+        if ready:
+            self._prepare()
+        else:
+            self.close()
+
+    def close(self) -> None:
+        """End the waiting process; the runs under way are not touched."""
+        waiting, self.waiting = self.waiting, None
+        if waiting is not None:
+            waiting.cancel()
+
+    def _prepare(self) -> None:
+        if not self.ready or (self.waiting is not None and self.waiting.process.is_alive()):
+            return
+        try:
+            self.waiting = ProcessHandle(self.kinds_module)
+        except OSError:  # no memory for it: the next run starts its own process
+            self.waiting = None

@@ -41,6 +41,7 @@ import qrlab
 from qrlab.core.errors import ValidationError
 from qrlab.experiments.config import ExperimentConfig, file_sha256, load_config
 from qrlab.experiments.history import KEEP_EARLIER_RUNS, keep_earlier_run
+from qrlab.experiments.ledger import append_trial, configurations_tried, count_trials, read_ledger
 from qrlab.experiments.registry import ExperimentKind, ExperimentOutput, RunContext
 from qrlab.experiments.schema import check_parameters
 
@@ -55,7 +56,6 @@ __all__ = [
     "validate_experiment",
 ]
 
-LEDGER = "trials.jsonl"
 RECORD = "record.json"
 STAGING_SUFFIX = ".partial"
 """A run writes into ``.<name>.partial`` before it replaces the output folder ``<name>``."""
@@ -136,6 +136,7 @@ def run_experiment(
     docstring); an interrupted run leaves them unchanged.
     """
     config, kind, parameters = validate_experiment(config_path, kinds=kinds)
+    read_ledger(config.output_dir.parent)  # a damaged ledger is refused before the work
     code = _code_version()  # before writing anything: a broken build is refused up front
     out = config.output_dir
     if out.exists() and not overwrite:
@@ -150,7 +151,13 @@ def run_experiment(
         shutil.rmtree(staging, ignore_errors=True)
         raise
     _replace(out, staging)
-    _append_trial(out.parent, config, str(record["status"]), str(record["finished"]))
+    append_trial(
+        out.parent,
+        name=config.name,
+        config_sha256=config.hash,
+        status=str(record["status"]),
+        when=str(record["finished"]),
+    )
     return RunResult(out, record)
 
 
@@ -238,32 +245,6 @@ def _replace(out: Path, staging: Path) -> None:
     shutil.rmtree(old, ignore_errors=True)  # a locked file only leaves a hidden folder behind
 
 
-def count_trials(ledger_dir: Path, name: str) -> int:
-    """Return the number of distinct config hashes run under ``name``."""
-    return len(_ledger_hashes(ledger_dir, name))
-
-
-def configurations_tried(ledger_dir: Path, name: str, *, including: str) -> int:
-    """Return the distinct config hashes run under ``name``, counting ``including`` as well.
-
-    A kind calls this during its run, before the runner records the run in the ledger, to use
-    the number of configurations tried (this one included) in a deflated Sharpe ratio.
-    """
-    return len(_ledger_hashes(ledger_dir, name) | {including})
-
-
-def _ledger_hashes(ledger_dir: Path, name: str) -> set[str]:
-    path = Path(ledger_dir) / LEDGER
-    if not path.exists():
-        return set()
-    hashes = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        entry = json.loads(line)
-        if entry["name"] == name:
-            hashes.add(str(entry["config_sha256"]))
-    return hashes
-
-
 def _write_outputs(
     out: Path, result: ExperimentOutput
 ) -> tuple[dict[str, object], dict[str, object]]:
@@ -296,17 +277,6 @@ def _write_outputs(
     return written, scalars
 
 
-def _append_trial(ledger_dir: Path, config: ExperimentConfig, status: str, when: str) -> None:
-    entry = {
-        "name": config.name,
-        "config_sha256": config.hash,
-        "time": when,
-        "status": status,
-    }
-    with (ledger_dir / LEDGER).open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + "\n")
-
-
 def _code_version() -> dict[str, object]:
     versions: dict[str, object] = {
         "qrlab": importlib.metadata.version("quant-research-lab"),
@@ -323,13 +293,21 @@ def _code_version() -> dict[str, object]:
             "built": info["built"],
         }
     source = Path(qrlab.__file__).resolve().parent
-    commit, dirty = _git(source, "rev-parse", "HEAD"), _git(source, "status", "--porcelain")
-    return {
-        **versions,
-        "frozen": False,
-        "git_commit": commit,
-        "git_dirty": None if dirty is None else bool(dirty),
-    }
+    commit, dirty = _commit_and_changes(_git(source, "status", "--porcelain=v2", "--branch"))
+    return {**versions, "frozen": False, "git_commit": commit, "git_dirty": dirty}
+
+
+def _commit_and_changes(status: str | None) -> tuple[str | None, bool | None]:
+    """Read git's one answer: the commit in its ``# branch.oid`` line, a change in any other.
+
+    One call instead of two: git took 0.36 s of every run (design note 22.22).
+    """
+    if status is None:
+        return None, None
+    lines = status.splitlines()
+    oid = next((x.split(" ")[2] for x in lines if x.startswith("# branch.oid ")), "")
+    commit = oid if re.fullmatch(r"[0-9a-f]{40,64}", oid) else None  # "(initial)": no commit
+    return commit, any(not line.startswith("# ") for line in lines)
 
 
 def _build_info(path: Path) -> dict[str, str]:

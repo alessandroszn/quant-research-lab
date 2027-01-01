@@ -20,6 +20,7 @@ from qrlab.lab import (
     simulate_bootstrap,
     simulate_estimated,
 )
+from qrlab.lab.check import _signed_sums
 from qrlab.simulation import MAX_CELLS, draw_moments, log_moments
 
 
@@ -60,7 +61,16 @@ def test_sign_changes_by_hand() -> None:
     assert sign_change_test([-3.0, -1.0, 1.0]) == pytest.approx(3 / 8)
     assert sign_change_test([-1.0] * 12) == pytest.approx(1 / 4096)
     assert sign_change_test([0.0, 0.0]) == 1.0
-    for bad in ([-1.0], [math.nan, 1.0], [1.0] * 21):
+    # Above 20 the sums are counted, not written out. All 28 at their lowest: one way in 2^28.
+    assert sign_change_test([-1.0] * 28) == 1 / 2**28
+    # One of 28 equal differences is positive: the sums at or below it have at most one sign up.
+    assert sign_change_test([-1.0] * 27 + [1.0]) == 29 / 2**28
+    drawn = np.random.default_rng(7).normal(-0.3, 1.0, 20)
+    limit = drawn.sum() + 1e-12 * np.abs(drawn).sum()
+    first, second = (_signed_sums(np.abs(half)) for half in (drawn[:9], drawn[9:]))
+    counted = int((first[:, None] + second[None, :] <= limit).sum())  # two halves, by brute force
+    assert sign_change_test(drawn.tolist()) == counted / 2**20
+    for bad in ([-1.0], [math.nan, 1.0], [1.0] * 41):
         with pytest.raises(ValidationError):
             sign_change_test(bad)
 

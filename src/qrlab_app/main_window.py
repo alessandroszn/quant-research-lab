@@ -49,7 +49,7 @@ from qrlab_app.notify import Notifier
 from qrlab_app.pages import LazyPages, workspace_stamp
 from qrlab_app.portfolio import PortfolioViewModel
 from qrlab_app.portfolio_screen import PortfolioScreen
-from qrlab_app.runs import DONE, FAILED, QueueEntry, RunQueue, RunStarter
+from qrlab_app.runs import DONE, FAILED, ProcessStarter, QueueEntry, RunQueue, RunStarter
 from qrlab_app.screens import (
     ActivityScreen,
     DataScreen,
@@ -103,6 +103,7 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.risk", ("risk_report", "scenario_analysis")),  # one screen since 14.6b (R1)
     ("nav.projections", ("projection",)),
     ("nav.assets", ("asset_history",)),  # the Portfolio Lab's first piece (14.1)
+    ("nav.economy", ("economy",)),  # houses, debts, stress, commodities (22.22)
     ("nav.lab", ("history_lab",)),  # the history lab (14.2)
     ("nav.future", ("future_lab",)),  # the future lab (14.3)
     ("nav.check", ("model_check", "model_check_panel")),  # how far to trust the models (14.4)
@@ -112,8 +113,8 @@ ANALYSIS_SCREENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.optimiser", ("optimisation",)),
     # option pricing (17.1), surfaces (17.5), hedging (17.7a)
     ("nav.options", ("options_lab", "option_pricing", "vol_surface", "hedging_lab")),
-    # factor premia across portfolios (13.2b), characteristics that enter and leave (19.3b)
-    ("nav.premia", ("fama_macbeth", "fama_macbeth_characteristics")),
+    # premia by country (22.22), across portfolios (13.2b), of characteristics (19.3b)
+    ("nav.premia", ("factor_premia", "fama_macbeth", "fama_macbeth_characteristics")),
     (
         "nav.backtests",
         (
@@ -134,7 +135,10 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("nav.catalogue", ("nav.catalogue",)),  # every analysis, to try (22.18, C)
     ("nav.section.mine", ("nav.portfolios", "nav.portfolio", "nav.risk", "nav.projections")),
     ("nav.section.try", ("nav.try", "nav.compare")),
-    ("nav.section.time", ("nav.assets", "nav.lab", "nav.future", "nav.check", "nav.shocks")),
+    (
+        "nav.section.time",
+        ("nav.assets", "nav.economy", "nav.lab", "nav.future", "nav.check", "nav.shocks"),
+    ),
     (
         "nav.section.build",
         (
@@ -213,6 +217,7 @@ NAV_ICONS: dict[str, str] = {
     "nav.risk": "alert-triangle",
     "nav.projections": "trending-up",
     "nav.assets": "stack-2",
+    "nav.economy": "building-bank",
     "nav.lab": "history",
     "nav.future": "chart-line",
     "nav.check": "shield-check",
@@ -316,6 +321,7 @@ class MainWindow(QMainWindow):
         self.last_screen = settings.last_screen  # read before Home is shown and remembered
         self.on_language = on_language
         self.workspace = workspace if workspace is not None else WorkspaceViewModel()
+        self.starter = starter
         self.queue = RunQueue(starter, limit=settings.preferences().parallel_runs)
         self._shown_seconds = -1
         screens = {kind: key for key, kinds in ANALYSIS_SCREENS for kind in kinds}
@@ -391,6 +397,7 @@ class MainWindow(QMainWindow):
             on_recent_change=self._fill_folder_menu,
             on_look=self.change_look,
             on_runs=self.set_runs,
+            on_ready=self.set_ready,
             pick_folder=dialogs.pick_folder,
             on_advanced=self.set_advanced,
             confirm=dialogs.confirm,
@@ -424,6 +431,10 @@ class MainWindow(QMainWindow):
             self._refreshers.append(refresh)
         assert not by_key, f"pages missing from NAVIGATION: {sorted(by_key)}"
         self.navigation.currentRowChanged.connect(self._row_clicked)
+        self._closed: set[int] = set()  # the sections the user folded
+        self._opened: int | None = None  # the one opened beside the current one in a low window
+        self.navigation.resized.connect(self._fold_sections)
+        self.navigation.heading_clicked.connect(self._heading_clicked)
         # The easy version's section of two pages shows them as tabs over the page (22.12, A).
         self.tabs = QTabBar()
         self.tabs.setObjectName("section_tabs")
@@ -573,6 +584,7 @@ class MainWindow(QMainWindow):
                 heading = self.navigation.font()
                 heading.setBold(True)
                 item.setFont(heading)
+                item.setToolTip(tr("nav.fold", lang))
                 self.navigation.addItem(item)
                 continue
             icons = {**NAV_ICONS, **SECTION_ICONS}
@@ -584,8 +596,51 @@ class MainWindow(QMainWindow):
             item.setToolTip("\n".join(tips))
             self.navigation.addItem(item)
         self.navigation.blockSignals(blocked)
+        self._fold_sections()
         for number, key in enumerate(FOOTER, start=len(self.sections) + 1):
             self.footer[key].setToolTip(tr("nav.shortcut", lang, number=number))
+
+    @property
+    def cramped(self) -> bool:
+        """Whether the side bar is too low for every page of the version shown."""
+        hints = (self.navigation.sizeHintForRow(r) for r in range(self.navigation.count()))
+        return sum(hints) > self.navigation.viewport().height()
+
+    def _fold_sections(self) -> None:
+        """Hide the pages of the folded sections (design note 22.22).
+
+        With room for every line only the sections the user folded are closed. In a low window
+        the section of the page shown is open, and one more at a time.
+        """
+        rows = self.rows
+        current = self.navigation.currentRow()
+        here = rows[current].section if 0 <= current < len(rows) else None
+        cramped = self.cramped
+        shut = {
+            row.section
+            for row in rows
+            if not row.pages
+            and (
+                row.section not in (here, self._opened) if cramped else row.section in self._closed
+            )
+        }
+        colour = current_palette(QApplication.instance()).text_muted  # type: ignore[arg-type]
+        for number, row in enumerate(rows):
+            if row.pages:
+                self.navigation.setRowHidden(number, row.section in shut)
+                continue
+            name = "chevron-right" if row.section in shut else "chevron-down"
+            item = self.navigation.item(number)
+            item.setIcon(icon(name, colour))
+
+    def _heading_clicked(self, number: int) -> None:
+        """Fold or open the section whose name was clicked."""
+        section = self.rows[number].section
+        if self.cramped:
+            self._opened = None if self._opened == section else section
+        else:
+            self._closed ^= {section}
+        self._fold_sections()
 
     # ------------------------------------------------------------------------ the two versions
     def set_advanced(self, on: bool) -> None:
@@ -918,6 +973,7 @@ class MainWindow(QMainWindow):
         screen.starting = self.settings.starting_values
         screen.open_project = self.show_lab_project
         screen.show_catalogue = partial(self._show_catalogue, key)
+        screen.open_data = partial(self.go_to_key, "nav.data")
         screen.show_all(self.version == "advanced")
         index = self.page_keys.index(key)
         place = self.stack.widget(index)
@@ -1131,6 +1187,11 @@ class MainWindow(QMainWindow):
         self.queue.limit = count
         self.tick([])
 
+    def set_ready(self, ready: bool) -> None:
+        """Keep a process ready for the next run, or not, from now on (design note 22.22)."""
+        if isinstance(self.starter, ProcessStarter):
+            self.starter.set_ready(ready)
+
     def save_geometry(self) -> None:
         """Remember the window's size and position."""
         self.settings.set_geometry(bytes(self.saveGeometry().toHex().data()).decode("ascii"))
@@ -1169,6 +1230,9 @@ class MainWindow(QMainWindow):
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(self._row_of(index))
         self.navigation.blockSignals(blocked)
+        if section is not None:
+            self._closed.discard(section)  # the page shown is always in sight
+        self._fold_sections()
         self._draw_tabs(section)
         if section is not None:
             self._last_page[section] = index

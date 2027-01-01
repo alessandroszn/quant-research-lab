@@ -19,8 +19,10 @@ from qrlab.data import (
     boj,
     bundesbank,
     ecb,
+    ecb_stress,
     eurostat,
     federal_reserve,
+    jkp,
     ken_french,
     ken_french_countries,
     mof_japan,
@@ -28,6 +30,7 @@ from qrlab.data import (
     ons,
     snb,
     us_treasury,
+    world_bank,
 )
 from qrlab.data.automated import AUTOMATED, fetch_dataset
 from qrlab.data.errors import FetchError
@@ -68,6 +71,8 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         us_treasury.SOURCE,
         boj.SOURCE,
         bank_of_canada.SOURCE,
+        world_bank.SOURCE,
+        jkp.SOURCE,
     }
     assert set(AUTOMATED) == (
         set(ken_french.KEN_FRENCH_DATASETS)
@@ -82,6 +87,7 @@ def test_the_list_is_ken_french_and_the_central_banks() -> None:
         | set(bis.BIS_DATASETS)  # 22.16, from here
         | set(us_treasury.HQM_DATASETS)
         | {"saron", "boj_call_rate", "corra", "prc_hicp_minr", "CHAW", "glcrealmonthedata"}
+        | {"ciss", "ebp", "pink_sheet", *jkp.JKP_DATASETS}  # 22.22
     )
     assert "bund_spot_30y" in AUTOMATED
     assert "Emerging_5_Factors" in AUTOMATED
@@ -125,6 +131,15 @@ def test_each_source_is_downloaded_from_its_own_url(tmp_path: Path) -> None:
         ("saron", "snb", snb.SARON_URL),
         ("CHAW", "ons", ons.UK_RPI_URL),
         ("glcrealmonthedata", "bank_of_england", bank_of_england.UK_REAL_CURVE_URL),
+        ("ebp", "federal_reserve", federal_reserve.BOND_PREMIUM_URL),
+        ("ciss", "ecb", ecb_stress.STRESS_URL),
+        ("pink_sheet", "world_bank", world_bank.COMMODITY_URL),
+        (
+            "jkp_ita_themes",
+            "jkp",
+            "https://data.jkpfactors.com/public/"
+            "%5Bita%5D_%5Ball_themes%5D_%5Bmonthly%5D_%5Bvw_cap%5D.zip",
+        ),
     ):
         stored = fetch_dataset(fetcher, store, dataset, now=lambda: NOW)
         assert fetcher.urls.pop() == url

@@ -6,6 +6,7 @@ import io
 import itertools
 import math
 from collections.abc import Mapping
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -30,6 +31,7 @@ __all__ = [
     "COPULA_FIT_COLUMNS",
     "COVARIANCE_ESTIMATORS",
     "PRICE_RETURNS",
+    "between",
     "copula_row",
     "covariance_spec",
     "estimate_covariance",
@@ -55,6 +57,14 @@ COPULA_FIT_COLUMNS = (
     "note",
 )
 """The columns of a copula fit's row, in the risk report and the future lab (16.3)."""
+
+
+def between(frame: pd.DataFrame, start: date | None, end: date | None) -> pd.DataFrame:
+    """Return the rows, dated at month or quarter ends, from ``start``'s month to ``end``'s."""
+    first, last = (
+        None if day is None else pd.Timestamp(day) + pd.offsets.MonthEnd(0) for day in (start, end)
+    )
+    return frame.loc[first:last]
 
 
 def copula_row(fit: CopulaFit) -> dict[str, object]:

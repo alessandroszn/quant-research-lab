@@ -20,8 +20,18 @@ from qrlab.experiments.catalogue import uses_invented_data
 from qrlab.experiments.downloads import Fetcher, downloadable, web_fetcher
 from qrlab.experiments.examples import WorkspaceData, create_example_workspace, workspace_data
 from qrlab.experiments.guided import BLOCK_KINDS, workspace_inputs
-from qrlab.experiments.headlines import MAIN_CHARTS, ChartPlan, Headline, chart_plan, headlines
+from qrlab.experiments.headlines import (
+    BAR_CHARTS,
+    MAIN_CHARTS,
+    BarPlan,
+    ChartPlan,
+    Headline,
+    bar_plan,
+    chart_plan,
+    headlines,
+)
 from qrlab.experiments.history import RunComparison, compare_runs, earlier_runs
+from qrlab.experiments.ledger import LedgerRepair, repair_ledger
 from qrlab.experiments.portfolios import import_downloaded_file
 from qrlab.experiments.registry import ExperimentKind
 from qrlab.experiments.schema import check_parameters
@@ -164,6 +174,7 @@ class ResultView:
     kind: str = ""  # the experiment kind, for the outputs' labels (design note 14.6b, R2)
     headlines: tuple[Headline, ...] = ()  # the answer first (design note 14.6b, R3)
     chart: ChartPlan | None = None  # the kind's main chart on this run (design 14.6b, R8)
+    bars: BarPlan | None = None  # or its bars, when it has no line over time (22.22)
     answer: Answer | None = None  # the result in a sentence (design note 14.6b, R9)
 
 
@@ -188,9 +199,15 @@ def load_result(output_dir: Path) -> ResultView:
     kind = str(record.get("experiment", {}).get("kind", ""))
     plan = None
     if kind in MAIN_CHARTS:
-        table = next((t for t in tables if t.name == MAIN_CHARTS[kind].table), None)
+        drawn = MAIN_CHARTS[kind].table_of([t.name for t in tables])
+        table = next((t for t in tables if t.name == drawn), None)
         plan = None if table is None else chart_plan(kind, table.frame, record)
+    bars = None
+    if kind in BAR_CHARTS:
+        table = next((t for t in tables if t.name == BAR_CHARTS[kind].table), None)
+        bars = None if table is None else bar_plan(kind, table.frame)
     return ResultView(
+        bars=bars,
         output_dir=Path(output_dir),
         status=str(record["status"]),
         error=record["error"],
@@ -546,6 +563,13 @@ class ExperimentViewModel:
         """Record a run that raised before writing a record."""
         self.status = "failed"
         self.error = message
+
+    def repair_ledger(self) -> LedgerRepair:
+        """Repair the ledger of tries of the selected analysis's results (design note 22.22)."""
+        try:
+            return repair_ledger(load_config(self._require_selected()).output_dir.parent)
+        except (ValueError, OSError) as exc:
+            raise AppError("ledger.failed", error=str(exc)) from exc
 
     # --------------------------------------------------------------------- helpers
     def _require_selected(self) -> Path:

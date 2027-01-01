@@ -87,6 +87,7 @@ class SettingsScreen(QWidget):
         open_other: Callable[[], None],
         on_look: Callable[[], None] = lambda: None,
         on_runs: Callable[[int], None] = lambda _count: None,
+        on_ready: Callable[[bool], None] = lambda _on: None,
         pick_folder: Callable[[str], Path | None] = lambda _title: None,
         on_advanced: Callable[[bool], None] = lambda _on: None,
         confirm: Callable[[str], bool] = lambda _question: False,
@@ -95,7 +96,8 @@ class SettingsScreen(QWidget):
 
         ``on_language`` applies a choice and returns ``False`` when it was refused;
         ``open_other`` asks for another working folder; ``on_look`` draws the window again
-        with a new appearance, ``on_runs`` lets more runs go at once (design note 22.10d) and
+        with a new appearance, ``on_runs`` lets more runs go at once (design note 22.10d),
+        ``on_ready`` keeps a process ready for the next run or not (22.22) and
         ``on_advanced`` shows every page or the easy version. ``confirm`` asks before the
         settings go back to their first values.
         """
@@ -107,12 +109,18 @@ class SettingsScreen(QWidget):
         self.on_recent_change = on_recent_change
         self.on_look = on_look
         self.on_runs = on_runs
+        self.on_ready = on_ready
         self.on_advanced = on_advanced
         self._settings_file = settings_file
         self._open_other = open_other
         self.confirm = confirm
         self.preferences = PreferencesPanel(
-            settings, language, on_look=on_look, on_runs=on_runs, pick_folder=pick_folder
+            settings,
+            language,
+            on_look=on_look,
+            on_runs=on_runs,
+            on_ready=on_ready,
+            pick_folder=pick_folder,
         )
         self.groups = QListWidget()
         self.groups.setObjectName("navigation")
@@ -277,7 +285,9 @@ class SettingsScreen(QWidget):
             return
         self.settings.reset()
         self.advanced.setChecked(True)
-        self.on_runs(self.settings.preferences().parallel_runs)
+        chosen = self.settings.preferences()
+        self.on_runs(chosen.parallel_runs)
+        self.on_ready(chosen.ready_runs == "on")
         self.on_look()
 
     def refresh(self) -> None:

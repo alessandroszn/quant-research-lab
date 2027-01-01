@@ -208,6 +208,10 @@ Out-of-scope ideas, triaged at each milestone. Last triage: step 18.4 (2026-12-1
 | Holes in a benchmark's own file | 22.21 Holes | — | The days in a hole of a fund's prices are left out of the valuation. A hole in the file of a benchmark fund or index still refuses the report: its level is needed on every valuation date. |
 | Prices converted from one currency to another | 22.20 Prices | — | A fund bought in euros needs prices in euros. The dollar NAV at the ECB rate is close to the market price, not equal to it, and would have to be named so. |
 | A fund added straight from its price file | 22.20 Prices | — | Amundi's and iShares' files state the name, the ISIN and the currency; the other facts would still be typed from the KID. |
+| The 153 single characteristics by country | 22.22 Data | — | Global Factor Data has them beside the 13 themes the app reads. Many more averages tested together need a study fixed in advance, not a page to browse. |
+| Global Macro Database | 22.22 Data | owner | Long macro series of many countries. Its site asks for an e-mail address and to accept terms, so only the owner can download it. |
+| The EIA's daily oil prices | 22.22 Data | — | The page on third parties' data could not be read on 2026-12-31. To check again before adding them. |
+| House prices as an investment | 22.22 Economy | — | An index of prices has no rents and no costs. JST's housing returns, which include rents, are annual and end in 2020. |
 | Double and partial-time barriers | 17.4 exotics | 21.4 | Done: two flat levels by images and by sines, and one level watched until or from a date by the bivariate normal, on the grid and on paths too. |
 | Leland's volatility and Whalley-Wilmott's band | 17.7 Hedging | 21.5 | Done: both in `hedging_lab`, with a band of fixed width too, each beside the fixed dates that cost the same. |
 | Hedging with Heston's delta, or vega with a second option | 17.7 Hedging | 21.5 | Done: the model's delta, the minimum-variance one and a second option with its own cost and a limit on its units. |

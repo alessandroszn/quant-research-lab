@@ -291,7 +291,7 @@ QListWidget#navigation {{ background: {p.window}; border: none; outline: 0; }}
 QListWidget#navigation::item:selected {{ background: {p.info_bg}; color: {p.info_text};
     border: none; border-radius: 6px; font-weight: 600; }}
 QListWidget#navigation::item {{ padding: {px(9, 12)}; margin: 2px 8px; border-radius: 6px; }}
-QListWidget#navigation[dense="true"]::item {{ padding: {px(4, 12)}; margin: 0 8px; }}
+QListWidget#navigation[dense="true"]::item {{ padding: {px(2, 12)}; margin: 0 8px; }}
 QListWidget#navigation[dense="true"]::item:disabled {{ color: {p.text_muted};
     padding: {px(4, 8)}; margin-top: 8px; font-size: {size["caption"]}pt; font-weight: 600; }}
 QListView#runs {{ background: {p.window}; border: none; outline: 0; }}

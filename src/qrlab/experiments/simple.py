@@ -21,7 +21,6 @@ What the runs wrote is turned into answers by :mod:`qrlab.experiments.simple_ans
 from __future__ import annotations
 
 import copy
-import json
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -41,7 +40,7 @@ from qrlab.experiments.guided import block_facts, workspace_inputs
 from qrlab.experiments.kinds import _blocks as b
 from qrlab.experiments.lab_projects import LAB_FOLDER, LabProject, lab_statuses
 from qrlab.experiments.labels import Unit
-from qrlab.experiments.runner import LEDGER
+from qrlab.experiments.ledger import read_ledger
 
 __all__ = [
     "DEFAULT_GOAL",
@@ -397,10 +396,7 @@ def portfolios_tried(project: LabProject, workspace: Path) -> int:
     The count is the records' own: distinct configurations in the project's ledger. Choosing
     the best of many portfolios tried makes its past look better than it is.
     """
-    path = Path(workspace) / "results" / LAB_FOLDER / project.id / LEDGER
-    if not path.is_file():
-        return 0
-    entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    entries = read_ledger(Path(workspace) / "results" / LAB_FOLDER / project.id)
     prefix = f"{project.id}-history-"
     return len({e["config_sha256"] for e in entries if str(e["name"]).startswith(prefix)})
 

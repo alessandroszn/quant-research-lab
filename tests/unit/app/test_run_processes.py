@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -91,3 +94,107 @@ def test_cancelling_a_running_child_keeps_the_earlier_results(tmp_path: Path) ->
     assert {p.name: p.read_bytes() for p in earlier.output_dir.iterdir()} == before
     ledger = (tmp_path / "out" / "trials.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(ledger) == 1  # the cancelled run is not a trial
+
+
+# --------------------------------------------------------------- a process that waits (22.22)
+def _running(pid: int) -> bool:
+    """Ask the system, since a process whose parent was killed is nobody's child here."""
+    if os.name == "nt":
+        command = ["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"]
+        return f'"{pid}"' in subprocess.run(command, capture_output=True, text=True).stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_ready_process_does_one_run_and_the_next_one_is_prepared(tmp_path: Path) -> None:
+    here = run_experiment(_projection(tmp_path, "here"), kinds=KINDS, overwrite=False)
+    starter = ProcessStarter()
+    starter.set_ready(True)
+    try:
+        first = starter.waiting
+        assert first is not None
+        starter.set_ready(True)
+        assert starter.waiting is first  # one waits, not two
+        handle = starter(_projection(tmp_path, "ready"))
+        assert handle is first
+        assert starter.waiting is not None
+        assert starter.waiting.process.pid != first.process.pid
+        outcome = _wait(handle)
+        assert outcome.result is not None
+        assert outcome.result.record["outputs"] == here.record["outputs"]
+        assert first.process.exitcode == 0
+        refused = _wait(starter(tmp_path / "missing.toml"))
+        assert refused.error is not None
+        waiting = starter.waiting.process
+        assert waiting.is_alive()
+    finally:
+        starter.set_ready(False)
+    assert not waiting.is_alive()
+    assert vars(starter)["waiting"] is None
+
+
+def test_a_waiting_process_that_died_is_replaced(tmp_path: Path) -> None:
+    starter = ProcessStarter("run_helpers")
+    starter.set_ready(True)
+    try:
+        dead = starter.waiting
+        assert dead is not None
+        dead.process.kill()
+        dead.process.join()
+        assert not dead.begin(tmp_path / "x.toml")
+        handle = starter(slow_config(tmp_path, 0))
+        assert handle is not dead
+        outcome = _wait(handle)
+        assert outcome.result is not None
+        assert outcome.result.succeeded
+    finally:
+        starter.close()
+
+
+def test_cancelling_a_run_taken_by_the_ready_process(tmp_path: Path) -> None:
+    starter = ProcessStarter("run_helpers")
+    starter.set_ready(True)
+    queue = RunQueue(starter)
+    try:
+        entry = queue.add(slow_config(tmp_path, 60))
+        queue.step()
+        assert isinstance(entry.handle, ProcessHandle)
+        process = entry.handle.process
+        queue.cancel(entry)  # perhaps while it still loads the libraries
+        assert entry.state == CANCELLED
+        assert not process.is_alive()
+        assert starter.waiting is not None
+        assert starter.waiting.process.is_alive()  # the next run's process is untouched
+    finally:
+        starter.close()
+
+
+@pytest.mark.parametrize("seconds", [0, 8])  # while it loads the libraries, and once it waits
+def test_no_process_is_left_when_the_app_is_killed(tmp_path: Path, seconds: int) -> None:
+    script = tmp_path / "parent.py"
+    script.write_text(
+        "import sys, time\n"
+        "from qrlab_app.runs import ProcessStarter\n"
+        "if __name__ == '__main__':\n"
+        "    starter = ProcessStarter()\n"
+        "    starter.set_ready(True)\n"
+        "    print(starter.waiting.process.pid, flush=True)\n"
+        "    time.sleep(120)\n",
+        encoding="utf-8",
+    )
+    command = [sys.executable, str(script)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as parent:
+        try:
+            assert parent.stdout is not None
+            waiting = int(parent.stdout.readline())
+            time.sleep(seconds)
+            assert _running(waiting)
+        finally:
+            parent.kill()  # without a word, as when the app crashes
+    deadline = time.monotonic() + 60
+    while _running(waiting):  # it may still be loading the libraries
+        assert time.monotonic() < deadline
+        time.sleep(0.2)

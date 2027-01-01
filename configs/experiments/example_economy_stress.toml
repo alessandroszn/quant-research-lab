@@ -1,0 +1,32 @@
+# Example experiment: financial stress, and where it stood at a portfolio's worst falls (design note 22.22).
+# Run with: uv run qrlab run configs/experiments/example_economy_stress.toml
+# The source files are synthetic (scripts/make_example_blocks.py): made-up numbers in the real
+# formats. For real data, download them with `qrlab fetch`.
+
+[experiment]
+name = "example-economy-stress"
+kind = "economy"
+hypothesis = "descriptive"
+
+[inputs]
+ecb_stress = "../../examples/data/blocks/ciss.csv"
+kf_developed = "../../examples/data/blocks/Developed_3_Factors_CSV.zip"
+ecb_fx = "../../examples/data/blocks/eurofxref-hist.zip"
+yc_9y = "../../examples/data/blocks/yc_aaa_spot_9y.csv"
+yc_10y = "../../examples/data/blocks/yc_aaa_spot_10y.csv"
+
+[parameters]
+blocks = ["developed_equity", "euro_gov_10y"]
+currency = "EUR"
+falls = 3
+
+[parameters.series]
+indicator = "financial_stress"
+lines = ["IT", "XM", "US"]
+
+[parameters.weights]
+developed_equity = 0.6
+euro_gov_10y = 0.4
+
+[output]
+directory = "../../results/example-economy-stress"

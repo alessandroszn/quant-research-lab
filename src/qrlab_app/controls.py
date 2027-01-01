@@ -655,7 +655,23 @@ class SideList(QListWidget):
 
     Qt chooses the first line by itself when the list is focused and none is chosen. Coming back to
     the window on Activity, which has no line, then opened Home (design note 22.18).
+    A click on a line that cannot be chosen, a section's name, is told apart (22.22).
     """
+
+    resized = Signal()
+    heading_clicked = Signal(int)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        """Say that the list has another height."""
+        super().resizeEvent(event)
+        self.resized.emit()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        """Report a click on a section's name."""
+        super().mouseReleaseEvent(event)
+        item = self.itemAt(event.position().toPoint())
+        if item is not None and not item.flags() & Qt.ItemFlag.ItemIsEnabled:
+            self.heading_clicked.emit(self.row(item))
 
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         """Take the focus and leave the choice as it was."""
