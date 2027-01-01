@@ -12,7 +12,7 @@ authors:
     given-names: Alessandro
 version: 1.3.0
 doi: 10.5281/zenodo.24289229  # every version
-date-released: 2026-12-13
+date-released: 2027-01-02
 license: BSD-3-Clause
 repository-code: "https://github.com/alessandroszn/quant-research-lab"
 url: "https://alessandroszn.github.io/quant-research-lab/"

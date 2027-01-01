@@ -6,7 +6,7 @@ reproducibility and methodological rigour come before speed or feature count.
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24289229.svg)](https://doi.org/10.5281/zenodo.24289229)
 
-> **Status:** version 1.3.0, released on 2026-12-13
+> **Status:** version 1.3.0, released on 2027-01-02
 > ([release](https://github.com/alessandroszn/quant-research-lab/releases/tag/v1.3.0)). The
 > public API is frozen ([compatibility policy](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/compatibility.md)). See [`CHANGELOG.md`](https://github.com/alessandroszn/quant-research-lab/blob/main/CHANGELOG.md) and the
 > [roadmap](https://github.com/alessandroszn/quant-research-lab/blob/main/docs/ROADMAP.md).

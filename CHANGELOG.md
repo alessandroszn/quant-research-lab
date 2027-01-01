@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [1.3.0] - 2026-12-13
+## [1.3.0] - 2027-01-02
 
 Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*
 (15.1 to 15.4), M16, *deeper risk* (16.1 to 16.5), and M17, *derivatives* (17.1 to 17.7 and
