@@ -110,3 +110,9 @@ def test_the_processes_coverage_is_joined(
     (line,) = [x for x in text.splitlines() if x.startswith("code_.py")]
     assert line.split()[-1] == "4"
     assert "2 passed; 2 files" in text
+
+
+def test_the_current_folder_is_not_on_the_path() -> None:
+    # ``python -m pytest`` adds it and ``uv run pytest``, which GitHub runs, does not: a test that
+    # needed it passed here and failed there (2027-01-01).
+    assert run_tests.PYTEST[1:4] == ("-P", "-m", "pytest")
