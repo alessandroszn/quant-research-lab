@@ -80,16 +80,16 @@ After 16.1 and 16.2a, the owner asked for the app at its best: the redesign grew
 (addendum to `docs/design/14.6b-app-redesign.md`, approved 2026-11-18), and R4 to R11 come
 now, before 16.2b and the rest of Level 16. Built so far: R4 to R11 (R7 as R7a and R7b).
 Levels 18 to 21 follow M13, in that order (plan `docs/design/levels-18-21-plan.md`, approved
-2026-12-14). GitHub is paused until 2027-01-01, so they start locally. Level 22 comes before
+2026-12-14). GitHub was paused until 2027-01-01, so they started locally. Level 22 comes before
 19.2, by the owner's decision of 2026-12-16 (plan `docs/design/level-22-data-plan.md`).
 
 Releases: each phase ends with a SemVer minor release (`v0.N.0`). v1.0 was planned at M6; it
 was cut at M10, on 2026-11-16, on GitHub (PyPI follows once the owner has an account). After
 it, each of Levels 11 to 13 ends in a minor release (`v1.1.0`, `v1.2.0`, `v1.3.0`); `v1.1.0`
 was cut at M11 and `v1.2.0` at M12, both on 2026-11-17, on GitHub. Level 14 came first, so
-`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2026-12-13; `v1.4.0`,
-prepared on 2026-12-14, holds M13 and Level 18; `v1.5.0`, `v1.6.0` and `v1.7.0` follow M19,
-M20 and M21. No tag before 2027-01-01.
+`v1.3.0` was cut at M14, M15, M16 and M17 together, with phase 13.1, on 2027-01-02; `v1.4.0`,
+cut on the same day, holds M13 and Level 18; `v1.5.0`, `v1.6.0` and `v1.7.0` follow M19,
+M20 and M21.
 
 ---
 
@@ -709,7 +709,7 @@ Plan: `docs/design/levels-18-21-plan.md` (approved 2026-12-14).
   - the CHANGELOG moved under 1.4.0;
   - the date set on the tag's day.
 - **The Qt fix:** into 1.3.0 (the owner's option A; d65a9b7 on `release/v1.3.0`).
-- **No tag** before 2027-01-01. **Done** (`release/v1.4.0`, dated provisionally 2026-12-14).
+- **No tag** before 2027-01-01. **Done** (`release/v1.4.0`, prepared on 2026-12-14 and dated 2027-01-02).
 
 ### 18.2 Release files that check everywhere (2–4 h)
 - `SHA256SUMS.txt` lists the wheel, the sdist and the Windows files, with LF endings.

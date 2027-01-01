@@ -751,7 +751,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Opening a folder inside a workspace** made a second, empty workspace in it. It now opens the
   workspace, and a folder that is not a workspace is never changed without asking.
 
-## [1.4.0] - 2026-12-14
+## [1.4.0] - 2027-01-02
 
 Milestone M13, *deeper research* (phases 13.2 to 13.4), and Level 18, *release quality* (18.1
 to 18.4).
@@ -983,7 +983,7 @@ now takes a single message.
   Levels 19 to 21 took are listed with their phase, two ideas already done are removed and
   four out-of-date rows are corrected.
 
-## [1.3.0] - 2026-12-13
+## [1.3.0] - 2027-01-02
 
 Milestones M14, *the Portfolio Lab* (phases 14.1 to 14.6), M15, *your portfolio in the lab*
 (15.1 to 15.4), M16, *deeper risk* (16.1 to 16.5), and M17, *derivatives* (17.1 to 17.7 and
