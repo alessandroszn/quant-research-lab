@@ -675,6 +675,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **A second click on the app's shortcut could go unanswered** (note 22.12, B8). When it reached
+  the first window in the very moment that window began to listen, its connection was dropped:
+  after 15 seconds the second start said that the app was not answering, and the project it was
+  given did not open. Found by a test that failed once on GitHub's Windows.
 - **Two differences between Windows and Linux.** A price or holdings file named by hand with a backslash was refused on
   Windows only. Lab projects written in the same instant, like the examples, now open by name on every system.
 - **Two runs at the same time could damage the list of the configurations tried** (`trials.jsonl`): one line was cut

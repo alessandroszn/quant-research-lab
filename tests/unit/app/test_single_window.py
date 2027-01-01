@@ -7,8 +7,11 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
+from qrlab_app import single
 from qrlab_app.single import SingleWindow, Start, lock_name
 
 _START = """
@@ -45,6 +48,58 @@ def test_two_quick_clicks_open_one_window(tmp_path: Path) -> None:
     assert later == ["HANDED_OVER"]
     other = "one.qrlab" if lines[1] is first else "two.qrlab"
     assert first == ["FIRST", f"got '{other}'"]  # kept until the window was ready
+
+
+def test_a_start_that_connects_while_the_first_begins_to_listen(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: Qt announced it inside ``listen()``, before the server was kept: it was lost."""
+    early = QLocalSocket()
+
+    class Busy(QLocalServer):
+        def listen(self, name: str) -> bool:  # type: ignore[override]
+            listening = super().listen(name)
+            early.connectToServer(name)
+            assert early.waitForConnected(5_000)
+            self.waitForNewConnection(5_000)  # announced before listen() returns
+            return listening
+
+    monkeypatch.setattr(single, "QLocalServer", Busy)
+    first = SingleWindow(lock_name("tester", tmp_path / "settings.ini"), tmp_path)
+    assert first.start("") is Start.FIRST
+    received: list[str] = []
+    first.deliver_to(received.append)
+    early.write(b"early.qrlab\n")
+    deadline = time.monotonic() + 10
+    while not received and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert received == ["early.qrlab"]
+    first.close()
+
+
+def test_a_connection_that_goes_unnoticed_is_knocked_for(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Seen twice in some 29,000 connections on Windows: the next connection wakes the server."""
+    name = lock_name("tester", tmp_path / "settings.ini")
+    first = SingleWindow(name, tmp_path)
+    assert first.start("") is Start.FIRST
+    received: list[str] = []
+    first.deliver_to(received.append)
+    server = first._server
+    assert server is not None
+    server.blockSignals(True)  # the first connection arrives and nobody is told
+    later = _process(name, tmp_path, "late.qrlab")
+    deadline = time.monotonic() + 60
+    while later.poll() is None and time.monotonic() < deadline:
+        qapp.processEvents()
+        if server.hasPendingConnections():
+            server.blockSignals(False)
+        time.sleep(0.01)
+    assert later.communicate()[0].split() == ["HANDED_OVER"]
+    assert received == ["late.qrlab"]
+    first.close()
 
 
 def test_a_later_start_reaches_a_running_window(qapp: QApplication, tmp_path: Path) -> None:

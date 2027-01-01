@@ -27,6 +27,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 __all__ = ["SingleWindow", "Start", "lock_name"]
 
 _CONNECT_MS = 300
+_KNOCK_MS = 1_000
 _ANSWER_MS = 15_000
 """How long a later start waits: the first may still be opening a large workspace."""
 
@@ -81,6 +82,7 @@ class SingleWindow:
 
     def close(self) -> None:
         """Stop listening and give the lock back."""
+        self._reading.clear()  # their sockets go with the server: nothing left to drop
         if self._server is not None:
             self._server.close()
             self._server = None
@@ -91,8 +93,9 @@ class SingleWindow:
         server = QLocalServer()
         server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         server.newConnection.connect(self._accept)
-        server.listen(self.name)
+        # Kept before it listens: Qt announces a connection that is already there inside listen().
         self._server = server
+        server.listen(self.name)
 
     def _send(self, message: str, wait_ms: int) -> bool:
         """Send ``message`` to the holder; return whether it answered."""
@@ -103,9 +106,24 @@ class SingleWindow:
         _let_others_come_forward()
         socket.write((message + "\n").encode("utf-8"))
         socket.flush()
-        answered = socket.waitForReadyRead(wait_ms)
+        deadline = time.monotonic() + wait_ms / 1000
+        answered = False
+        while not answered and socket.state() is QLocalSocket.LocalSocketState.ConnectedState:
+            left = int((deadline - time.monotonic()) * 1000)
+            if left <= 0:
+                break
+            answered = socket.waitForReadyRead(min(_KNOCK_MS, left))
+            if not answered:
+                self._knock()
         socket.disconnectFromServer()
         return answered
+
+    def _knock(self) -> None:
+        """Connect and leave: on Windows Qt now and then notices a connection only at the next."""
+        socket = QLocalSocket()
+        socket.connectToServer(self.name)
+        socket.waitForConnected(_CONNECT_MS)
+        socket.disconnectFromServer()
 
     def _accept(self) -> None:
         while self._server is not None and self._server.hasPendingConnections():
